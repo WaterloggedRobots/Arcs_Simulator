@@ -156,14 +156,19 @@ def set_keyframe_times(moves, released=False, stretch=False):
                 out.append({"index": j, "t": float(item.get("t") or 0.0)})
         return out
 
+    old_pairs = {(id(a), id(b)) for a, b in zip(wp.waypoints, wp.waypoints[1:])}
     reordered = wp.sort_waypoints_by_time()
     dirty_wp = wp._dirty_start_from_moves(old_index_by_id, moved_ids)
     if reordered:
         wp._rebind_after_reorder()
         n = len(wp.waypoints)
         for i in range(max(0, dirty_wp - 1), max(0, n - 1)):
+            # A key or saved path dragged past another: a span that now joins two
+            # different waypoints gets fresh handles (its old ones belonged to other
+            # neighbours and bent the curve the wrong way); unchanged pairs keep theirs.
+            new_pair = (id(wp.waypoints[i]), id(wp.waypoints[i + 1])) not in old_pairs
             try:
-                wp.place_segment_ctrls(i, i + 1, force=False)
+                wp.place_segment_ctrls(i, i + 1, force=new_pair)
             except Exception:
                 pass
 

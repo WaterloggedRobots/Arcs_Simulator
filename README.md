@@ -127,6 +127,8 @@ In the 3D view, **saved points are pink** and **waypoints are white**; the arm's
 
 Bookmarks can be stored **locally per project** or **globally** so they are shared across multiple files.
 
+**Saved path video hint.** Hold the pointer over a saved path in the Bookmarks list to see a short looping clip of the arm moving along it. The clip is made when the path is stored: the baked path is replayed on the sim arm and the 3D view is recorded from the world view's camera (320 × 200, up to 48 frames, `user_files/path_previews/<path id>.gif`); it takes a few seconds, and the hint says *Recording the preview…* meanwhile. Deleting the path deletes its clip. When there is none (the path wasn't baked when it was stored, no 3D view was open, or a render failed) the hint says *No preview available*.
+
 ---
 
 ## Control panel
@@ -134,9 +136,11 @@ Bookmarks can be stored **locally per project** or **globally** so they are shar
 | Control | Function |
 | --- | --- |
 | **Move real robot to sim bot pose** | Sends the real arm to wherever the simulator's cursor is. Linear speed is adjustable in Settings. |
+| **Auto level** (refresh icon, right of **Move**) | Levels the Sim Arm Cursor's horizon: turns it about its pointing direction (local +z) until its side axis (local +x) is horizontal, keeping where it points and its position; objects on the cursor follow. The status line gives the turn. Refused while the cursor points straight up or down. **Move** then takes the real arm there. |
 | **Bake path** | Generates the sample points that approximate the path and validates them (see below). One click is enough: the button stays disabled until the bake has finished and the status line then gives its result (it used to answer before the bake ran, showing *Bake 0/0*, so a click looked missed). A click while Simulate or a run is active says to stop it first. |
 | **Simulate** | Plays the baked path in the 3D world. It needs the whole path baked as it is now: an edit that unbakes a span (a new waypoint, a mirror, a transition: grey) turns it off until the next **Bake**, so it never plays the motion from before the edit. Paths that bake with spans too fast can still be previewed. |
 | **Run** | Runs the path on the real robot (after **Upload**; **Move** first takes the arm to the path's start). |
+| **Preview** | Next to **Upload**: uploads the baked path as a constant-speed version with no pauses (dwells and still stretches dropped), at *Preferences > Robot Settings > Preview speed* (m/s, default 0.1; joints are kept to 30 % of their speed limit, so sharp turns go slower). **Run** then plays it. A preview run never uses Live, doesn't record cameras and leaves gimbals still. |
 | **Clear** | Right of **Move** / **Run** once a path is uploaded: empties the robot's path buffer and cancels the upload (back to **Upload**), without running it. For a Live run it also ends the waiting sender process. |
 | **Repeatable** | Marks the motion path as repeatable *(untested)*. |
 
@@ -198,6 +202,8 @@ The timeline is where a move is timed and refined.
 **Scrolling.** Track names and tracks are one scroll area with one set of scrollbars: scrolling up or down moves both together, and the names stay on the left when scrolling sideways. The time ruler stays on top however far down you scroll (click it to move the playhead). The mouse wheel over the tracks moves the playhead (Shift+wheel scrolls sideways, Alt+wheel zooms); over the names it scrolls the tracks up and down. Dragging a scrollbar only scrolls (it used to move the playhead too).
 
 **Speed graph panel.** *Panel > Speed graph* shows or hides the speed graph under the timeline; hidden, the timeline takes its room. The choice is remembered in this browser.
+
+**Reordering.** Dragging a keyframe or a placed saved path before or after another one reorders them: on release the waypoints are sorted by time and the path between them is rebuilt (new neighbours get fresh curve handles; bake again afterwards). A dragged key snaps out of a saved path's block rather than landing inside it, and a saved path can't be dropped inside another one.
 
 **Mirror.** The mirror button in the timeline toolbar (right of the magnet, the snap-to-grid toggle) adds the robot's motion path mirrored about the playhead: each waypoint before the playhead gets a copy at 2 × playhead − *t*, so after the playhead the arm goes back the way it came (a return trip); the originals stay, and a waypoint on the playhead is the turning point. Put the playhead at the end of the part to mirror: it is refused while waypoints after the playhead are in the way. It mirrors the selected keyframes (2 or more; a placed saved path whole), else every waypoint of the active arm; gimbal, animation and camera tracks stay where they are. The copies' curve handles swap sides, so the curves keep their shape backwards. One undo step; bake again afterwards. The sample frames stay: the originals keep theirs and the copies get them mirrored (adding waypoints, and undo / redo, keep the frames too; only the bake state goes back to unbaked).
 

@@ -1278,10 +1278,13 @@ def _run_states():
         cur = arms.current()
         for aid in arms.each():
             if aid == cur:
-                out.append((getattr(rr, "_rp", None) or {}, getattr(rr, "_pb", None) or {}))
-                continue
-            st = ((arms._arms.get(aid) or {}).get("state") or {}).get("robot_runtime") or {}
-            out.append((st.get("_rp") or {}, st.get("_pb") or {}))
+                rp, pb = getattr(rr, "_rp", None) or {}, getattr(rr, "_pb", None) or {}
+            else:
+                st = ((arms._arms.get(aid) or {}).get("state") or {}).get("robot_runtime") or {}
+                rp, pb = st.get("_rp") or {}, st.get("_pb") or {}
+            # A preview run (the path at one speed, no pauses) leaves the gimbals alone:
+            # its clock no longer matches their frames.
+            out.append(({} if rp.get("preview") else rp, pb))
     return out
 
 

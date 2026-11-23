@@ -208,6 +208,56 @@ HOLD_LIN_MPS = 0.05
 HOLD_REACH_M = 0.85
 
 
+# Preview upload (Preview button): the baked path at one tool speed, no pauses.
+PREVIEW_MPS = 0.1
+PREVIEW_JOINT_FRACTION = 0.3   # a hop that mostly turns: at most this share of each joint's top speed
+PREVIEW_STILL_M = 0.0005       # a hop shorter than this, with joints turning less than
+PREVIEW_STILL_DEG = 0.05       # this, is a pause (a dwell): dropped
+
+
+def set_preview_mps(mps):
+    global PREVIEW_MPS
+    try:
+        PREVIEW_MPS = min(1.0, max(0.005, float(mps)))
+    except Exception:
+        return PREVIEW_MPS
+    return PREVIEW_MPS
+
+
+def preview_samples(samples, mps=None):
+    """The path's samples re-timed for a preview run: pauses (dwells) dropped,
+    the tool moving at `mps` along the path; a hop that mostly turns the tool
+    takes as long as its joints need at PREVIEW_JOINT_FRACTION of their top
+    speed. Returns [{t, q}]."""
+    v = max(0.005, float(mps or PREVIEW_MPS))
+    qs = [np.asarray(s["q"], dtype=float).reshape(-1)[:6] for s in samples if s.get("q") is not None]
+    if len(qs) < 2:
+        return []
+    model = robot_ik if robot_ik is not None else robot_sim
+    pts = []
+    with _ik_lock:
+        saved = np.asarray(model.angle_vector(), dtype=float).copy()
+        try:
+            for q in qs:
+                _set_q(model, q)
+                pts.append(np.asarray(_ee_frame(model)[0], dtype=float).reshape(3))
+        finally:
+            model.angle_vector(saved)
+    vmax = np.radians(np.array(list(AUBO_I5_MAX_VEL_DEG.values())[:6], dtype=float)) * PREVIEW_JOINT_FRACTION
+    out = [{"t": 0.0, "q": [float(x) for x in qs[0]]}]
+    t = 0.0
+    last_q, last_p = qs[0], pts[0]
+    for q, p in zip(qs[1:], pts[1:]):
+        d = float(np.linalg.norm(p - last_p))
+        dq = np.abs(q - last_q)
+        if d < PREVIEW_STILL_M and float(np.degrees(np.max(dq))) < PREVIEW_STILL_DEG:
+            continue  # a pause on the timeline: the preview goes on
+        t += max(d / v, float(np.max(dq / vmax)), 0.004)
+        out.append({"t": round(t, 4), "q": [float(x) for x in q]})
+        last_q, last_p = q, p
+    return out if len(out) >= 2 else []
+
+
 def set_hold_lin_mps(mps):
     global HOLD_LIN_MPS
     try:
@@ -3459,8 +3509,11 @@ def drop_uploaded_buffer():
             _rp["phase"] = ""
 
 
-def upload_real_path(loops=0, delay=0.0):
-    """Plan + write type-2 buffer only. Does not arm or movePathBuffer."""
+def upload_real_path(loops=0, delay=0.0, preview=False):
+    """Plan + write type-2 buffer only. Does not arm or movePathBuffer.
+    preview: the path at the preview speed without its pauses (preview_samples),
+    through the path buffer (never Live), without camera recording or gimbal
+    moves."""
     global _halt, _rp_gen
     _halt = False
     _rp_gen += 1
@@ -3470,6 +3523,10 @@ def upload_real_path(loops=0, delay=0.0):
         print("real path: not runnable")
         return False
     samples = _path_samples()
+    if preview:
+        samples = preview_samples(samples)
+        print("real path: preview at %.3f m/s, %.1f s" % (PREVIEW_MPS, float(samples[-1]["t"]) if samples else 0.0))
+    _rp["preview"] = bool(preview)
     if len(samples) < 2:
         print("real path: not enough samples")
         return False
@@ -3492,10 +3549,12 @@ def upload_real_path(loops=0, delay=0.0):
             preroll = float(_wp.rec_preroll_s() or 0.0)
     except Exception:
         preroll = 0.0
+    if preview:
+        hold = preroll = 0.0  # no camera recording in a preview
     _rp["path_end"] = path_end
     _rp["preroll"] = preroll
     _rp["motion_started"] = False
-    _rp["t_end"] = max(path_end + preroll, hold, _gimbal_end() + preroll)
+    _rp["t_end"] = path_end if preview else max(path_end + preroll, hold, _gimbal_end() + preroll)
     _rp["t"] = 0.0
     _rp["active"] = False
     _rp["paused"] = False
@@ -3519,7 +3578,7 @@ def upload_real_path(loops=0, delay=0.0):
         # switch is saved in the project, and a plain path in such a project was
         # streamed by the app (trackJoint) instead of the controller's own path
         # buffer (grinding on the arm).
-        _rp["live"] = bool(live_aim.enabled()) and bool(live_aim.span_specs())
+        _rp["live"] = bool(live_aim.enabled()) and bool(live_aim.span_specs()) and not preview
         if live_aim.enabled() and not _rp["live"]:
             print("real run: Live is on but the path has no Look At spans: using the controller's path buffer")
     except Exception:
@@ -3994,6 +4053,8 @@ def real_path_status():
         "ik_ok": ik_allowed(),
         "live": _live_status("real") if _rp.get("live") else None,
         "mode": _rp.get("mode") or "",
+        "preview": bool(_rp.get("preview")),
+        "preview_mps": float(PREVIEW_MPS),
     }
 
 
@@ -4316,6 +4377,42 @@ def apply_selected_ik(ik):
     _draw_sim_dir(pos)
     _move_cursor_children()
     return True
+
+
+def level_sim_cursor():
+    """Level the end effector: the Sim Arm Cursor keeps its place and the way it
+    points (local +z), turned about that axis until its side (local +x) is
+    horizontal, the smaller turn of the two; the sim arm follows by IK. Pointing
+    straight up or down there is no horizon to level: unchanged.
+    Returns {ok, roll_deg} (the turn made) or {ok: False, error}."""
+    if robot_sim is None:
+        return {"ok": False, "error": "no sim arm"}
+    pos, wxyz = get_sim_cursor_pose()
+    if pos is None or wxyz is None:
+        return {"ok": False, "error": "no Sim Arm Cursor"}
+    Rm = R.from_quat(wxyz_to_xyzw(wxyz)).as_matrix()
+    f, x = Rm[:, 2], Rm[:, 0]
+    up = np.array([0.0, 0.0, 1.0])
+    side = np.cross(f, up)
+    n = float(np.linalg.norm(side))
+    if n < 0.02:
+        return {"ok": False, "error": "the end effector points straight up or down: nothing to level"}
+    side = side / n
+    if float(side @ x) < 0:
+        side = -side  # the smaller of the two turns
+    y = np.cross(f, side)
+    Rn = np.column_stack([side, y, f])
+    roll = float(np.degrees(np.arccos(np.clip(float(side @ x), -1.0, 1.0))))
+    xyzw = R.from_matrix(Rn).as_quat()
+    new_wxyz = np.array([xyzw[3], xyzw[0], xyzw[1], xyzw[2]], dtype=float)
+    _set_sim_heading(new_wxyz)
+    if _cursor_sim is not None:
+        _cursor_sim.position = tuple(float(v) for v in pos)
+    _place_sim_gizmo(pos)
+    _ik_sim_cursor()
+    _draw_sim_dir(pos)
+    _move_cursor_children()
+    return {"ok": True, "roll_deg": round(roll, 2)}
 
 
 def apply_selected_q(q):

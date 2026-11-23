@@ -53,6 +53,7 @@ SETTINGS_DEFAULT = {
     "robot_model": "aubo_i5",
     "dev_mode": False,
     "hold_lin_mps": 0.05,
+    "preview_mps": 0.1,
     "ik_pref": "backup",
     "robot_models": [
         {"id": "aubo_i5", "name": "aubo i5"},
@@ -274,6 +275,11 @@ def apply_settings(data):
     if arms.is_default():
         # settings.json holds the default arm's limits; added arms keep their own.
         _apply_joint_limits(data.get("joint_vel_deg"), data.get("joint_acc_deg"))
+    if "preview_mps" in data and hasattr(rr, "set_preview_mps"):
+        try:
+            rr.set_preview_mps(data.get("preview_mps"))
+        except Exception:
+            pass
     if "hold_lin_mps" in data and hasattr(rr, "set_hold_lin_mps"):
         try:
             rr.set_hold_lin_mps(data.get("hold_lin_mps"))
@@ -1099,9 +1105,10 @@ def api_real_upload():
             # The UI sends "repeat" (same field Simulate reads).
             loops=data.get("loops", data.get("repeat")) or 0,
             delay=data.get("delay") or 0.0,
+            preview=bool(data.get("preview")),
         ))
     ok = any(r for _aid, r in _each_arm(_up))
-    if not ok and _solo_playable():
+    if not ok and _solo_playable() and not data.get("preview"):
         # Gimbal-only timeline: "upload" sends the gimbals to their initial pose.
         ok = wp.gimbal.solo_upload(data.get("loops", data.get("repeat")) or 0, data.get("delay") or 0.0)
         if not ok:
@@ -1493,6 +1500,17 @@ def api_move_release():
     return jsonify({"ok": True})
 
 
+@app.route("/api/level_ee", methods=["POST"])
+def api_level_ee():
+    """The button right of Move: level the end effector (the Sim Arm Cursor's
+    horizon), then Move takes the real arm there."""
+    if rr.edits_locked():
+        return jsonify({"ok": False, "error": "edits are locked while the robot runs"})
+    out = rr.level_sim_cursor()
+    _status_dirty.set()
+    return jsonify(out)
+
+
 @app.route("/api/sim_go", methods=["POST"])
 def api_sim_go():
     if hasattr(rr, "start_goto_path_start"):
@@ -1566,9 +1584,24 @@ def api_saved_paths():
         rec = wp.capture_saved_path(data.get("name")) if hasattr(wp, "capture_saved_path") else None
         if rec is None:
             return jsonify({"ok": False, "error": "no waypoints to save", "paths": list(getattr(wp, "saved_paths", None) or [])})
+        # Its video hint: the baked motion replayed on the sim arm and recorded
+        # from the 3D view (none when the path isn't baked as it is now).
+        try:
+            import path_preview
+            if bake.is_sim_playable():
+                path_preview.record(rec["id"], bake.padded_timed_joints())
+            else:
+                path_preview.record(rec["id"], None)
+        except Exception as e:
+            print("path preview failed to start:", e)
     elif request.method == "POST" and act in ("delete", "remove"):
         if hasattr(wp, "delete_saved_path"):
-            wp.delete_saved_path(data.get("id"))
+            if wp.delete_saved_path(data.get("id")) is not False:
+                try:
+                    import path_preview
+                    path_preview.delete(data.get("id"))
+                except Exception as e:
+                    print("path preview delete failed:", e)
     elif request.method == "POST" and act == "rename":
         if hasattr(wp, "rename_saved_path"):
             rec = wp.rename_saved_path(data.get("id"), data.get("name"))
@@ -1588,6 +1621,22 @@ def api_saved_paths():
     elif request.method == "POST" and act == "select":
         wp.selected_path_id = data.get("id")
     return jsonify({"ok": True, "path": rec, "paths": list(getattr(wp, "saved_paths", None) or []), "selected": getattr(wp, "selected_path_id", None)})
+
+
+@app.route("/api/path_preview", methods=["GET"])
+def api_path_preview():
+    """A saved path's video hint: ?id=<path id> sends its GIF (404 when there is
+    none); &status=1 says whether it exists or is still being recorded."""
+    import path_preview
+    pid = str(request.args.get("id") or "")
+    if request.args.get("status"):
+        return jsonify({"ok": True, **path_preview.status(pid)})
+    f = path_preview.path_file(pid)
+    if not f.is_file():
+        return jsonify({"ok": False, "error": "no preview"}), 404
+    resp = send_file(str(f), mimetype="image/gif")
+    resp.headers["Cache-Control"] = "no-store"
+    return resp
 
 
 @app.route("/api/sim_poses", methods=["GET", "POST"])

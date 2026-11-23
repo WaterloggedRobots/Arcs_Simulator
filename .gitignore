@@ -13,3 +13,4 @@ user_files/gimbal_models/*.orig
 user_files/gimbal_models/calibrations/
 # Autosave (webui._autosave_loop)
 backend/state/temp.json
+user_files/path_previews/

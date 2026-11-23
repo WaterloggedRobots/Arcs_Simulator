@@ -1441,7 +1441,8 @@ def _real_playing():
     try:
         import robot_runtime as rr
         st = getattr(rr, "_rp", None) or {}
-        return bool(st.get("active") and st.get("armed"))
+        # A preview run (constant speed, no pauses) records nothing.
+        return bool(st.get("active") and st.get("armed") and not st.get("preview"))
     except Exception:
         return False
 

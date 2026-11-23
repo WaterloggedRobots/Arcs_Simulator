@@ -333,6 +333,10 @@
     .side-act #moveRobotPose { width: 100%; margin: 0; }
     .side-act .pose-row, .side-act .bake-row { margin: 0 0 0; }
     .side-act .bake-row { margin-bottom: 0; }
+    .move-row { display: flex; gap: 8px; align-items: stretch; }
+    .move-row #moveRobotPose { flex: 1; margin: 0; }
+    .move-row #levelEe { flex: none; aspect-ratio: 1 / 1; height: auto; margin: 0; padding: 0; display: inline-flex; align-items: center; justify-content: center; }
+    .move-row #levelEe svg { width: 16px; height: 16px; }
     .bake-row, .play-row {
       display: flex; gap: 8px; margin-bottom: 4px;
     }
@@ -451,6 +455,12 @@
       align-items: center;
     }
     .props .row.rot-line[hidden] { display: none !important; }
+    .path-tip { position: fixed; z-index: 60; pointer-events: none; background: #16171c; border: 1px solid #3a3b44; border-radius: 8px; padding: 6px; box-shadow: 0 6px 18px rgba(0,0,0,0.45); }
+    .path-tip[hidden] { display: none; }
+    .path-tip-name { font-size: 11px; color: #c8c9cf; margin: 0 0 4px; }
+    .path-tip img { display: block; width: 320px; height: 200px; border-radius: 4px; background: #0f1013; }
+    .path-tip img[hidden], .path-tip-msg[hidden] { display: none; }
+    .path-tip-msg { width: 320px; height: 60px; display: flex; align-items: center; justify-content: center; font-size: 12px; color: #8a8a92; }
     .props .row.triple.has-reset { grid-template-columns: 22px minmax(0,1fr) 22px minmax(0,1fr) 22px minmax(0,1fr) 24px; }
     .props .row.rot-line.triple.has-reset { grid-template-columns: 22px minmax(0,1fr) 22px minmax(0,1fr) 22px minmax(0,1fr) 24px; }
     .props .row.rot-line.quad.has-reset { grid-template-columns: 16px minmax(0,1fr) 16px minmax(0,1fr) 16px minmax(0,1fr) 16px minmax(0,1fr) 24px; }
@@ -1670,7 +1680,10 @@
       <div class="side-acts">
         <div class="side-act move-block" style="transform:translateY(5px)">
           <label class="field">Move Robot to Pose:</label>
-          <button type="button" id="moveRobotPose" class="bake" disabled>Move</button>
+          <div class="move-row">
+            <button type="button" id="moveRobotPose" class="bake" disabled>Move</button>
+            <button type="button" id="levelEe" class="bake" title="Auto level: turn the end effector (Sim Arm Cursor) about the way it points so its horizon is level; Move then takes the real arm there" aria-label="Auto level the end effector"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v5h-5"/></svg></button>
+          </div>
         </div>
       </div>
       <div class="side-act bake-block">
@@ -1685,6 +1698,7 @@
       <div id="playRow" class="play-row">
         <button id="simulate" class="play" disabled>Simulate</button>
         <button id="uploadReal" class="real" disabled>Upload</button>
+        <button id="previewReal" class="real preview" disabled title="Upload a preview of the path: the whole path at the Preview speed (Preferences > Robot Settings), without its pauses; no camera recording, gimbals stay still">Preview</button>
         <button id="runReal" class="real move" disabled>Move</button>
         <button id="clearUpload" class="stop" title="Clear the uploaded path: empties the robot's path buffer and cancels the upload" hidden>Clear</button>
         <button id="simToggle" class="play" hidden>Pause</button>
@@ -1878,6 +1892,7 @@
         </div>
       </div>
       <div id="poseTip" class="pose-tip" hidden></div>
+      <div id="pathTip" class="path-tip" hidden><div class="path-tip-name"></div><img alt="" hidden><div class="path-tip-msg" hidden></div></div>
       <div id="hopTip" class="hop-tip" hidden></div>
       <div id="ctrlSettings" class="tr-modal" hidden>
         <div class="ctrl-card">
@@ -2000,6 +2015,8 @@
               <hr style="border:0;border-top:1px solid #2a2b32;margin:12px 0;">
               <label class="field">Move robot to pose linear speed (m/s)</label>
               <input id="holdLinMps" type="number" min="0.001" step="0.001" value="0.05" />
+              <label class="field">Preview speed (m/s)</label>
+              <input id="previewMps" type="number" min="0.005" max="1" step="0.01" value="0.1" title="Speed of the tool for the Preview button: the whole path at this one speed, without its pauses" />
               <hr style="border:0;border-top:1px solid #2a2b32;margin:12px 0;">
               <label class="field">Ghosts on the real side</label>
               <div class="tl-mode advanced" id="realGhostsWrap" title="Show see-through copies of what rides on the Sim Arm Cursor on the Real Arm Cursor (Real Gimbal Cursors always show)">
@@ -2711,6 +2728,8 @@
       // streaming it point by point (only Live Look At on a path with Look At spans).
       const streamed = realState.mode === "stream";
       if (realState.uploading) bits.push(streamed ? "starting the Live stream…" : "uploading buffer…");
+      else if (realState.uploaded && !realState.active && realState.preview) bits.push("preview on controller (" + Number(realState.preview_mps || 0).toFixed(2) + " m/s, no pauses)");
+      else if (realState.active && realState.preview) bits.push("running: preview (" + Number(realState.preview_mps || 0).toFixed(2) + " m/s, no pauses)");
       else if (realState.uploaded && !realState.active) bits.push(streamed ? "streamed by the app (Live Look At)" : "buffer on controller");
       else if (realState.active && streamed) bits.push("running: streamed by the app (Live Look At)");
       else if (realState.uploaded && !realState.armed) bits.push("uploaded — starting");
@@ -2739,6 +2758,8 @@
       const showRun = !playing && uploaded && !!realState.at_start;
       setHidden(simBtn, playing);
       setHidden(upBtn, !showUpload);
+      const pvBtn = document.getElementById("previewReal");
+      setHidden(pvBtn, !showUpload);
       setHidden(realBtn, !(showMove || showRun));
       const clearUp = document.getElementById("clearUpload");
       setHidden(clearUp, !(showMove || showRun));
@@ -2759,6 +2780,9 @@
       if (upBtn) {
         upBtn.textContent = uploading ? "Uploading…" : "Upload";
         upBtn.disabled = uploading || playing || !runnable || bakingBusy || window.__realLinkOn === false || !!(window.__lastBake && window.__lastBake.pending);
+        const pv = document.getElementById("previewReal");
+        // Preview: the arm's own path only (not a gimbal-only timeline).
+        if (pv) pv.disabled = upBtn.disabled || !realState.connected;
       }
       if (showMove) {
         realBtn.textContent = "Move";
@@ -4663,21 +4687,35 @@
     }
     function snapBlockDt(group, dt) {
       const keys = group.keys || [];
-      if (keys.length < 2) return clampGroupDt(group, dt);
+      // A single key with sample frames moving along keeps the old clamp.
+      if (!keys.length || (keys.length < 2 && (group.sms || []).length)) return clampGroupDt(group, dt);
       const t0s = keys.map((rec) => rec.t0);
       const origin = Math.min.apply(null, t0s);
       const dur = Math.max.apply(null, t0s) - origin;
       const moving = new Set(keys.map((rec) => rec.index));
-      const walls = keyframes
-        .filter((kf) => kf.t != null && !moving.has(kf.index))
-        .map((kf) => Number(kf.t))
-        .sort((a, b) => a - b);
+      // Walls: the other keys, and each other placed saved path as one solid block
+      // (a key or path dropped inside it would weave the two together). The block
+      // may land in any gap, so dragging past a key or path reorders them; the
+      // server sorts by time on release and rebuilds the path from there.
+      const blocks = [];
+      const clips = {};
+      const ownClips = new Set(keys.map((rec) => rec.kf && rec.kf.clip_id).filter(Boolean));
+      keyframes.forEach((kf) => {
+        if (kf.t == null || moving.has(kf.index)) return;
+        const t = Number(kf.t);
+        if (kf.clip_id && !ownClips.has(kf.clip_id)) {
+          const c = clips[kf.clip_id] || (clips[kf.clip_id] = { lo: t, hi: t });
+          c.lo = Math.min(c.lo, t); c.hi = Math.max(c.hi, t);
+        } else blocks.push({ lo: t, hi: t });
+      });
+      Object.keys(clips).forEach((k) => blocks.push(clips[k]));
+      blocks.sort((a, b) => a.lo - b.lo);
       const gaps = [{ lo: 0, hi: 1e9 }];
-      walls.forEach((wt) => {
+      blocks.forEach((b) => {
         const last = gaps[gaps.length - 1];
-        if (wt <= last.lo) return;
-        last.hi = Math.min(last.hi, wt - 0.02);
-        gaps.push({ lo: wt + 0.02, hi: 1e9 });
+        if (b.hi + 0.02 <= last.lo) return;
+        last.hi = Math.min(last.hi, b.lo - 0.02);
+        gaps.push({ lo: Math.max(last.lo, b.hi + 0.02), hi: 1e9 });
       });
       const want = Math.max(0, origin + dt);
       let best = null;
@@ -5584,7 +5622,7 @@
         dragKf.moved = true;
       }
       const group = dragGroup || snapshotGroup("key", dragKf.index);
-      let dt = (group.keys.length > 1) ? snapBlockDt(group, t - Number(dragKf.t0)) : clampGroupDt(group, t - Number(dragKf.t0));
+      let dt = snapBlockDt(group, t - Number(dragKf.t0));
       if (!isFinite(dt)) dt = dragKf.legalDt || 0;
       dragKf.legalDt = dt;
       applyGroupDt(group, dt);
@@ -5663,7 +5701,7 @@
         return;
       }
       const group = dragGroup || snapshotGroup("key", dragKf.index);
-      let dt = (group.keys.length > 1) ? snapBlockDt(group, t - Number(dragKf.t0)) : clampGroupDt(group, t - Number(dragKf.t0));
+      let dt = snapBlockDt(group, t - Number(dragKf.t0));
       if (!isFinite(dt)) dt = dragKf.legalDt || 0;
       dragKf.legalDt = dt;
       applyGroupDt(group, dt);
@@ -7248,6 +7286,8 @@
     if (trackTrash) trackTrash.onclick = () => { window.__trackAdded = false; postTrack({ added: false, on: false }); };
     const holdLinEl = document.getElementById("holdLinMps");
     if (holdLinEl) holdLinEl.addEventListener("change", saveCtrlSettings);
+    const previewMpsEl = document.getElementById("previewMps");
+    if (previewMpsEl) previewMpsEl.addEventListener("change", saveCtrlSettings);
     const trackPickBtn = document.getElementById("trackPickBtn");
     if (trackPickBtn) trackPickBtn.onclick = () => postTrack({ pick: true, added: true });
     const trackPrimaryBtn = document.getElementById("trackPrimaryBtn");
@@ -9121,7 +9161,7 @@
       const ikOk = d && d.real && d.real.ik_ok != null ? !!d.real.ik_ok : realOn;
       [
         "addReal", "poseAddReal", "poseFromReal",
-        "uploadReal", "runReal", "pauseReal", "stopReal", "realStop",
+        "uploadReal", "previewReal", "runReal", "pauseReal", "stopReal", "realStop",
         "hideRobotBtn",
       ].forEach((id) => {
         const el = document.getElementById(id);
@@ -9130,7 +9170,7 @@
         const on = realOn || (!!(d && d.gimbal_only_real) && ["uploadReal", "runReal", "realStop"].includes(id));
         el.classList.toggle("off-real", !on);
         // Upload / Run also need a baked, runnable timeline: syncPlayButtons decides those.
-        if (id === "uploadReal" || id === "runReal") return;
+        if (id === "uploadReal" || id === "previewReal" || id === "runReal") return;
         el.disabled = !on;
       });
       window.__realLinkOn = realOn || !!(d && d.gimbal_only_real);
@@ -9175,6 +9215,8 @@
       if (pr && s && s.path_window_radius != null) pr.value = s.path_window_radius;
       const hl = document.getElementById("holdLinMps");
       if (hl && s && s.hold_lin_mps != null) hl.value = s.hold_lin_mps;
+      const pvm = document.getElementById("previewMps");
+      if (pvm && s && s.preview_mps != null) pvm.value = s.preview_mps;
       if (s && s.live_tuning) fillRtm(s.live_tuning, s.live_tuning_defaults);
       const ikp = document.getElementById("ikPref");
       if (ikp && s && s.ik_pref) ikp.value = s.ik_pref === "always_aubo" ? "always_aubo" : "backup";
@@ -9268,6 +9310,7 @@
         path_window_on: !!pathWinOn,
         auto_sample: !!autoSampleOn,
         hold_lin_mps: Number(document.getElementById("holdLinMps").value || 0.05),
+        preview_mps: Number((document.getElementById("previewMps") || {}).value || 0.1),
         ik_pref: (document.getElementById("ikPref") && document.getElementById("ikPref").value) || "backup",
         grid_spacing: Math.max(0.001, Number(document.getElementById("tlGrid") && document.getElementById("tlGrid").value || gridSpacing || 0.01)),
         snap_to_grid: !!snapToGrid,
@@ -10142,6 +10185,47 @@
       tip.style.left = x + "px";
       tip.style.top = y + "px";
     }
+    // Bookmarks: the saved path's video hint while the pointer is over its row.
+    (function setupPathTip() {
+      const list = document.getElementById("hierPaths");
+      const tip = document.getElementById("pathTip");
+      if (!list || !tip) return;
+      const img = tip.querySelector("img");
+      const msg = tip.querySelector(".path-tip-msg");
+      const nameEl = tip.querySelector(".path-tip-name");
+      let cur = null;
+      const place = (ev) => {
+        const w = 334, h = tip.offsetHeight || 230;
+        let x = (ev.clientX || 0) + 16, y = (ev.clientY || 0) + 14;
+        if (x + w > window.innerWidth - 8) x = Math.max(8, (ev.clientX || 0) - w - 16);
+        if (y + h > window.innerHeight - 8) y = Math.max(8, window.innerHeight - h - 8);
+        tip.style.left = x + "px"; tip.style.top = y + "px";
+      };
+      const say = (text) => { img.hidden = true; msg.hidden = false; msg.textContent = text; };
+      list.addEventListener("mouseover", (ev) => {
+        const row = ev.target.closest("[data-pathid]");
+        if (!row) return;
+        const pid = row.getAttribute("data-pathid");
+        if (cur === pid) return;
+        cur = pid;
+        nameEl.textContent = (row.textContent || "").trim();
+        say("Loading preview…");
+        tip.hidden = false;
+        place(ev);
+        fetch("/api/path_preview?status=1&id=" + encodeURIComponent(pid)).then((r) => r.json()).then((st) => {
+          if (cur !== pid) return;
+          if (st && st.has) {
+            img.onload = () => { if (cur === pid) { msg.hidden = true; img.hidden = false; } };
+            img.onerror = () => { if (cur === pid) say("No preview available"); };
+            img.src = "/api/path_preview?id=" + encodeURIComponent(pid) + "&t=" + Date.now();
+          } else if (st && st.state === "recording") say("Recording the preview…");
+          else say("No preview available");
+        }).catch(() => { if (cur === pid) say("No preview available"); });
+      });
+      list.addEventListener("mousemove", (ev) => { if (!tip.hidden) place(ev); });
+      list.addEventListener("mouseleave", () => { cur = null; tip.hidden = true; img.removeAttribute("src"); });
+      list.addEventListener("dragstart", () => { cur = null; tip.hidden = true; });
+    })();
     function hidePoseTip() {
       const tip = document.getElementById("poseTip");
       if (tip) tip.hidden = true;
@@ -10411,6 +10495,18 @@
         refresh();
       });
     };
+    (function setupLevelEe() {
+      const b = document.getElementById("levelEe");
+      if (!b) return;
+      b.addEventListener("click", () => {
+        if (lockEdits) { statusEl.textContent = "Stop Simulate / the run before levelling"; return; }
+        fetch("/api/level_ee", { method: "POST" }).then((r) => r.json()).then((d) => {
+          statusEl.textContent = d && d.ok
+            ? (d.roll_deg > 0.05 ? "End effector levelled (turned " + Number(d.roll_deg).toFixed(1) + "°)" : "End effector already level")
+            : "Level: " + ((d && d.error) || "failed");
+        }).catch((e) => { statusEl.textContent = "Level failed: " + e; }).then(() => setTimeout(refresh, 100));
+      });
+    })();
     (function setupClearUpload() {
       // After Upload, before Run: empty the robot's path buffer and cancel the
       // upload (the same as Stop: the buffer is aborted and freed).
@@ -10431,22 +10527,30 @@
       let goingToStart = false;
       let releasedAt = 0;
       const RUN_GAP_MS = 400;
+      const doUpload = (preview) => {
+        fetch("/api/real/upload", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(Object.assign(playLoopOpts(), preview ? { preview: true } : {})),
+        }).then(async (r) => {
+          const d = await r.json().catch(() => ({}));
+          if (d.real) realState = mergeState(realState, d.real);
+          if (!d.ok) statusEl.textContent = (preview ? "Preview" : "Upload") + " failed: " + (d.error || "not started");
+          syncPlayButtons();
+          refresh();
+        });
+      };
       if (upBtn) {
         upBtn.addEventListener("click", () => {
           if (upBtn.disabled) return;
-          fetch("/api/real/upload", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(playLoopOpts()),
-          }).then(async (r) => {
-            const d = await r.json().catch(() => ({}));
-            if (d.real) realState = mergeState(realState, d.real);
-            if (!d.ok) statusEl.textContent = "Upload failed: " + (d.error || "not started");
-            syncPlayButtons();
-            refresh();
-          });
+          doUpload(false);
         });
       }
+      const pvBtn = document.getElementById("previewReal");
+      if (pvBtn) pvBtn.addEventListener("click", () => {
+        if (pvBtn.disabled) return;
+        doUpload(true);
+      });
       btn.addEventListener("pointerdown", (e) => {
         if (btn.disabled || realState.active) return;
         if (!realState.at_start) {
