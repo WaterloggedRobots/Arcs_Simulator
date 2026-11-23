@@ -118,12 +118,50 @@ def clean_item(rec):
     sc = np.maximum(sc, MIN_SIZE)
     if shape == "sphere":
         sc = np.full(3, float(np.max(sc)))
-    return {
+    out = {
         "shape": shape,
         "pos": [float(v) for v in _vec(rec.get("pos"), 3, [0, 0, 0])],
         "wxyz": [float(v) for v in _unit_q(rec.get("wxyz"))],
         "scale": [float(v) for v in sc],
     }
+    ref = rec.get("ref")
+    if ref is not None:
+        r = np.abs(_vec(ref, 3, [1, 1, 1]))
+        if np.all(r > 1e-9):
+            out["ref"] = [float(v) for v in r]
+    return out
+
+
+def _obj_scale(obj):
+    return np.maximum(np.abs(_vec((obj or {}).get("scale"), 3, [1, 1, 1])), 1e-9)
+
+
+def _effective(obj, it):
+    """The box as it is now: its size and offset stretched by the object's
+    scale since the box was made or last edited ("ref"). Boxes kept their size
+    when the object was scaled, so a scaled-up obstacle had a small collider
+    deep inside it and the arm went through. A box without "ref" (older
+    projects) takes the object's scale now, so it doesn't change."""
+    s = _obj_scale(obj)
+    ref = it.get("ref")
+    if ref is None:
+        it["ref"] = [float(v) for v in s]
+        ratio = np.ones(3)
+    else:
+        ratio = s / np.maximum(np.abs(_vec(ref, 3, [1, 1, 1])), 1e-9)
+    sc = np.abs(_vec(it.get("scale"), 3, [0.1] * 3)) * ratio
+    if it.get("shape") == "sphere":
+        sc = np.full(3, float(np.max(sc)))
+    pos = _vec(it.get("pos"), 3, [0, 0, 0]) * ratio
+    return pos, sc
+
+
+def _effective_item(obj, it):
+    pos, sc = _effective(obj, it)
+    e = dict(it)
+    e["pos"] = [float(v) for v in pos]
+    e["scale"] = [float(v) for v in sc]
+    return e
 
 
 def clean_collider(rec):
@@ -192,6 +230,9 @@ def collider_status(owner):
         return {"added": False, "enabled": False}
     gim = _gimbal_of(owner) is not None
     out = clean_sim_collider(rec) if (owner == "sim" or gim) else clean_collider(rec)
+    if not (owner == "sim" or gim):
+        obj0 = _sv()._find_object(owner)
+        out["items"] = [_effective_item(obj0, it) for it in (rec.get("items") or [])]
     out["added"] = True
     # Model-shaped like the robot's: no boxes to edit, a margin.
     out["robot"] = owner == "sim" or gim
@@ -231,6 +272,7 @@ def default_item(obj):
             item["scale"] = [float(x) for x in 0.1 * sc]
     except Exception as e:
         print("collider default size failed", e)
+    item["ref"] = [float(v) for v in sc]
     return clean_item(item)
 
 
@@ -310,7 +352,11 @@ def update_collider(owner, act="update", enabled=None, stop=None, margin=None,
             if act == "remove_item":
                 items.pop(i)
             else:
-                it = items[i]
+                obj = _sv()._find_object(owner)
+                # The panel shows (and edits) the box as it is now: re-base it on the
+                # object's current scale first.
+                it = _effective_item(obj, items[i])
+                it["ref"] = [float(v) for v in _obj_scale(obj)]
                 if shape is not None:
                     new_shape = str(shape).lower()
                     if new_shape == "sphere" and it.get("shape") != "sphere":
@@ -365,7 +411,9 @@ def _object_shapes(owner, rec):
     if pose is None:
         return []
     out = []
+    obj = _sv()._find_object(owner)
     for it in rec.get("items") or []:
+        it = _effective_item(obj, it)
         c, Rm, _q = _item_world(pose[0], pose[1], it)
         sc = np.abs(_vec(it.get("scale"), 3, [0.1] * 3))
         if it.get("shape") == "sphere":
@@ -476,6 +524,14 @@ def _gimbal_shapes(g, rec):
 
 
 def _owner_shapes(owner):
+    aid = _arm_of_key(owner)
+    if aid is not None:
+        A = _arms()
+        with A.using(aid):
+            rec = getattr(wp, "sim_collider", None)
+            if not rec or not rec.get("enabled", True):
+                return []
+            return _robot_shapes(rec)
     rec = get_collider(owner)
     if not rec or not rec.get("enabled", True):
         return []
@@ -553,10 +609,53 @@ def shapes_touch(a, b):
     return False
 
 
-def _owners():
+# Every arm's robot collider in the contact test: "arm:<aid>" (the UI's "sim"
+# is only the arm loaded now, and only its robot was tested).
+def _arms():
+    import arms
+    return arms
+
+
+def _arm_key(aid):
+    return "arm:%s" % aid
+
+
+def _arm_of_key(owner):
+    o = str(owner or "")
+    return o[4:] if o.startswith("arm:") else None
+
+
+def _robot_owner_keys():
     out = []
-    if getattr(wp, "sim_collider", None):
-        out.append("sim")
+    try:
+        A = _arms()
+        for aid in A.each():
+            with A.using(aid):
+                if getattr(wp, "sim_collider", None):
+                    out.append(_arm_key(aid))
+    except Exception:
+        if getattr(wp, "sim_collider", None):
+            out.append("sim")
+    return out
+
+
+def _as_arm_key(owner):
+    """"sim" / an arm's cursor or base id -> its "arm:<aid>" key (else owner)."""
+    o = str(owner or "")
+    try:
+        A = _arms()
+        if o == "sim":
+            return _arm_key(A.current())
+        base, aid = A.split_id(o)
+        if base in ("sim_bot", "sim_cursor") and aid is not None:
+            return _arm_key(aid)
+    except Exception:
+        pass
+    return o
+
+
+def _owners():
+    out = list(_robot_owner_keys())
     for obj in getattr(wp, "scene_objects", None) or []:
         if obj.get("collider"):
             out.append(str(obj.get("id")))
@@ -573,7 +672,14 @@ def _ignored_parent(owner):
         return None
     seen = set()
     while obj is not None:
-        pid = _norm_owner(obj.get("parent_id"))
+        raw = obj.get("parent_id")
+        ak = _as_arm_key(raw)
+        if _arm_of_key(ak) is not None:
+            # On an arm's cursor (or base): that arm's robot, if it has a collider.
+            A = _arms()
+            with A.using(_arm_of_key(ak)):
+                return ak if getattr(wp, "sim_collider", None) else None
+        pid = _norm_owner(raw)
         if not pid or pid in seen:
             return None
         seen.add(pid)
@@ -635,6 +741,17 @@ def _robot_handles():
 def _tint(owner):
     if owner in _tinted:
         return
+    aid = _arm_of_key(owner)
+    if aid is not None:
+        A = _arms()
+        with A.using(aid):
+            for h in _robot_handles():
+                try:
+                    h.color = HIT_RGB
+                except Exception:
+                    pass
+        _tinted[owner] = True
+        return
     if owner == "sim":
         for h in _robot_handles():
             try:
@@ -667,6 +784,17 @@ def _untint(owner):
     base = _tinted.pop(owner, None)
     if base is None:
         return
+    aid = _arm_of_key(owner)
+    if aid is not None:
+        A = _arms()
+        with A.using(aid):
+            rgb = tuple(getattr(_rr(), "SIM_RGB", (90, 150, 230)))
+            for h in _robot_handles():
+                try:
+                    h.color = rgb
+                except Exception:
+                    pass
+        return
     if owner == "sim":
         rgb = tuple(getattr(_rr(), "SIM_RGB", (90, 150, 230)))
         for h in _robot_handles():
@@ -698,6 +826,12 @@ def _clear_hits():
 
 
 def _owner_name(owner):
+    aid = _arm_of_key(owner)
+    if aid is not None:
+        try:
+            return _arms().name_of(aid) or "Aubo Arm"
+        except Exception:
+            return "Aubo Arm"
     if owner == "sim":
         try:
             import arms
@@ -711,12 +845,71 @@ def _owner_name(owner):
     return str((obj or {}).get("name") or owner)
 
 
+def _sim_state():
+    """(playing, paused) of the whole Simulate: any arm's playback, or a
+    gimbal / animation-only timeline on its own clock (which used to be
+    left out: the check ran only for the arm loaded now)."""
+    rr = _rr()
+    active = paused = False
+    try:
+        A = _arms()
+        for aid in A.each():
+            with A.using(aid):
+                pb = getattr(rr, "_pb", {}) or {}
+                if pb.get("active"):
+                    active = True
+                    paused = paused or bool(pb.get("paused"))
+    except Exception:
+        pb = getattr(rr, "_pb", {}) or {}
+        active, paused = bool(pb.get("active")), bool(pb.get("paused"))
+    if not active:
+        try:
+            so = _gimbal_mod().solo_status("sim") or {}
+            if so.get("active"):
+                active, paused = True, bool(so.get("paused"))
+        except Exception:
+            pass
+    return active, paused
+
+
+def _pause_sim():
+    """Pause the whole Simulate (every playing arm, or the solo clock)."""
+    rr = _rr()
+    done = False
+    try:
+        A = _arms()
+        for aid in A.each():
+            with A.using(aid):
+                pb = getattr(rr, "_pb", {}) or {}
+                if pb.get("active") and not pb.get("paused"):
+                    rr.toggle_sim_pause()
+                    done = True
+    except Exception:
+        pass
+    if not done:
+        try:
+            g = _gimbal_mod()
+            so = g.solo_status("sim") or {}
+            if so.get("active") and not so.get("paused"):
+                g.solo_pause()
+        except Exception:
+            pass
+
+
+def _stops(owner):
+    aid = _arm_of_key(owner)
+    if aid is not None:
+        A = _arms()
+        with A.using(aid):
+            return bool((getattr(wp, "sim_collider", None) or {}).get("stop"))
+    return bool((get_collider(owner) or {}).get("stop"))
+
+
 @_locked
 def tick_collisions():
     """Viewer-loop tick: test colliders while a simulation runs or is paused."""
-    rr = _rr()
-    pb = getattr(rr, "_pb", {}) or {}
-    if not pb.get("active"):
+    active, paused = _sim_state()
+    if not active:
         if _tinted or _contacts:
             _clear_hits()
         _status["paused_by"] = None
@@ -737,14 +930,20 @@ def tick_collisions():
     new = pairs - _contacts
     _contacts.clear()
     _contacts.update(pairs)
-    _status["hits"] = sorted(hits)
+    shown = set(hits)
+    try:
+        if _arm_key(_arms().current()) in hits:
+            shown.add("sim")  # the Collider panel of the arm loaded now
+    except Exception:
+        pass
+    _status["hits"] = sorted(shown)
     _status["pairs"] = [sorted(_owner_name(o) for o in p) for p in pairs]
     # Pause on a new contact only, so Resume plays on while the same two
     # stay touching instead of pausing again straight away.
-    if new and not pb.get("paused"):
+    if new and not paused:
         for p in new:
-            if any((get_collider(o) or {}).get("stop") for o in p):
-                rr.toggle_sim_pause()
+            if any(_stops(o) for o in p):
+                _pause_sim()
                 _status["paused_by"] = sorted(_owner_name(o) for o in p)
                 _status["pause_seq"] += 1
                 print("collision: paused on", _status["paused_by"])
@@ -805,7 +1004,8 @@ def _viz_sig(owner):
     g = _gimbal_of(owner)
     if g is not None:
         return ("gimbal", round(float(rec.get("margin") or 0.0), 6), id(g.get("_model_used")))
-    return tuple((it.get("shape"), tuple(np.round(it.get("scale"), 6))) for it in rec.get("items") or [])
+    obj = _sv()._find_object(owner)
+    return tuple((it.get("shape"), tuple(np.round(_effective(obj, it)[1], 6))) for it in rec.get("items") or [])
 
 
 def _add_lines(name, segs):
@@ -836,8 +1036,9 @@ def _make_viz(owner):
                 segs = _sphere_edges(s["r"]) if s["t"] == "sphere" else _box_edges(s["h"])
                 handles.append((_add_lines("%s/g%d" % (base, k), segs), "shape", k))
         else:
+            obj = _sv()._find_object(owner)
             for k, it in enumerate(rec.get("items") or []):
-                sc = np.abs(_vec(it.get("scale"), 3, [0.1] * 3))
+                sc = _effective(obj, it)[1]
                 segs = _sphere_edges(0.5 * float(np.max(sc))) if it.get("shape") == "sphere" else _box_edges(0.5 * sc)
                 handles.append((_add_lines("%s/c%d" % (base, k), segs), "item", k))
     except Exception as e:
@@ -859,7 +1060,8 @@ def _pose_key(owner):
         if pose is None:
             return None
         # Item edits move outlines too, not just the owner.
-        items = tuple((tuple(it.get("pos") or ()), tuple(it.get("wxyz") or ()))
+        obj = _sv()._find_object(owner)
+        items = tuple((tuple(np.round(_effective(obj, it)[0], 6)), tuple(it.get("wxyz") or ()))
                       for it in (get_collider(owner) or {}).get("items") or [])
         return tuple(np.round(np.concatenate(pose), 6)), items
     except Exception:
@@ -901,10 +1103,11 @@ def _place_viz(owner, v):
     if pose is None:
         return
     items = rec.get("items") or []
+    obj = _sv()._find_object(owner)
     for h, _kind, k in v["handles"]:
         if k >= len(items):
             continue
-        c, _Rm, q = _item_world(pose[0], pose[1], items[k])
+        c, _Rm, q = _item_world(pose[0], pose[1], _effective_item(obj, items[k]))
         try:
             h.position = tuple(float(x) for x in c)
             h.wxyz = tuple(float(x) for x in q)
