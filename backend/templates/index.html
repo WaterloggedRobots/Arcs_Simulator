@@ -333,9 +333,10 @@
     .side-act #moveRobotPose { width: 100%; margin: 0; }
     .side-act .pose-row, .side-act .bake-row { margin: 0 0 0; }
     .side-act .bake-row { margin-bottom: 0; }
-    .move-row { display: flex; gap: 8px; align-items: stretch; }
-    .move-row #moveRobotPose { flex: 1; margin: 0; }
-    .move-row #levelEe { flex: none; aspect-ratio: 1 / 1; height: auto; margin: 0; padding: 0; display: inline-flex; align-items: center; justify-content: center; }
+    .move-row { display: flex; gap: 8px; align-items: center; }
+    .move-row #moveRobotPose { flex: 1; min-width: 0; margin: 0; }
+    /* Square: width = the Move button's own height (set by setupLevelEe), so the row keeps Move's height. */
+    .move-row #levelEe { flex: none; width: var(--move-h, 38px); min-width: 0; height: var(--move-h, 38px); margin: 0; padding: 0; display: inline-flex; align-items: center; justify-content: center; }
     .move-row #levelEe svg { width: 16px; height: 16px; }
     .bake-row, .play-row {
       display: flex; gap: 8px; margin-bottom: 4px;
@@ -10498,6 +10499,10 @@
     (function setupLevelEe() {
       const b = document.getElementById("levelEe");
       if (!b) return;
+      const mv = document.getElementById("moveRobotPose");
+      const fit = () => { const h = mv && mv.offsetHeight; if (h) b.style.setProperty("--move-h", h + "px"); };
+      fit();
+      if (mv && window.ResizeObserver) new ResizeObserver(fit).observe(mv);
       b.addEventListener("click", () => {
         if (lockEdits) { statusEl.textContent = "Stop Simulate / the run before levelling"; return; }
         fetch("/api/level_ee", { method: "POST" }).then((r) => r.json()).then((d) => {
