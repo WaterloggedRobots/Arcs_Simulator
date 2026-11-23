@@ -1502,11 +1502,11 @@ def api_move_release():
 
 @app.route("/api/level_ee", methods=["POST"])
 def api_level_ee():
-    """The button right of Move: level the end effector (the Sim Arm Cursor's
-    horizon), then Move takes the real arm there."""
+    """The button right of Move (hold to run, released by /api/move_release):
+    level the real arm's end effector from its reading, flange kept in place."""
     if rr.edits_locked():
-        return jsonify({"ok": False, "error": "edits are locked while the robot runs"})
-    out = rr.level_sim_cursor()
+        return jsonify({"ok": False, "error": "stop Simulate / the run before levelling"})
+    out = rr.level_real_arm()
     _status_dirty.set()
     return jsonify(out)
 

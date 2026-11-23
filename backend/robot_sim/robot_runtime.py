@@ -4379,40 +4379,74 @@ def apply_selected_ik(ik):
     return True
 
 
-def level_sim_cursor():
-    """Level the end effector: the Sim Arm Cursor keeps its place and the way it
-    points (local +z), turned about that axis until its side (local +x) is
-    horizontal, the smaller turn of the two; the sim arm follows by IK. Pointing
-    straight up or down there is no horizon to level: unchanged.
-    Returns {ok, roll_deg} (the turn made) or {ok: False, error}."""
-    if robot_sim is None:
-        return {"ok": False, "error": "no sim arm"}
-    pos, wxyz = get_sim_cursor_pose()
-    if pos is None or wxyz is None:
-        return {"ok": False, "error": "no Sim Arm Cursor"}
+LEVEL_VERTICAL_ERR = "the end effector points straight up or down: nothing to level"
+LEVEL_MAX_JOINT_DEG = 60.0   # a level move bigger than this on any joint is a flip: refused
+
+
+def _levelled(wxyz):
+    """(levelled wxyz, turn in deg): the same pointing axis (local +z), turned
+    about it until local +x is horizontal, the smaller of the two turns.
+    (None, 0) when the axis is within ~1 deg of vertical."""
     Rm = R.from_quat(wxyz_to_xyzw(wxyz)).as_matrix()
     f, x = Rm[:, 2], Rm[:, 0]
-    up = np.array([0.0, 0.0, 1.0])
-    side = np.cross(f, up)
+    side = np.cross(f, np.array([0.0, 0.0, 1.0]))
     n = float(np.linalg.norm(side))
     if n < 0.02:
-        return {"ok": False, "error": "the end effector points straight up or down: nothing to level"}
+        return None, 0.0
     side = side / n
     if float(side @ x) < 0:
-        side = -side  # the smaller of the two turns
-    y = np.cross(f, side)
-    Rn = np.column_stack([side, y, f])
+        side = -side
+    Rn = np.column_stack([side, np.cross(f, side), f])
     roll = float(np.degrees(np.arccos(np.clip(float(side @ x), -1.0, 1.0))))
     xyzw = R.from_matrix(Rn).as_quat()
-    new_wxyz = np.array([xyzw[3], xyzw[0], xyzw[1], xyzw[2]], dtype=float)
-    _set_sim_heading(new_wxyz)
-    if _cursor_sim is not None:
-        _cursor_sim.position = tuple(float(v) for v in pos)
-    _place_sim_gizmo(pos)
-    _ik_sim_cursor()
-    _draw_sim_dir(pos)
-    _move_cursor_children()
-    return {"ok": True, "roll_deg": round(roll, 2)}
+    return np.array([xyzw[3], xyzw[0], xyzw[1], xyzw[2]], dtype=float), roll
+
+
+def level_real_arm():
+    """The auto level button: read the real arm's joints, level its end effector
+    (turned about the way it points, see `_levelled`) with the flange where it
+    is, IK near the current joints, then drive the real arm there like Move
+    (hold to run: the page releases it with /api/move_release).
+    Returns {ok, roll_deg, q_deg} or {ok: False, error}."""
+    if robot is None or not robot_connected() or robot_actual is None:
+        return {"ok": False, "error": "Robot not connected"}
+    try:
+        q_real = _flat(robot.GetJoints(), 6)
+    except Exception as e:
+        return {"ok": False, "error": "could not read the arm: %s" % e}
+    if q_real is None:
+        return {"ok": False, "error": "could not read the arm"}
+    q_real = np.asarray(q_real, dtype=float)
+    robot_actual.angle_vector(q_real)  # the viewer mirrors the same reading
+    pos, wxyz = _cursor_pose_from_ee(robot_actual, "real")
+    new_wxyz, roll = _levelled(wxyz)
+    if new_wxyz is None:
+        return {"ok": False, "error": LEVEL_VERTICAL_ERR}
+    ee_pos, _ = _ee_from_cursor(pos, wxyz, "real")  # the flange stays here
+    if roll < 0.05:
+        return {"ok": True, "roll_deg": round(roll, 2), "moved": False}
+    pose = aubo_pose_from_viewer(ee_pos, new_wxyz)
+    q = _ik_to_xyzrpy(pose, seed=q_real)
+    if q is None:  # the controller's IK failed: the app's own, from the reading
+        try:
+            q = solve_backup_ik(ee_pos, new_wxyz, q_real, quiet=True, precise=True)
+        except TypeError:
+            q = solve_backup_ik(ee_pos, new_wxyz, q_real)
+    if q is None:
+        return {"ok": False, "error": "no IK for the levelled pose"}
+    try:
+        import path_bake
+        q = path_bake._unwrap_toward(q, q_real)
+    except Exception:
+        q = np.asarray(q, dtype=float).reshape(-1)[:6]
+    step = np.degrees(np.abs(np.asarray(q, dtype=float) - q_real))
+    if float(step.max()) > LEVEL_MAX_JOINT_DEG:
+        return {"ok": False, "error": "levelling needs J%d to turn %.0f deg: refused" % (int(step.argmax()) + 1, float(step.max()))}
+    q = [float(v) for v in q]
+    if not start_hold_move(q=q, mode="fk"):
+        return {"ok": False, "error": "the move did not start"}
+    return {"ok": True, "roll_deg": round(roll, 2), "moved": True,
+            "q_deg": [round(float(v), 2) for v in np.degrees(q)]}
 
 
 def apply_selected_q(q):

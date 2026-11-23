@@ -1683,7 +1683,7 @@
           <label class="field">Move Robot to Pose:</label>
           <div class="move-row">
             <button type="button" id="moveRobotPose" class="bake" disabled>Move</button>
-            <button type="button" id="levelEe" class="bake" title="Auto level: turn the end effector (Sim Arm Cursor) about the way it points so its horizon is level; Move then takes the real arm there" aria-label="Auto level the end effector"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v5h-5"/></svg></button>
+            <button type="button" id="levelEe" class="bake" title="Auto level (hold): turns the real arm's end effector about the way it points until its horizon is level, keeping its position" aria-label="Auto level the end effector"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v5h-5"/></svg></button>
           </div>
         </div>
       </div>
@@ -9181,6 +9181,8 @@
         moveBtn.classList.toggle("off-real", !realOn);
         if (!realOn) moveBtn.disabled = true;
       }
+      const lvlBtn = document.getElementById("levelEe");
+      if (lvlBtn) { lvlBtn.disabled = !realOn; lvlBtn.classList.toggle("off-real", !realOn); }
       const bake = document.getElementById("bake");
       // (It used to stay disabled after this: nothing enabled it again.)
       if (bake) bake.disabled = (!realOn && !ikOk) || bakingBusy || !!window.__bakeWaiting;
@@ -10503,14 +10505,29 @@
       const fit = () => { const h = mv && mv.offsetHeight; if (h) b.style.setProperty("--move-h", h + "px"); };
       fit();
       if (mv && window.ResizeObserver) new ResizeObserver(fit).observe(mv);
-      b.addEventListener("click", () => {
+      // Hold to run, like Move: the real arm turns its end effector level (flange
+      // kept in place) while the button is held; releasing it stops the arm.
+      let held = false;
+      const release = () => {
+        if (!held) return;
+        held = false;
+        fetch("/api/move_release", { method: "POST" });
+      };
+      b.addEventListener("pointerdown", (e) => {
+        if (b.disabled) return;
+        e.preventDefault();
         if (lockEdits) { statusEl.textContent = "Stop Simulate / the run before levelling"; return; }
+        held = true;
+        try { b.setPointerCapture(e.pointerId); } catch (_) {}
         fetch("/api/level_ee", { method: "POST" }).then((r) => r.json()).then((d) => {
-          statusEl.textContent = d && d.ok
-            ? (d.roll_deg > 0.05 ? "End effector levelled (turned " + Number(d.roll_deg).toFixed(1) + "°)" : "End effector already level")
-            : "Level: " + ((d && d.error) || "failed");
-        }).catch((e) => { statusEl.textContent = "Level failed: " + e; }).then(() => setTimeout(refresh, 100));
+          if (!d || !d.ok) { held = false; statusEl.textContent = "Level: " + ((d && d.error) || "failed"); return; }
+          if (!d.moved) { held = false; statusEl.textContent = "Real end effector already level"; return; }
+          statusEl.textContent = "Levelling the real arm (" + Number(d.roll_deg).toFixed(1) + "°): hold until it stops";
+          if (!held) fetch("/api/move_release", { method: "POST" });  // let go before the reply
+        }).catch((e) => { held = false; statusEl.textContent = "Level failed: " + e; }).then(() => setTimeout(refresh, 100));
       });
+      b.addEventListener("pointerup", release);
+      b.addEventListener("pointercancel", release);
     })();
     (function setupClearUpload() {
       // After Upload, before Run: empty the robot's path buffer and cancel the
