@@ -1018,7 +1018,7 @@ def _timeline_payload_body():
         "samples": samples,
         "spans": spans,
         "runnable": bool(time_ok and not any(s.get("status") == "out" for s in samples)),
-        "sim_runnable": bake.is_ik_playable(),
+        "sim_runnable": bake.is_sim_playable(),
         "ik_ok": ok_all,
         "path_distance": bake.path_distance(),
         "t_end": max([kf["t"] or 0 for kf in kfs] + [0.0]),

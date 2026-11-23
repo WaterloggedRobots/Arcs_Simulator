@@ -1120,6 +1120,69 @@ def _carry_from(olds, new, i):
     return True
 
 
+def snapshot_spans():
+    """Copies of the spans (their sample frames), for carry_spans after a rebuild."""
+    out = []
+    for seg in segments:
+        c = dict(seg)
+        c["samples"] = [dict(sm) for sm in (seg.get("samples") or [])]
+        out.append(c)
+    return out
+
+
+def carry_spans(olds, mirror_axis=None):
+    """After the waypoints were rebuilt (the timeline Mirror): every span keeps
+    the frames of the old span with the same end times; with mirror_axis, a span
+    that is an old one mirrored in time about it takes that span's frames,
+    mirrored (t -> 2 axis - t, in reverse order). The spans stay unbaked; the
+    timeline shows the kept frames. (The rebuild added the waypoints one by one,
+    and every span lost its frames.)"""
+    n = 0
+    eps = 1e-6
+    for j, seg in enumerate(segments):
+        if j + 1 >= len(wp.waypoints):
+            break
+        t0 = float(wp.waypoints[j].get("t") or 0.0)
+        t1 = float(wp.waypoints[j + 1].get("t") or t0)
+        news = seg.get("samples") or []
+        if len(news) < 3:
+            continue
+        done = False
+        for old in olds:
+            se = _span_times(old)
+            if se and abs(se[0] - t0) <= eps and abs(se[1] - t1) <= eps:
+                if _carry_sample_times(old, seg, j):
+                    seg["kept_times"] = _shown(old)
+                    n += 1
+                done = True
+                break
+        if done or mirror_axis is None:
+            continue
+        a = float(mirror_axis)
+        for old in olds:
+            se = _span_times(old)
+            if not (se and abs((2 * a - se[1]) - t0) <= 1e-3 and abs((2 * a - se[0]) - t1) <= 1e-3):
+                continue
+            ts = [sm.get("t") for sm in (old.get("samples") or [])]
+            if len(ts) < 3 or any(t is None for t in ts):
+                break
+            ms = [2 * a - float(t) for t in reversed(ts)]
+            if len(ms) == len(news):
+                tn = ms
+            else:
+                tn = np.interp(np.linspace(0.0, 1.0, len(news)), np.linspace(0.0, 1.0, len(ms)), ms)
+            for k in range(1, len(news) - 1):
+                news[k]["t"] = float(tn[k])
+                news[k].pop("t_lock", None)
+            seg["kept_times"] = _shown(old)
+            n += 1
+            break
+    global _tl_cache
+    _tl_cache = None
+    _draw_sample_dots()
+    return n
+
+
 def _curve_of(seg):
     """The span's curve from its sig: its ends' poses and its two handles."""
     sig = (seg or {}).get("sig")
@@ -3023,6 +3086,19 @@ def is_ik_playable():
             if sm.get("q") is not None:
                 n += 1
     return n >= 2
+
+
+def is_sim_playable():
+    """Simulate needs the whole path baked as it is now: every span solved and
+    timed (too fast is fine for a preview), no frames outside their span. The
+    old test (an IK-solved prefix) left Simulate on after an edit unbaked a span
+    (a new waypoint, a transition: grey), and it played the motion from before."""
+    if not is_ik_playable():
+        return False
+    for seg in segments:
+        if seg.get("status") != "ok" or seg.get("timing") in (None, "uncalc"):
+            return False
+    return not out_of_span()
 
 
 def is_runnable():

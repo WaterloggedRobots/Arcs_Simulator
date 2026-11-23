@@ -3015,9 +3015,9 @@ def enter_simulation_mode(loops=0, delay=0.0):
     samples = bake.padded_timed_joints() if hasattr(bake, "padded_timed_joints") else (
         bake.timed_joint_samples() if hasattr(bake, "timed_joint_samples") else []
     )
-    ik_ok = bake.is_ik_playable() if hasattr(bake, "is_ik_playable") else len(samples) >= 2
+    ik_ok = bake.is_sim_playable() if hasattr(bake, "is_sim_playable") else len(samples) >= 2
     if len(samples) < 2 or not ik_ok:
-        print("simulate: need IK-baked samples")
+        print("simulate: bake the path first (a span is unbaked)")
         return False
     # Sim plays baked q(t) as-is. Joint vel limits do not block it.
     _pb["had_gizmo"] = _sim_gizmo is not None

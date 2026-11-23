@@ -636,6 +636,7 @@ def mirror_path(axis_t, indices=None):
         return {"ok": False, "error": "%d waypoint(s) after the playhead (up to %.2f s) are in the way: put the playhead at the path's end" % (len(after), end)}
     _push_history()
     _quit_sim()
+    old_spans = _bake_call("snapshot_spans") or []
     doc = _snapshot()
     snaps = doc["waypoints"]
     rows = []
@@ -659,6 +660,8 @@ def mirror_path(axis_t, indices=None):
                 if v is not None:
                     waypoints[k][key] = v
     _bake_call("invalidate_from", 0)
+    # Unbaked, but the originals keep their frames and the copies get them mirrored.
+    _bake_call("carry_spans", old_spans, axis)
     _bake_call("bump_timeline_cache")
     draw_path()
     print("mirrored %d waypoint(s) about %.2f s (appended)" % (len(src), axis))
@@ -842,6 +845,9 @@ def _rebuild_from_snapshot(doc, full=False):
         _suspend_history = False
         return
 
+    # The spans' sample frames: adding the waypoints back one by one left every
+    # span unmatched, and all frames went (undo of an add, the Mirror).
+    old_spans = _bake_call("snapshot_spans") or []
     _clear_scene_only()
     for s in snaps:
         add_waypoint(
@@ -874,6 +880,7 @@ def _rebuild_from_snapshot(doc, full=False):
 
     draw_path()
     _bake_call("invalidate_from", 0)
+    _bake_call("carry_spans", old_spans)
     deselect_all()
     hide_unselected_handles()
     _restore_objects_snapshot(doc if isinstance(doc, dict) else {})
