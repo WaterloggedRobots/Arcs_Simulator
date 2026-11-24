@@ -459,9 +459,9 @@
     .path-tip { position: fixed; z-index: 60; pointer-events: none; background: #16171c; border: 1px solid #3a3b44; border-radius: 8px; padding: 6px; box-shadow: 0 6px 18px rgba(0,0,0,0.45); }
     .path-tip[hidden] { display: none; }
     .path-tip-name { font-size: 11px; color: #c8c9cf; margin: 0 0 4px; }
-    .path-tip img { display: block; width: 320px; height: 200px; border-radius: 4px; background: #0f1013; }
+    .path-tip img { display: block; width: 240px; height: 150px; border-radius: 4px; background: #0f1013; }
     .path-tip img[hidden], .path-tip-msg[hidden] { display: none; }
-    .path-tip-msg { width: 320px; height: 60px; display: flex; align-items: center; justify-content: center; font-size: 12px; color: #8a8a92; }
+    .path-tip-msg { width: 240px; height: 60px; display: flex; align-items: center; justify-content: center; font-size: 12px; color: #8a8a92; }
     .props .row.triple.has-reset { grid-template-columns: 22px minmax(0,1fr) 22px minmax(0,1fr) 22px minmax(0,1fr) 24px; }
     .props .row.rot-line.triple.has-reset { grid-template-columns: 22px minmax(0,1fr) 22px minmax(0,1fr) 22px minmax(0,1fr) 24px; }
     .props .row.rot-line.quad.has-reset { grid-template-columns: 16px minmax(0,1fr) 16px minmax(0,1fr) 16px minmax(0,1fr) 16px minmax(0,1fr) 24px; }
@@ -3829,6 +3829,7 @@
       ctx.textAlign = "left";
 
       const armRow = vis.findIndex((tr) => tr.id === "arm");
+      window.__clipRects = [];  // placed saved paths' bars (canvas px), for the hover preview
       if (armRow >= 0) {
         const cy = RULER_H + armRow * TRACK_H + TRACK_H / 2;
         const kfColor = {
@@ -3946,6 +3947,8 @@
           const by = cy - 11;
           const bh = 22;
           const rad = 6;
+          const src = grp.find((k) => k.clip_path);
+          if (src) window.__clipRects.push({ cid: cid, pid: String(src.clip_path), name: src.clip_name || "", x: bx, y: by, w: bw, h: bh });
           ctx.beginPath();
           ctx.moveTo(bx + rad, by);
           ctx.arcTo(bx + bw, by, bx + bw, by + bh, rad);
@@ -5237,6 +5240,7 @@
     });
 
     scrollEl.addEventListener("pointerdown", (e) => {
+      if (window.__hidePathTip) window.__hidePathTip();
       // A click on the timeline takes the keys back from a field (Properties,
       // a select...): the canvas can't take focus, so Delete / Ctrl+C / V
       // went on to the last field typed in and never reached the frames.
@@ -5568,6 +5572,17 @@
         return;
       }
       if (!dragSm && !dragKf) {
+        // A placed saved path's bar: its recorded preview (as in Bookmarks).
+        const crect = canvas.getBoundingClientRect();
+        const cx = e.clientX - crect.left, cyy = e.clientY - crect.top;
+        const cbar = (window.__clipRects || []).find((r) => cx >= r.x && cx <= r.x + r.w && cyy >= r.y && cyy <= r.y + r.h);
+        if (cbar && hitKeyframe(e.clientX, e.clientY) < 0 && window.__showPathTip) {
+          const tip = document.getElementById("hopTip");
+          if (tip) tip.hidden = true;
+          window.__showPathTip(cbar.pid, cbar.name || "Saved path", e);
+          return;
+        }
+        if (window.__hidePathTip) window.__hidePathTip();
         const gh = hitGimFrame(e.clientX, e.clientY);
         if (gh && gimMenu && !gimMenu.hidden) return;  // no hint over the open menu
         if (gh) {
@@ -5668,6 +5683,7 @@
       }
     });
     scrollEl.addEventListener("pointerleave", () => {
+      if (window.__hidePathTip) window.__hidePathTip();
       const tip = document.getElementById("hopTip");
       if (tip) tip.hidden = true;
       if (window.__hoverClipId) {
@@ -10201,20 +10217,17 @@
       const nameEl = tip.querySelector(".path-tip-name");
       let cur = null;
       const place = (ev) => {
-        const w = 334, h = tip.offsetHeight || 230;
+        const w = 254, h = tip.offsetHeight || 180;
         let x = (ev.clientX || 0) + 16, y = (ev.clientY || 0) + 14;
         if (x + w > window.innerWidth - 8) x = Math.max(8, (ev.clientX || 0) - w - 16);
         if (y + h > window.innerHeight - 8) y = Math.max(8, window.innerHeight - h - 8);
         tip.style.left = x + "px"; tip.style.top = y + "px";
       };
       const say = (text) => { img.hidden = true; msg.hidden = false; msg.textContent = text; };
-      list.addEventListener("mouseover", (ev) => {
-        const row = ev.target.closest("[data-pathid]");
-        if (!row) return;
-        const pid = row.getAttribute("data-pathid");
-        if (cur === pid) return;
+      const show = (pid, name, ev) => {
+        if (cur === pid) { place(ev); return; }
         cur = pid;
-        nameEl.textContent = (row.textContent || "").trim();
+        nameEl.textContent = name;
         say("Loading preview…");
         tip.hidden = false;
         place(ev);
@@ -10227,9 +10240,18 @@
           } else if (st && st.state === "recording") say("Recording the preview…");
           else say("No preview available");
         }).catch(() => { if (cur === pid) say("No preview available"); });
+      };
+      const hide = () => { if (cur == null && tip.hidden) return; cur = null; tip.hidden = true; img.removeAttribute("src"); };
+      // The timeline shows it for a placed saved path's bar too.
+      window.__showPathTip = show;
+      window.__hidePathTip = hide;
+      list.addEventListener("mouseover", (ev) => {
+        const row = ev.target.closest("[data-pathid]");
+        if (!row) return;
+        show(row.getAttribute("data-pathid"), (row.textContent || "").trim(), ev);
       });
       list.addEventListener("mousemove", (ev) => { if (!tip.hidden) place(ev); });
-      list.addEventListener("mouseleave", () => { cur = null; tip.hidden = true; img.removeAttribute("src"); });
+      list.addEventListener("mouseleave", hide);
       list.addEventListener("dragstart", () => { cur = null; tip.hidden = true; });
     })();
     function hidePoseTip() {

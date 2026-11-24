@@ -853,6 +853,7 @@ def timeline_payload():
                 "clip_id": w.get("clip_id"),
                 "clip_name": w.get("clip_name"),
                 "clip_locked": bool(w.get("clip_locked")),
+                "clip_path": w.get("clip_path"),
             })
         return {"keyframes": kfs, "samples": [], "spans": [], "runnable": False, "sim_runnable": False}
 
@@ -900,6 +901,7 @@ def _timeline_payload_body():
             "clip_id": w.get("clip_id"),
             "clip_name": w.get("clip_name"),
             "clip_locked": bool(w.get("clip_locked")),
+            "clip_path": w.get("clip_path"),
         })
         if w.get("clip_id"):
             left = bake.segments[i - 1] if i > 0 and i - 1 < len(bake.segments) else None

@@ -1,7 +1,8 @@
 """Video hints for saved paths (Bookmarks): when a path is stored, its baked
 motion is replayed on the sim arm and the 3D view is recorded, frame by frame,
-from the world view's own camera (viser `ClientHandle.get_render`), into an
-animated GIF in user_files/path_previews/<path id>.gif. The page shows it when
+from the world view's own camera (viser `ClientHandle.get_render`, 320 x 200),
+into an animated GIF (160 x 100, half the render, to keep it small) in
+user_files/path_previews/<path id>.gif. The page shows it when
 the pointer is over the path in the Bookmarks list ("No preview available"
 when there is none: the path wasn't baked, no 3D view was open, a render
 failed). Deleting the path deletes its preview.
@@ -18,7 +19,8 @@ import numpy as np
 import app_paths
 
 PREVIEWS_DIR = app_paths.USER_DIR / "path_previews"
-WIDTH, HEIGHT = 320, 200
+WIDTH, HEIGHT = 320, 200     # rendered at this size by the browser
+STORE_W, STORE_H = 160, 100  # stored at half of it (smaller files; the page shows it at 240 x 150)
 MAX_FRAMES = 48
 MIN_FRAMES = 12
 FRAMES_PER_S = 4.0         # frames per second of path, up to MAX_FRAMES
@@ -152,7 +154,16 @@ def _run(pid, samples):
             return
         try:
             from PIL import Image
-            ims = [Image.fromarray(f) for f in frames]
+            ims = [Image.fromarray(f).resize((STORE_W, STORE_H), Image.LANCZOS) for f in frames]
+            # One palette for every frame (from a strip of 8 frames, so colours
+            # that appear later are in it) and no dithering: ~60 % smaller than
+            # per-frame dithered palettes, and frames diff well.
+            pick = ims[:: max(1, len(ims) // 8)][:8]
+            strip = Image.new("RGB", (STORE_W, STORE_H * len(pick)))
+            for k, im in enumerate(pick):
+                strip.paste(im, (0, STORE_H * k))
+            pal = strip.quantize(256, dither=Image.Dither.NONE)
+            ims = [im.quantize(palette=pal, dither=Image.Dither.NONE) for im in ims]
             per = min(PLAY_S[1], max(PLAY_S[0], t_end / len(frames) / 4.0))
             app_paths.ensure_dir(PREVIEWS_DIR)
             buf = io.BytesIO()

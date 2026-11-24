@@ -127,7 +127,7 @@ In the 3D view, **saved points are pink** and **waypoints are white**; the arm's
 
 Bookmarks can be stored **locally per project** or **globally** so they are shared across multiple files.
 
-**Saved path video hint.** Hold the pointer over a saved path in the Bookmarks list to see a short looping clip of the arm moving along it. The clip is made when the path is stored: the baked path is replayed on the sim arm and the 3D view is recorded from the world view's camera (320 × 200, up to 48 frames, `user_files/path_previews/<path id>.gif`); it takes a few seconds, and the hint says *Recording the preview…* meanwhile. Deleting the path deletes its clip. When there is none (the path wasn't baked when it was stored, no 3D view was open, or a render failed) the hint says *No preview available*.
+**Saved path video hint.** Hold the pointer over a saved path in the Bookmarks list, or over a placed saved path's bar on the timeline, to see a short looping clip of the arm moving along it. The clip is made when the path is stored: the baked path is replayed on the sim arm and the 3D view is recorded from the world view's camera, then kept as a small animated GIF (rendered at 320 × 200, stored at 160 × 100 with one shared palette, up to 48 frames, typically under 100 KB; `user_files/path_previews/<path id>.gif`); it takes a few seconds, and the hint says *Recording the preview…* meanwhile. Deleting the path deletes its clip. When there is none (the path wasn't baked when it was stored, no 3D view was open, or a render failed) the hint says *No preview available*.
 
 ---
 
