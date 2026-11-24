@@ -4382,61 +4382,123 @@ def apply_selected_ik(ik):
 LEVEL_VERTICAL_ERR = "the end effector points straight up or down: nothing to level"
 
 
+LEVEL_ARM_SWING_DEG = 90.0   # J1-J3 turning more than this for a pure re-orientation = a configuration flip
+
+
+def _T(pose6):
+    """4x4 from [x, y, z, rx, ry, rz] (controller convention, RPY "xyz")."""
+    T = np.eye(4)
+    T[:3, :3] = R.from_euler("xyz", [float(v) for v in pose6[3:6]]).as_matrix()
+    T[:3, 3] = [float(v) for v in pose6[:3]]
+    return T
+
+
+def _pose6(T):
+    return [float(v) for v in T[:3, 3]] + [float(v) for v in R.from_matrix(T[:3, :3]).as_euler("xyz")]
+
+
+def _flange_base(q):
+    """Flange pose in the base frame [x, y, z, rx, ry, rz] from the app's model."""
+    with _ik_lock:
+        m = robot_ik if robot_ik is not None else robot_actual
+        m.angle_vector(np.asarray(q, dtype=float))
+        pos, wxyz = _ee_frame(m)
+    return aubo_pose_from_viewer(pos, wxyz)
+
+
 def level_real_arm():
-    """The auto level button: read the real arm's joints and turn J6 alone until
-    the end effector's horizon is level (local +x horizontal), the smaller turn
-    that stays inside J6's limits. J6 turns about the flange's own z axis (the
-    way the end effector points), so the flange stays exactly where it is and
-    keeps pointing the same way: no IK (the controller's IK answered in another
-    configuration and the move was refused). Then drives the real arm there
-    like Move (hold to run: the page releases it with /api/move_release).
-    Returns {ok, roll_deg, moved, q_deg} or {ok: False, error}."""
-    if robot is None or not robot_connected() or robot_actual is None:
+    """The auto level button: read the real arm's tool pose (`GetTcpPose`, base
+    frame) and drive it to the same x, y, z and rz with rx = pi, ry = 0 (tool
+    pointing straight down, no tilt), like Move (hold to run: the page releases
+    it with /api/move_release). Joints: the controller's IK and the app's own
+    (from the reading, the controller's TCP offset taken from the reading too),
+    the one nearest the current joints that reaches the pose.
+    Returns {ok, turn_deg, moved, pose, q_deg} or {ok: False, error}."""
+    if robot is None or not robot_connected():
         return {"ok": False, "error": "Robot not connected"}
     try:
         q_real = _flat(robot.GetJoints(), 6)
+        tcp = robot.GetTcpPose()
     except Exception as e:
         return {"ok": False, "error": "could not read the arm: %s" % e}
-    if q_real is None:
-        return {"ok": False, "error": "could not read the arm"}
+    if q_real is None or tcp is None or len(list(tcp)) < 6:
+        return {"ok": False, "error": "could not read the arm's pose"}
     q_real = np.asarray(q_real, dtype=float)
-    robot_actual.angle_vector(q_real)  # the viewer mirrors the same reading
-    _, wxyz = _ee_frame(robot_actual)
-    Rm = R.from_quat(wxyz_to_xyzw(wxyz)).as_matrix()
-    x, y, z = Rm[:, 0], Rm[:, 1], Rm[:, 2]
-    if float(np.linalg.norm(np.cross(z, [0.0, 0.0, 1.0]))) < 0.02:
-        return {"ok": False, "error": LEVEL_VERTICAL_ERR}
-    # Turning the flange by a about its z: x -> cos a x + sin a y; level when
-    # its world z is 0. Two answers 180 deg apart; the smaller turn first.
-    a = float(np.arctan2(-x[2], y[2]))
-    a = (a + np.pi / 2) % np.pi - np.pi / 2
-    if abs(a) < np.radians(0.05):
-        return {"ok": True, "roll_deg": round(float(np.degrees(abs(a))), 2), "moved": False}
-    # Which way J6 turns the flange about its z (the URDF's axis may be -z).
-    with _ik_lock:
-        m = robot_ik if robot_ik is not None else robot_actual
-        probe = q_real.copy()
-        probe[5] += -0.01 if probe[5] > 0 else 0.01
-        m.angle_vector(q_real)
-        _, w0 = _ee_frame(m)
-        m.angle_vector(probe)
-        _, w1 = _ee_frame(m)
-    rel = R.from_quat(wxyz_to_xyzw(w0)).inv() * R.from_quat(wxyz_to_xyzw(w1))
-    sign = 1.0 if float(rel.as_rotvec()[2]) * (probe[5] - q_real[5]) > 0 else -1.0
-    lo, hi = _joint_ranges()[5]
-    q = None
-    for turn in (a, a - np.pi if a > 0 else a + np.pi):
-        q6 = q_real[5] + sign * turn
-        if lo <= q6 <= hi:
+    tcp = [float(v) for v in list(tcp)[:6]]
+    target = tcp[:3] + [float(np.pi), 0.0, tcp[5]]
+    T_now, T_goal = _T(tcp), _T(target)
+    turn = float(np.degrees(R.from_matrix(T_now[:3, :3].T @ T_goal[:3, :3]).magnitude()))
+    if turn < 0.05:
+        return {"ok": True, "turn_deg": round(turn, 2), "moved": False, "pose": target}
+    # TCP offset (flange -> TCP) from the reading: inv(flange) * tcp.
+    T_off = np.linalg.inv(_T(_flange_base(q_real))) @ T_now
+    T_flange_goal = T_goal @ np.linalg.inv(T_off)
+
+    def miss(q):
+        T = _T(_flange_base(q)) @ T_off
+        dp = float(np.linalg.norm(T[:3, 3] - T_goal[:3, 3]))
+        da = float(np.degrees(R.from_matrix(T[:3, :3].T @ T_goal[:3, :3]).magnitude()))
+        return dp, da
+
+    def reaches(q):
+        dp, da = miss(q)
+        return dp < 0.002 and da < 0.5
+
+    import path_bake
+    cands = []
+    try:
+        q = _ik_to_xyzrpy(target, seed=q_real)
+        if q is not None:
+            cands.append(("controller", path_bake._unwrap_toward(q, q_real)))
+    except Exception as e:
+        print("level: controller IK failed:", e)
+    try:
+        pos, wxyz = viewer_pose_from_aubo(_pose6(T_flange_goal))
+        q = solve_backup_ik(pos, wxyz, q_real, quiet=True, precise=True)
+        if q is None or not reaches(q):
+            # Not in one go: turn there in steps, each seeded from the last answer.
+            from scipy.spatial.transform import Slerp
+            T_f0 = np.linalg.inv(T_off)
+            ends = R.from_matrix(np.stack([(T_now @ T_f0)[:3, :3], T_flange_goal[:3, :3]]))
+            slerp = Slerp([0.0, 1.0], ends)
+            n = max(2, int(np.ceil(turn / 10.0)))
             q = q_real.copy()
-            q[5] = q6
-            break
-    if q is None:
-        return {"ok": False, "error": "J6 is at its limit: levelling would take it out of range"}
+            for k in range(1, n + 1):
+                Tk = T_flange_goal.copy()
+                Tk[:3, :3] = slerp([k / n]).as_matrix()[0]
+                pk, wk = viewer_pose_from_aubo(_pose6(Tk))
+                q = solve_backup_ik(pk, wk, q, quiet=True, precise=True)
+                if q is None:
+                    break
+        if q is not None:
+            cands.append(("app", path_bake._unwrap_toward(q, q_real)))
+    except Exception as e:
+        print("level: app IK failed:", e)
+    good, why = [], []
+    for src, q in cands:
+        q = np.asarray(q, dtype=float).reshape(-1)[:6]
+        over = path_bake._over_limit(q)
+        if not reaches(q):
+            dp, da = miss(q)
+            why.append("%s IK ends %.0f mm / %.1f deg off: pointing straight down here is past the arm's reach "
+                       "or an elbow limit; move the tool nearer the middle of the workspace" % (src, dp * 1000, da))
+        elif over:
+            why.append("%s IK has J%d out of range" % (src, over[0] + 1))
+        else:
+            good.append((float(np.max(np.abs(q - q_real))), src, q))
+    if not good:
+        return {"ok": False, "error": "no joint solution for rx 3.14, ry 0, rz %.2f here (%s)"
+                % (tcp[5], "; ".join(why) or "no IK answer")}
+    _, src, q = min(good, key=lambda g: g[0])
+    swing = np.degrees(np.abs(q[:3] - q_real[:3]))
+    if float(swing.max()) > LEVEL_ARM_SWING_DEG:
+        return {"ok": False, "error": "levelling would swing J%d by %.0f deg (another arm configuration): refused"
+                % (int(swing.argmax()) + 1, float(swing.max()))}
     q = [float(v) for v in q]
     if not start_hold_move(q=q, mode="fk"):
         return {"ok": False, "error": "the move did not start"}
-    return {"ok": True, "roll_deg": round(float(np.degrees(abs(q[5] - q_real[5]))), 2), "moved": True,
+    print("level: %s IK, turn %.1f deg, target %s" % (src, turn, [round(v, 4) for v in target]))
+    return {"ok": True, "turn_deg": round(turn, 2), "moved": True, "pose": [round(v, 4) for v in target],
             "q_deg": [round(float(v), 2) for v in np.degrees(q)]}
 
 def apply_selected_q(q):
