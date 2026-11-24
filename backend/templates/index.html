@@ -10522,7 +10522,7 @@
         fetch("/api/level_ee", { method: "POST" }).then((r) => r.json()).then((d) => {
           if (!d || !d.ok) { held = false; statusEl.textContent = "Level: " + ((d && d.error) || "failed"); return; }
           if (!d.moved) { held = false; statusEl.textContent = "Real end effector already level"; return; }
-          statusEl.textContent = "Levelling the real arm to rx 3.14, ry 0, rz " + Number(d.pose[5]).toFixed(2) + " (" + Number(d.turn_deg).toFixed(1) + "° turn): hold until it stops";
+          statusEl.textContent = "Levelling with J4 / J5 (" + Number(d.turn_deg).toFixed(1) + "° tilt) to rx " + Number(d.pose[3]).toFixed(2) + ", ry " + Number(d.pose[4]).toFixed(2) + ", rz " + Number(d.pose[5]).toFixed(2) + ", tip moves " + Number(d.shift_mm).toFixed(1) + " mm: hold until it stops";
           if (!held) fetch("/api/move_release", { method: "POST" });  // let go before the reply
         }).catch((e) => { held = false; statusEl.textContent = "Level failed: " + e; }).then(() => setTimeout(refresh, 100));
       });

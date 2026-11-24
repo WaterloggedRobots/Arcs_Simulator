@@ -4382,7 +4382,7 @@ def apply_selected_ik(ik):
 LEVEL_VERTICAL_ERR = "the end effector points straight up or down: nothing to level"
 
 
-LEVEL_ARM_SWING_DEG = 90.0   # J1-J3 turning more than this for a pure re-orientation = a configuration flip
+LEVEL_WRIST_MAX_DEG = 120.0  # a J4 / J5 change bigger than this: refused (likely the other wrist branch)
 
 
 def _T(pose6):
@@ -4407,13 +4407,14 @@ def _flange_base(q):
 
 
 def level_real_arm():
-    """The auto level button: read the real arm's tool pose (`GetTcpPose`, base
-    frame) and drive it to the same x, y, z and rz with rx = pi, ry = 0 (tool
-    pointing straight down, no tilt), like Move (hold to run: the page releases
-    it with /api/move_release). Joints: the controller's IK and the app's own
-    (from the reading, the controller's TCP offset taken from the reading too),
-    the one nearest the current joints that reaches the pose.
-    Returns {ok, turn_deg, moved, pose, q_deg} or {ok: False, error}."""
+    """The auto level button: tilt the real tool straight down (the controller's
+    rx = pi, ry = 0, base frame) with J4 and J5 only; J1-J3 and J6 stay as read.
+    Two unknowns (J4, J5) for two conditions (the tool's z axis along base -z),
+    solved by Gauss-Newton on the app's FK from the reading, the controller's
+    TCP offset included. The tool tip moves a little (the AUBO wrist is offset)
+    and rz is what J4 / J5 give; both are reported. Driven like Move (hold to
+    run: the page releases it with /api/move_release).
+    Returns {ok, moved, turn_deg, pose, shift_mm, q_deg} or {ok: False, error}."""
     if robot is None or not robot_connected():
         return {"ok": False, "error": "Robot not connected"}
     try:
@@ -4425,81 +4426,60 @@ def level_real_arm():
         return {"ok": False, "error": "could not read the arm's pose"}
     q_real = np.asarray(q_real, dtype=float)
     tcp = [float(v) for v in list(tcp)[:6]]
-    target = tcp[:3] + [float(np.pi), 0.0, tcp[5]]
-    T_now, T_goal = _T(tcp), _T(target)
-    turn = float(np.degrees(R.from_matrix(T_now[:3, :3].T @ T_goal[:3, :3]).magnitude()))
+    T_now = _T(tcp)
+    down = np.array([0.0, 0.0, -1.0])
+    turn = float(np.degrees(np.arccos(np.clip(T_now[:3, 2] @ down, -1.0, 1.0))))
     if turn < 0.05:
-        return {"ok": True, "turn_deg": round(turn, 2), "moved": False, "pose": target}
-    # TCP offset (flange -> TCP) from the reading: inv(flange) * tcp.
-    T_off = np.linalg.inv(_T(_flange_base(q_real))) @ T_now
-    T_flange_goal = T_goal @ np.linalg.inv(T_off)
+        return {"ok": True, "moved": False, "turn_deg": round(turn, 2), "pose": [round(v, 4) for v in tcp]}
+    T_off = np.linalg.inv(_T(_flange_base(q_real))) @ T_now   # flange -> TCP, from the reading
 
-    def miss(q):
-        T = _T(_flange_base(q)) @ T_off
-        dp = float(np.linalg.norm(T[:3, 3] - T_goal[:3, 3]))
-        da = float(np.degrees(R.from_matrix(T[:3, :3].T @ T_goal[:3, :3]).magnitude()))
-        return dp, da
+    def tool(q):
+        return _T(_flange_base(q)) @ T_off
 
-    def reaches(q):
-        dp, da = miss(q)
-        return dp < 0.002 and da < 0.5
+    def resid(x):
+        q = q_real.copy()
+        q[3], q[4] = x
+        return tool(q)[:3, 2][:2]   # tool z's base x, y: both 0 when it points straight down (z < 0)
 
-    import path_bake
-    cands = []
-    try:
-        q = _ik_to_xyzrpy(target, seed=q_real)
-        if q is not None:
-            cands.append(("controller", path_bake._unwrap_toward(q, q_real)))
-    except Exception as e:
-        print("level: controller IK failed:", e)
-    try:
-        pos, wxyz = viewer_pose_from_aubo(_pose6(T_flange_goal))
-        q = solve_backup_ik(pos, wxyz, q_real, quiet=True, precise=True)
-        if q is None or not reaches(q):
-            # Not in one go: turn there in steps, each seeded from the last answer.
-            from scipy.spatial.transform import Slerp
-            T_f0 = np.linalg.inv(T_off)
-            ends = R.from_matrix(np.stack([(T_now @ T_f0)[:3, :3], T_flange_goal[:3, :3]]))
-            slerp = Slerp([0.0, 1.0], ends)
-            n = max(2, int(np.ceil(turn / 10.0)))
-            q = q_real.copy()
-            for k in range(1, n + 1):
-                Tk = T_flange_goal.copy()
-                Tk[:3, :3] = slerp([k / n]).as_matrix()[0]
-                pk, wk = viewer_pose_from_aubo(_pose6(Tk))
-                q = solve_backup_ik(pk, wk, q, quiet=True, precise=True)
-                if q is None:
-                    break
-        if q is not None:
-            cands.append(("app", path_bake._unwrap_toward(q, q_real)))
-    except Exception as e:
-        print("level: app IK failed:", e)
-    good, why = [], []
-    for src, q in cands:
-        q = np.asarray(q, dtype=float).reshape(-1)[:6]
-        over = path_bake._over_limit(q)
-        if not reaches(q):
-            dp, da = miss(q)
-            why.append("%s IK ends %.0f mm / %.1f deg off: pointing straight down here is past the arm's reach "
-                       "or an elbow limit; move the tool nearer the middle of the workspace" % (src, dp * 1000, da))
-        elif over:
-            why.append("%s IK has J%d out of range" % (src, over[0] + 1))
-        else:
-            good.append((float(np.max(np.abs(q - q_real))), src, q))
-    if not good:
-        return {"ok": False, "error": "no joint solution for rx 3.14, ry 0, rz %.2f here (%s)"
-                % (tcp[5], "; ".join(why) or "no IK answer")}
-    _, src, q = min(good, key=lambda g: g[0])
-    swing = np.degrees(np.abs(q[:3] - q_real[:3]))
-    if float(swing.max()) > LEVEL_ARM_SWING_DEG:
-        return {"ok": False, "error": "levelling would swing J%d by %.0f deg (another arm configuration): refused"
-                % (int(swing.argmax()) + 1, float(swing.max()))}
+    best = None
+    for start in ((q_real[3], q_real[4]), (q_real[3], -q_real[4])):
+        x = np.array(start, dtype=float)
+        for _ in range(60):
+            r = resid(x)
+            if float(np.linalg.norm(r)) < 1e-6:
+                break
+            J = np.zeros((2, 2))
+            for k in range(2):
+                dx = x.copy()
+                dx[k] += 1e-6
+                J[:, k] = (resid(dx) - r) / 1e-6
+            x = x - np.linalg.solve(J.T @ J + 1e-9 * np.eye(2), J.T @ r)
+            x = (x + np.pi) % (2 * np.pi) - np.pi   # skrobot clamps at its limits: stay in +/-pi
+        q = q_real.copy()
+        q[3], q[4] = x
+        import path_bake
+        q = path_bake._unwrap_toward(q, q_real)
+        z = tool(q)[:3, 2]
+        if float(np.degrees(np.arccos(np.clip(z @ down, -1.0, 1.0)))) > 0.2 or path_bake._over_limit(q):
+            continue
+        step = float(np.degrees(np.max(np.abs(q[3:5] - q_real[3:5]))))
+        if best is None or step < best[0]:
+            best = (step, q)
+    if best is None:
+        return {"ok": False, "error": "J4 and J5 alone can't point the tool straight down here (or it takes them out of range)"}
+    step, q = best
+    if step > LEVEL_WRIST_MAX_DEG:
+        return {"ok": False, "error": "levelling would turn J4 / J5 by %.0f deg: refused" % step}
+    T_end = tool(q)
+    end = _pose6(T_end)
+    shift = float(np.linalg.norm(T_end[:3, 3] - T_now[:3, 3])) * 1000.0
     q = [float(v) for v in q]
     if not start_hold_move(q=q, mode="fk"):
         return {"ok": False, "error": "the move did not start"}
-    print("level: %s IK, turn %.1f deg, target %s" % (src, turn, [round(v, 4) for v in target]))
-    return {"ok": True, "turn_deg": round(turn, 2), "moved": True, "pose": [round(v, 4) for v in target],
-            "q_deg": [round(float(v), 2) for v in np.degrees(q)]}
+    print("level: J4 / J5 %.1f deg, tool %.1f deg to straight down, pose after %s, tip moves %.1f mm"
+          % (step, turn, [round(v, 4) for v in end], shift))
+    return {"ok": True, "moved": True, "turn_deg": round(turn, 2), "pose": [round(v, 4) for v in end],
+            "shift_mm": round(shift, 1), "q_deg": [round(float(v), 2) for v in np.degrees(q)]}
 
 def apply_selected_q(q):
     q = np.asarray(q, dtype=float).reshape(-1)[:6]
