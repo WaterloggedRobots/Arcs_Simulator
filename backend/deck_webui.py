@@ -54,23 +54,22 @@ def _wxyz(rot):
 
 def _move_sim_cursor(lin, rot, dt):
     """Jog the sim cursor: lin in -1..1 of the linear speed setting, rot
-    (roll, pitch, yaw) in -1..1 of the rotation speed. Moves are always along
-    the robot base's x / y / z (the teach pendant's: stick forward = +x, left
-    = +y, L1 = +z), whatever Axes Mode is: in Local they followed the tool's
-    axes, which with the tool pointing down are turned (forward came out as y,
-    L1 went down). Turns follow Axes Mode. The step is dropped when IK has no
-    solution."""
+    (roll, pitch, yaw) in -1..1 of the rotation speed. Moves and turns are
+    always along / about the robot base's x / y / z (the teach pendant's:
+    left stick forward = +x, left = +y, L1 = +z; right stick left = +rx, up =
+    +ry, R1 = +rz), turning about the tool point, whatever Axes Mode is: in
+    Local they followed the tool's axes, which with the tool pointing down are
+    turned (forward came out as y, L1 went down). The step is dropped when IK
+    has no solution."""
     pos, wxyz = rr.get_sim_cursor_pose()
     pos = np.asarray(pos, dtype=float).reshape(3)
     r0 = R.from_quat(rr.wxyz_to_xyzw(wxyz))
     d = np.asarray(lin, dtype=float) * float(_jog["lin_mps"]) * dt
     rv = np.asarray(rot, dtype=float) * math.radians(_jog["rot_dps"]) * dt
     local = getattr(wp, "gizmo_space", "local") == "local"
-    pos1 = pos + rr._base_rot().apply(d)   # base frame -> world
-    if local:
-        r1 = r0 * R.from_rotvec(rv)
-    else:
-        r1 = R.from_rotvec(rv) * r0
+    rb = rr._base_rot()
+    pos1 = pos + rb.apply(d)                    # base frame -> world
+    r1 = R.from_rotvec(rb.apply(rv)) * r0       # about the base's axes, at the tool
     wxyz1 = _wxyz(r1)
     ee_pos, ee_wxyz = rr._ee_from_cursor(pos1, wxyz1, "sim")
     q = rr._ik_to_pose(ee_pos, ee_wxyz)
@@ -153,20 +152,13 @@ def _set_target(mode):
 
 
 def _real_twist(lin, rot):
-    """Stick values to a base-frame TCP velocity for speedLine. Moves are
-    always along the base's x / y / z (stick forward = +x, left = +y, L1 =
-    +z), whatever Axes Mode is; turns follow Axes Mode: Local = the real
-    TCP's axes (from its pose), Global = world axes."""
+    """Stick values to a base-frame TCP velocity for speedLine: moves and
+    turns along / about the base's x / y / z as they are (left stick forward
+    = +x, left = +y, L1 = +z; right stick left = +rx, up = +ry, R1 = +rz),
+    whatever Axes Mode is."""
     v = np.asarray(lin, dtype=float) * float(_jog["lin_mps"])
     w = np.asarray(rot, dtype=float) * math.radians(_jog["rot_dps"])
-    if getattr(wp, "gizmo_space", "local") == "local":
-        pose = rr.robot.GetTcpPose()
-        if pose is None:
-            return None
-        r = R.from_euler("xyz", [float(x) for x in list(pose)[3:6]])
-    else:
-        r = rr._base_rot().inv()
-    return [float(x) for x in np.concatenate([v, r.apply(w)])]
+    return [float(x) for x in np.concatenate([v, w])]
 
 
 def _accels():
