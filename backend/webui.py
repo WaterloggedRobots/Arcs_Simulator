@@ -65,7 +65,7 @@ app = Flask(__name__, template_folder=str(ROOT / "templates"), static_folder=Non
 
 # Every request runs as the active Aubo Arm, one at a time with the viewer
 # loop and the viewer's click / gizmo callbacks (see arms.py).
-_LOCK_FREE = {"/api/cam_frame", "/api/cam_stream", "/api/console"}
+_LOCK_FREE = {"/api/cam_frame", "/api/cam_stream", "/api/console", "/api/pad_events"}
 _lock_held = threading.local()
 
 

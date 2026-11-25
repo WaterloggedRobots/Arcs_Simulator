@@ -677,6 +677,85 @@ def api_deck_target():
     return jsonify({"ok": not _target["error"], "target": mode, "error": _target["error"]})
 
 
+# Sandbox controller buttons. The page carries out the one-press actions (it
+# polls /api/pad_events and presses its own buttons, so their checks apply);
+# the two hold-to-move actions run here and stop on the button's release
+# (also when the pad drops out), as the Deck's Hold to move does.
+_pad_events = {"seq": 0, "list": [], "lock": threading.Lock()}
+_pad_holds = {}     # button -> what its hold started ("to_sim" | "to_start")
+
+
+def _pad_event(action, **extra):
+    with _pad_events["lock"]:
+        _pad_events["seq"] += 1
+        ev = {"seq": _pad_events["seq"], "action": action, "t": time.time()}
+        ev.update(extra)
+        _pad_events["list"].append(ev)
+        del _pad_events["list"][:-20]
+
+
+def _pad_hold_move(which, start_q=None):
+    """Start a hold-to-move of the real arm: "to_sim" (the Sim Arm Cursor's
+    joints) or "to_start" (the uploaded path's first point, gimbals to their
+    initial pose too). False when the robot isn't connected."""
+    if not rr.robot_connected():
+        _pad_event("message", text="Robot not connected")
+        return False
+    if which == "to_start":
+        with arms.LOCK:
+            rr._gimbals_to_initial_pose()
+        viewer_main.move_requests.append(("start", {"q": start_q, "mode": "fk", "path_start": True}))
+        _pad_event("message", text="Moving to the start pose (hold Y)")
+    else:
+        viewer_main.move_requests.append(("start", {"mode": "fk"}))
+        _pad_event("message", text="Moving the real arm to the sim pose (hold View)")
+    return True
+
+
+def _on_sandbox_button(name):
+    if name == "START":
+        _on_pad_button("X")            # Sim / Real, as X on the Deck
+        return
+    if name == "BACK":                 # View (double squares): hold to move the real arm to the sim pose
+        if _pad_hold_move("to_sim"):
+            _pad_holds[name] = "to_sim"
+        return
+    if name == "Y" and _target["mode"] == "real":
+        # Real: Upload -> (hold) Move to the start -> Run; Stop while running.
+        with arms.LOCK:
+            arms.ensure_active_loaded()
+            st = rr.real_path_status()
+        if st.get("uploaded") and not st.get("active") and not st.get("at_start"):
+            if _pad_hold_move("to_start", st.get("start_q")):
+                _pad_holds[name] = "to_start"
+            return
+        _pad_event("real_play")
+        return
+    act = {"A": "add", "B": "delete", "X": "bake", "Y": "sim_play",
+           "DPAD_LEFT": "step_back", "DPAD_RIGHT": "step_fwd",
+           "DPAD_UP": "zoom_in", "DPAD_DOWN": "zoom_out"}.get(name)
+    if act:
+        _pad_event(act, target=_target["mode"])
+
+
+def _on_sandbox_release(name):
+    if _pad_holds.pop(name, None):
+        viewer_main.move_requests.append(("stop", None))
+
+
+@app.route("/api/pad_events")
+def api_pad_events():
+    """Controller button actions for the page, each handed out once (over 2 s
+    old are dropped: a page opened later must not replay them)."""
+    now = time.time()
+    with _pad_events["lock"]:
+        out = [dict(e) for e in _pad_events["list"] if now - e["t"] < 2.0]
+        _pad_events["list"] = []
+    for e in out:
+        e.pop("t", None)
+    return jsonify({"ok": True, "events": out})
+
+
 def _on_pad_button(name):
     if name == "X":
         with arms.LOCK:
@@ -769,7 +848,7 @@ def start_controller():
     _controller["started"] = True
     _load_deck_settings()
     print("controller:", gamepad.VERSION, "|", gamepad.MAPPING)
-    gamepad.start(_jog_step, _on_pad_button)
+    gamepad.start(_jog_step, _on_sandbox_button, _on_sandbox_release)
 
 
 def _open_deck_ui(url="http://127.0.0.1:5000"):
