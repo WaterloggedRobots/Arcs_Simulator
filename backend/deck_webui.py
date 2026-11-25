@@ -1,4 +1,4 @@
-# version: deck-1.8 (2026-10-29)
+# version: deck-1.9 (2026-11-25)
 """Steam Deck edition: a stripped-down controller for the real arm.
 
 Start with `python backend/deck_webui.py` (instead of webui.py). It runs the
@@ -33,7 +33,7 @@ import gamepad
 from deck import pad, steam_profile
 
 # Keep equal to the first line; printed on start and shown in Settings.
-DECK_VERSION = "deck-1.8"
+DECK_VERSION = "deck-1.9"
 ROT_DPS_DEFAULT = 20.0
 # Left stick and L4 / L5 at full tilt, sim and real (Hold to move has its own speed).
 LIN_MPS_DEFAULT = 0.1
@@ -54,19 +54,22 @@ def _wxyz(rot):
 
 def _move_sim_cursor(lin, rot, dt):
     """Jog the sim cursor: lin in -1..1 of the linear speed setting, rot
-    (roll, pitch, yaw) in -1..1 of the rotation speed. Local / Global follows
-    Axes Mode. The step is dropped when IK has no solution."""
+    (roll, pitch, yaw) in -1..1 of the rotation speed. Moves are always along
+    the robot base's x / y / z (the teach pendant's: stick forward = +x, left
+    = +y, L1 = +z), whatever Axes Mode is: in Local they followed the tool's
+    axes, which with the tool pointing down are turned (forward came out as y,
+    L1 went down). Turns follow Axes Mode. The step is dropped when IK has no
+    solution."""
     pos, wxyz = rr.get_sim_cursor_pose()
     pos = np.asarray(pos, dtype=float).reshape(3)
     r0 = R.from_quat(rr.wxyz_to_xyzw(wxyz))
     d = np.asarray(lin, dtype=float) * float(_jog["lin_mps"]) * dt
     rv = np.asarray(rot, dtype=float) * math.radians(_jog["rot_dps"]) * dt
     local = getattr(wp, "gizmo_space", "local") == "local"
+    pos1 = pos + rr._base_rot().apply(d)   # base frame -> world
     if local:
-        pos1 = pos + r0.apply(d)
         r1 = r0 * R.from_rotvec(rv)
     else:
-        pos1 = pos + d
         r1 = R.from_rotvec(rv) * r0
     wxyz1 = _wxyz(r1)
     ee_pos, ee_wxyz = rr._ee_from_cursor(pos1, wxyz1, "sim")
@@ -150,8 +153,10 @@ def _set_target(mode):
 
 
 def _real_twist(lin, rot):
-    """Stick values to a base-frame TCP velocity for speedLine. Local = the
-    real TCP's axes (from its pose), Global = world axes."""
+    """Stick values to a base-frame TCP velocity for speedLine. Moves are
+    always along the base's x / y / z (stick forward = +x, left = +y, L1 =
+    +z), whatever Axes Mode is; turns follow Axes Mode: Local = the real
+    TCP's axes (from its pose), Global = world axes."""
     v = np.asarray(lin, dtype=float) * float(_jog["lin_mps"])
     w = np.asarray(rot, dtype=float) * math.radians(_jog["rot_dps"])
     if getattr(wp, "gizmo_space", "local") == "local":
@@ -161,7 +166,7 @@ def _real_twist(lin, rot):
         r = R.from_euler("xyz", [float(x) for x in list(pose)[3:6]])
     else:
         r = rr._base_rot().inv()
-    return [float(x) for x in np.concatenate([r.apply(v), r.apply(w)])]
+    return [float(x) for x in np.concatenate([v, r.apply(w)])]
 
 
 def _accels():
