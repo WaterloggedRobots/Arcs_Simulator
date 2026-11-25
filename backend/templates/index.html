@@ -646,6 +646,7 @@
       font-size: 11px;
       font-weight: 500;
     }
+    .props .fk-units .mode-rad, .props .fk-units .mode-deg { white-space: nowrap; }  /* 四元 / 欧拉 broke onto two lines */
     .props .fk-units .mode-rad { color: var(--muted); }
     .props .fk-units .mode-deg { color: var(--muted); }
     .props .fk-units.rad .mode-rad { color: #e39a3c; }
@@ -1583,6 +1584,7 @@
     .ctrl-tab.on { background: #2a3344; }
     .ctrl-tab-icon { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
     .ctrl-tab .tab-ico { width: 15px; height: 15px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.5; opacity: 0.85; }
+    html[lang="zh-CN"] #trackSmoothRow label { white-space: nowrap; }  /* 平滑 / 死区 broke one character per line */
     .lang-row { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; }
     .lang-row select { flex: 1; background: #1c1d21; color: #e8e8ea; border: 1px solid #111; border-radius: 6px; padding: 6px; }
     .lang-row button { flex: none; width: auto; min-width: 72px; margin: 0; padding: 6px 14px; }

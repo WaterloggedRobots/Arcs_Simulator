@@ -287,9 +287,9 @@
     "Name:": "名称：",
     "Pos": "位置",
     "Reset position to 0": "位置归零",
-    "Quat": "四元数",
+    "Quat": "四元",
     "Quaternion / Euler": "四元数 / 欧拉角",
-    "Euler": "欧拉角",
+    "Euler": "欧拉",
     "rad": "弧度",
     "rad / deg": "弧度 / 度",
     "deg": "度",
@@ -361,9 +361,9 @@
     "The path stays as baked; the aim follows the target where it is during Simulate and Run (a Run then streams the path point by point)": "路径保持烘焙结果；仿真和运行时瞄准跟随目标的当前位置（此时运行会逐点流式发送路径）",
     "Live: follow the moving target during Simulate / Run": "实时：仿真 / 运行时跟随移动的目标",
     "Time constant of the target's low-pass, s (0 = none): smooths small tracking jitter": "目标低通的时间常数，s（0 = 无）：平滑小的跟踪抖动",
-    "smooth s": "平滑 s",
+    "smooth s": "平滑",
     "The target is held while it moves less than this, mm (0 = none)": "目标移动小于此值时保持不动，mm（0 = 无）",
-    "dead mm": "死区 mm",
+    "dead mm": "死区",
     "Live: fastest turn of the aim, deg/s (lower = calmer, more lag)": "实时：瞄准的最快转速，度/s（越低越平稳，延迟越大）",
     "turn °/s": "转速 °/s",
     "Live: acceleration of the aim's turn, deg/s² (lower = softer starts and stops)": "实时：瞄准转动的加速度，度/s²（越低起停越柔和）",
@@ -689,10 +689,5 @@
     "CW / CCW seen from the hand end, looking down the handle": "顺时针 / 逆时针：从握持端沿手柄向下看",
     "CW / CCW seen from the tilt motor (the camera's right), looking across the camera": "顺时针 / 逆时针：从俯仰电机（相机右侧）横向看过相机"
   },
-  "skip": [
-    "smooth s",
-    "dead mm",
-    "Quat",
-    "Euler"
-  ]
+  "skip": []
 }
