@@ -53,6 +53,7 @@ SETTINGS_DEFAULT = {
     "robot_model": "aubo_i5",
     "dev_mode": False,
     "hold_lin_mps": 0.05,
+    "preview_mps": 0.1,
     "ik_pref": "backup",
     "robot_models": [
         {"id": "aubo_i5", "name": "aubo i5"},
@@ -64,7 +65,7 @@ app = Flask(__name__, template_folder=str(ROOT / "templates"), static_folder=Non
 
 # Every request runs as the active Aubo Arm, one at a time with the viewer
 # loop and the viewer's click / gizmo callbacks (see arms.py).
-_LOCK_FREE = {"/api/cam_frame", "/api/console"}
+_LOCK_FREE = {"/api/cam_frame", "/api/cam_stream", "/api/console"}
 _lock_held = threading.local()
 
 
@@ -274,6 +275,11 @@ def apply_settings(data):
     if arms.is_default():
         # settings.json holds the default arm's limits; added arms keep their own.
         _apply_joint_limits(data.get("joint_vel_deg"), data.get("joint_acc_deg"))
+    if "preview_mps" in data and hasattr(rr, "set_preview_mps"):
+        try:
+            rr.set_preview_mps(data.get("preview_mps"))
+        except Exception:
+            pass
     if "hold_lin_mps" in data and hasattr(rr, "set_hold_lin_mps"):
         try:
             rr.set_hold_lin_mps(data.get("hold_lin_mps"))
@@ -1029,11 +1035,30 @@ def api_redo():
     return jsonify({"ok": True})
 
 
+BAKE_WAIT_S = 120.0  # /api/bake waits this long for the result, then the status line follows it
+
+
 @app.route("/api/bake", methods=["POST"])
 def api_bake():
+    """Bake on the viewer loop and answer with its result. It used to answer at
+    once ("Bake 0/0", the button enabled again) before anything was baked, so a
+    click looked ignored and was repeated."""
     data = request.get_json(silent=True) or {}
-    viewer_main.bake_requests.append(data.get("spacing"))
-    return jsonify({"ok": True})
+    req = {"spacing": data.get("spacing"), "done": threading.Event(), "result": None}
+    viewer_main.bake_requests.append(req)
+    # The loop needs the arm lock this request holds: let go while waiting.
+    finished = _unlocked(req["done"].wait)(BAKE_WAIT_S)
+    res = dict(req["result"] or {})
+    out = {"ok": bool(res.get("ok")) if finished else False,
+           "baked": res.get("baked", 0), "total": res.get("total", 0),
+           "failed_at": res.get("failed_at"), "error": res.get("error") or ("" if finished else "still baking"),
+           "pending": not finished}
+    try:
+        out["bake"] = bake.status_dict()
+    except Exception:
+        pass
+    _status_dirty.set()
+    return jsonify(out)
 
 
 @app.route("/api/clear_bake", methods=["POST"])
@@ -1080,9 +1105,10 @@ def api_real_upload():
             # The UI sends "repeat" (same field Simulate reads).
             loops=data.get("loops", data.get("repeat")) or 0,
             delay=data.get("delay") or 0.0,
+            preview=bool(data.get("preview")),
         ))
     ok = any(r for _aid, r in _each_arm(_up))
-    if not ok and _solo_playable():
+    if not ok and _solo_playable() and not data.get("preview"):
         # Gimbal-only timeline: "upload" sends the gimbals to their initial pose.
         ok = wp.gimbal.solo_upload(data.get("loops", data.get("repeat")) or 0, data.get("delay") or 0.0)
         if not ok:
@@ -1291,6 +1317,20 @@ def api_delete_selected():
     return jsonify({"ok": True})
 
 
+@app.route("/api/mirror_path", methods=["POST"])
+def api_mirror_path():
+    """Timeline Mirror: the arm's waypoints (or the selected ones) in time about the playhead."""
+    data = request.get_json(silent=True) or {}
+    if rr.edits_locked():
+        return jsonify({"ok": False, "error": "edits are locked while the robot runs"})
+    t = data.get("t")
+    if t is None:
+        t = getattr(viewer_main, "playhead_t", 0.0)
+    out = wp.mirror_path(float(t), data.get("indices") or None)
+    _status_dirty.set()
+    return jsonify(out)
+
+
 @app.route("/api/delete_keyframes", methods=["POST"])
 def api_delete_keyframes():
     """Timeline Delete: the selected waypoints (a placed saved path whole)."""
@@ -1460,6 +1500,17 @@ def api_move_release():
     return jsonify({"ok": True})
 
 
+@app.route("/api/level_ee", methods=["POST"])
+def api_level_ee():
+    """The button right of Move (hold to run, released by /api/move_release):
+    level the real arm's end effector from its reading, flange kept in place."""
+    if rr.edits_locked():
+        return jsonify({"ok": False, "error": "stop Simulate / the run before levelling"})
+    out = rr.level_real_arm()
+    _status_dirty.set()
+    return jsonify(out)
+
+
 @app.route("/api/sim_go", methods=["POST"])
 def api_sim_go():
     if hasattr(rr, "start_goto_path_start"):
@@ -1533,9 +1584,24 @@ def api_saved_paths():
         rec = wp.capture_saved_path(data.get("name")) if hasattr(wp, "capture_saved_path") else None
         if rec is None:
             return jsonify({"ok": False, "error": "no waypoints to save", "paths": list(getattr(wp, "saved_paths", None) or [])})
+        # Its video hint: the baked motion replayed on the sim arm and recorded
+        # from the 3D view (none when the path isn't baked as it is now).
+        try:
+            import path_preview
+            if bake.is_sim_playable():
+                path_preview.record(rec["id"], bake.padded_timed_joints())
+            else:
+                path_preview.record(rec["id"], None)
+        except Exception as e:
+            print("path preview failed to start:", e)
     elif request.method == "POST" and act in ("delete", "remove"):
         if hasattr(wp, "delete_saved_path"):
-            wp.delete_saved_path(data.get("id"))
+            if wp.delete_saved_path(data.get("id")) is not False:
+                try:
+                    import path_preview
+                    path_preview.delete(data.get("id"))
+                except Exception as e:
+                    print("path preview delete failed:", e)
     elif request.method == "POST" and act == "rename":
         if hasattr(wp, "rename_saved_path"):
             rec = wp.rename_saved_path(data.get("id"), data.get("name"))
@@ -1555,6 +1621,22 @@ def api_saved_paths():
     elif request.method == "POST" and act == "select":
         wp.selected_path_id = data.get("id")
     return jsonify({"ok": True, "path": rec, "paths": list(getattr(wp, "saved_paths", None) or []), "selected": getattr(wp, "selected_path_id", None)})
+
+
+@app.route("/api/path_preview", methods=["GET"])
+def api_path_preview():
+    """A saved path's video hint: ?id=<path id> sends its GIF (404 when there is
+    none); &status=1 says whether it exists or is still being recorded."""
+    import path_preview
+    pid = str(request.args.get("id") or "")
+    if request.args.get("status"):
+        return jsonify({"ok": True, **path_preview.status(pid)})
+    f = path_preview.path_file(pid)
+    if not f.is_file():
+        return jsonify({"ok": False, "error": "no preview"}), 404
+    resp = send_file(str(f), mimetype="image/gif")
+    resp.headers["Cache-Control"] = "no-store"
+    return resp
 
 
 @app.route("/api/sim_poses", methods=["GET", "POST"])
@@ -1766,6 +1848,17 @@ def api_path_window():
     return jsonify({"ok": True})
 
 
+@app.route("/api/webcams", methods=["GET"])
+def api_webcams():
+    """Video devices for the Webcam camera type: [{index, name}] (DirectShow order)."""
+    try:
+        import webcam
+        devs = webcam.devices(refresh=bool(request.args.get("refresh")))
+    except Exception as e:
+        return jsonify({"ok": False, "error": str(e), "devices": []})
+    return jsonify({"ok": True, "devices": devs, "listing": bool(webcam._list.get("busy"))})
+
+
 @app.route("/api/camera", methods=["POST"])
 def api_camera():
     data = request.get_json(silent=True) or {}
@@ -1942,6 +2035,49 @@ def api_cam_frame():
     if not blob:
         return Response(status=204)
     return Response(blob, mimetype="image/jpeg")
+
+
+CAM_STREAM_FPS = 30        # most frames a camera stream sends per second
+CAM_STREAM_KEEP_S = 2.0    # no new frame this long: the last one again (finds a closed page)
+CAM_STREAM_GONE_S = 10.0   # the camera has had no frame at all this long: the stream ends
+
+
+@app.route("/api/cam_stream")
+def api_cam_stream():
+    """A camera's frames as an MJPEG stream (multipart/x-mixed-replace): one
+    connection, each new JPEG pushed as soon as the camera thread makes it.
+    The page used to ask for each frame and wait for it before asking again,
+    which slowed to a crawl while a run kept the browser and the server busy."""
+    oid = request.args.get("id") or ""
+    boundary = "arcsframe"
+
+    def frames():
+        last = None
+        sent_at = 0.0
+        seen_at = time.time()
+        while True:
+            store = getattr(sv, "_cam_frame_jpeg", None) or {}
+            blob = store.get(oid) if oid else (next(iter(store.values())) if store else None)
+            now = time.time()
+            if blob is not None:
+                seen_at = now
+            elif now - seen_at > CAM_STREAM_GONE_S:
+                return
+            fresh = blob is not None and blob is not last and now - sent_at >= 1.0 / CAM_STREAM_FPS
+            keep = last is not None and now - sent_at >= CAM_STREAM_KEEP_S
+            if fresh or keep:
+                part = blob if fresh else last
+                last, sent_at = part, now
+                # A write to a closed page raises here and ends the stream.
+                yield (b"--" + boundary.encode() + b"\r\nContent-Type: image/jpeg\r\nContent-Length: "
+                       + str(len(part)).encode() + b"\r\n\r\n" + part + b"\r\n")
+                continue
+            time.sleep(0.005)
+
+    resp = Response(frames(), mimetype="multipart/x-mixed-replace; boundary=" + boundary)
+    resp.headers["Cache-Control"] = "no-store"
+    resp.headers["X-Accel-Buffering"] = "no"
+    return resp
 
 
 @app.route("/api/console")

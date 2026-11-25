@@ -156,14 +156,19 @@ def set_keyframe_times(moves, released=False, stretch=False):
                 out.append({"index": j, "t": float(item.get("t") or 0.0)})
         return out
 
+    old_pairs = {(id(a), id(b)) for a, b in zip(wp.waypoints, wp.waypoints[1:])}
     reordered = wp.sort_waypoints_by_time()
     dirty_wp = wp._dirty_start_from_moves(old_index_by_id, moved_ids)
     if reordered:
         wp._rebind_after_reorder()
         n = len(wp.waypoints)
         for i in range(max(0, dirty_wp - 1), max(0, n - 1)):
+            # A key or saved path dragged past another: a span that now joins two
+            # different waypoints gets fresh handles (its old ones belonged to other
+            # neighbours and bent the curve the wrong way); unchanged pairs keep theirs.
+            new_pair = (id(wp.waypoints[i]), id(wp.waypoints[i + 1])) not in old_pairs
             try:
-                wp.place_segment_ctrls(i, i + 1, force=False)
+                wp.place_segment_ctrls(i, i + 1, force=new_pair)
             except Exception:
                 pass
 
@@ -848,6 +853,7 @@ def timeline_payload():
                 "clip_id": w.get("clip_id"),
                 "clip_name": w.get("clip_name"),
                 "clip_locked": bool(w.get("clip_locked")),
+                "clip_path": w.get("clip_path"),
             })
         return {"keyframes": kfs, "samples": [], "spans": [], "runnable": False, "sim_runnable": False}
 
@@ -895,6 +901,7 @@ def _timeline_payload_body():
             "clip_id": w.get("clip_id"),
             "clip_name": w.get("clip_name"),
             "clip_locked": bool(w.get("clip_locked")),
+            "clip_path": w.get("clip_path"),
         })
         if w.get("clip_id"):
             left = bake.segments[i - 1] if i > 0 and i - 1 < len(bake.segments) else None
@@ -1018,7 +1025,7 @@ def _timeline_payload_body():
         "samples": samples,
         "spans": spans,
         "runnable": bool(time_ok and not any(s.get("status") == "out" for s in samples)),
-        "sim_runnable": bake.is_ik_playable(),
+        "sim_runnable": bake.is_sim_playable(),
         "ik_ok": ok_all,
         "path_distance": bake.path_distance(),
         "t_end": max([kf["t"] or 0 for kf in kfs] + [0.0]),

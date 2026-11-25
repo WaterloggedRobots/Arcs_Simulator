@@ -1441,7 +1441,8 @@ def _real_playing():
     try:
         import robot_runtime as rr
         st = getattr(rr, "_rp", None) or {}
-        return bool(st.get("active") and st.get("armed"))
+        # A preview run (constant speed, no pauses) records nothing.
+        return bool(st.get("active") and st.get("armed") and not st.get("preview"))
     except Exception:
         return False
 
@@ -1937,6 +1938,57 @@ def rec_preroll_s():
     return 0.0
 
 
+_webcam_oids = set()
+
+
+def _tick_webcam_cameras():
+    """Webcam cameras: the newest frame from the camera at their index (cv_index),
+    read by backend/cameras/webcam.py on a thread per index."""
+    try:
+        import webcam
+    except Exception:
+        return
+    used, now = set(), set()
+    webcam.devices()  # names, listed in the background (cached)
+    script_live = bool(_cam_cv_mod)
+    for obj in list(wp.scene_objects):
+        cam = obj.get("camera") or {}
+        if not cam or cam.get("enabled", True) is False or str(cam.get("type") or "sim") != "webcam":
+            continue
+        oid = obj.get("id")
+        try:
+            idx = int(cam.get("cv_index") if cam.get("cv_index") is not None else 0)
+        except Exception:
+            idx = 0
+        now.add(oid)
+        if script_live and webcam.is_depth_camera(idx):
+            # The Orbbec's colour camera is also a webcam: opening it took the
+            # device from the OpenCV camera's script (the app froze waiting on it).
+            _cam_frame_jpeg.pop(oid, None)
+            cam["error"] = "index %d is %s, used by an OpenCV camera's script" % (idx, webcam.device_name(idx))
+            continue
+        used.add(idx)
+        blob, err = webcam.grab(idx)
+        if blob:
+            _cam_frame_jpeg[oid] = blob
+            cam["error"] = ""
+            if camera_record_at(oid) and (bool(cam.get("manual")) or _real_playing()):
+                _record_bgr(oid, cam, webcam.latest_bgr(idx))
+            elif oid in _cam_recorders:
+                _record_bgr(oid, cam, None)
+        else:
+            _cam_frame_jpeg.pop(oid, None)
+            cam["error"] = err or "waiting for webcam %d" % idx
+    for oid in _webcam_oids - now:
+        # Switched to another type, disabled or deleted: drop its frame and recorder.
+        _cam_frame_jpeg.pop(oid, None)
+        if oid in _cam_recorders:
+            _record_bgr(oid, {}, None)
+    _webcam_oids.clear()
+    _webcam_oids.update(now)
+    webcam.keep_only(used)
+
+
 def _tick_sony_cameras():
     try:
         import sony_liveview
@@ -2040,10 +2092,11 @@ def _tick_cv_cameras():
         # of failing (and logging) every tick.
         for obj in list(wp.scene_objects):
             cam = obj.get("camera") or {}
-            if cam and str(cam.get("type") or "sim") in ("cv", "opencv"):
+            if cam and str(cam.get("type") or "sim") in ("cv", "opencv", "webcam"):
                 cam["error"] = "OpenCV (cv2) is not installed"
         return
     _tick_sony_cameras()
+    _tick_webcam_cameras()
     seen = {}
     for obj in list(wp.scene_objects):
         cam = obj.get("camera") or {}
@@ -2170,7 +2223,9 @@ def _ensure_cv_thread():
             except Exception as e:
                 print("cv camera loop", e)
             dt = time.time() - t0
-            time.sleep(max(0.0, 0.04 - dt))
+            # Always a short pause: a script that waits on its device inside the
+            # tick (Orbbec wait_for_frames) left no time for the rest of the app.
+            time.sleep(max(0.01, 0.04 - dt))
 
     _cam_cv_thread = threading.Thread(target=_loop, name="cam-cv", daemon=True)
     _cam_cv_thread.start()
@@ -2241,7 +2296,7 @@ def camera_status():
         "active": True,
         "id": obj.get("id"),
         "type": typ,
-        "connected": bool(frame) if typ in ("cv", "opencv", "sony") else typ == "sim",
+        "connected": bool(frame) if typ in ("cv", "opencv", "sony", "webcam") else typ == "sim",
         "has_frame": bool(frame),
         "error": str(cam.get("error") or ""),
         "script": cam.get("script") or "",

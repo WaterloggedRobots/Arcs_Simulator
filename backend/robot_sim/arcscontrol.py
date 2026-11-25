@@ -386,22 +386,12 @@ class RobotArcs:
         return out
 
     def _unwrap_traj(self, traj):
-        out = []
-        prev = None
-        for q in traj:
-            q = [float(v) for v in q[:6]]
-            if prev is not None:
-                for j in range(6):
-                    d = q[j] - prev[j]
-                    while d > math.pi:
-                        q[j] -= 2.0 * math.pi
-                        d = q[j] - prev[j]
-                    while d < -math.pi:
-                        q[j] += 2.0 * math.pi
-                        d = q[j] - prev[j]
-            out.append(q)
-            prev = q
-        return out
+        """The joints as given, every step kept. The bake already keeps each
+        joint inside its limits and continuous (`path_bake._unwrap_toward`),
+        and Simulate plays exactly these values; folding steps over 180 deg
+        back the short way made a long J6 turn (e.g. -152 -> +152, 304 deg,
+        on two samples of a turn in place) go 56 deg the other way on the arm."""
+        return [[float(v) for v in q[:6]] for q in traj]
 
     def _resample_traj(self, traj, times=None, dt=0.01, src_interval=None, max_n=4000):
         traj = self._unwrap_traj(traj)

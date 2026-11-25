@@ -599,6 +599,75 @@ def _snapshot():
     }
 
 
+_CLIP_KEYS = ("clip_id", "clip_name", "clip_locked", "clip_path")
+
+
+def mirror_path(axis_t, indices=None):
+    """Mirror the arm's path about axis_t (the playhead) and append it: each
+    chosen waypoint before the playhead gets a copy at 2 * axis_t - t, so after
+    the playhead the motion plays back the way it came (a return trip). The
+    originals stay; a waypoint on the playhead is the turning point (not copied).
+    indices: the waypoints to mirror (2 or more; a placed saved path whole), else
+    every waypoint. Only the arm's own track changes (not gimbals, animations or
+    camera keys). One undo step. Returns {ok, count} or {ok: False, error}."""
+    n = len(waypoints)
+    if n < 2:
+        return {"ok": False, "error": "the arm's path needs 2 waypoints or more"}
+    axis = float(axis_t)
+    pick = sorted({int(i) for i in (indices or []) if 0 <= int(i) < n})
+    if pick:
+        # A placed saved path (clip) moves whole.
+        clips = {str(waypoints[i].get("clip_id")) for i in pick if waypoints[i].get("clip_id")}
+        pick = sorted(set(pick) | {j for j, w in enumerate(waypoints) if str(w.get("clip_id") or "") in clips and w.get("clip_id")})
+    if len(pick) < 2:
+        pick = list(range(n))
+    times = [None if w.get("t") is None else float(w["t"]) for w in waypoints]
+    if any(times[i] is None for i in pick):
+        return {"ok": False, "error": "a waypoint has no time"}
+    src = [i for i in pick if times[i] < axis - 1e-3]
+    if not src:
+        return {"ok": False, "error": "no waypoints before the playhead: put the playhead at the end of the part to mirror"}
+    new_t = {i: 2.0 * axis - times[i] for i in src}
+    end = max(new_t.values())
+    after = [t for t in times if t is not None and axis + 1e-3 < t <= end + 1e-3]
+    if after:
+        # The copy is appended behind the playhead: waypoints there would be woven
+        # into it (the arm zig-zagging between the two).
+        return {"ok": False, "error": "%d waypoint(s) after the playhead (up to %.2f s) are in the way: put the playhead at the path's end" % (len(after), end)}
+    _push_history()
+    _quit_sim()
+    old_spans = _bake_call("snapshot_spans") or []
+    doc = _snapshot()
+    snaps = doc["waypoints"]
+    rows = []
+    for i, s in enumerate(snaps):
+        rows.append((s["t"], 0, i, s, {k: waypoints[i].get(k) for k in _CLIP_KEYS}))
+    for i in src:
+        c = dict(snaps[i])
+        c["t"] = new_t[i]
+        # Played backwards: a waypoint's way in is its old way out.
+        c["out_ctrl_pos"], c["in_ctrl_pos"] = c.get("in_ctrl_pos"), c.get("out_ctrl_pos")
+        c["q"] = None if c.get("q") is None else np.array(c["q"], copy=True)
+        c["track_object"] = None if not c.get("track_object") else dict(c["track_object"])
+        rows.append((c["t"], 1, i, c, {}))  # copies are not part of a placed path
+    rows.sort(key=lambda r: (r[0], r[1], r[2]))
+    doc["waypoints"] = [r[3] for r in rows]
+    doc["selected_idx"] = None
+    _rebuild_from_snapshot(doc, full=True)
+    for k, r in enumerate(rows):
+        if k < len(waypoints):
+            for key, v in r[4].items():
+                if v is not None:
+                    waypoints[k][key] = v
+    _bake_call("invalidate_from", 0)
+    # Unbaked, but the originals keep their frames and the copies get them mirrored.
+    _bake_call("carry_spans", old_spans, axis)
+    _bake_call("bump_timeline_cache")
+    draw_path()
+    print("mirrored %d waypoint(s) about %.2f s (appended)" % (len(src), axis))
+    return {"ok": True, "count": len(src)}
+
+
 # Called after every new undo step (webui: autosave soon after an edit).
 on_edit = []
 
@@ -731,7 +800,9 @@ def _restore_objects_snapshot(doc):
     animate.refresh_all()
 
 
-def _rebuild_from_snapshot(doc):
+def _rebuild_from_snapshot(doc, full=False):
+    """full: rebuild every waypoint (the in-place update keeps handles a snapshot
+    entry has none for, and clip fields, by index)."""
     global _suspend_history, selected_idx, _drag_checkpointed
     _suspend_history = True
     _drag_checkpointed = False
@@ -744,7 +815,7 @@ def _rebuild_from_snapshot(doc):
         except Exception as e:
             print("undo arm base failed", e)
 
-    if len(snaps) == len(waypoints):
+    if not full and len(snaps) == len(waypoints):
         for i, s in enumerate(snaps):
             _apply_snap_fields(waypoints[i], s)
             if s.get("out_ctrl_pos") is not None:
@@ -774,6 +845,9 @@ def _rebuild_from_snapshot(doc):
         _suspend_history = False
         return
 
+    # The spans' sample frames: adding the waypoints back one by one left every
+    # span unmatched, and all frames went (undo of an add, the Mirror).
+    old_spans = _bake_call("snapshot_spans") or []
     _clear_scene_only()
     for s in snaps:
         add_waypoint(
@@ -806,6 +880,7 @@ def _rebuild_from_snapshot(doc):
 
     draw_path()
     _bake_call("invalidate_from", 0)
+    _bake_call("carry_spans", old_spans)
     deselect_all()
     hide_unselected_handles()
     _restore_objects_snapshot(doc if isinstance(doc, dict) else {})
@@ -1418,7 +1493,10 @@ def add_sim_pose(name=None, ik=None, q=None, q_deg=None, source=None, wxyz=None)
                 pos, wxyz = rr._cursor_pose_from_ee(rr.robot_actual, "real")
             q = rr.current_joint_q("real") if hasattr(rr, "current_joint_q") else q
         else:
-            pos, wxyz = rr.get_sim_cursor_pose()
+            # The sim arm's end effector, like the real side (was the Sim Arm
+            # Cursor's pose: the cursor's offset from the flange, or wherever its
+            # gizmo had been dragged, so sim and real points disagreed).
+            pos, wxyz = rr.get_ee_pose("sim")
             q = rr.current_joint_q("sim") if hasattr(rr, "current_joint_q") else q
         if pos is not None and wxyz is not None:
             ik = bake._ik_from_pos_wxyz(pos, wxyz) or ik

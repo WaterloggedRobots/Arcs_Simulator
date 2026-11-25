@@ -208,6 +208,56 @@ HOLD_LIN_MPS = 0.05
 HOLD_REACH_M = 0.85
 
 
+# Preview upload (Preview button): the baked path at one tool speed, no pauses.
+PREVIEW_MPS = 0.1
+PREVIEW_JOINT_FRACTION = 0.3   # a hop that mostly turns: at most this share of each joint's top speed
+PREVIEW_STILL_M = 0.0005       # a hop shorter than this, with joints turning less than
+PREVIEW_STILL_DEG = 0.05       # this, is a pause (a dwell): dropped
+
+
+def set_preview_mps(mps):
+    global PREVIEW_MPS
+    try:
+        PREVIEW_MPS = min(1.0, max(0.005, float(mps)))
+    except Exception:
+        return PREVIEW_MPS
+    return PREVIEW_MPS
+
+
+def preview_samples(samples, mps=None):
+    """The path's samples re-timed for a preview run: pauses (dwells) dropped,
+    the tool moving at `mps` along the path; a hop that mostly turns the tool
+    takes as long as its joints need at PREVIEW_JOINT_FRACTION of their top
+    speed. Returns [{t, q}]."""
+    v = max(0.005, float(mps or PREVIEW_MPS))
+    qs = [np.asarray(s["q"], dtype=float).reshape(-1)[:6] for s in samples if s.get("q") is not None]
+    if len(qs) < 2:
+        return []
+    model = robot_ik if robot_ik is not None else robot_sim
+    pts = []
+    with _ik_lock:
+        saved = np.asarray(model.angle_vector(), dtype=float).copy()
+        try:
+            for q in qs:
+                _set_q(model, q)
+                pts.append(np.asarray(_ee_frame(model)[0], dtype=float).reshape(3))
+        finally:
+            model.angle_vector(saved)
+    vmax = np.radians(np.array(list(AUBO_I5_MAX_VEL_DEG.values())[:6], dtype=float)) * PREVIEW_JOINT_FRACTION
+    out = [{"t": 0.0, "q": [float(x) for x in qs[0]]}]
+    t = 0.0
+    last_q, last_p = qs[0], pts[0]
+    for q, p in zip(qs[1:], pts[1:]):
+        d = float(np.linalg.norm(p - last_p))
+        dq = np.abs(q - last_q)
+        if d < PREVIEW_STILL_M and float(np.degrees(np.max(dq))) < PREVIEW_STILL_DEG:
+            continue  # a pause on the timeline: the preview goes on
+        t += max(d / v, float(np.max(dq / vmax)), 0.004)
+        out.append({"t": round(t, 4), "q": [float(x) for x in q]})
+        last_q, last_p = q, p
+    return out if len(out) >= 2 else []
+
+
 def set_hold_lin_mps(mps):
     global HOLD_LIN_MPS
     try:
@@ -1778,6 +1828,13 @@ def smooth_target(key, pos):
 def tick_track_object():
     if not _track.get("on"):
         return
+    if _pb.get("active") or _rp.get("active"):
+        # The path plays: its joints already hold each sample's Look At (and Live
+        # re-aims them). Aiming the cursor here re-solved the sim arm to the
+        # cursor's pinned place whenever the target moved, so the arm stopped
+        # following the path and only looked at the target.
+        _track["_ik_key"] = None  # aim again once the play ends
+        return
     refresh_tool_offsets()
     tgt = _track_target_pos(_track.get("name"))
     _track["valid"] = tgt is not None
@@ -3008,9 +3065,9 @@ def enter_simulation_mode(loops=0, delay=0.0):
     samples = bake.padded_timed_joints() if hasattr(bake, "padded_timed_joints") else (
         bake.timed_joint_samples() if hasattr(bake, "timed_joint_samples") else []
     )
-    ik_ok = bake.is_ik_playable() if hasattr(bake, "is_ik_playable") else len(samples) >= 2
+    ik_ok = bake.is_sim_playable() if hasattr(bake, "is_sim_playable") else len(samples) >= 2
     if len(samples) < 2 or not ik_ok:
-        print("simulate: need IK-baked samples")
+        print("simulate: bake the path first (a span is unbaked)")
         return False
     # Sim plays baked q(t) as-is. Joint vel limits do not block it.
     _pb["had_gizmo"] = _sim_gizmo is not None
@@ -3293,6 +3350,7 @@ def _abort_real_motion(name=None):
     try:
         import live_aim
         live_aim.stream_stop()  # a streamed (Live Look At) run: stop sending first
+        live_aim.drop_process()  # and a stream process waiting for a run
     except Exception as e:
         print("live stream stop failed:", e)
     if robot is None:
@@ -3451,8 +3509,11 @@ def drop_uploaded_buffer():
             _rp["phase"] = ""
 
 
-def upload_real_path(loops=0, delay=0.0):
-    """Plan + write type-2 buffer only. Does not arm or movePathBuffer."""
+def upload_real_path(loops=0, delay=0.0, preview=False):
+    """Plan + write type-2 buffer only. Does not arm or movePathBuffer.
+    preview: the path at the preview speed without its pauses (preview_samples),
+    through the path buffer (never Live), without camera recording or gimbal
+    moves."""
     global _halt, _rp_gen
     _halt = False
     _rp_gen += 1
@@ -3462,6 +3523,10 @@ def upload_real_path(loops=0, delay=0.0):
         print("real path: not runnable")
         return False
     samples = _path_samples()
+    if preview:
+        samples = preview_samples(samples)
+        print("real path: preview at %.3f m/s, %.1f s" % (PREVIEW_MPS, float(samples[-1]["t"]) if samples else 0.0))
+    _rp["preview"] = bool(preview)
     if len(samples) < 2:
         print("real path: not enough samples")
         return False
@@ -3484,10 +3549,12 @@ def upload_real_path(loops=0, delay=0.0):
             preroll = float(_wp.rec_preroll_s() or 0.0)
     except Exception:
         preroll = 0.0
+    if preview:
+        hold = preroll = 0.0  # no camera recording in a preview
     _rp["path_end"] = path_end
     _rp["preroll"] = preroll
     _rp["motion_started"] = False
-    _rp["t_end"] = max(path_end + preroll, hold, _gimbal_end() + preroll)
+    _rp["t_end"] = path_end if preview else max(path_end + preroll, hold, _gimbal_end() + preroll)
     _rp["t"] = 0.0
     _rp["active"] = False
     _rp["paused"] = False
@@ -3507,22 +3574,47 @@ def upload_real_path(loops=0, delay=0.0):
     _rp["_loop_pending"] = False
     try:
         import live_aim
-        _rp["live"] = bool(live_aim.enabled())
+        # Streamed only for Live Look At on a path that has Look At spans: the
+        # switch is saved in the project, and a plain path in such a project was
+        # streamed by the app (trackJoint) instead of the controller's own path
+        # buffer (grinding on the arm).
+        _rp["live"] = bool(live_aim.enabled()) and bool(live_aim.span_specs()) and not preview
+        if live_aim.enabled() and not _rp["live"]:
+            print("real run: Live is on but the path has no Look At spans: using the controller's path buffer")
     except Exception:
         _rp["live"] = False
+    _rp["mode"] = "stream" if _rp["live"] else "buffer"
+    print("real run mode:", "streamed by the app (Live Look At)" if _rp["live"] else "controller path buffer")
     if _rp["live"]:
         # Streamed run: nothing to upload (the points go out as the run plays).
-        try:
-            live_aim.own_model()  # its private IK model, loaded now (~1 s) rather than at Run
-        except Exception as e:
-            print("live run: private IK model failed:", e)
         if int(_rp.get("loops_left") or 0) != 0:
             print("live run: Repeat is not supported, playing once")
             _rp["loops_left"] = 0
-        _rp["uploading"] = False
-        _rp["uploaded"] = True
-        _rp["phase"] = "uploaded"
-        print("real path ready to stream (Live Look At), n", len(qs))
+        _rp["uploading"] = True
+        _rp["phase"] = "starting the stream"
+        gen_live = _rp_gen
+
+        def _prepare_live():
+            # Off the request thread (it holds the app's lock): the private IK model
+            # (~1 s) and the stream process with its own controller connection
+            # (a few seconds) are ready before Run.
+            try:
+                live_aim.own_model()
+            except Exception as e:
+                print("live run: private IK model failed:", e)
+            proc = False
+            try:
+                proc = live_aim.prepare_process(robot)
+            except Exception as e:
+                print("live run: stream process failed:", e)
+            if _halt or gen_live != _rp_gen:
+                live_aim.drop_process()
+                return
+            _rp["uploading"] = False
+            _rp["uploaded"] = True
+            _rp["phase"] = "uploaded"
+            print("real path ready to stream (Live Look At), n", len(qs), "sender:", "process" if proc else "app")
+        threading.Thread(target=_prepare_live, name="live_prepare", daemon=True).start()
         return True
 
     def _upload_only():
@@ -3960,6 +4052,9 @@ def real_path_status():
         "ik_pref": IK_PREF,
         "ik_ok": ik_allowed(),
         "live": _live_status("real") if _rp.get("live") else None,
+        "mode": _rp.get("mode") or "",
+        "preview": bool(_rp.get("preview")),
+        "preview_mps": float(PREVIEW_MPS),
     }
 
 
@@ -4046,6 +4141,36 @@ def _play_t():
     return None
 
 
+# The speed graph's tool speed: a straight-line fit through the last SPEED_WINDOW_S of readings.
+# The difference of two readings ~50 ms apart, timed when each came back over
+# the network, swung with every few ms of delay, read 0 then double when the
+# controller returned the same reading twice, and held its last value through
+# a gap over 0.35 s: the graph showed steps and plateaus.
+SPEED_WINDOW_S = 0.2
+
+
+def _window_speed(st, ee, now, clock):
+    win = st.get("_win")
+    if win is None or st.get("_win_clock") != clock or (win and now < win[-1][0] - 1e-6):
+        win = []  # first reading, another clock, or the clock went back (a seek)
+        st["_win"], st["_win_clock"] = win, clock
+    win.append((now, np.asarray(ee, dtype=float).copy()))
+    while len(win) > 2 and now - win[1][0] >= SPEED_WINDOW_S:
+        win.pop(0)  # keep one reading at least SPEED_WINDOW_S old
+    span = now - win[0][0]
+    if span < 1e-4:
+        return float(st.get("lin_mps") or 0.0)
+    # Least-squares slope through every reading in the window (evens out their timing).
+    ts = np.array([w[0] for w in win]) - now
+    ps = np.array([w[1] for w in win])
+    tc = ts - ts.mean()
+    den = float(np.dot(tc, tc))
+    if den < 1e-12:
+        return float(np.linalg.norm(win[-1][1] - win[0][1]) / span)
+    vel = (tc[:, None] * (ps - ps.mean(axis=0))).sum(axis=0) / den
+    return float(np.linalg.norm(vel))
+
+
 def _note_motion(which, q, ee, t=None):
     st = _motion[which]
     now = time.perf_counter() if t is None else float(t)
@@ -4059,8 +4184,8 @@ def _note_motion(which, q, ee, t=None):
         dt = now - prev_t
         if 1e-4 < dt < 0.35:
             st["qdot"] = [(q[i] - prev_q[i]) / dt for i in range(6)]
-            if ee is not None and prev_ee is not None:
-                st["lin_mps"] = float(np.linalg.norm(ee - prev_ee) / dt)
+    if ee is not None:
+        st["lin_mps"] = _window_speed(st, ee, now, "wall" if t is None else "path")
     if q is not None:
         st["q"] = list(q)
     st["t"] = now
@@ -4253,6 +4378,108 @@ def apply_selected_ik(ik):
     _move_cursor_children()
     return True
 
+
+LEVEL_VERTICAL_ERR = "the end effector points straight up or down: nothing to level"
+
+
+LEVEL_WRIST_MAX_DEG = 120.0  # a J4 / J5 change bigger than this: refused (likely the other wrist branch)
+
+
+def _T(pose6):
+    """4x4 from [x, y, z, rx, ry, rz] (controller convention, RPY "xyz")."""
+    T = np.eye(4)
+    T[:3, :3] = R.from_euler("xyz", [float(v) for v in pose6[3:6]]).as_matrix()
+    T[:3, 3] = [float(v) for v in pose6[:3]]
+    return T
+
+
+def _pose6(T):
+    return [float(v) for v in T[:3, 3]] + [float(v) for v in R.from_matrix(T[:3, :3]).as_euler("xyz")]
+
+
+def _flange_base(q):
+    """Flange pose in the base frame [x, y, z, rx, ry, rz] from the app's model."""
+    with _ik_lock:
+        m = robot_ik if robot_ik is not None else robot_actual
+        m.angle_vector(np.asarray(q, dtype=float))
+        pos, wxyz = _ee_frame(m)
+    return aubo_pose_from_viewer(pos, wxyz)
+
+
+def level_real_arm():
+    """The auto level button: tilt the real tool straight down (the controller's
+    rx = pi, ry = 0, base frame) with J4 and J5 only; J1-J3 and J6 stay as read.
+    Two unknowns (J4, J5) for two conditions (the tool's z axis along base -z),
+    solved by Gauss-Newton on the app's FK from the reading, the controller's
+    TCP offset included. The tool tip moves a little (the AUBO wrist is offset)
+    and rz is what J4 / J5 give; both are reported. Driven like Move (hold to
+    run: the page releases it with /api/move_release).
+    Returns {ok, moved, turn_deg, pose, shift_mm, q_deg} or {ok: False, error}."""
+    if robot is None or not robot_connected():
+        return {"ok": False, "error": "Robot not connected"}
+    try:
+        q_real = _flat(robot.GetJoints(), 6)
+        tcp = robot.GetTcpPose()
+    except Exception as e:
+        return {"ok": False, "error": "could not read the arm: %s" % e}
+    if q_real is None or tcp is None or len(list(tcp)) < 6:
+        return {"ok": False, "error": "could not read the arm's pose"}
+    q_real = np.asarray(q_real, dtype=float)
+    tcp = [float(v) for v in list(tcp)[:6]]
+    T_now = _T(tcp)
+    down = np.array([0.0, 0.0, -1.0])
+    turn = float(np.degrees(np.arccos(np.clip(T_now[:3, 2] @ down, -1.0, 1.0))))
+    if turn < 0.05:
+        return {"ok": True, "moved": False, "turn_deg": round(turn, 2), "pose": [round(v, 4) for v in tcp]}
+    T_off = np.linalg.inv(_T(_flange_base(q_real))) @ T_now   # flange -> TCP, from the reading
+
+    def tool(q):
+        return _T(_flange_base(q)) @ T_off
+
+    def resid(x):
+        q = q_real.copy()
+        q[3], q[4] = x
+        return tool(q)[:3, 2][:2]   # tool z's base x, y: both 0 when it points straight down (z < 0)
+
+    best = None
+    for start in ((q_real[3], q_real[4]), (q_real[3], -q_real[4])):
+        x = np.array(start, dtype=float)
+        for _ in range(60):
+            r = resid(x)
+            if float(np.linalg.norm(r)) < 1e-6:
+                break
+            J = np.zeros((2, 2))
+            for k in range(2):
+                dx = x.copy()
+                dx[k] += 1e-6
+                J[:, k] = (resid(dx) - r) / 1e-6
+            x = x - np.linalg.solve(J.T @ J + 1e-9 * np.eye(2), J.T @ r)
+            x = (x + np.pi) % (2 * np.pi) - np.pi   # skrobot clamps at its limits: stay in +/-pi
+        q = q_real.copy()
+        q[3], q[4] = x
+        import path_bake
+        q = path_bake._unwrap_toward(q, q_real)
+        z = tool(q)[:3, 2]
+        if float(np.degrees(np.arccos(np.clip(z @ down, -1.0, 1.0)))) > 0.2 or path_bake._over_limit(q):
+            continue
+        step = float(np.degrees(np.max(np.abs(q[3:5] - q_real[3:5]))))
+        if best is None or step < best[0]:
+            best = (step, q)
+    if best is None:
+        return {"ok": False, "error": "J4 and J5 alone can't point the tool straight down here (or it takes them out of range)"}
+    step, q = best
+    if step > LEVEL_WRIST_MAX_DEG:
+        return {"ok": False, "error": "levelling would turn J4 / J5 by %.0f deg: refused" % step}
+    T_end = tool(q)
+    end = _pose6(T_end)
+    shift = float(np.linalg.norm(T_end[:3, 3] - T_now[:3, 3])) * 1000.0
+    q = [float(v) for v in q]
+    if not start_hold_move(q=q, mode="fk"):
+        return {"ok": False, "error": "the move did not start"}
+    print("level: J4 / J5 %.1f deg, tool %.1f deg to straight down, pose after %s, tip moves %.1f mm"
+          % (step, turn, [round(v, 4) for v in end], shift))
+    return {"ok": True, "moved": True, "turn_deg": round(turn, 2), "pose": [round(v, 4) for v in end],
+            "shift_mm": round(shift, 1), "q_deg": [round(float(v), 2) for v in np.degrees(q)]}
 
 def apply_selected_q(q):
     q = np.asarray(q, dtype=float).reshape(-1)[:6]
