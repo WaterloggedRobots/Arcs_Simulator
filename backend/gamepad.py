@@ -27,7 +27,18 @@ import time
 
 VERSION = "controller-1.1"
 MAPPING = ("left stick up +x, left +y; L1/L2 +z/-z; right stick left +roll, up +pitch; "
-           "R1/R2 +yaw/-yaw; X (PlayStation Square) Sim / Real")
+           "R1/R2 +yaw/-yaw; A add waypoint (controlled cursor), B delete waypoint, X Bake, "
+           "Y Simulate / Pause or real Upload -> hold Move -> Run / Stop; D-pad left / right "
+           "playhead one mark, up / down timeline zoom (held: repeat); hold View real arm "
+           "to the sim pose; Menu Sim / Real")
+
+# Buttons reported to on_button / on_release, by position (SDL's names: A =
+# bottom, B = right, X = left, Y = top), whatever the face labels say; held
+# REPEAT buttons are reported again every REPEAT_EVERY_S after REPEAT_AFTER_S.
+BUTTON_NAMES = ("A", "B", "X", "Y", "BACK", "START", "DPAD_LEFT", "DPAD_RIGHT", "DPAD_UP", "DPAD_DOWN")
+REPEAT = {"DPAD_LEFT", "DPAD_RIGHT", "DPAD_UP", "DPAD_DOWN"}
+REPEAT_AFTER_S = 0.4
+REPEAT_EVERY_S = 0.1
 
 DEADZONE = 0.12
 TRIGGER_ON = 0.5      # trigger pulled past half counts as pressed
@@ -36,10 +47,14 @@ SCAN_S = 1.0          # look for a controller this often while none is connected
 
 # Button labels per controller family, for the UI.
 LABELS = {
-    "xbox": {"X": "X", "L1": "LB", "L2": "LT", "R1": "RB", "R2": "RT"},
-    "playstation": {"X": "Square", "L1": "L1", "L2": "L2", "R1": "R1", "R2": "R2"},
-    "nintendo": {"X": "Y", "L1": "L", "L2": "ZL", "R1": "R", "R2": "ZR"},
-    "other": {"X": "X", "L1": "L1", "L2": "L2", "R1": "R1", "R2": "R2"},
+    "xbox": {"A": "A", "B": "B", "X": "X", "Y": "Y", "BACK": "View (⧉)", "START": "Menu (☰)",
+             "L1": "LB", "L2": "LT", "R1": "RB", "R2": "RT"},
+    "playstation": {"A": "Cross", "B": "Circle", "X": "Square", "Y": "Triangle", "BACK": "Share / Create", "START": "Options",
+                    "L1": "L1", "L2": "L2", "R1": "R1", "R2": "R2"},
+    "nintendo": {"A": "B", "B": "A", "X": "Y", "Y": "X", "BACK": "−", "START": "+",
+                 "L1": "L", "L2": "ZL", "R1": "R", "R2": "ZR"},
+    "other": {"A": "A", "B": "B", "X": "X", "Y": "Y", "BACK": "Back", "START": "Start",
+              "L1": "L1", "L2": "L2", "R1": "R1", "R2": "R2"},
 }
 
 _status = {"backend": None, "connected": False, "name": "", "type": "", "family": "",
@@ -244,11 +259,16 @@ class _SDL:
             c.get_button(pg.CONTROLLER_BUTTON_LEFTSHOULDER), ax(pg.CONTROLLER_AXIS_TRIGGERLEFT),
             c.get_button(pg.CONTROLLER_BUTTON_RIGHTSHOULDER), ax(pg.CONTROLLER_AXIS_TRIGGERRIGHT),
         )
-        pad["buttons"] = {"X"} if c.get_button(pg.CONTROLLER_BUTTON_X) else set()
+        pad["buttons"] = {n for n in BUTTON_NAMES
+                          if c.get_button(getattr(pg, "CONTROLLER_BUTTON_" + n))}
         return pad
 
 
 # ---------------------------------------------------------------- XInput fallback
+
+_XINPUT_BITS = {"DPAD_UP": 0x0001, "DPAD_DOWN": 0x0002, "DPAD_LEFT": 0x0004, "DPAD_RIGHT": 0x0008,
+                "START": 0x0010, "BACK": 0x0020,
+                "A": 0x1000, "B": 0x2000, "X": 0x4000, "Y": 0x8000}
 
 class _XInput:
     name = "XInput"
@@ -265,7 +285,8 @@ class _XInput:
             _drop_device()
             return None
         _set_device("XInput", "XInput controller #%d" % (int(self.x._status.get("index") or 0) + 1))
-        p["buttons"] = {"X"} if p["buttons"] & self.x.BUTTONS["X"] else set()
+        bits = p["buttons"]
+        p["buttons"] = {n for n, b in _XINPUT_BITS.items() if bits & b}
         return p
 
 
@@ -289,10 +310,13 @@ def status():
     return out
 
 
-def start(step, on_button=None):
+def start(step, on_button=None, on_release=None):
     """Poll the controller and call step(lin, rot, dt) while any control is
     held, and step(None, None, 0) once when they are all let go. on_button(name)
-    runs once per press of a button ("X")."""
+    runs once per press of a button (`BUTTON_NAMES`), and again every
+    REPEAT_EVERY_S while a `REPEAT` button is held past REPEAT_AFTER_S;
+    on_release(name) once when it is let go (also when the pad drops out, so a
+    hold-to-move always stops)."""
 
     def _loop():
         backend = _open_backend()
@@ -303,6 +327,7 @@ def start(step, on_button=None):
         last = time.time()
         moving = False
         was = set()
+        next_rep = {}
         while True:
             now = time.time()
             dt = min(0.1, now - last)
@@ -310,9 +335,18 @@ def start(step, on_button=None):
             try:
                 pad = backend.read()
                 now_b = pad["buttons"] if pad else set()
+                for name in was - now_b:
+                    next_rep.pop(name, None)
+                    if on_release is not None:
+                        on_release(name)
                 if on_button is not None:
                     for name in now_b - was:
+                        next_rep[name] = now + REPEAT_AFTER_S
                         on_button(name)
+                    for name in now_b & was & REPEAT:
+                        if now >= next_rep.get(name, now + 1):
+                            next_rep[name] = now + REPEAT_EVERY_S
+                            on_button(name)
                 was = now_b
                 held = bool(pad) and any(abs(v) > 0 for v in pad["lin"] + pad["rot"])
                 if held:

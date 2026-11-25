@@ -454,9 +454,18 @@ The sandbox can jog the arm with an Xbox or PlayStation (4 / 5) controller conne
 | L1 / L2 | LB / LT | L1 / L2 | +z / -z |
 | Right stick | | | left = +roll (about the base x), up = +pitch (about the base y), at the tool |
 | R1 / R2 | RB / RT | R1 / R2 | +yaw / -yaw (about the base z) |
-| X | X | Square | switch the controller between the Sim bot and the Real bot |
+| A | A | Cross | add a waypoint from the cursor the controller drives (Sim Arm Cursor, or the real arm in Real) |
+| B | B | Circle | delete the selected waypoint(s) (a placed saved path whole), else the waypoint on the playhead |
+| X | X | Square | Bake |
+| Y | Y | Triangle | **Sim:** Simulate; Pause / Resume while playing. **Real:** one button for the whole run: press to Upload, then (once it is on the controller) hold to move the arm to the path's start (gimbals to their first frame too; letting go stops the arm), then press to Run; while running, press to Stop |
+| D-pad left / right | | | playhead back / on one timeline mark (hold to keep moving) |
+| D-pad up / down | | | zoom the timeline in / out around the playhead (hold to keep zooming) |
+| View (⧉, the double squares) | View | Share / Create | hold to move the real arm to the sim pose (as **Move**; letting go stops it) |
+| Menu (☰, three lines) | Menu | Options | switch the controller between the Sim bot and the Real bot |
 
-The top right of the 3D view shows a **Controller** Sim / Real switch (the same as the X button) and the controller in use, for example *Xbox Wireless Controller · Xbox Series X|S* or *PS4 Controller · PS4 (DualShock 4 v2)*, or a warning (no controller, no IK solution, robot not connected). **Preferences > Controller** names the device (with its USB ids), lists the buttons with that controller's own labels, and holds the speeds, shared with the Steam Deck edition: **Stick speed**, **Rotation speed**, **Real ramp time** and **Real jog command**. Sim jogging moves the Sim Arm Cursor along the robot base's axes (stick forward = +x, left = +y, L1 = +z, L2 = −z) and turns it about the same axes at the tool (right stick left = +rx, up = +ry, R1 = +rz, R2 = −rz), whatever Axes Mode is; Real jogging moves the real arm directly, exactly as on the Deck (see below).
+The buttons do what the page's own buttons do, with the same checks: one that isn't available (no bake, robot not connected, a run going) says so in the status line. The two hold-to-move buttons (View, and Y's move to the start) run in the app itself and stop the arm when the button is let go, or when the controller drops out.
+
+The top right of the 3D view shows a **Controller** Sim / Real switch (the same as the Menu button) and the controller in use, for example *Xbox Wireless Controller · Xbox Series X|S* or *PS4 Controller · PS4 (DualShock 4 v2)*, or a warning (no controller, no IK solution, robot not connected). **Preferences > Controller** names the device (with its USB ids), lists the buttons with that controller's own labels, and holds the speeds, shared with the Steam Deck edition: **Stick speed**, **Rotation speed**, **Real ramp time** and **Real jog command**. Sim jogging moves the Sim Arm Cursor along the robot base's axes (stick forward = +x, left = +y, L1 = +z, L2 = −z) and turns it about the same axes at the tool (right stick left = +rx, up = +ry, R1 = +rz, R2 = −rz), whatever Axes Mode is; Real jogging moves the real arm directly, exactly as on the Deck (see below).
 
 Controllers are read through SDL (the `pygame` package, in `requirements.txt`), which knows Xbox, PlayStation and most other pads and maps them all to the same button positions. Without pygame only Xbox (XInput) controllers work. The code is `backend/gamepad.py` (device, mapping) and `start_controller()` in `backend/deck_webui.py` (the Deck's jog).
 

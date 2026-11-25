@@ -8217,7 +8217,14 @@
         [(L.L1 || "L1") + " / " + (L.L2 || "L2"), "+z / -z"],
         ["Right stick", "left +roll (about x), up +pitch (about y)"],
         [(L.R1 || "R1") + " / " + (L.R2 || "R2"), "+yaw / -yaw (about z)"],
-        [L.X || "X", "switch between the Sim bot and the Real bot"],
+        [L.A || "A", "add a waypoint from the cursor the controller drives (Sim / Real)"],
+        [L.B || "B", "delete the selected waypoint(s), else the one on the playhead"],
+        [L.X || "X", "Bake"],
+        [L.Y || "Y", "Sim: Simulate, Pause / Resume while playing. Real: Upload, then hold to move to the start, then Run; Stop while running"],
+        ["D-pad left / right", "playhead back / on one timeline mark (hold to keep moving)"],
+        ["D-pad up / down", "zoom the timeline in / out around the playhead (hold to keep zooming)"],
+        [(L.BACK || "View") + " (hold)", "move the real arm to the sim pose"],
+        [L.START || "Menu", "switch between the Sim bot and the Real bot"],
       ].map((r) => "<tr><td>" + r[0] + "</td><td>" + r[1] + "</td></tr>").join("");
     }
     function setPadVal(id, v, digits) {
@@ -8308,6 +8315,81 @@
       }).then((r) => r.json()).then(renderPad).catch(() => {});
     };
     pollPad();
+    // Controller buttons (deck_webui._on_sandbox_button): each one does what
+    // its on-screen button does, so the same checks and messages apply.
+    function padPress(id) {
+      const b = document.getElementById(id);
+      if (!b || b.disabled || b.hidden) return false;  // works from any sidebar tab
+      b.click();
+      return true;
+    }
+    function padSay(text) { if (statusEl) statusEl.textContent = "Controller: " + text; }
+    function runPadAction(e) {
+      const act = e.action;
+      if (act === "message") { padSay(e.text || ""); return; }
+      if (act === "zoom_in" || act === "zoom_out") {
+        // Around the playhead (zoomAt keeps the time under that screen x), or
+        // the middle of the view when the playhead is scrolled out of it.
+        const sr = scrollEl.getBoundingClientRect();
+        const left = sr.left + (labelsEl.offsetWidth || 0), right = left + tlViewW();
+        let x = canvas.getBoundingClientRect().left + timeToX(playhead);
+        if (x < left || x > right) x = (left + right) / 2;
+        zoomAt(x, act === "zoom_in" ? 1.25 : 1 / 1.25);
+        return;
+      }
+      if (act === "step_back" || act === "step_fwd") {
+        const step = tickStep();
+        setPlayhead(Math.max(0, playhead + (act === "step_fwd" ? step : -step)));
+        return;
+      }
+      if (act === "add") {
+        const real = e.target === "real";
+        if (!padPress(real ? "addReal" : "addSim")) padSay("can't add a waypoint from the " + (real ? "real arm" : "Sim Arm Cursor") + " now");
+        return;
+      }
+      if (act === "delete") {
+        if (lockEdits) { padSay("stop Simulate / the run before deleting"); return; }
+        if (armDeleteSel()) return;
+        const half = tickStep() / 2 + 1e-6;
+        const k = keyframes.find((kf) => kf.t != null && Math.abs(Number(kf.t) - playhead) <= half);
+        if (!k) { padSay("select a waypoint, or put the playhead on one, to delete it"); return; }
+        selectedKfs = new Set([k.index]);
+        selectedKf = k.index;
+        armDeleteSel();
+        return;
+      }
+      if (act === "bake") { if (!padPress("bake")) padSay("Bake isn't available now"); return; }
+      if (act === "sim_play") {
+        if (simState.active) { padPress("simToggle"); return; }
+        if (!padPress("simulate")) padSay("nothing to simulate (bake the path first)");
+        return;
+      }
+      if (act === "real_play") {
+        if (realState.active) { padPress("realStop"); return; }
+        if (realState.uploading) { padSay("uploading…"); return; }
+        if (!realState.uploaded) {
+          if (!padPress("uploadReal")) { padSay("Upload isn't available now (bake the path, connect the robot)"); return; }
+          // Uploading from now on: a second Y before the next status poll must not upload again.
+          realState.uploading = true;
+          padSay("uploading… (Y again once it's on the controller)");
+          return;
+        }
+        if (!realState.at_start) { padSay("hold Y to move the arm to the start pose"); return; }
+        const run = document.getElementById("runReal");
+        if (!run || run.disabled) { padSay("Run isn't available now"); return; }
+        run.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerId: 1 }));
+      }
+    }
+    function pollPadEvents() {
+      const on = !!(padState.last && padState.last.controller && padState.last.controller.connected);
+      if (!on) { setTimeout(pollPadEvents, 500); return; }
+      fetch("/api/pad_events")
+        .then((r) => r.json())
+        .then((d) => { ((d && d.events) || []).forEach(runPadAction); })
+        .catch(() => {})
+        .finally(() => setTimeout(pollPadEvents, 80));
+    }
+    pollPadEvents();
 
     async function refresh() {
       const r = await fetch("/api/status");
