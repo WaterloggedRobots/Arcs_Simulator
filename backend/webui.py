@@ -55,6 +55,7 @@ SETTINGS_DEFAULT = {
     "hold_lin_mps": 0.05,
     "preview_mps": 0.1,
     "ik_pref": "backup",
+    "language": "en",
     "robot_models": [
         {"id": "aubo_i5", "name": "aubo i5"},
         {"id": "aubo_i7", "name": "aubo i7"},
@@ -216,6 +217,35 @@ class _ConsoleStream:
 sys.stdout = _ConsoleStream(sys.stdout)
 sys.stderr = _ConsoleStream(sys.stderr)
 _console_add("console ready")
+
+
+# Page languages (Preferences > Language): code -> its name in that language.
+# English is the page's own text; the others are backend/i18n/<code>.json.
+LANGUAGES = [{"code": "en", "name": "English"}, {"code": "zh-CN", "name": "简体中文"}]
+I18N_DIR = ROOT / "i18n"
+_i18n_cache = {}
+
+
+def i18n_dict(code):
+    """The dictionary of language `code` (None for English or an unknown code),
+    read again when its file changes."""
+    if not code or code == "en" or code not in {l["code"] for l in LANGUAGES}:
+        return None
+    path = I18N_DIR / ("%s.json" % code)
+    try:
+        mt = path.stat().st_mtime
+    except OSError:
+        return None
+    hit = _i18n_cache.get(code)
+    if hit and hit[0] == mt:
+        return hit[1]
+    try:
+        d = json.loads(path.read_text(encoding="utf-8"))
+    except Exception as e:
+        print("language file failed", path, e)
+        return None
+    _i18n_cache[code] = (mt, d)
+    return d
 
 
 def load_settings():
@@ -582,8 +612,20 @@ def index():
     port = getattr(viewer_main, "VISER_PORT", None) or 8080
     base = "http://127.0.0.1:%s/" % port
     # The tags let the server tell the world view from camera panes (robot_runtime._world_ids).
+    lang = str(load_settings().get("language") or "en")
+    ui_dict = i18n_dict(lang)
     return render_template("index.html", viser_url=base + rr.view_tag_query("world"),
-                           viser_cam_url=base + rr.view_tag_query("camera"))
+                           viser_cam_url=base + rr.view_tag_query("camera"),
+                           ui_lang=lang if ui_dict else "en", ui_dict=ui_dict, ui_languages=LANGUAGES)
+
+
+@app.route("/api/i18n/<code>")
+def api_i18n(code):
+    """A page language's dictionary (Preferences > Language)."""
+    d = i18n_dict(code)
+    if d is None:
+        return jsonify({"ok": False, "error": "no such language", "languages": LANGUAGES}), 404
+    return jsonify({"ok": True, "code": code, "dict": d, "languages": LANGUAGES})
 
 
 @app.route("/api/status")
