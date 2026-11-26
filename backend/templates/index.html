@@ -1407,6 +1407,22 @@
     .pose-form label { font-size: 11px; color: var(--muted); }
     .pose-form input { margin: 0; padding: 6px 8px; font-size: 12px; }
     #clearBake { background: transparent; color: #e39a3c; border: 1px solid #e39a3c; }
+    .smooth-pop {
+      position: fixed; z-index: 41; width: 252px; box-sizing: border-box;
+      background: #1e1f26; border: 1px solid #3a3b44; border-radius: 6px;
+      padding: 7px 8px 8px; font-size: 11px; color: #c9cad3; box-shadow: 0 6px 18px rgba(0,0,0,.45);
+    }
+    .smooth-pop[hidden] { display: none; }
+    .smooth-pop .sp-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; color: #e6e7ee; }
+    .smooth-pop .sp-x { background: transparent; border: 0; color: #8a8a92; cursor: pointer; padding: 0 2px; font-size: 12px; width: auto; }
+    .smooth-pop .sp-row { display: grid; grid-template-columns: 54px 1fr 58px; align-items: center; gap: 6px; margin: 2px 0; }
+    .smooth-pop .sp-row input { width: 100%; margin: 0; }
+    .smooth-pop .sp-row b { font-weight: 500; text-align: right; color: #e6e7ee; white-space: nowrap; }
+    .smooth-pop canvas { display: block; width: 236px; height: 46px; margin: 4px 0 2px; background: #16171c; border-radius: 3px; }
+    .smooth-pop .sp-note { min-height: 14px; color: #8a8a92; }
+    .smooth-pop .sp-note.err { color: #ff8a8a; }
+    .smooth-pop .sp-btns { display: flex; gap: 6px; justify-content: flex-end; margin-top: 4px; }
+    .smooth-pop .sp-btns button { width: auto; padding: 3px 12px; margin: 0; }
     .kf-menu {
       position: fixed; z-index: 40; min-width: 168px; width: 168px;
       background: #1e1f26; border: 1px solid #3a3b44; border-radius: 6px;
@@ -1760,9 +1776,18 @@
             <button data-act="tr-cubic_out">Cubic out</button>
             <button data-act="tr-cubic_in_out">Cubic in-out</button>
             <button data-act="tr-custom">Custom…</button>
+            <button data-act="tr-smooth" title="Ease the speed through this keyframe: moves the sample frames either side of it">Smooth…</button>
           </div>
         </div>
         <button data-act="lin_speed">Linear speed…</button>
+      </div>
+      <div id="smoothPop" class="smooth-pop" hidden>
+        <div class="sp-head"><span id="smoothTitle">Smooth keyframe</span><button type="button" class="sp-x" id="smoothClose" title="Close without changing anything">✕</button></div>
+        <label class="sp-row"><span>Strength</span><input type="range" id="smoothStrength" min="0" max="100" step="1" value="100"><b id="smoothStrengthV">100 %</b></label>
+        <label class="sp-row"><span>Range</span><input type="range" id="smoothRange" min="0.05" max="3" step="0.01" value="0.5"><b id="smoothRangeV">± 0.50 s</b></label>
+        <canvas id="smoothGraph" width="236" height="46" title="Tool speed around the keyframe: grey before, blue after"></canvas>
+        <div class="sp-note" id="smoothNote"></div>
+        <div class="sp-btns"><button type="button" id="smoothCancel">Cancel</button><button type="button" class="primary" id="smoothApply">Apply</button></div>
       </div>
       <div id="gimMenu" class="kf-menu" hidden>
         <button data-gact="edit">Edit…</button>
@@ -3939,6 +3964,12 @@
             if (!inside) drawHop(lo, hi, sp.status);
           }
         });
+        if (window.__smoothPrev && window.__smoothPrev.window) {
+          // Keyframe Smooth: the window being smoothed.
+          const wv = window.__smoothPrev.window;
+          ctx.fillStyle = "rgba(122, 162, 255, 0.13)";
+          ctx.fillRect(timeToX(wv[0]), cy - 13, timeToX(wv[1]) - timeToX(wv[0]), 26);
+        }
         if (showTlSamples) samples.forEach((sm) => {
           if (sm.t == null) return;
           const inside = Object.keys(clipRanges).some((cid) => {
@@ -3949,8 +3980,9 @@
           const a = keyframes.find((kf) => kf.index === sm.seg);
           const b = keyframes.find((kf) => kf.index === sm.seg + 1);
           if (a && b && a.clip_id && a.clip_id === b.clip_id) return;
-          const x = timeToX(sm.t);
-          ctx.fillStyle = lockEdits ? "#555" : (kfColor[sm.status] || "#888");
+          const pv = window.__smoothPrev && window.__smoothPrev.map.get(sm.seg + ":" + sm.index);
+          const x = timeToX(pv != null ? pv : sm.t);
+          ctx.fillStyle = lockEdits ? "#555" : (pv != null ? "#7aa2ff" : (kfColor[sm.status] || "#888"));
           ctx.beginPath();
           ctx.arc(x, cy, 7, 0, Math.PI * 2);
           ctx.fill();
@@ -5063,6 +5095,141 @@
         trCtx.beginPath(); trCtx.arc(pair[0][0], pair[0][1], pair[1] === "#6ee08a" ? 5 : 6, 0, Math.PI * 2); trCtx.fill();
       });
     }
+    // Keyframe Smooth (Transition > Smooth…): a small popup above the timeline,
+    // over the keyframe, so the track stays in view. Dragging a slider previews
+    // the moved sample frames on the timeline (blue) and the speed before / after
+    // in the popup; Apply sets them (one undo step), rounded to the snap grid.
+    const smoothPop = document.getElementById("smoothPop");
+    let smoothIdx = null;
+    let smoothBusy = false;
+    let smoothAgain = false;
+    function smoothVals() {
+      return {
+        strength: Number(document.getElementById("smoothStrength").value) / 100,
+        range: Number(document.getElementById("smoothRange").value),
+      };
+    }
+    function placeSmoothPop() {
+      if (smoothIdx == null) return;
+      const kf = keyframes.find((k) => k.index === smoothIdx);
+      if (!kf) return;
+      const cr = canvas.getBoundingClientRect();
+      const sr = scrollEl.getBoundingClientRect();
+      const w = smoothPop.offsetWidth || 252;
+      const h = smoothPop.offsetHeight || 150;
+      const x = cr.left + timeToX(kf.t);
+      let left = Math.min(Math.max(8, x - w / 2), window.innerWidth - w - 8);
+      // Above the timeline (over the 3D view), so the track itself stays visible.
+      let top = sr.top - h - 6;
+      if (top < 8) top = 8;
+      smoothPop.style.left = left + "px";
+      smoothPop.style.top = top + "px";
+    }
+    function drawSmoothGraph(d) {
+      const cv = document.getElementById("smoothGraph");
+      const g = cv.getContext("2d");
+      const W = cv.width, H = cv.height;
+      g.clearRect(0, 0, W, H);
+      if (!d || !d.ok || !d.window) return;
+      const pad = Math.max(0.15, 0.25 * (d.window[1] - d.window[0]));
+      const t0 = d.window[0] - pad, t1 = d.window[1] + pad;
+      const pick = (arr) => (arr || []).filter((p) => p.t >= t0 && p.t <= t1);
+      const b = pick(d.speed_before), a = pick(d.speed_after);
+      const all = b.concat(a).map((p) => p.v);
+      if (!all.length) return;
+      const vmax = Math.max(1e-6, Math.max.apply(null, all)) * 1.15;
+      const X = (t) => ((t - t0) / (t1 - t0)) * W;
+      const Y = (v) => H - 3 - (v / vmax) * (H - 8);
+      g.fillStyle = "rgba(122, 162, 255, 0.10)";
+      g.fillRect(X(d.window[0]), 0, X(d.window[1]) - X(d.window[0]), H);
+      g.strokeStyle = "#3a3b44";
+      g.beginPath(); g.moveTo(X(d.t), 0); g.lineTo(X(d.t), H); g.stroke();
+      const line = (pts, col, wd) => {
+        if (pts.length < 2) return;
+        g.strokeStyle = col; g.lineWidth = wd; g.beginPath();
+        pts.forEach((p, i) => (i ? g.lineTo(X(p.t), Y(p.v)) : g.moveTo(X(p.t), Y(p.v))));
+        g.stroke(); g.lineWidth = 1;
+      };
+      line(b, "#8a8a92", 1.2);
+      line(a, "#7aa2ff", 2);
+    }
+    async function smoothPreview(apply) {
+      if (smoothIdx == null) return null;
+      if (smoothBusy && !apply) { smoothAgain = true; return null; }
+      smoothBusy = true;
+      const v = smoothVals();
+      document.getElementById("smoothStrengthV").textContent = Math.round(v.strength * 100) + " %";
+      document.getElementById("smoothRangeV").textContent = "± " + v.range.toFixed(2) + " s";
+      let d = null;
+      try {
+        const r = await fetch("/api/smooth_key", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ index: smoothIdx, strength: v.strength, range: v.range,
+                                 grid: snapToGrid ? gridSpacing : null, apply: !!apply }),
+        });
+        d = await r.json();
+      } catch (e) {
+        d = { ok: false, error: String(e) };
+      }
+      smoothBusy = false;
+      const note = document.getElementById("smoothNote");
+      if (d && d.ok) {
+        window.__smoothPrev = { window: d.window, map: new Map((d.moves || []).map((m) => [m.seg + ":" + m.index, m.t])) };
+        note.classList.remove("err");
+        note.textContent = (d.moves || []).length + " sample frame(s) move · ± " + Number(d.range).toFixed(2) + " s" +
+          (snapToGrid ? " · snapped to " + gridSpacing + " s" : "");
+        if (d.range != null && Math.abs(Number(d.range) - v.range) > 1e-6) {
+          document.getElementById("smoothRangeV").textContent = "± " + Number(d.range).toFixed(2) + " s";
+        }
+      } else {
+        window.__smoothPrev = null;
+        note.classList.add("err");
+        note.textContent = (d && d.error) || "can't smooth here";
+      }
+      drawSmoothGraph(d);
+      renderTimeline();
+      if (smoothAgain && !apply) { smoothAgain = false; smoothPreview(false); }
+      return d;
+    }
+    function closeSmoothPop() {
+      smoothIdx = null;
+      window.__smoothPrev = null;
+      smoothPop.hidden = true;
+      renderTimeline();
+    }
+    function openSmoothPop(idx) {
+      hideKfMenu();
+      if (lockEdits) return;
+      const kf = keyframes.find((k) => k.index === idx);
+      if (!kf) return;
+      smoothIdx = idx;
+      document.getElementById("smoothTitle").textContent = "Smooth keyframe " + (idx + 1) + " · " + Number(kf.t).toFixed(2) + " s";
+      smoothPop.hidden = false;
+      placeSmoothPop();
+      smoothPreview(false);
+    }
+    ["smoothStrength", "smoothRange"].forEach((id) => {
+      document.getElementById(id).addEventListener("input", () => smoothPreview(false));
+    });
+    document.getElementById("smoothClose").onclick = closeSmoothPop;
+    document.getElementById("smoothCancel").onclick = closeSmoothPop;
+    document.getElementById("smoothApply").onclick = async () => {
+      const d = await smoothPreview(true);
+      if (!d || !d.ok) return;
+      if (d.timeline) {
+        if (Array.isArray(d.timeline.keyframes)) keyframes = d.timeline.keyframes;
+        if (Array.isArray(d.timeline.samples)) samples = d.timeline.samples;
+        if (Array.isArray(d.timeline.spans)) spans = d.timeline.spans;
+      }
+      statusEl.textContent = "Smoothed keyframe " + (smoothIdx + 1) + ": " + (d.moves || []).length + " sample frame(s) moved";
+      closeSmoothPop();
+      refresh();
+    };
+    smoothPop.addEventListener("pointerdown", (e) => e.stopPropagation());
+    window.addEventListener("keydown", (e) => { if (e.key === "Escape" && !smoothPop.hidden) closeSmoothPop(); });
+    window.addEventListener("resize", placeSmoothPop);
+    scrollEl.addEventListener("scroll", placeSmoothPop);
     function openCustomTransition(idx) {
       trIdx = idx;
       trC1 = [1/3, 1/3];
@@ -5256,6 +5423,10 @@
       }
       if (act === "tr-custom" && selectedKf != null) {
         openCustomTransition(selectedKf);
+        return;
+      }
+      if (act === "tr-smooth" && selectedKf != null) {
+        openSmoothPop(selectedKf);
         return;
       }
       if (act.indexOf("tr-") === 0 && selectedKf != null) {
@@ -10207,6 +10378,7 @@
         if (d.pending) statusEl.textContent = tag + " still running…";
         else if (!d.ok) statusEl.textContent = tag + " failed" + (d.failed_at != null ? (" at span " + d.failed_at) : "") + (d.error ? (": " + d.error) : "");
         else statusEl.textContent = tag + " " + (d.baked || 0) + "/" + (d.total || 0) +
+          (d.skipped ? " · " + d.skipped + " sample(s) without IK skipped" : "") +
           (d.dense && d.dense.points ? " · IK every 10 ms: " + d.dense.points + " points" + (d.dense.dropped ? " (" + d.dense.dropped + " skipped)" : "") : "");
         console.log("[bake] answer", d);
       } catch (err) {

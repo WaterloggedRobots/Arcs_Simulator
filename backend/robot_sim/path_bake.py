@@ -1705,7 +1705,19 @@ def _run_bake_body(spacing_m=None):
         if qa_wp is not None and qb_wp is not None and _q_same(qa_wp, qb_wp):
             qb_wp = None
         nsm = len(sms)
+        skipped = 0
+        skip_run = 0
+        prev_kept = None
+
+        def _skip(k, why):
+            # An interior sample that won't solve is left out (the curve joins its
+            # neighbours) while few are: a little smoothness for a path that runs.
+            nonlocal_skip = (0 < k < nsm - 1 and skipped + 1 <= SKIP_IK_SHARE * nsm and skip_run + 1 <= SKIP_IK_RUN)
+            if nonlocal_skip:
+                print("bake span %d sample %d: %s, skipped" % (i, k, why))
+            return nonlocal_skip
         for k, sm in enumerate(sms):
+            sm.pop("skip", None)
             fresh = bool(k == 0 and (i == 0 or prev_force_fk))
             q = None
             try:
@@ -1728,6 +1740,11 @@ def _run_bake_body(spacing_m=None):
             else:
                 q = _ik_sample(sm, seed, allow_jump=fresh, fresh=fresh)
             if q is None:
+                if _skip(k, "no IK"):
+                    sm["skip"] = True
+                    skipped += 1
+                    skip_run += 1
+                    continue
                 ok = False
                 seg["fail_index"] = k
                 break
@@ -1741,7 +1758,7 @@ def _run_bake_body(spacing_m=None):
                 seg["fail_index"] = k
                 break
             if k > 0:
-                prev_sm = sms[k - 1]
+                prev_sm = prev_kept if prev_kept is not None else sms[k - 1]
                 try:
                     p0 = np.asarray(prev_sm.get("pos"), dtype=float).reshape(3)
                     p1 = np.asarray(sm.get("pos"), dtype=float).reshape(3)
@@ -1749,12 +1766,19 @@ def _run_bake_body(spacing_m=None):
                 except Exception:
                     moved = True
                 if moved and _q_same(q, prev_sm.get("q")):
+                    if _skip(k, "same joints as the sample before for a different pose"):
+                        sm["skip"] = True
+                        skipped += 1
+                        skip_run += 1
+                        continue
                     print("bake fail same-q different pose seg", i, "sample", k)
                     ok = False
                     seg["fail_index"] = k
                     break
             sm["q"] = q
             seed = q
+            prev_kept = sm
+            skip_run = 0
             if k == 0 and i < len(wp.waypoints):
                 wp.waypoints[i]["q"] = _wrap_pi(q)
                 wp.waypoints[i]["q_dirty"] = False
@@ -1762,10 +1786,14 @@ def _run_bake_body(spacing_m=None):
                 wp.waypoints[i + 1]["q"] = _wrap_pi(q)
                 wp.waypoints[i + 1]["q_dirty"] = False
         prev_force_fk = False
+        if ok and skipped:
+            seg["samples"] = [sm for sm in sms if not sm.get("skip")]
+        seg["skipped"] = skipped if ok else 0
         bake_progress["done"] += nsm
         _progress()
-        print("bake span %d: %d samples, IK %s in %.0f ms" % (
-            i, nsm, "ok" if ok else "failed at sample %s" % seg.get("fail_index"), 1000.0 * (time.time() - t_span)))
+        print("bake span %d: %d samples, IK %s in %.0f ms%s" % (
+            i, nsm, "ok" if ok else "failed at sample %s" % seg.get("fail_index"), 1000.0 * (time.time() - t_span),
+            (", %d skipped" % skipped) if ok and skipped else ""))
         if ok:
             seg["status"] = "ok"
             seg["anim_sig"] = _anim_sig(i)
@@ -1830,6 +1858,7 @@ def _run_bake_body(spacing_m=None):
         "failed_at": failed_at,
         "spacing": spacing,
         "dense": dense,
+        "skipped": sum(int(sg.get("skipped") or 0) for sg in segments),
         "error": (out_of_span_text(out) if failed_at is not None and failed_at in out_segs
                   else _limit_text(failed_at)),
     }
@@ -3070,6 +3099,8 @@ def execution_joint_samples():
 # span in seg["dense"] with seg["dense_sig"]: any change to the span's samples
 # (times, joints) makes it stale and it is ignored until the next bake.
 DENSE_IK = True
+SKIP_IK_SHARE = 0.25   # the bake may leave out up to this share of a span's interior samples that won't solve
+SKIP_IK_RUN = 2        # and at most this many in a row
 DENSE_DT = 0.01
 DENSE_JUMP_DEG = 3.0
 DENSE_MIN_KEEP = 0.5   # a span keeping less than this share of its points uses its baked samples

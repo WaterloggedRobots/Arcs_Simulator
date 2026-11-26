@@ -696,7 +696,27 @@
     "Baking… span {n}/{n} · IK {n}/{n} · {n} s": "烘焙中… 段 {n}/{n} · IK {n}/{n} · {n} 秒",
     "Baking… span {n}/{n} · IK every 10 ms {n}/{n} · {n} s": "烘焙中… 段 {n}/{n} · 每 10 ms IK {n}/{n} · {n} 秒",
     "IK every 10 ms: {n} points": "每 10 ms IK：{n} 个点",
-    "IK every 10 ms: {n} points ({n} skipped)": "每 10 ms IK：{n} 个点（跳过 {n} 个）"
+    "IK every 10 ms: {n} points ({n} skipped)": "每 10 ms IK：{n} 个点（跳过 {n} 个）",
+    "Smooth…": "平滑…",
+    "Ease the speed through this keyframe: moves the sample frames either side of it": "让速度平滑地通过此关键帧：移动其两侧的采样帧",
+    "Smooth keyframe": "平滑关键帧",
+    "Smooth keyframe {n} · {n} s": "平滑关键帧 {n} · {n} 秒",
+    "Close without changing anything": "关闭，不做任何更改",
+    "Tool speed around the keyframe: grey before, blue after": "关键帧附近的工具速度：灰色为之前，蓝色为之后",
+    "{n} sample frame(s) move · ± {n} s": "移动 {n} 个采样帧 · ± {n} 秒",
+    "snapped to {n} s": "对齐到 {n} 秒",
+    "± {n} s": "± {n} 秒",
+    "Smoothed keyframe {n}: {n} sample frame(s) moved": "已平滑关键帧 {n}：移动了 {n} 个采样帧",
+    "{n} sample(s) without IK skipped": "跳过 {n} 个无 IK 解的采样点",
+    "pick a keyframe between two others": "请选择位于两个关键帧之间的关键帧",
+    "bake the spans either side first": "请先烘焙两侧的段",
+    "a pause next to the keyframe: nothing to smooth": "关键帧旁是停顿：无需平滑",
+    "range too short": "范围太短",
+    "sample times out of order: bake again": "采样时间顺序错乱：请重新烘焙",
+    "the speeds either side differ too much for this range: try a longer range": "两侧速度相差太大：请加大范围",
+    "can't smooth here": "此处无法平滑",
+    "Strength": "强度",
+    "Range": "范围"
   },
   "skip": []
 }

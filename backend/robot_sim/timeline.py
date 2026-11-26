@@ -1221,6 +1221,165 @@ def clipboard_info(t0=0.0):
 
 
 # Re-expose on the original modules so existing wp.* / bake.* callers keep working.
+# ---- keyframe Smooth (Transition > Smooth…) --------------------------------
+# Moves the sample frames either side of a keyframe so the tool's speed along
+# the path changes smoothly through it instead of stepping there (each span has
+# its own constant speed by default). The keyframe, the path's shape and every
+# span's own sample positions stay; only sample times move, each within its
+# span. Within the window [tk - range, tk + range] (inside the two spans) the
+# distance travelled s(t) becomes one degree-6 polynomial with the speed and
+# zero acceleration of the original at both window edges, through the keyframe
+# at its time (continuous speed and acceleration across the window); strength
+# blends each sample's time between its old time and that one.
+
+SMOOTH_RANGE_MAX = 5.0
+
+
+def _smooth_window(idx, range_s):
+    wps = wp.waypoints
+    if idx is None or idx <= 0 or idx >= len(wps) - 1 or idx >= len(bake.segments):
+        return None, "pick a keyframe between two others"
+    left, right = bake.segments[idx - 1], bake.segments[idx]
+    for seg in (left, right):
+        sms = seg.get("samples") or []
+        if seg.get("status") != "ok" or len(sms) < 2 or any(sm.get("t") is None for sm in sms):
+            return None, "bake the spans either side first"
+        if seg.get("dwell"):
+            return None, "a pause next to the keyframe: nothing to smooth"
+    rows = []   # (t, s, seg, index)
+    s_acc = 0.0
+    prev = None
+    for seg_i, seg in ((idx - 1, left), (idx, right)):
+        sms = seg["samples"]
+        for k, sm in enumerate(sms):
+            if seg_i == idx and k == 0:
+                continue   # the keyframe, already the last of the left span
+            p = np.asarray(sm.get("pos"), dtype=float).reshape(3)
+            if prev is not None:
+                s_acc += float(np.linalg.norm(p - prev))
+            prev = p
+            rows.append((float(sm["t"]), s_acc, seg_i, k))
+    T = np.array([r[0] for r in rows])
+    S = np.array([r[1] for r in rows])
+    if np.any(np.diff(T) <= 0) or np.any(np.diff(S) < 0):
+        return None, "sample times out of order: bake again"
+    tk = float(wps[idx].get("t") or 0.0)
+    lo = float(left["samples"][0]["t"])
+    hi = float(right["samples"][-1]["t"])
+    r = max(0.0, min(float(range_s), SMOOTH_RANGE_MAX))
+    a, b = max(lo, tk - r), min(hi, tk + r)
+    if b - a < 0.05 or tk - a < 0.02 or b - tk < 0.02:
+        return None, "range too short"
+    return {"rows": rows, "T": T, "S": S, "tk": tk, "a": a, "b": b, "lo": lo, "hi": hi}, None
+
+
+def _slope_at(T, S, t, side):
+    """The original speed at t: the hop containing t (from the side given at a sample)."""
+    j = int(np.searchsorted(T, t, side="right" if side > 0 else "left")) - (1 if side > 0 else 1)
+    j = int(np.clip(j, 0, len(T) - 2))
+    return float((S[j + 1] - S[j]) / max(1e-9, T[j + 1] - T[j]))
+
+
+def _smooth_poly(w):
+    T, S, tk, a, b = w["T"], w["S"], w["tk"], w["a"], w["b"]
+    s_a, s_b = float(np.interp(a, T, S)), float(np.interp(b, T, S))
+    s_k = float(np.interp(tk, T, S))
+    v_a, v_b = _slope_at(T, S, a, +1), _slope_at(T, S, b, -1)
+    h, m = b - a, tk - a
+    A = np.zeros((7, 7))
+    y = np.array([s_a, v_a, 0.0, s_b, v_b, 0.0, s_k])
+    for n in range(7):
+        A[0, n] = 1.0 if n == 0 else 0.0
+        A[1, n] = 1.0 if n == 1 else 0.0
+        A[2, n] = 2.0 if n == 2 else 0.0
+        A[3, n] = h ** n
+        A[4, n] = n * h ** (n - 1) if n >= 1 else 0.0
+        A[5, n] = n * (n - 1) * h ** (n - 2) if n >= 2 else 0.0
+        A[6, n] = m ** n
+    try:
+        c = np.linalg.solve(A, y)
+    except np.linalg.LinAlgError:
+        return None
+    poly = np.polynomial.Polynomial(c)
+    grid = np.linspace(0.0, h, 400)
+    if float(np.min(poly.deriv()(grid))) < -1e-6:
+        return None   # it would run backwards: the speeds either side differ too much for this range
+    return poly
+
+
+def smooth_keyframe(idx, range_s, strength, grid=None, apply=False):
+    """Preview (apply False) or set the sample times around keyframe idx.
+    grid: the snap grid (s) when snapping is on: the range is a whole number of
+    grid steps, and moved sample times land on it. Returns the moves and the
+    hop speeds before / after for the popup's graph."""
+    try:
+        idx = int(idx)
+    except Exception:
+        return {"ok": False, "error": "no keyframe"}
+    strength = float(np.clip(float(strength or 0.0), 0.0, 1.0))
+    step = 0.001   # no snap: 1 ms (10 ms rounding of samples ~0.1 s apart made the speed step by 10 %)
+    if grid:
+        step = max(0.001, float(grid))
+        range_s = max(step, round(float(range_s) / step) * step)
+    w, err = _smooth_window(idx, range_s)
+    if w is None:
+        return {"ok": False, "error": err}
+    poly = _smooth_poly(w)
+    if poly is None:
+        return {"ok": False, "error": "the speeds either side differ too much for this range: try a longer range"}
+    T, S, a, b = w["T"], w["S"], w["a"], w["b"]
+    h = b - a
+    fine = np.linspace(0.0, h, 2000)
+    sf = poly(fine)
+    sf = np.maximum.accumulate(sf)
+    moves = []
+    new_T = T.copy()
+    for n, (t, s, seg_i, k) in enumerate(w["rows"]):
+        sms = bake.segments[seg_i]["samples"]
+        if k == 0 or k == len(sms) - 1 or not (a < t < b):
+            continue   # keyframes and samples outside the window stay
+        tn = a + float(np.interp(s, sf, fine))
+        tn = (1.0 - strength) * t + strength * tn
+        tn = round(tn / step) * step
+        new_T[n] = tn
+    # Keep each sample strictly between its neighbours (the snap may have pushed it).
+    for n in range(1, len(new_T) - 1):
+        lo_t = new_T[n - 1] + 0.005
+        hi_t = new_T[n + 1] - 0.005
+        if not (lo_t <= new_T[n] <= hi_t):
+            new_T[n] = min(max(new_T[n], lo_t), max(lo_t, hi_t))
+    for n, (t, s, seg_i, k) in enumerate(w["rows"]):
+        if abs(new_T[n] - t) > 1e-6:
+            moves.append({"seg": seg_i, "index": k, "t0": round(t, 4), "t": round(float(new_T[n]), 4)})
+
+    def _speeds(times):
+        return [{"t": round(0.5 * (times[n] + times[n + 1]), 4),
+                 "v": round(float((S[n + 1] - S[n]) / max(1e-6, times[n + 1] - times[n])), 4)}
+                for n in range(len(times) - 1)]
+    out = {"ok": True, "index": idx, "t": w["tk"], "window": [round(a, 4), round(b, 4)],
+           "range": round(float(range_s), 4), "strength": strength, "moves": moves,
+           "speed_before": _speeds(T), "speed_after": _speeds(new_T)}
+    if apply and moves:
+        if hasattr(wp, "_push_history"):
+            wp._push_history()
+        for mv in moves:
+            sm = bake.segments[mv["seg"]]["samples"][mv["index"]]
+            sm["t"] = float(mv["t"])
+            sm["t_lock"] = float(mv["t"])
+        invalidate_timing_from(idx - 1)
+        try:
+            bake.evaluate_timing(force=True)
+            bake._speed_valid = True
+            bake.store_bake_motion()
+        except Exception as e:
+            print("smooth: timing check failed", e)
+        bump_timeline_cache()
+        print("smooth keyframe %d: %d sample frames moved (range %.2f s, strength %.0f %%)"
+              % (idx, len(moves), float(range_s), 100 * strength))
+    out["applied"] = bool(apply and moves)
+    return out
+
+
 _WAYPOINT_API = (
     "_segment_length_m",
     "apply_linear_speed",

@@ -157,7 +157,7 @@ Baking converts a hand-shaped path of waypoints into a dense set of evenly space
 
 > **Any change to the timeline, or to a waypoint's position, requires a full rebake.**
 
-After the sample points, the bake (with **IK every 10 ms at bake** on, Edit > Preferences > Robot Settings, the default) solves the arm's joints **every 10 ms** along the path for Simulate and the upload, to a tighter tolerance than the sample points. Positions and rotations there follow one smooth curve through the sample points across waypoints, aimed again where a span has Look At; a point that won't solve, or would jump more than 3° from the joints around it, is skipped, and a span keeping less than half its points uses its sample points. It takes about 6 ms per point (12 s for a 17 s path); the status line shows the bake's progress (span, points solved, time), and View > Console logs each span. Spans that didn't change since the last bake keep their points.
+After the sample points, the bake (with **IK every 10 ms at bake** on, Edit > Preferences > Robot Settings, the default) solves the arm's joints **every 10 ms** along the path for Simulate and the upload, to a tighter tolerance than the sample points. Positions and rotations there follow one smooth curve through the sample points across waypoints, aimed again where a span has Look At; a point that won't solve, or would jump more than 3° from the joints around it, is skipped, and a span keeping less than half its points uses its sample points. If a few sample points inside a span won't solve, the bake leaves them out (up to a quarter of the span's points, at most two in a row) instead of failing the span, and says how many it skipped: a little smoothness traded for a path that runs. It takes about 6 ms per point (12 s for a 17 s path); the status line shows the bake's progress (span, points solved, time), and View > Console logs each span. Spans that didn't change since the last bake keep their points.
 
 ### Bake states
 
@@ -244,6 +244,13 @@ Rather than dragging every sample point by hand, you can apply a transition to c
 Select a start waypoint, the sample points and an end waypoint, and adjust the curve between them. Transitions can also be customised with **Bezier curves** *(untested)*.
 
 > Transitions are spaced mathematically and do not yet take path distance or the robot's maximum speed into account, so a short, fast segment can end up very fast. A safety check for this is in progress.
+
+**Smooth…** (right-click a keyframe > Transition > Smooth…) eases the speed through that keyframe, where each span's own speed otherwise changes at once. A small window opens above the timeline, over the keyframe, so the track stays in view:
+
+- **Strength** (0–100 %) and **Range** (± seconds either side of the keyframe, inside its two spans). Dragging either one moves the sample frames on the timeline at once (blue, over a shaded window) and redraws the speed graph in the window (grey before, blue after).
+- **Apply** sets them (one undo step); **Cancel**, ✕ or Esc leave the path as it was. The keyframe, the path's shape and every sample's position stay put: only sample times move, each within its own span. Speed and acceleration then change smoothly across the whole range. The path stays playable without a new bake; bake again to refresh *IK every 10 ms* for those spans.
+- With snap on, the range is a whole number of grid steps and the moved times land on the grid; with snap off they are rounded to 1 ms.
+- It needs a keyframe with a span either side, both baked, and neither a pause. If the speeds either side differ too much for the range, it asks for a longer one.
 
 ---
 

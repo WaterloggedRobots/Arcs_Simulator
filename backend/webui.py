@@ -1063,6 +1063,22 @@ def api_sample_time():
     return jsonify({"ok": True, "moves": applied})
 
 
+@app.route("/api/smooth_key", methods=["POST"])
+def api_smooth_key():
+    """Keyframe Smooth: preview (apply false) or set the sample times around a keyframe."""
+    import timeline
+    data = request.get_json(silent=True) or {}
+    out = timeline.smooth_keyframe(data.get("index"), data.get("range", 0.5), data.get("strength", 1.0),
+                                   grid=data.get("grid"), apply=bool(data.get("apply")))
+    if out.get("applied"):
+        _status_dirty.set()
+        try:
+            out["timeline"] = timeline.timeline_payload()
+        except Exception:
+            pass
+    return jsonify(out)
+
+
 @app.route("/api/force_fk", methods=["POST"])
 def api_force_fk():
     data = request.get_json(silent=True) or {}
@@ -1104,7 +1120,7 @@ def api_bake():
     out = {"ok": bool(res.get("ok")) if finished else False,
            "baked": res.get("baked", 0), "total": res.get("total", 0),
            "failed_at": res.get("failed_at"), "error": res.get("error") or ("" if finished else "still baking"),
-           "pending": not finished, "dense": res.get("dense")}
+           "pending": not finished, "dense": res.get("dense"), "skipped": res.get("skipped", 0)}
     try:
         out["bake"] = bake.status_dict()
     except Exception:
