@@ -1465,12 +1465,10 @@ def smooth_keyframe(idx, range_s, strength, grid=None, apply=False):
             bake.store_bake_motion()
         except Exception as e:
             print("smooth: timing check failed", e)
-        # The two spans' IK every 10 ms went stale with their sample times: solve them again
-        # now (only those spans), or Simulate / the upload fell back to the coarse samples there.
-        try:
-            out["dense"] = bake.run_dense_pass()
-        except Exception as e:
-            print("smooth: dense IK failed", e)
+        # The two spans' IK every 10 ms went stale with their sample times. It is not
+        # solved here: on a path whose dense points were stale the request took tens of
+        # seconds and Apply looked dead. The page runs a Bake after this (only stale spans).
+        out["rebake"] = bool(bake.DENSE_IK)
         bump_timeline_cache()
         print("smooth keyframe %d: blend +/- %.2f s, strength %.0f %%, %d sample frames moved, keyframe joints move %.2f deg"
               % (idx, float(range_s), 100 * strength, len(moves), float(out.get("dev_deg") or 0.0)))

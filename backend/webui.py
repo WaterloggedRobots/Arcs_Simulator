@@ -56,6 +56,7 @@ SETTINGS_DEFAULT = {
     "preview_mps": 0.1,
     "smooth_buffer": True,
     "dense_ik": True,
+    "end_decel_s": 0.5,
     "ik_pref": "backup",
     "language": "en",
     "robot_models": [
@@ -328,6 +329,11 @@ def apply_settings(data):
         rr.SMOOTH_BUFFER = data.get("smooth_buffer") is not False
     if "dense_ik" in data:
         bake.DENSE_IK = data.get("dense_ik") is not False
+    if "end_decel_s" in data:
+        try:
+            bake.END_DECEL_S = min(10.0, max(0.0, float(data.get("end_decel_s") or 0.0)))
+        except (TypeError, ValueError):
+            pass
     if isinstance(data.get("live_tuning"), dict):
         try:
             import live_aim

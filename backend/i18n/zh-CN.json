@@ -719,7 +719,10 @@
     "Range": "范围",
     "keyframe moves {n}°": "关键帧偏移 {n}°",
     "Joint speed around the keyframe: grey before, blue after": "关键帧附近的关节速度：灰色为之前，蓝色为之后",
-    "{s} speed around the keyframe: grey before, blue after": "{s} 在关键帧附近的速度：灰色为之前，蓝色为之后"
+    "{s} speed around the keyframe: grey before, blue after": "{s} 在关键帧附近的速度：灰色为之前，蓝色为之后",
+    "Slow down at the path's end (s)": "路径末尾减速（秒）",
+    "When the path's last span gets its sample frames (its first bake), the tool slows to a stop over this many seconds before the end, instead of stopping at full speed. 0: no slow-down": "路径最后一段生成采样帧时（首次烘焙），工具在结束前的这些秒数内平滑减速至停止，而不是全速停下。0：不减速",
+    "Applying…": "正在应用…"
   },
   "skip": []
 }

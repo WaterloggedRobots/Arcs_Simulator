@@ -1277,6 +1277,7 @@ def _carry_sample_times(old, new, i):
         tn = np.interp(fn, fo, ts)
         for k in range(1, len(news) - 1):
             news[k]["t"] = float(tn[k])
+        new["decel_set"] = old.get("decel_set")
         return True
     last = t0
     for k in range(1, len(news) - 1):
@@ -1287,6 +1288,7 @@ def _carry_sample_times(old, new, i):
         if olds[k].get("t_lock") is not None:
             news[k]["t_lock"] = olds[k]["t_lock"]
         last = float(t)
+    new["decel_set"] = old.get("decel_set")
     return True
 
 
@@ -1814,6 +1816,7 @@ def _run_bake_body(spacing_m=None):
     if hasattr(wp, "draw_path"):
         wp.draw_path()
     assign_sample_times()
+    _end_decel_last_span()
     late = _reaim_animated_spans()
     if late is not None and (failed_at is None or late < failed_at):
         failed_at = late
@@ -1896,6 +1899,7 @@ def _finish_bake(baked, failed_at):
     if hasattr(wp, "draw_path"):
         wp.draw_path()
     assign_sample_times()
+    _end_decel_last_span()
     evaluate_timing(force=True)
     _speed_valid = True
     store_bake_motion()
@@ -2355,7 +2359,67 @@ def _arc_fracs(samples):
     return [c / total for c in cum]
 
 
-def _apply_seg_time_profile(seg, t0, t1):
+# The path's last span, when its sample frames are made (not yet timed): the
+# tool slows to a stop over its last END_DECEL_S seconds instead of halting at
+# full speed (settings.json end_decel_s, Preferences > Robot Settings; 0 = off).
+END_DECEL_S = 0.5
+
+
+def _end_decel_last_span():
+    """The bake's part: the path's last span slows to a stop once, when its sample
+    frames are new (seg["decel_set"] not set: a span just made or rebuilt by a
+    spatial edit; carried frames keep the flag). Frames placed by hand (t_lock)
+    or another transition are left alone. It ran at load before: the bake then
+    rebuilt the span (its waypoint's joints changed) and the new frames came
+    out evenly timed again."""
+    if END_DECEL_S <= 0 or not segments or len(wp.waypoints) != len(segments) + 1:
+        return False
+    i = len(segments) - 1
+    seg = segments[i]
+    sms = seg.get("samples") or []
+    if seg.get("decel_set") or seg.get("dwell") or seg.get("imported") or len(sms) < 3:
+        return False
+    mode = str(seg.get("transition") or "linear")
+    if mode not in ("linear", "uniform") or any(sm.get("t_lock") is not None for sm in sms[1:-1]):
+        seg["decel_set"] = True
+        return False
+    t0 = float(wp.waypoints[i].get("t") or 0.0)
+    t1 = float(wp.waypoints[i + 1].get("t") or t0)
+    _apply_seg_time_profile(seg, t0, t1, end_decel=True)
+    seg["decel_set"] = True
+    return True
+
+
+def _end_decel_times(arc, span, d):
+    """Time fraction of each arc fraction: constant speed, then a smooth stop over
+    the last d seconds (speed 1 - smootherstep, so acceleration starts and ends at 0)."""
+    d = min(max(0.0, d), span)
+    if d <= 1e-6 or span <= 1e-6:
+        return list(arc)
+    tc = span - d
+    # distance: v * tc + v * d / 2 = 1 (the smootherstep slow-down covers half its time at full speed)
+    v = 1.0 / (tc + 0.5 * d)
+    s_c = v * tc
+    out = []
+    for a in arc:
+        if a <= s_c:
+            out.append((a / v) / span)
+            continue
+        # s = s_c + v d (u - I(u)), I = integral of smootherstep: solve for u by bisection
+        target = (a - s_c) / (v * d)
+        lo, hi = 0.0, 1.0
+        for _ in range(40):
+            u = 0.5 * (lo + hi)
+            val = u - u ** 4 * (u * (u - 3.0) + 2.5)
+            if val < target:
+                lo = u
+            else:
+                hi = u
+        out.append((tc + 0.5 * (lo + hi) * d) / span)
+    return out
+
+
+def _apply_seg_time_profile(seg, t0, t1, end_decel=False):
     samples = seg.get("samples") or []
     if len(samples) < 2:
         return
@@ -2388,9 +2452,12 @@ def _apply_seg_time_profile(seg, t0, t1):
         # Constant speed: time by distance along the span. Samples are 0.02 m
         # apart except the last hop, which takes the rest (up to 1.55 x): even
         # times per sample made that hop 1.5 x faster, a bump at every waypoint.
+        fr = [arc[k] if arc else float(k) / float(n) for k in range(len(samples))]
+        if end_decel and END_DECEL_S > 0:
+            fr = _end_decel_times(fr, span, float(END_DECEL_S))
+            print("bake: last span slows to a stop over its last %.2f s" % min(float(END_DECEL_S), span))
         for k in range(1, len(samples) - 1):
-            frac = arc[k] if arc else float(k) / float(n)
-            samples[k]["t"] = t0 + span * frac
+            samples[k]["t"] = t0 + span * fr[k]
     else:
         for k, sm in enumerate(samples):
             if k == 0 or k == len(samples) - 1:
@@ -2435,10 +2502,12 @@ def assign_sample_times():
         missing = [
             k for k in range(1, len(samples) - 1) if samples[k].get("t") is None
         ]
-        if (missing and len(missing) == len(samples) - 2) or _even_by_index(seg, samples, t0, t1):
+        fresh = bool(missing and len(missing) == len(samples) - 2)
+        if fresh or _even_by_index(seg, samples, t0, t1):
             # A span with no frames yet takes its transition profile; so does a
             # linear one still timed evenly per sample (the old linear timing,
-            # fast on its short-or-long last hop), now timed by distance.
+            # fast on its short-or-long last hop), now timed by distance. The
+            # path's last span, made now, slows to a stop at its end.
             _apply_seg_time_profile(seg, t0, t1)
         else:
             samples[0]["t"] = t0
@@ -3121,7 +3190,8 @@ SKIP_IK_SHARE = 0.25   # the bake may leave out up to this share of a span's int
 SKIP_IK_RUN = 2        # and at most this many in a row
 DENSE_DT = 0.01
 DENSE_JUMP_DEG = 3.0
-DENSE_MIN_KEEP = 0.5   # a span keeping less than this share of its points uses its baked samples
+DENSE_MIN_KEEP = 0.5
+DENSE_ROT_M_PER_RAD = 0.05   # progress weight of turning (metres per radian) for the dense curve   # a span keeping less than this share of its points uses its baked samples
 
 _last_dense = [None]
 bake_progress = {"stage": "", "span": 0, "spans": 0, "done": 0, "total": 0, "t0": 0.0, "note": "", "at": 0.0}
@@ -3210,8 +3280,33 @@ def _dense_run(run, only=None):
         return {}
     pos = np.asarray(pos)
     qs = np.asarray(qs)
-    pos_f = CubicSpline(ts, pos, axis=0) if len(ts) > 2 else None
-    rot_f = RotationSpline(ts, R.from_quat(np.asarray(rots))) if len(ts) > 2 else None
+    # Position and rotation both follow the path's progress (distance + a share
+    # of turning, so a span that only turns still progresses), and progress over
+    # time is one curve that is at rest where the run ends (the path's end, a
+    # pause, a Force FK move). Spline in time, the rotation kept turning
+    # into the stop (zero acceleration, not zero speed, at its ends) while the
+    # position slowed: the joints sped up again over the last 0.1 s.
+    rr_obj = R.from_quat(np.asarray(rots))
+    steps = np.linalg.norm(np.diff(pos, axis=0), axis=1) + DENSE_ROT_M_PER_RAD * \
+        (rr_obj[:-1].inv() * rr_obj[1:]).magnitude() if len(ts) > 1 else np.zeros(0)
+    prog = np.r_[0.0, np.cumsum(np.maximum(steps, 1e-7))]
+    pos_f = rot_f = None
+    if len(ts) > 2:
+        # At rest at the run's end only: the first span starts at full speed (no
+        # speed-up at the path's start yet), and a rest start squeezed 0 -> full
+        # speed into its first sample hop (1300 deg/s^2 on J4).
+        prog_t = CubicSpline(ts, prog, bc_type=("not-a-knot", "clamped"))
+        pos_p = CubicSpline(prog, pos, axis=0)
+        rot_p = RotationSpline(prog, rr_obj)
+
+        def _p(t):
+            return float(np.clip(prog_t(t), prog[0], prog[-1]))
+
+        def pos_f(t):
+            return pos_p(_p(t))
+
+        def rot_f(tt):
+            return rot_p([_p(tt[0])])
     out = {}
     jump = np.radians(DENSE_JUMP_DEG)
     prev = None

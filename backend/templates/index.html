@@ -2080,6 +2080,8 @@
                 <button type="button" class="slide advanced opt-slide" id="smoothBuffer" data-setting="smooth_buffer"></button>
                 <span class="mode-advanced">On</span>
               </div>
+              <label class="field">Slow down at the path's end (s)</label>
+              <input id="endDecelS" type="number" min="0" max="10" step="0.1" value="0.5" title="When the path's last span gets its sample frames (its first bake), the tool slows to a stop over this many seconds before the end, instead of stopping at full speed. 0: no slow-down" />
               <label class="field">IK every 10 ms at bake</label>
               <div class="tl-mode advanced" id="denseIkWrap" title="After the bake, solve the arm's joints every 10 ms along the path (aimed like the samples) for Simulate and the upload. A point that won't solve is skipped. Off: only the baked samples">
                 <span class="mode-simple">Off</span>
@@ -5225,7 +5227,13 @@
     document.getElementById("smoothClose").onclick = closeSmoothPop;
     document.getElementById("smoothCancel").onclick = closeSmoothPop;
     document.getElementById("smoothApply").onclick = async () => {
-      const d = await smoothPreview(true);
+      const btn = document.getElementById("smoothApply");
+      if (btn.disabled) return;
+      btn.disabled = true;
+      btn.textContent = "Applying…";
+      console.log("[smooth] apply keyframe", smoothIdx);
+      let d = null;
+      try { d = await smoothPreview(true); } finally { btn.disabled = false; btn.textContent = "Apply"; }
       if (!d || !d.ok) return;
       if (d.timeline) {
         if (Array.isArray(d.timeline.keyframes)) keyframes = d.timeline.keyframes;
@@ -5234,7 +5242,10 @@
       }
       statusEl.textContent = "Smoothed keyframe " + (smoothIdx + 1) + ": " + (d.moves || []).length + " sample frame(s) moved";
       closeSmoothPop();
-      refresh();
+      await refresh();
+      // The two spans' IK every 10 ms is out of date now: bake them again (with progress).
+      const bk = document.getElementById("bake");
+      if (d.rebake && bk && !bk.disabled) bk.click();
     };
     smoothPop.addEventListener("pointerdown", (e) => e.stopPropagation());
     window.addEventListener("keydown", (e) => { if (e.key === "Escape" && !smoothPop.hidden) closeSmoothPop(); });
@@ -7529,6 +7540,8 @@
     if (holdLinEl) holdLinEl.addEventListener("change", saveCtrlSettings);
     const previewMpsEl = document.getElementById("previewMps");
     if (previewMpsEl) previewMpsEl.addEventListener("change", saveCtrlSettings);
+    const endDecelEl = document.getElementById("endDecelS");
+    if (endDecelEl) endDecelEl.addEventListener("change", saveCtrlSettings);
     const trackPickBtn = document.getElementById("trackPickBtn");
     if (trackPickBtn) trackPickBtn.onclick = () => postTrack({ pick: true, added: true });
     const trackPrimaryBtn = document.getElementById("trackPrimaryBtn");
@@ -9557,6 +9570,8 @@
       if (hl && s && s.hold_lin_mps != null) hl.value = s.hold_lin_mps;
       const pvm = document.getElementById("previewMps");
       if (pvm && s && s.preview_mps != null) pvm.value = s.preview_mps;
+      const edc = document.getElementById("endDecelS");
+      if (edc && s && s.end_decel_s != null && document.activeElement !== edc) edc.value = s.end_decel_s;
       if (s && s.live_tuning) fillRtm(s.live_tuning, s.live_tuning_defaults);
       const ikp = document.getElementById("ikPref");
       if (ikp && s && s.ik_pref) ikp.value = s.ik_pref === "always_aubo" ? "always_aubo" : "backup";
@@ -9651,6 +9666,7 @@
         auto_sample: !!autoSampleOn,
         hold_lin_mps: Number(document.getElementById("holdLinMps").value || 0.05),
         preview_mps: Number((document.getElementById("previewMps") || {}).value || 0.1),
+        end_decel_s: Math.max(0, Number((document.getElementById("endDecelS") || {}).value || 0)),
         ik_pref: (document.getElementById("ikPref") && document.getElementById("ikPref").value) || "backup",
         grid_spacing: Math.max(0.001, Number(document.getElementById("tlGrid") && document.getElementById("tlGrid").value || gridSpacing || 0.01)),
         snap_to_grid: !!snapToGrid,
