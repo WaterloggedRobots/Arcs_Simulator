@@ -435,6 +435,7 @@ After about 2 s of failed reads the CAN bus is reopened.
 ## Miscellaneous features
 
 - **File save and load**, with **autosave and automatic backup**.
+- **CineRobo paths** — *File > Open* also takes CineRobo's JSON documents: a `trajectory` (dense camera positions every `delta_t`), a `trajpoints` (a few points, no timing: timed at 0.2 m/s along the straight hops, so its spans may need retiming) and its joint command export (`points[].pose` are J1-J6 in radians). Positions are CineRobo's camera (CMOS) in its world frame (robot base shifted by the camera's y at J 0 / 0 / 90 / 0 / 90 / 0); the camera is the flange, pointing along +x, z up, at that pose, and aims at the file's `object_position_world` (or `camera_forward_world`). A waypoint is made every 1 s of the file's timing (every point of a trajpoints), with the points between used to fit the handles; the sandbox then bakes it its own way. Between waypoints the rotation is blended, not re-aimed, so the camera can be a few degrees off CineRobo's aim there.
 - **Settings menu** for robot type and joint limits. *Robot Settings* holds the robot IP and port for one arm, chosen in its **Aubo Arm** select (it follows the active arm both ways). The first arm falls back to the address in `arcscontrol.py`, so scripts run on their own keep working; an added arm is sim only until it gets an IP. Robot type, IP, port and the joint speed and acceleration limits are per arm (all on the *Robot Settings* tab, under its **Aubo Arm** select); the first arm's are kept in `settings.json`, added arms' in the project file.
 - **Automatic reconnection** to the robot.
 - **Multi-camera handling** — the simulator, computer webcams and Sony cameras are handled separately, with split-screen views and an individual recording track for each.
@@ -595,6 +596,7 @@ backend/                  everything needed to run the app
     live_aim.py           Look At Live: re-aims the baked path at a moving target (Simulate, streamed Run)
     animate.py            Animate component: object keys, Bezier spans, sample frames, playback, Look At at bake
     file_manage.py        save / open / export
+    cinerobo_import.py    CineRobo trajectory / trajpoints / joint command JSON as waypoints
     arcscontrol.py        AUBO SDK wrapper
     stream_run.py         test script: stream a baked path with trackJoint, live speed / direction
     aubo-i5-full-master/  robot URDFs and meshes

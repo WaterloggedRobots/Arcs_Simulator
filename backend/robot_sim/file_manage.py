@@ -720,6 +720,11 @@ def parse_project_doc(data):
             break
     if inner is not None:
         data = inner
+    import cinerobo_import
+    if cinerobo_import.kind(data):
+        # CineRobo trajectory / trajpoints / joint command export: its own
+        # frames and units (a command export's "pose" is joints, not x y z rx ry rz).
+        data = cinerobo_import.to_doc(data)
     return data
 
 
