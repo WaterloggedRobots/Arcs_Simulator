@@ -4,6 +4,14 @@
 <head>
   <meta charset="UTF-8" />
   <title>Aubo Path Editor</title>
+  <script>
+    /* Page language (Preferences > Language): the dictionary is inlined so the
+       first paint is already translated (i18n_runtime.js). */
+    window.UI_LANG = {{ ui_lang|default("en")|tojson }};
+    window.UI_DICT = {{ ui_dict|default(None)|tojson }};
+    window.UI_LANGUAGES = {{ ui_languages|default([])|tojson }};
+    window.I18N = { t: (s) => s, active: false, apply: () => {} };  // replaced by i18n_runtime.js
+  </script>
   <style>
     :root {
       --bg: #1c1d21;
@@ -638,6 +646,7 @@
       font-size: 11px;
       font-weight: 500;
     }
+    .props .fk-units .mode-rad, .props .fk-units .mode-deg { white-space: nowrap; }  /* 四元 / 欧拉 broke onto two lines */
     .props .fk-units .mode-rad { color: var(--muted); }
     .props .fk-units .mode-deg { color: var(--muted); }
     .props .fk-units.rad .mode-rad { color: #e39a3c; }
@@ -1573,6 +1582,13 @@
     }
     .ctrl-tab { width: 100%; text-align: left; background: transparent; font-size: 12px; padding: 8px; }
     .ctrl-tab.on { background: #2a3344; }
+    .ctrl-tab-icon { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+    .ctrl-tab .tab-ico { width: 15px; height: 15px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.5; opacity: 0.85; }
+    html[lang="zh-CN"] #trackSmoothRow label { white-space: nowrap; }  /* 平滑 / 死区 broke one character per line */
+    .lang-row { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; }
+    .lang-row select { flex: 1; background: #1c1d21; color: #e8e8ea; border: 1px solid #111; border-radius: 6px; padding: 6px; }
+    .lang-row button { flex: none; width: auto; min-width: 72px; margin: 0; padding: 6px 14px; }
+    .lang-note { font-size: 11px; color: #8a8a92; margin: 0 0 6px; }
     .rtm-row { display: grid; grid-template-columns: 1fr 90px; gap: 6px; align-items: center; margin: 3px 0; }
     .rtm-row label { font-size: 12px; color: #c8c9cf; }
     .rtm-row input { width: 100%; }
@@ -1911,6 +1927,7 @@
             <button type="button" class="ctrl-tab" data-tab="rtm">Real Time Motion</button>
             <button type="button" class="ctrl-tab" data-tab="prefs">Offline Mode</button>
             <button type="button" class="ctrl-tab" data-tab="dev">Developer Mode</button>
+            <button type="button" class="ctrl-tab ctrl-tab-icon" data-tab="lang"><span>Language</span><svg class="tab-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18M4.6 7.5h14.8M4.6 16.5h14.8"/></svg></button>
           </div>
           <div class="ctrl-main">
             <div class="ctrl-pane" id="pane-pad" hidden>
@@ -1985,6 +2002,16 @@
               <div class="rtm-row" title="trackJoint's smooth_scale (0 to 1)."><label for="rtm_track_smooth">trackJoint smooth scale</label><input id="rtm_track_smooth" data-rtm="track_smooth" type="number" min="0" step="0.05"></div>
               <div class="rtm-row" title="trackJoint's delay_scale (lower = less controller lag)."><label for="rtm_track_delay">trackJoint delay scale</label><input id="rtm_track_delay" data-rtm="track_delay" type="number" min="0" step="0.05"></div>
               <p style="font-size:11px;color:#8a8a92;margin:8px 0 0;">Lag adds up from target smoothing, aim response time and joint smoothing (plus the controller's own queue). "Least lag" keeps the speed and acceleration limits.</p>
+            </div>
+            <div class="ctrl-pane" id="pane-lang" hidden>
+              <label class="field" for="uiLang">Language</label>
+              <div class="lang-row">
+                <select id="uiLang" data-no-i18n></select>
+                <button type="button" id="uiLangApply" class="bake">Apply</button>
+              </div>
+              <p class="lang-note">Choose a language for the whole app (menus, buttons, hints and messages; the console's log lines stay as written). Apply switches it at once and keeps it for the next start.</p>
+              <p class="lang-note">The 3D view's own panels (inside the viewer) stay in English.</p>
+              <div id="uiLangMsg" class="lang-note"></div>
             </div>
             <div class="ctrl-pane" id="pane-prefs" hidden>
               <label class="field">Offline IK</label>
@@ -4266,7 +4293,7 @@
         ctx.fillStyle = "#16171b";
         ctx.fillRect(0, 0, w, h);
         ctx.fillStyle = "#f2f2f2";
-        ctx.fillText("timeline draw failed", 8, 18);
+        ctx.fillText(I18N.t("timeline draw failed"), 8, 18);
       }
 
       renderLabels();
@@ -4989,8 +5016,8 @@
       trCtx.font = "10px Segoe UI";
       trCtx.fillText("t=0", pad, h - 8);
       trCtx.fillText("t", pad + side - 8, h - 8);
-      trCtx.fillText("end", pad + side + 2, pad + 4);
-      trCtx.fillText("start", 2, pad + side);
+      trCtx.fillText(I18N.t("end"), pad + side + 2, pad + 4);
+      trCtx.fillText(I18N.t("start"), 2, pad + side);
       const p0 = trToXY(0, 0), p1 = trToXY(trC1[0], trC1[1]), p2 = trToXY(trC2[0], trC2[1]), p3 = trToXY(1, 1);
       trCtx.strokeStyle = "#666";
       trCtx.beginPath(); trCtx.moveTo(p0[0], p0[1]); trCtx.lineTo(p1[0], p1[1]); trCtx.stroke();
@@ -7571,7 +7598,7 @@
       ctx.strokeRect(8, 8, w - 16, h - 16);
       ctx.fillStyle = "#8a8a93";
       ctx.font = "11px sans-serif";
-      ctx.fillText("SIM camera", 14, 22);
+      ctx.fillText(I18N.t("SIM camera"), 14, 22);
     }
     function fillHierarchy(d) {
       if (document.querySelector("[data-renaming='1']")) return;
@@ -9542,7 +9569,7 @@
         tab.onclick = () => {
           ctrlSettings.querySelectorAll(".ctrl-tab").forEach((t) => t.classList.remove("on"));
           tab.classList.add("on");
-          ["robot", "pad", "wps", "pwin", "tl", "rtm", "prefs", "dev"].forEach((id) => {
+          ["robot", "pad", "wps", "pwin", "tl", "rtm", "prefs", "dev", "lang"].forEach((id) => {
             const pane = document.getElementById("pane-" + id);
             if (pane) pane.hidden = tab.getAttribute("data-tab") !== id;
           });
@@ -10871,6 +10898,42 @@
         renderSpeedGraph();
       } catch (err) {}
     }, 100);
+  </script>
+  <script>
+{% include "i18n_runtime.js" %}
+  </script>
+  <script>
+    (function setupLanguage() {
+      // Preferences > Language: each option in its own language; Apply saves
+      // the choice (settings.json "language") and switches the page.
+      const sel = document.getElementById("uiLang");
+      const btn = document.getElementById("uiLangApply");
+      const msg = document.getElementById("uiLangMsg");
+      if (!sel || !btn) return;
+      (window.UI_LANGUAGES || [{ code: "en", name: "English" }]).forEach((l) => {
+        const o = document.createElement("option");
+        o.value = l.code;
+        o.textContent = l.name;
+        sel.appendChild(o);
+      });
+      sel.value = window.UI_LANG || "en";
+      btn.addEventListener("click", () => {
+        const code = sel.value;
+        btn.disabled = true;
+        fetch("/api/settings", { method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ language: code }) })
+          .then(() => {
+            if (code === "en") { I18N.apply("en"); if (msg) msg.textContent = "Language applied"; return null; }
+            return fetch("/api/i18n/" + encodeURIComponent(code)).then((r) => r.json()).then((d) => {
+              if (!d || !d.ok) throw new Error((d && d.error) || "no dictionary");
+              I18N.apply(code, d.dict);
+              if (msg) msg.textContent = I18N.t("Language applied");
+            });
+          })
+          .catch((e) => { if (msg) msg.textContent = String(e); })
+          .finally(() => { btn.disabled = false; });
+      });
+    })();
   </script>
 </body>
 </html>
