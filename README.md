@@ -245,12 +245,13 @@ Select a start waypoint, the sample points and an end waypoint, and adjust the c
 
 > Transitions are spaced mathematically and do not yet take path distance or the robot's maximum speed into account, so a short, fast segment can end up very fast. A safety check for this is in progress.
 
-**Smooth…** (right-click a keyframe > Transition > Smooth…) eases the speed through that keyframe, where each span's own speed otherwise changes at once. A small window opens above the timeline, over the keyframe, so the track stays in view:
+**Smooth…** (right-click a keyframe > Transition > Smooth…) rounds the motion through that keyframe. Where the path turns at a keyframe, each joint's speed changes within a fraction of a second (on CineRobo's figure-eight, J4 went from +20 to −30°/s in 0.2 s), and that is what the arm feels as a jolt. A small window opens above the timeline, over the keyframe, so the track stays in view:
 
-- **Strength** (0–100 %) and **Range** (± seconds either side of the keyframe, inside its two spans). Dragging either one moves the sample frames on the timeline at once (blue, over a shaded window) and redraws the speed graph in the window (grey before, blue after).
-- **Apply** sets them (one undo step); **Cancel**, ✕ or Esc leave the path as it was. The keyframe, the path's shape and every sample's position stay put: only sample times move, each within its own span. Speed and acceleration then change smoothly across the whole range. The path stays playable without a new bake; bake again to refresh *IK every 10 ms* for those spans.
+- **Strength** (0–100 %) and **Range** (± seconds either side of the keyframe, at most half of each span next to it). Dragging either one previews at once: the moved sample frames on the timeline (blue, over a shaded window), and in the window the speed of the joint that changes most (grey before, blue after), with how far the keyframe's joints move.
+- Over the range each joint follows one smooth curve (matching position, speed and acceleration at both ends of the range), mixed with the original by Strength; the sample frames either side are also moved so the tool's speed has no step at the keyframe (the keyframe and every span's end stay at their times). The arm then **rounds the keyframe a little** instead of passing exactly through it, like a blend radius: on the figure-eight, ±0.6 s at full strength cut the peak joint acceleration there by 3–9× (J4 605 → 167°/s²) and moved the keyframe's joints by up to 3.8°.
+- **Apply** sets it (one undo step; the keyframe keeps the setting, saved with the project, and reopening Smooth shows it; Strength 0 removes it); **Cancel**, ✕ or Esc leave the path as it was. The path stays playable, and the two spans' IK every 10 ms is solved again at once (about 1.5 s). Simulate and Run play the rounded motion; the bake's speed colours don't include it yet.
 - With snap on, the range is a whole number of grid steps and the moved times land on the grid; with snap off they are rounded to 1 ms.
-- It needs a keyframe with a span either side, both baked, and neither a pause. If the speeds either side differ too much for the range, it asks for a longer one.
+- It needs a keyframe with a span either side, both baked, and neither a pause.
 
 ---
 

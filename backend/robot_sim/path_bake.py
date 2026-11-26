@@ -3069,7 +3069,25 @@ def _fill_joint_times(recs, dt=0.02):
 
 
 def execution_joint_samples():
-    """Sim/real buffer: baked samples only. No extra time-fill."""
+    """Sim / real buffer: the baked samples, each dense span's IK every 10 ms in
+    place of its samples, then the keyframe blends."""
+    return _apply_blends(unblended_samples())
+
+
+_base_cache = {"sig": None, "out": None}
+
+
+def unblended_samples():
+    """Baked samples with the dense points, before the keyframe blends (cached
+    like padded_timed_joints; the Smooth popup's preview reads it per slider move)."""
+    sig = _exec_sig(blends=False)
+    if _base_cache["sig"] != sig or _base_cache["out"] is None:
+        _base_cache["sig"], _base_cache["out"] = sig, _with_dense(_execution_base())
+    return list(_base_cache["out"])
+
+
+def _execution_base():
+    """The baked samples only. No extra time-fill."""
     recs = []
     try:
         recs = [r for r in (_iter_motion_samples() or []) if r.get("q") is not None]
@@ -3085,7 +3103,7 @@ def execution_joint_samples():
             out[-1] = {"t": t, "q": q}
             continue
         out.append({"t": t, "q": q})
-    return _with_dense(out)
+    return out
 
 
 # ---------------------------------------------------------------------------
@@ -3168,7 +3186,7 @@ def _dense_runs():
     return runs
 
 
-def _dense_run(run):
+def _dense_run(run, only=None):
     """{span index: ([{t, q}], dropped, wanted)} for one run. Position and
     rotation are one C2 curve over the whole run through every baked sample
     (per span they turned a corner at each waypoint: the arm's biggest jolts);
@@ -3198,6 +3216,10 @@ def _dense_run(run):
     jump = np.radians(DENSE_JUMP_DEG)
     prev = None
     for i, sms in run:
+        if only is not None and i not in only:
+            d = segments[i].get("dense") or []
+            prev = np.asarray(d[-1]["q"], dtype=float) if d else None
+            continue   # still current: kept (only the changed spans are solved again)
         a, b = float(sms[0]["t"]), float(sms[-1]["t"])
         n = max(2, int(round((b - a) / DENSE_DT)) + 1)
         pts = []
@@ -3264,11 +3286,16 @@ def run_dense_pass(force=False):
             continue
         _progress(span=run[0][0] + 1)
         t0 = time.time()
-        res = _dense_run(run)
+        stale = None if force else {i for i, _s in run if not _span_dense_ok(i, segments[i])}
+        res = _dense_run(run, only=stale)
         ms = 1000.0 * (time.time() - t0)
         n_run = 0
         for i, _s in run:
             seg = segments[i]
+            if stale is not None and i not in stale:
+                n_cached += 1
+                n_pts += len(seg["dense"])
+                continue
             got, dropped, n = res.get(i, ([], 0, 0))
             seg["dense"] = None
             seg["dense_sig"] = None
@@ -3445,6 +3472,100 @@ def adopt_imported_joints(rows):
     return {"spans": n_spans, "samples": n_pts}
 
 
+# ---------------------------------------------------------------------------
+# Keyframe blends (Transition > Smooth…, waypoint["smooth"] = {range, strength}):
+# at a keyframe where the path turns, each joint's speed changes within a
+# sample or two (J4 went from +20 to -30 deg/s in ~0.2 s on the figure-eight).
+# Moving sample frames in time cannot remove a change of direction, so the
+# execution samples (Simulate, the upload) are blended across the keyframe:
+# over [tk - range, tk + range] each joint follows a quintic that matches the
+# joints' position, speed and acceleration at both window edges, mixed with
+# the original by strength. The arm then rounds the keyframe a little (like a
+# blend radius) instead of passing exactly through it; blend_report() says by
+# how much.
+BLEND_DT = 0.01
+
+
+def _quintic(q0, v0, a0, q1, v1, a1, h, tau):
+    """Quintic (per joint) from (q0, v0, a0) at 0 to (q1, v1, a1) at h, at times tau."""
+    T = np.asarray(tau, dtype=float)[:, None] / h
+    c0, c1, c2 = q0, v0 * h, 0.5 * a0 * h * h
+    c3 = 10 * (q1 - q0) - (6 * v0 + 4 * v1) * h - (1.5 * a0 - 0.5 * a1) * h * h
+    c4 = -15 * (q1 - q0) + (8 * v0 + 7 * v1) * h + (1.5 * a0 - a1) * h * h
+    c5 = 6 * (q1 - q0) - 3 * (v0 + v1) * h - 0.5 * (a0 - a1) * h * h
+    return c0 + T * (c1 + T * (c2 + T * (c3 + T * (c4 + T * c5))))
+
+
+def _blend_windows():
+    """[(waypoint index, a, b, tk, strength)] of the keyframes with a blend."""
+    wps = wp.waypoints or []
+    out = []
+    for i in range(1, len(wps) - 1):
+        sm = wps[i].get("smooth") or {}
+        r = float(sm.get("range") or 0.0)
+        st = float(sm.get("strength") if sm.get("strength") is not None else 1.0)
+        if r <= 0 or st <= 0:
+            continue
+        if i - 1 < len(segments) and segments[i - 1].get("dwell"):
+            continue
+        if i < len(segments) and segments[i].get("dwell"):
+            continue
+        t_prev = float(wps[i - 1].get("t") or 0.0)
+        tk = float(wps[i].get("t") or 0.0)
+        t_next = float(wps[i + 1].get("t") or tk)
+        # At most half of each span, so two blends next to each other never overlap.
+        rl = min(r, 0.5 * (tk - t_prev))
+        rr_ = min(r, 0.5 * (t_next - tk))
+        if rl < 0.02 or rr_ < 0.02:
+            continue
+        out.append((i, tk - rl, tk + rr_, tk, min(1.0, st)))
+    return out
+
+
+def _apply_blends(recs, windows=None, report=None):
+    """recs [{t, q}] (sorted) with the keyframe blends applied."""
+    windows = _blend_windows() if windows is None else windows
+    if not windows or len(recs) < 4:
+        return recs
+    from scipy.interpolate import CubicSpline
+    ts = np.array([float(r["t"]) for r in recs])
+    qs = np.array([np.asarray(r["q"], dtype=float)[:6] for r in recs])
+    keep = np.r_[True, np.diff(ts) > 1e-6]
+    ts, qs = ts[keep], qs[keep]
+    if len(ts) < 4:
+        return recs
+    sp = CubicSpline(ts, qs, axis=0)
+    out = [r for r in recs]
+    for i, a, b, tk, st in windows:
+        if a <= ts[0] or b >= ts[-1]:
+            continue
+        q0, v0, a0 = sp(a), sp(a, 1), sp(a, 2)
+        q1, v1, a1 = sp(b), sp(b, 1), sp(b, 2)
+        h = b - a
+        inner = np.arange(a + BLEND_DT, b - 1e-9, BLEND_DT)
+        tq = np.r_[inner]
+        blend = _quintic(q0, v0, a0, q1, v1, a1, h, tq - a)
+        orig = sp(tq)
+        new = (1.0 - st) * orig + st * blend
+        out = [r for r in out if not (a < float(r["t"]) < b)]
+        out.extend({"t": float(t), "q": [float(v) for v in q]} for t, q in zip(tq, new))
+        if report is not None:
+            k = int(np.argmin(np.abs(tq - tk)))
+            report.append({"index": i, "window": [round(a, 3), round(b, 3)],
+                           "dev_deg": round(float(np.degrees(np.max(np.abs(new[k] - orig[k])))), 2)})
+    out.sort(key=lambda r: r["t"])
+    return out
+
+
+def blend_report():
+    rep = []
+    try:
+        _apply_blends(unblended_samples(), report=rep)
+    except Exception as e:
+        print("blend report failed:", e)
+    return rep
+
+
 def _blend_interior_knots(samples):
     if len(samples) < 3:
         return samples
@@ -3482,10 +3603,38 @@ def _pad_holds(samples, dt=0.05):
     return out
 
 
+_exec_cache = {"sig": None, "out": None}
+
+
+def _exec_sig(blends=True):
+    """Cheap fingerprint of everything the execution samples come from: the
+    viewer loop asks for them every tick (real_path_status -> _first_path_q),
+    and rebuilding ~1700 IK-every-10-ms points each time (unwrap, merge,
+    blends) took ~98 % of the loop and starved every web request."""
+    parts = [_bake_generation, bool(DENSE_IK), len(segments)]
+    for seg in segments:
+        sms = seg.get("samples") or []
+        parts.append((id(seg), seg.get("status"), len(sms), id(seg.get("dense")), seg.get("dwell"),
+                      hash(tuple((sm.get("t"), id(sm.get("q"))) for sm in sms))))
+    parts.append(tuple((w.get("t"), repr(w.get("smooth")) if blends else None) for w in (wp.waypoints or [])))
+    return hash(tuple(parts))
+
+
 def padded_timed_joints(samples=None):
-    """Joint samples from t=0. Diamonds stay in the list."""
+    """Joint samples from t=0. Diamonds stay in the list. Without samples: the
+    path's own, cached until the bake changes (a new list each call; the
+    entries are shared, so callers must not change them)."""
     if not samples:
-        samples = execution_joint_samples()
+        sig = _exec_sig()
+        if _exec_cache["sig"] == sig and _exec_cache["out"] is not None:
+            return list(_exec_cache["out"])
+        out = _padded_from(execution_joint_samples())
+        _exec_cache["sig"], _exec_cache["out"] = sig, out
+        return list(out)
+    return _padded_from(samples)
+
+
+def _padded_from(samples):
     if not samples:
         return []
     q0 = list(samples[0]["q"])

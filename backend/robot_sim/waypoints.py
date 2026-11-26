@@ -1583,6 +1583,7 @@ def _dump_wp_rec(w, index=None):
         "added_from": (w or {}).get("added_from"),
         "transition": (w or {}).get("transition"),
         "lin_speed": (w or {}).get("lin_speed"),
+        "smooth": (w or {}).get("smooth"),
     }
     try:
         import path_bake as bake
@@ -1818,6 +1819,8 @@ def place_saved_path(pid, t0=0.0, confirm=False):
             w["transition"] = raw.get("transition")
         if raw.get("lin_speed") is not None:
             w["lin_speed"] = raw.get("lin_speed")
+        if raw.get("smooth"):
+            w["smooth"] = dict(raw.get("smooth"))
         if raw.get("trans_c1") is not None:
             w["trans_c1"] = list(raw.get("trans_c1"))
         if raw.get("trans_c2") is not None:
@@ -3524,6 +3527,8 @@ def load_editor_waypoints(rows):
                 item["transition"] = row.get("transition")
             if row.get("lin_speed") is not None:
                 item["lin_speed"] = row.get("lin_speed")
+            if row.get("smooth"):
+                item["smooth"] = dict(row.get("smooth"))
             stored.append(row)
         n = len(waypoints)
         for idx, row in enumerate(stored):

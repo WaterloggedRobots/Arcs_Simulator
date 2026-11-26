@@ -716,7 +716,10 @@
     "the speeds either side differ too much for this range: try a longer range": "两侧速度相差太大：请加大范围",
     "can't smooth here": "此处无法平滑",
     "Strength": "强度",
-    "Range": "范围"
+    "Range": "范围",
+    "keyframe moves {n}°": "关键帧偏移 {n}°",
+    "Joint speed around the keyframe: grey before, blue after": "关键帧附近的关节速度：灰色为之前，蓝色为之后",
+    "{s} speed around the keyframe: grey before, blue after": "{s} 在关键帧附近的速度：灰色为之前，蓝色为之后"
   },
   "skip": []
 }

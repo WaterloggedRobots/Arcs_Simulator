@@ -474,6 +474,7 @@ def _build_doc_one(include_waypoint_flag=False, tracks=None):
                 "clip_head": bool(w.get("clip_head")),
                 "transition": w.get("transition"),
                 "lin_speed": w.get("lin_speed"),
+                "smooth": w.get("smooth"),
                 "trans_c1": w.get("trans_c1"),
                 "trans_c2": w.get("trans_c2"),
             })
@@ -668,6 +669,7 @@ def resolve_point_fields(raw, index=0, t_prev=0.0, q_prev=None, pos_prev=None):
         "clip_head": bool(p.get("clip_head")),
         "transition": p.get("transition"),
         "lin_speed": p.get("lin_speed"),
+        "smooth": p.get("smooth"),
         "trans_c1": p.get("trans_c1"),
         "trans_c2": p.get("trans_c2"),
         "out_ctrl_rel": p.get("out_ctrl_rel"),

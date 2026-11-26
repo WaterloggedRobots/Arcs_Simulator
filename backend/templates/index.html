@@ -1785,7 +1785,7 @@
         <div class="sp-head"><span id="smoothTitle">Smooth keyframe</span><button type="button" class="sp-x" id="smoothClose" title="Close without changing anything">✕</button></div>
         <label class="sp-row"><span>Strength</span><input type="range" id="smoothStrength" min="0" max="100" step="1" value="100"><b id="smoothStrengthV">100 %</b></label>
         <label class="sp-row"><span>Range</span><input type="range" id="smoothRange" min="0.05" max="3" step="0.01" value="0.5"><b id="smoothRangeV">± 0.50 s</b></label>
-        <canvas id="smoothGraph" width="236" height="46" title="Tool speed around the keyframe: grey before, blue after"></canvas>
+        <canvas id="smoothGraph" width="236" height="46" title="Joint speed around the keyframe: grey before, blue after"></canvas>
         <div class="sp-note" id="smoothNote"></div>
         <div class="sp-btns"><button type="button" id="smoothCancel">Cancel</button><button type="button" class="primary" id="smoothApply">Apply</button></div>
       </div>
@@ -5134,12 +5134,16 @@
       const pad = Math.max(0.15, 0.25 * (d.window[1] - d.window[0]));
       const t0 = d.window[0] - pad, t1 = d.window[1] + pad;
       const pick = (arr) => (arr || []).filter((p) => p.t >= t0 && p.t <= t1);
-      const b = pick(d.speed_before), a = pick(d.speed_after);
+      // The joint whose motion changes most (its speed), else the tool's speed.
+      const useJ = !!(d.joint_before && d.joint_before.length);
+      const b = pick(useJ ? d.joint_before : d.speed_before), a = pick(useJ ? d.joint_after : d.speed_after);
       const all = b.concat(a).map((p) => p.v);
       if (!all.length) return;
-      const vmax = Math.max(1e-6, Math.max.apply(null, all)) * 1.15;
+      const vmax = Math.max(1e-6, Math.max.apply(null, all.map(Math.abs))) * 1.15;
+      const vmin = useJ ? -vmax : 0;
       const X = (t) => ((t - t0) / (t1 - t0)) * W;
-      const Y = (v) => H - 3 - (v / vmax) * (H - 8);
+      const Y = (v) => H - 3 - ((v - vmin) / (vmax - vmin)) * (H - 8);
+      cv.title = useJ ? (d.joint + " speed around the keyframe: grey before, blue after") : "Tool speed around the keyframe: grey before, blue after";
       g.fillStyle = "rgba(122, 162, 255, 0.10)";
       g.fillRect(X(d.window[0]), 0, X(d.window[1]) - X(d.window[0]), H);
       g.strokeStyle = "#3a3b44";
@@ -5177,7 +5181,8 @@
       if (d && d.ok) {
         window.__smoothPrev = { window: d.window, map: new Map((d.moves || []).map((m) => [m.seg + ":" + m.index, m.t])) };
         note.classList.remove("err");
-        note.textContent = (d.moves || []).length + " sample frame(s) move · ± " + Number(d.range).toFixed(2) + " s" +
+        note.textContent = (d.joint ? d.joint + " · keyframe moves " + Number(d.dev_deg || 0).toFixed(1) + "° · " : "") +
+          (d.moves || []).length + " sample frame(s) move · ± " + Number(d.range).toFixed(2) + " s" +
           (snapToGrid ? " · snapped to " + gridSpacing + " s" : "");
         if (d.range != null && Math.abs(Number(d.range) - v.range) > 1e-6) {
           document.getElementById("smoothRangeV").textContent = "± " + Number(d.range).toFixed(2) + " s";
@@ -5189,6 +5194,7 @@
       }
       drawSmoothGraph(d);
       renderTimeline();
+      placeSmoothPop();   // the note may have wrapped: keep the window clear of the track
       if (smoothAgain && !apply) { smoothAgain = false; smoothPreview(false); }
       return d;
     }
@@ -5204,6 +5210,10 @@
       const kf = keyframes.find((k) => k.index === idx);
       if (!kf) return;
       smoothIdx = idx;
+      if (kf.smooth) {
+        document.getElementById("smoothStrength").value = Math.round(100 * Number(kf.smooth.strength != null ? kf.smooth.strength : 1));
+        document.getElementById("smoothRange").value = Number(kf.smooth.range || 0.5);
+      }
       document.getElementById("smoothTitle").textContent = "Smooth keyframe " + (idx + 1) + " · " + Number(kf.t).toFixed(2) + " s";
       smoothPop.hidden = false;
       placeSmoothPop();
