@@ -838,7 +838,11 @@ def _apply_doc_one(data):
         # Do not write it to settings.json, which is the user's preference.
         wp.snap_to_grid = False
     _apply_arm_rest(data)
-    return {"ok": True, "waypoints": len(wp.waypoints), "points": len(pts)}
+    out = {"ok": True, "waypoints": len(wp.waypoints), "points": len(pts)}
+    if data.get("cinerobo") == "joints":
+        # CineRobo's joints: Simulate and Run play them as they are (no IK).
+        out["imported_joints"] = bake.adopt_imported_joints(data.get("points"))
+    return out
 
 
 def _apply_arm_comps(data):

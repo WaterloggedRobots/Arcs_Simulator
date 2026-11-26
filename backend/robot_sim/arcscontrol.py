@@ -405,6 +405,16 @@ class RobotArcs:
             dt = t_end / float(max_n - 1)
             n = max_n
         t0 = times[0]
+        if getattr(self, "smooth_buffer", True):
+            # A C2 spline per moving stretch, holds flat (joint_spline.py): straight
+            # lines between the ~0.1 s baked samples turned the arm's speed at
+            # every sample (jitter on the arm).
+            try:
+                import joint_spline
+                out_t = [t0 + min(i * dt, t_end) for i in range(n)]
+                return joint_spline.resample(traj, times, out_t), dt
+            except Exception as e:
+                print("smooth buffer failed, straight lines instead:", e)
         out = []
         j = 0
         for i in range(n):

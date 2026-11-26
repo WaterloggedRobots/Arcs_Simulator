@@ -11,6 +11,7 @@ Future motion fields (unused now, reserved):
 import json
 import math
 import threading
+import time
 from pathlib import Path
 import numpy as np
 from scipy.spatial.transform import Rotation as R
@@ -1011,6 +1012,7 @@ def invalidate_from(idx, drop_all=False, keep_times=None):
     # Every old span, matched to the new ones by their end times: an insert
     # shifts the indices, so matching by index dropped untouched spans' frames.
     old_list = [dict(segments[j]) for j in range(len(segments))] if keep_times else []
+    imported = [] if drop_all else [dict(segments[j]) for j in range(start, len(segments)) if segments[j].get("imported")]
     for j in range(start, len(segments)):
         segments[j]["status"] = "pending"
         segments[j]["samples"] = []
@@ -1023,6 +1025,13 @@ def invalidate_from(idx, drop_all=False, keep_times=None):
         segments[j] = _build_segment(j)
         if old_list:
             _carry_from(old_list, segments[j], j)
+        for old in imported:
+            if old.get("samples") and old.get("sig") == segments[j]["sig"]:
+                cand = dict(old)
+                cand["status"] = "ok"
+                if _imported_ok(j, cand):
+                    segments[j] = cand
+                    break
     _draw_sample_dots()
     if hasattr(wp, "draw_path"):
         wp.draw_path()
@@ -1058,6 +1067,9 @@ def rebuild_preview():
     _sync_segment_count()
     for i in range(len(segments)):
         sig = (_wp_sig(i), _wp_sig(i + 1))
+        if segments[i].get("imported") and segments[i].get("sig") == sig and segments[i].get("samples"):
+            segments[i]["spacing"] = spacing
+            continue
         if segments[i].get("sig") != sig or not segments[i].get("samples") or segments[i].get("spacing") != spacing:
             old = segments[i]
             old_tr = old.get("transition")
@@ -1580,6 +1592,11 @@ def _run_bake_body(spacing_m=None):
     _fill_missing_track_records()
     _reaim_waypoints()
     rebuild_preview()
+    t_bake = time.time()
+    _progress(stage="IK", span=0, spans=len(segments), done=0, t0=t_bake, note="",
+              total=sum(len(sg.get("samples") or []) for sg in segments))
+    print("bake start: %d spans, %d samples, spacing %.3f m" % (
+        len(segments), bake_progress["total"], float(spacing)))
     seed = None
     if rr.robot_sim is not None:
         try:
@@ -1612,14 +1629,26 @@ def _run_bake_body(spacing_m=None):
             break
     else:
         hole = len(segments)
+    if hole:
+        print("bake: spans 0-%d unchanged, kept (IK from span %d)" % (hole - 1, hole))
     for i, seg in enumerate(segments):
+        _progress(span=i + 1)
         if i < hole:
             if seg["samples"] and seg["samples"][-1].get("q") is not None:
                 seed = seg["samples"][-1]["q"]
             baked += 1
+            bake_progress["done"] += len(seg.get("samples") or [])
             continue
         if failed_at is not None:
             break
+        if _imported_ok(i, seg):
+            # The file's own joints, kept as they are (no IK).
+            seed = seg["samples"][-1]["q"]
+            baked += 1
+            bake_progress["done"] += len(seg.get("samples") or [])
+            print("bake span %d: imported joints kept (%d samples)" % (i, len(seg.get("samples") or [])))
+            continue
+        t_span = time.time()
         seg.pop("limit_fail", None)
         seg["fail_index"] = None
         if i in out_segs:
@@ -1733,6 +1762,10 @@ def _run_bake_body(spacing_m=None):
                 wp.waypoints[i + 1]["q"] = _wrap_pi(q)
                 wp.waypoints[i + 1]["q_dirty"] = False
         prev_force_fk = False
+        bake_progress["done"] += nsm
+        _progress()
+        print("bake span %d: %d samples, IK %s in %.0f ms" % (
+            i, nsm, "ok" if ok else "failed at sample %s" % seg.get("fail_index"), 1000.0 * (time.time() - t_span)))
         if ok:
             seg["status"] = "ok"
             seg["anim_sig"] = _anim_sig(i)
@@ -1767,6 +1800,16 @@ def _run_bake_body(spacing_m=None):
     update_look_bars()
     if hasattr(wp, "refresh_stale_marks"):
         wp.refresh_stale_marks()
+    dense = None
+    if failed_at is None:
+        try:
+            dense = run_dense_pass()
+        except Exception as e:
+            import traceback
+            traceback.print_exc()
+            print("dense IK failed:", e)
+    _last_dense[0] = dense
+    print("bake took %.1f s" % (time.time() - float(bake_progress.get("t0") or time.time())))
     print(
         "bake done",
         "ok", baked, "/", len(segments),
@@ -1786,6 +1829,7 @@ def _run_bake_body(spacing_m=None):
         "total": len(segments),
         "failed_at": failed_at,
         "spacing": spacing,
+        "dense": dense,
         "error": (out_of_span_text(out) if failed_at is not None and failed_at in out_segs
                   else _limit_text(failed_at)),
     }
@@ -1829,6 +1873,16 @@ def _finish_bake(baked, failed_at):
     update_look_bars()
     if hasattr(wp, "refresh_stale_marks"):
         wp.refresh_stale_marks()
+    dense = None
+    if failed_at is None:
+        try:
+            dense = run_dense_pass()
+        except Exception as e:
+            import traceback
+            traceback.print_exc()
+            print("dense IK failed:", e)
+    _last_dense[0] = dense
+    print("bake took %.1f s" % (time.time() - float(bake_progress.get("t0") or time.time())))
     print(
         "bake done",
         "ok", baked, "/", len(segments),
@@ -1869,6 +1923,8 @@ def run_optomise(spacing_m=None):
 
 
 def _run_optomise_body(spacing_m=None):
+    _progress(stage="IK", span=0, spans=len(segments), done=0, t0=time.time(), note="",
+              total=sum(len(sg.get("samples") or []) for sg in segments))
     if spacing_m is not None:
         set_spacing(spacing_m)
     if len(wp.waypoints) < 2:
@@ -3000,7 +3056,362 @@ def execution_joint_samples():
             out[-1] = {"t": t, "q": q}
             continue
         out.append({"t": t, "q": q})
+    return _with_dense(out)
+
+
+# ---------------------------------------------------------------------------
+# Dense IK (settings.json dense_ik): after a bake, the arm's joints every
+# DENSE_DT along each span, solved to the precise tolerance and seeded from the
+# baked joints there, so the upload / Simulate don't join samples ~0.1 s apart
+# (CineRobo solves every 10 ms). The baked samples are solved to 2 mm / 3 deg,
+# loose enough for their joints to wander; the dense points are solved to
+# IK_PRECISE_*. A point that won't solve, or lands more than DENSE_JUMP_DEG
+# from its seed, is skipped (the upload's curve joins its neighbours). Kept per
+# span in seg["dense"] with seg["dense_sig"]: any change to the span's samples
+# (times, joints) makes it stale and it is ignored until the next bake.
+DENSE_IK = True
+DENSE_DT = 0.01
+DENSE_JUMP_DEG = 3.0
+DENSE_MIN_KEEP = 0.5   # a span keeping less than this share of its points uses its baked samples
+
+_last_dense = [None]
+bake_progress = {"stage": "", "span": 0, "spans": 0, "done": 0, "total": 0, "t0": 0.0, "note": "", "at": 0.0}
+
+
+def _progress(**k):
+    bake_progress.update(k)
+    bake_progress["at"] = time.time()
+
+
+def progress_dict():
+    """What the bake is doing now (read without the arm lock: /api/bake_progress)."""
+    d = dict(bake_progress)
+    d["baking"] = bool(globals().get("_baking"))
+    d["elapsed"] = round(time.time() - float(d.get("t0") or time.time()), 2) if d["baking"] else 0.0
+    return d
+
+
+def _dense_sig(i, seg):
+    sms = seg.get("samples") or []
+    return (
+        seg.get("sig"),
+        tuple(round(float(sm.get("t") or 0.0), 5) for sm in sms),
+        tuple(tuple(np.round(np.asarray(sm["q"], dtype=float).reshape(-1)[:6], 5)) if sm.get("q") is not None else None
+              for sm in sms),
+        round(float(DENSE_DT), 5),
+    )
+
+
+def _span_dense_ok(i, seg):
+    return bool(seg.get("dense")) and seg.get("dense_sig") == _dense_sig(i, seg)
+
+
+def _dense_moving(i, seg):
+    sms = [sm for sm in (seg.get("samples") or []) if sm.get("q") is not None and sm.get("t") is not None]
+    if len(sms) < 2 or seg.get("dwell") or seg.get("force_fk") or _seg_force_fk(i) or seg.get("imported"):
+        return None
+    if float(sms[-1]["t"]) - float(sms[0]["t"]) < 2 * DENSE_DT:
+        return None
+    return sms
+
+
+def _dense_runs():
+    """Runs of consecutive baked moving spans: [[(i, samples), ...], ...]. A
+    pause (dwell), a Force FK span or an unbaked one ends a run."""
+    runs, cur = [], []
+    for i, seg in enumerate(segments):
+        if seg.get("status") != "ok":
+            break
+        sms = _dense_moving(i, seg)
+        if sms is None:
+            if cur:
+                runs.append(cur)
+            cur = []
+            continue
+        if cur and abs(float(cur[-1][1][-1]["t"]) - float(sms[0]["t"])) > 1e-6:
+            runs.append(cur)
+            cur = []
+        cur.append((i, sms))
+    if cur:
+        runs.append(cur)
+    return runs
+
+
+def _dense_run(run):
+    """{span index: ([{t, q}], dropped, wanted)} for one run. Position and
+    rotation are one C2 curve over the whole run through every baked sample
+    (per span they turned a corner at each waypoint: the arm's biggest jolts);
+    a span with a Look At is aimed again from those positions."""
+    from scipy.interpolate import CubicSpline
+    from scipy.spatial.transform import RotationSpline
+    ts, pos, rots, qs, owner = [], [], [], [], []
+    for i, sms in run:
+        for k, sm in enumerate(sms):
+            t = float(sm["t"])
+            if ts and t <= ts[-1] + 1e-6:
+                continue   # the waypoint the spans share, or a repeated time
+            ts.append(t)
+            pos.append(_as3(sm.get("pos")))
+            rots.append(_wxyz_to_xyzw(_as4(sm.get("wxyz"))))
+            q = np.asarray(sm["q"], dtype=float).reshape(-1)[:6]
+            qs.append(q if not qs else _unwrap_toward(q, qs[-1], limits=False))
+            owner.append(i)
+    ts = np.asarray(ts)
+    if len(ts) < 2:
+        return {}
+    pos = np.asarray(pos)
+    qs = np.asarray(qs)
+    pos_f = CubicSpline(ts, pos, axis=0) if len(ts) > 2 else None
+    rot_f = RotationSpline(ts, R.from_quat(np.asarray(rots))) if len(ts) > 2 else None
+    out = {}
+    jump = np.radians(DENSE_JUMP_DEG)
+    prev = None
+    for i, sms in run:
+        a, b = float(sms[0]["t"]), float(sms[-1]["t"])
+        n = max(2, int(round((b - a) / DENSE_DT)) + 1)
+        pts = []
+        for t in np.linspace(a, b, n):
+            if pos_f is not None:
+                p = pos_f(t)
+                w = _xyzw_to_wxyz(rot_f([t]).as_quat()[0])
+            else:
+                u = (t - ts[0]) / (ts[1] - ts[0])
+                p = pos[0] + (pos[1] - pos[0]) * u
+                w = _xyzw_to_wxyz(Slerp(ts, R.from_quat(np.asarray(rots)))([t]).as_quat()[0])
+            pts.append({"pos": np.asarray(p, dtype=float).reshape(3), "wxyz": w, "t": float(t),
+                        "u": (t - a) / max(1e-9, b - a)})
+        if _track_spec_for_seg(i):
+            _aim_samples_at_track(i, pts)
+        got, dropped = [], 0
+        for pt in pts:
+            j = int(np.clip(np.searchsorted(ts, pt["t"]) - 1, 0, len(ts) - 2))
+            uu = (pt["t"] - ts[j]) / max(1e-9, ts[j + 1] - ts[j])
+            seed = (1.0 - uu) * qs[j] + uu * qs[j + 1]
+            q = None
+            try:
+                ee_p, ee_w = rr._ee_from_cursor(pt["pos"], pt["wxyz"], "sim")
+                q = rr.solve_backup_ik(ee_p, ee_w, seed_q=prev if prev is not None else seed,
+                                       quiet=True, precise=True)
+            except Exception as e:
+                print("dense IK error span", i, "t %.3f" % pt["t"], e)
+            if q is not None:
+                q = _unwrap_toward(np.asarray(q, dtype=float).reshape(-1)[:6], seed, limits=False)
+                if float(np.max(np.abs(q - seed))) > jump or _over_limit(q) is not None:
+                    q = None
+            if q is None:
+                dropped += 1
+                continue
+            got.append({"t": pt["t"], "q": [float(v) for v in q]})
+            prev = q
+            bake_progress["done"] = bake_progress.get("done", 0) + 1
+            if len(got) % 20 == 0:
+                _progress()
+        out[i] = (got, dropped, len(pts))
     return out
+
+
+def run_dense_pass(force=False):
+    """Dense IK for every run of baked spans in which a span changed since its last pass."""
+    if not DENSE_IK:
+        return {"spans": 0, "points": 0, "dropped": 0, "off": True}
+    t_all = time.time()
+    runs = _dense_runs()
+    total = sum(int(round((float(sms[-1]["t"]) - float(sms[0]["t"])) / DENSE_DT)) + 1 for run in runs for _i, sms in run)
+    _progress(stage="dense IK", span=0, spans=len(segments), done=0, total=total, note="")
+    in_run = {i for run in runs for i, _s in run}
+    for i, seg in enumerate(segments):
+        if i not in in_run:
+            seg["dense"] = None
+            seg["dense_sig"] = None
+    n_pts = n_drop = n_spans = n_cached = 0
+    for run in runs:
+        if not force and all(_span_dense_ok(i, segments[i]) for i, _s in run):
+            for i, _s in run:
+                n_cached += 1
+                n_pts += len(segments[i]["dense"])
+                bake_progress["done"] += len(segments[i]["dense"])
+            continue
+        _progress(span=run[0][0] + 1)
+        t0 = time.time()
+        res = _dense_run(run)
+        ms = 1000.0 * (time.time() - t0)
+        n_run = 0
+        for i, _s in run:
+            seg = segments[i]
+            got, dropped, n = res.get(i, ([], 0, 0))
+            seg["dense"] = None
+            seg["dense_sig"] = None
+            if len(got) < max(2, DENSE_MIN_KEEP * n):
+                print("dense IK span %d: only %d / %d points solved, using its baked samples" % (i, len(got), n))
+                n_drop += n - len(got)
+                continue
+            seg["dense"] = got
+            seg["dense_sig"] = _dense_sig(i, seg)
+            n_spans += 1
+            n_pts += len(got)
+            n_drop += dropped
+            n_run += n
+            print("dense IK span %d: %d points solved, %d dropped" % (i, len(got), dropped))
+        print("dense IK spans %d-%d: %.0f ms (%.1f ms per point)" % (
+            run[0][0], run[-1][0], ms, ms / max(1, n_run)))
+    s = time.time() - t_all
+    note = "dense IK %d points (%d dropped) in %.1f s" % (n_pts, n_drop, s)
+    if n_cached:
+        note += ", %d span(s) unchanged" % n_cached
+    print("bake:", note)
+    _progress(stage="", note=note)
+    return {"spans": n_spans, "points": n_pts, "dropped": n_drop, "cached": n_cached, "seconds": round(s, 2)}
+
+
+def dense_status():
+    """{spans, points, stale} of the dense pass as the path is now."""
+    spans = pts = stale = 0
+    for i, seg in enumerate(segments):
+        if seg.get("dense"):
+            if _span_dense_ok(i, seg):
+                spans += 1
+                pts += len(seg["dense"])
+            else:
+                stale += 1
+    return {"on": bool(DENSE_IK), "spans": spans, "points": pts, "stale": stale}
+
+
+def _with_dense(recs):
+    """Execution samples with each dense span's points in place of its baked ones."""
+    if not DENSE_IK or not recs:
+        return recs
+    spans = []
+    for i, seg in enumerate(segments):
+        if seg.get("status") != "ok":
+            break
+        if _span_dense_ok(i, seg):
+            spans.append((seg["dense"][0]["t"], seg["dense"][-1]["t"], seg["dense"]))
+    if not spans:
+        return recs
+    out = []
+    for r in recs:
+        t = float(r["t"])
+        if any(a - 1e-9 <= t <= b + 1e-9 for a, b, _p in spans):
+            continue   # inside a dense span: its points replace it
+        out.append(r)
+    for _a, _b, pts in spans:
+        out.extend({"t": float(p["t"]), "q": list(p["q"])} for p in pts)
+    out.sort(key=lambda r: r["t"])
+    merged = []
+    for r in out:
+        if merged and abs(r["t"] - merged[-1]["t"]) < 0.002:
+            merged[-1] = r
+        else:
+            merged.append(r)
+    # Joints continuous across spans (dense points are unwrapped near their seeds).
+    for k in range(1, len(merged)):
+        merged[k]["q"] = [float(v) for v in _unwrap_toward(merged[k]["q"], merged[k - 1]["q"], limits=False)]
+    return merged
+
+
+# ---------------------------------------------------------------------------
+# Imported joints (a CineRobo joint command export): each span keeps the file's
+# own joints and times as its samples (seg["imported"]), so Simulate and the
+# upload play them as they are, with no IK. The waypoints (every 1 s) are still
+# there to edit: a span whose waypoints or handles change, or whose times move,
+# is rebuilt and baked the usual way; the others keep their imported joints.
+
+def _cursor_from_q(q):
+    """Sim cursor pose (world) for joints q, on the IK model (robot_sim untouched)."""
+    with rr._ik_lock:
+        m = rr.robot_ik
+        old = np.asarray(m.angle_vector(), dtype=float).copy()
+        try:
+            m.angle_vector(np.asarray(q, dtype=float).reshape(-1)[:6])
+            pos, wxyz = rr._cursor_pose_from_ee(m, "sim")
+        finally:
+            m.angle_vector(old)
+    return np.asarray(pos, dtype=float).reshape(3), np.asarray(wxyz, dtype=float).reshape(4)
+
+
+def _imported_ok(i, seg):
+    """An imported span still as imported: same waypoints and handles, same end times."""
+    if not seg.get("imported") or seg.get("status") != "ok":
+        return False
+    if i + 1 >= len(wp.waypoints) or seg.get("sig") != (_wp_sig(i), _wp_sig(i + 1)):
+        return False
+    sms = seg.get("samples") or []
+    if len(sms) < 2:
+        return False
+    t0 = float(wp.waypoints[i].get("t") or 0.0)
+    t1 = float(wp.waypoints[i + 1].get("t") or t0)
+    return abs(float(sms[0].get("t") or 0.0) - t0) < 1e-4 and abs(float(sms[-1].get("t") or 0.0) - t1) < 1e-4
+
+
+def adopt_imported_joints(rows):
+    """rows: [{t, joints}] (the file's points). Spans take them as their samples."""
+    global _speed_valid, _tl_cache, _bake_generation
+    pts = []
+    for r in rows or []:
+        q = r.get("joints") if r.get("joints") is not None else r.get("q")
+        if q is None or r.get("t") is None:
+            continue
+        pts.append((float(r["t"]), np.asarray(q, dtype=float).reshape(-1)[:6]))
+    pts.sort(key=lambda x: x[0])
+    for k in range(1, len(pts)):
+        pts[k] = (pts[k][0], _unwrap_toward(pts[k][1], pts[k - 1][1], limits=False))
+    rebuild_preview()
+    times = [p[0] for p in pts]
+    import bisect
+    n_spans = n_pts = 0
+    for i, seg in enumerate(segments):
+        if i + 1 >= len(wp.waypoints):
+            break
+        t0 = float(wp.waypoints[i].get("t") or 0.0)
+        t1 = float(wp.waypoints[i + 1].get("t") or t0)
+        a = bisect.bisect_left(times, t0 - 1e-6)
+        b = bisect.bisect_right(times, t1 + 1e-6)
+        span = pts[a:b]
+        if len(span) < 2:
+            continue
+        samples = []
+        s_acc = 0.0
+        prev = None
+        for t, q in span:
+            pos, wxyz = _cursor_from_q(q)
+            if prev is not None:
+                s_acc += float(np.linalg.norm(pos - prev))
+            prev = pos
+            sm = _empty_sample(pos, wxyz, 0.0, s_acc)
+            sm["q"] = q.copy()
+            sm["t"] = float(t)
+            sm["t_lock"] = float(t)
+            samples.append(sm)
+        total = max(s_acc, 1e-9)
+        for sm in samples:
+            sm["u"] = float(sm["s"]) / total
+        samples[0]["t"], samples[-1]["t"] = t0, t1
+        seg["samples"] = samples
+        seg["status"] = "ok"
+        seg["imported"] = True
+        seg["spacing"] = float(spacing)
+        seg["sig"] = (_wp_sig(i), _wp_sig(i + 1))
+        seg["timing"] = None
+        seg["dense"] = None
+        seg["dense_sig"] = None
+        seg["fail_index"] = None
+        wp.waypoints[i]["q"] = _wrap_pi(samples[0]["q"])
+        wp.waypoints[i + 1]["q"] = _wrap_pi(samples[-1]["q"])
+        wp.waypoints[i]["q_dirty"] = wp.waypoints[i + 1]["q_dirty"] = False
+        n_spans += 1
+        n_pts += len(samples)
+    _bake_generation += 1
+    _tl_cache = None
+    if n_spans == len(segments) and segments:
+        assign_sample_times()
+        evaluate_timing(force=True)
+        _speed_valid = True
+        store_bake_motion()
+    _draw_sample_dots()
+    if hasattr(wp, "draw_path"):
+        wp.draw_path()
+    print("imported joints: %d spans, %d samples kept as they are (no IK)" % (n_spans, n_pts))
+    return {"spans": n_spans, "samples": n_pts}
 
 
 def _blend_interior_knots(samples):
@@ -3163,6 +3574,8 @@ def status_dict():
         "path_distance": path_distance(),
         "show_viewer_samples": bool(show_viewer_samples),
         "show_tl_samples": bool(show_tl_samples),
+        "dense": dense_status(),
+        "progress": progress_dict(),
     }
 
 

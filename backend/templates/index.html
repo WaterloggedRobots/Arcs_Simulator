@@ -2049,6 +2049,19 @@
               <label class="field">Preview speed (m/s)</label>
               <input id="previewMps" type="number" min="0.005" max="1" step="0.01" value="0.1" title="Speed of the tool for the Preview button: the whole path at this one speed, without its pauses" />
               <hr style="border:0;border-top:1px solid #2a2b32;margin:12px 0;">
+              <label class="field">Smooth path upload</label>
+              <div class="tl-mode advanced" id="smoothBufferWrap" title="Join the baked samples with a smooth curve (continuous speed and acceleration, pauses kept still) for the arm's path buffer. Off: straight lines between samples, as before">
+                <span class="mode-simple">Off</span>
+                <button type="button" class="slide advanced opt-slide" id="smoothBuffer" data-setting="smooth_buffer"></button>
+                <span class="mode-advanced">On</span>
+              </div>
+              <label class="field">IK every 10 ms at bake</label>
+              <div class="tl-mode advanced" id="denseIkWrap" title="After the bake, solve the arm's joints every 10 ms along the path (aimed like the samples) for Simulate and the upload. A point that won't solve is skipped. Off: only the baked samples">
+                <span class="mode-simple">Off</span>
+                <button type="button" class="slide advanced opt-slide" id="denseIk" data-setting="dense_ik"></button>
+                <span class="mode-advanced">On</span>
+              </div>
+              <hr style="border:0;border-top:1px solid #2a2b32;margin:12px 0;">
               <label class="field">Ghosts on the real side</label>
               <div class="tl-mode advanced" id="realGhostsWrap" title="Show see-through copies of what rides on the Sim Arm Cursor on the Real Arm Cursor (Real Gimbal Cursors always show)">
                 <span class="mode-simple">Off</span>
@@ -8419,6 +8432,7 @@
     pollPadEvents();
 
     async function refresh() {
+      const asked = performance.now();
       const r = await fetch("/api/status");
       const d = await r.json();
       if (d.viser_port) {
@@ -8526,7 +8540,9 @@
         const sb = document.getElementById("tlSnapBtn");
         if (sb) sb.classList.toggle("on", snapToGrid);
       }
-      bakingBusy = !!(d.bake && d.bake.baking);
+      // A status asked for before the last bake ended may still say "baking":
+      // taking it then left the button refusing clicks ("Baking…") until the next poll.
+      if (!window.__bakeWaiting) bakingBusy = !!(d.bake && d.bake.baking) && asked > (window.__bakeEndedAt || 0);
       fillProps(realSelObject(d) || d.object, d.move);
       applyRobotLinkUi(d);
       if (bakingBusy) {
@@ -9330,8 +9346,19 @@
         saveCtrlSettings();
       });
     })();
+    // On / Off slides that are one boolean setting each (data-setting).
+    function setOptSlide(b, on) {
+      const w = b && b.parentElement;
+      if (b) b.classList.toggle("advanced", !!on);
+      if (w) { w.classList.toggle("advanced", !!on); w.classList.toggle("simple", !on); }
+    }
+    document.querySelectorAll(".opt-slide").forEach((b) => b.addEventListener("click", () => {
+      setOptSlide(b, !b.classList.contains("advanced"));
+      saveCtrlSettings();
+    }));
     function fillLimitInputs(s) {
       setRealGhostsUi(!s || s.real_ghosts !== false);
+      document.querySelectorAll(".opt-slide").forEach((b) => setOptSlide(b, !s || s[b.dataset.setting] !== false));
       const vel = (s && s.joint_vel_deg) || [];
       const acc = (s && s.joint_acc_deg) || [];
       for (let i = 0; i < 6; i++) {
@@ -9447,6 +9474,8 @@
         snap_to_grid: !!snapToGrid,
         dev_mode: !!devMode,
         real_ghosts: !!(document.getElementById("realGhosts") && document.getElementById("realGhosts").classList.contains("advanced")),
+        smooth_buffer: !!(document.getElementById("smoothBuffer") && document.getElementById("smoothBuffer").classList.contains("advanced")),
+        dense_ik: !!(document.getElementById("denseIk") && document.getElementById("denseIk").classList.contains("advanced")),
         robot_model: (document.getElementById("robotModel") && (document.getElementById("robotModel").dataset.cur || document.getElementById("robotModel").value)) || "aubo_i5",
         robot_ip: ((document.getElementById("robotIp") || {}).value || "").trim(),
         robot_port: ((document.getElementById("robotPort") || {}).value || "").trim(),
@@ -10144,6 +10173,18 @@
       if (bakeBtn) bakeBtn.disabled = true;
       if (clearBtn) clearBtn.disabled = true;
       statusEl.textContent = (autoSampleOn ? "Auto Sample…" : "Baking…");
+      console.log("[bake] click: request sent");
+      // The bake holds the arm lock, so /api/status waits for it: the progress route doesn't.
+      const progTimer = setInterval(async () => {
+        try {
+          const p = await (await fetch("/api/bake_progress")).json();
+          if (!window.__bakeWaiting || !p || !p.ok) return;
+          if (!p.baking) { statusEl.textContent = "Baking… (waiting for the viewer loop)"; return; }
+          const what = p.stage === "dense IK" ? "IK every 10 ms" : "IK";
+          statusEl.textContent = "Baking… span " + (p.span || 0) + "/" + (p.spans || 0) + " · " + what + " " +
+            (p.done || 0) + "/" + (p.total || 0) + " · " + Number(p.elapsed || 0).toFixed(1) + " s";
+        } catch (e) { /* the server is busy: try again */ }
+      }, 300);
       const spacing = parseFloat(document.getElementById("spacing").value || "0.05");
       const url = autoSampleOn ? "/api/optomise" : "/api/bake";
       try {
@@ -10165,10 +10206,14 @@
         const tag = autoSampleOn ? "Auto Sample" : "Bake";
         if (d.pending) statusEl.textContent = tag + " still running…";
         else if (!d.ok) statusEl.textContent = tag + " failed" + (d.failed_at != null ? (" at span " + d.failed_at) : "") + (d.error ? (": " + d.error) : "");
-        else statusEl.textContent = tag + " " + (d.baked || 0) + "/" + (d.total || 0);
+        else statusEl.textContent = tag + " " + (d.baked || 0) + "/" + (d.total || 0) +
+          (d.dense && d.dense.points ? " · IK every 10 ms: " + d.dense.points + " points" + (d.dense.dropped ? " (" + d.dense.dropped + " skipped)" : "") : "");
+        console.log("[bake] answer", d);
       } catch (err) {
         statusEl.textContent = "Bake failed: " + err;
       }
+      clearInterval(progTimer);
+      window.__bakeEndedAt = performance.now();
       bakingBusy = false;
       window.__bakeWaiting = false;
       if (bakeBtn) bakeBtn.disabled = false;

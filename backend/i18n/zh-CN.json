@@ -687,7 +687,16 @@
     "not connected ({s})": "未连接（{s}）",
     "CW / CCW seen from behind the camera, looking along the lens": "顺时针 / 逆时针：从相机后方沿镜头方向看",
     "CW / CCW seen from the hand end, looking down the handle": "顺时针 / 逆时针：从握持端沿手柄向下看",
-    "CW / CCW seen from the tilt motor (the camera's right), looking across the camera": "顺时针 / 逆时针：从俯仰电机（相机右侧）横向看过相机"
+    "CW / CCW seen from the tilt motor (the camera's right), looking across the camera": "顺时针 / 逆时针：从俯仰电机（相机右侧）横向看过相机",
+    "Smooth path upload": "平滑路径上传",
+    "IK every 10 ms at bake": "烘焙时每 10 ms 求解 IK",
+    "Join the baked samples with a smooth curve (continuous speed and acceleration, pauses kept still) for the arm's path buffer. Off: straight lines between samples, as before": "上传到机械臂路径缓冲区时，用平滑曲线连接烘焙采样点（速度和加速度连续，停顿保持静止）。关闭：采样点之间用直线连接（旧方式）",
+    "After the bake, solve the arm's joints every 10 ms along the path (aimed like the samples) for Simulate and the upload. A point that won't solve is skipped. Off: only the baked samples": "烘焙后沿路径每 10 ms 求解一次机械臂关节（朝向与采样点相同），用于仿真和上传。无法求解的点会被跳过。关闭：只使用烘焙采样点",
+    "Baking… (waiting for the viewer loop)": "烘焙中…（等待视图循环）",
+    "Baking… span {n}/{n} · IK {n}/{n} · {n} s": "烘焙中… 段 {n}/{n} · IK {n}/{n} · {n} 秒",
+    "Baking… span {n}/{n} · IK every 10 ms {n}/{n} · {n} s": "烘焙中… 段 {n}/{n} · 每 10 ms IK {n}/{n} · {n} 秒",
+    "IK every 10 ms: {n} points": "每 10 ms IK：{n} 个点",
+    "IK every 10 ms: {n} points ({n} skipped)": "每 10 ms IK：{n} 个点（跳过 {n} 个）"
   },
   "skip": []
 }

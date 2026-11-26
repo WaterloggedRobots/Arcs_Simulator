@@ -208,6 +208,10 @@ HOLD_LIN_MPS = 0.05
 HOLD_REACH_M = 0.85
 
 
+# Path buffer upload: a C2 spline through the samples (joint_spline.py), holds
+# flat, instead of straight lines (settings.json smooth_buffer).
+SMOOTH_BUFFER = True
+
 # Preview upload (Preview button): the baked path at one tool speed, no pauses.
 PREVIEW_MPS = 0.1
 PREVIEW_JOINT_FRACTION = 0.3   # a hop that mostly turns: at most this share of each joint's top speed
@@ -3027,18 +3031,22 @@ def _apply_q_at_t(t):
     elif t >= samples[-1]["t"]:
         q = samples[-1]["q"]
     else:
-        q = samples[-1]["q"]
-        for a, b in zip(samples, samples[1:]):
-            if a["t"] <= t <= b["t"]:
-                qa = np.asarray(a["q"], dtype=float).reshape(-1)[:6]
-                qb = np.asarray(b["q"], dtype=float).reshape(-1)[:6]
-                if float(np.max(np.abs(qa - qb))) < 1e-5:
-                    q = qa
-                else:
-                    span = max(1e-9, b["t"] - a["t"])
-                    u = (t - a["t"]) / span
-                    q = (1 - u) * qa + u * qb
-                break
+        # Bisect: with the dense IK points (every 10 ms) a scan per tick was slow.
+        import bisect
+        times = _pb.get("_times")
+        if times is None or _pb.get("_times_of") is not samples:
+            times = [float(sm["t"]) for sm in samples]
+            _pb["_times"], _pb["_times_of"] = times, samples
+        k = max(0, min(len(samples) - 2, bisect.bisect_right(times, t) - 1))
+        a, b = samples[k], samples[k + 1]
+        qa = np.asarray(a["q"], dtype=float).reshape(-1)[:6]
+        qb = np.asarray(b["q"], dtype=float).reshape(-1)[:6]
+        if float(np.max(np.abs(qa - qb))) < 1e-5:
+            q = qa
+        else:
+            span = max(1e-9, b["t"] - a["t"])
+            u = min(1.0, max(0.0, (t - a["t"]) / span))
+            q = (1 - u) * qa + u * qb
     try:
         # Look At "Live": the baked joints re-aimed at the target where it is now.
         import live_aim
@@ -3626,6 +3634,10 @@ def upload_real_path(loops=0, delay=0.0, preview=False):
             plan = getattr(robot, "plan_joint_path", None) or getattr(robot, "prepare_path_buffer", None)
             if plan is None:
                 raise AttributeError("no plan_joint_path")
+            try:
+                robot.smooth_buffer = bool(SMOOTH_BUFFER)
+            except Exception:
+                pass
             kw = {"interval": interval, "name": _rp["name"], "times": times}
             try:
                 plan(qs, **kw)
