@@ -8463,7 +8463,8 @@
       const c = d.controller || {};
       const real = d.target === "real";
       if (wrap) {
-        wrap.hidden = false;
+        // The Sim / Real switch only while a controller is connected (it does nothing without one).
+        wrap.hidden = !c.connected;
         wrap.classList.toggle("simple", !real);
         wrap.classList.toggle("advanced", real);
       }
