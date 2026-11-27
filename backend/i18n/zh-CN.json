@@ -725,8 +725,10 @@
     "keyframe moves {n}°": "关键帧偏移 {n}°",
     "Joint speed around the keyframe: grey before, blue after": "关键帧附近的关节速度：灰色为之前，蓝色为之后",
     "{s} speed around the keyframe: grey before, blue after": "{s} 在关键帧附近的速度：灰色为之前，蓝色为之后",
-    "Slow down at the path's end (s)": "路径末尾减速（秒）",
-    "When the path's last span gets its sample frames (its first bake), the tool slows to a stop over this many seconds before the end, instead of stopping at full speed. 0: no slow-down": "路径最后一段生成采样帧时（首次烘焙），工具在结束前的这些秒数内平滑减速至停止，而不是全速停下。0：不减速",
+    "Speed up / slow down at the path's ends (s)": "路径首尾加减速（秒）",
+    "Carry speed through keyframes": "关键帧处保持速度连续",
+    "When a span gets its sample frames, its speed at each keyframe matches the span on the other side (no sudden speed change at keyframes); each span still takes exactly its time. Off: each span runs at one constant speed": "某段生成采样帧时，其在每个关键帧处的速度与另一侧的段一致（关键帧处速度不突变）；每段仍严格占用其时长。关闭：每段以单一恒定速度运行",
+    "When the path's first and last spans get their sample frames (their first bake), the tool speeds up from rest over this many seconds at the start and slows to a stop over this many seconds before the end, instead of starting and stopping at full speed. 0: neither": "路径首段和末段生成采样帧时（首次烘焙），工具在开始时用这些秒数从静止加速，在结束前用这些秒数平滑减速至停止，而不是全速起停。0：都不做",
     "Applying…": "正在应用…"
   },
   "skip": []

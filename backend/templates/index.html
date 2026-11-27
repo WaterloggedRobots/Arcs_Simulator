@@ -2109,8 +2109,14 @@
                 <button type="button" class="slide advanced opt-slide" id="smoothBuffer" data-setting="smooth_buffer"></button>
                 <span class="mode-advanced">On</span>
               </div>
-              <label class="field">Slow down at the path's end (s)</label>
-              <input id="endDecelS" type="number" min="0" max="10" step="0.1" value="0.5" title="When the path's last span gets its sample frames (its first bake), the tool slows to a stop over this many seconds before the end, instead of stopping at full speed. 0: no slow-down" />
+              <label class="field">Carry speed through keyframes</label>
+              <div class="tl-mode advanced" id="flowTimingWrap" title="When a span gets its sample frames, its speed at each keyframe matches the span on the other side (no sudden speed change at keyframes); each span still takes exactly its time. Off: each span runs at one constant speed">
+                <span class="mode-simple">Off</span>
+                <button type="button" class="slide advanced opt-slide" id="flowTiming" data-setting="flow_timing"></button>
+                <span class="mode-advanced">On</span>
+              </div>
+              <label class="field">Speed up / slow down at the path's ends (s)</label>
+              <input id="endDecelS" type="number" min="0" max="10" step="0.1" value="0.5" title="When the path's first and last spans get their sample frames (their first bake), the tool speeds up from rest over this many seconds at the start and slows to a stop over this many seconds before the end, instead of starting and stopping at full speed. 0: neither" />
               <label class="field">IK every 10 ms at bake</label>
               <div class="tl-mode advanced" id="denseIkWrap" title="After the bake, solve the arm's joints every 10 ms along the path (aimed like the samples) for Simulate and the upload. A point that won't solve is skipped. Off: only the baked samples">
                 <span class="mode-simple">Off</span>
@@ -9708,6 +9714,7 @@
         real_ghosts: !!(document.getElementById("realGhosts") && document.getElementById("realGhosts").classList.contains("advanced")),
         smooth_buffer: !!(document.getElementById("smoothBuffer") && document.getElementById("smoothBuffer").classList.contains("advanced")),
         dense_ik: !!(document.getElementById("denseIk") && document.getElementById("denseIk").classList.contains("advanced")),
+        flow_timing: !!(document.getElementById("flowTiming") && document.getElementById("flowTiming").classList.contains("advanced")),
         robot_model: (document.getElementById("robotModel") && (document.getElementById("robotModel").dataset.cur || document.getElementById("robotModel").value)) || "aubo_i5",
         robot_ip: ((document.getElementById("robotIp") || {}).value || "").trim(),
         robot_port: ((document.getElementById("robotPort") || {}).value || "").trim(),
