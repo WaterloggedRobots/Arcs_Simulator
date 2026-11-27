@@ -991,8 +991,10 @@
     }
     .view-cube {
       position: absolute;
-      right: calc(var(--props-w) + 36px);
-      bottom: 12px;
+      /* Room round the 88 px box for the axis letters, which sit past the tips
+         (at 12 px from the edge a letter below the cube was cut off). */
+      right: calc(var(--props-w) + 48px);
+      bottom: 30px;
       width: 88px;
       height: 88px;
       z-index: 5;
@@ -1047,14 +1049,29 @@
       pointer-events: none;
       border-radius: 1px;
     }
-    .view-cube .axis span {
+    /* The letters lay in each axis's own plane: seen edge-on or inside the cube
+       they were cut off. They are billboards now (.ax-lbl, turned to face the
+       viewer by applyViewCubePose). */
+    .view-cube .axis span { display: none; }
+    .view-cube .ax-lbl {
       position: absolute;
-      right: -11px;
-      top: -7px;
-      font-size: 10px;
+      left: 44px;
+      top: 44px;
+      width: 14px;
+      height: 14px;
+      margin: -7px 0 0 -7px;
+      font-size: 11px;
       font-weight: 700;
-      line-height: 1;
+      font-style: normal;
+      line-height: 14px;
+      text-align: center;
+      pointer-events: none;
+      text-shadow: 0 0 3px #000, 0 0 2px #000;
+      backface-visibility: visible;
     }
+    .view-cube .lbl-x { color: #e25b5b; }
+    .view-cube .lbl-y { color: #6ee08a; }
+    .view-cube .lbl-z { color: #7aa2ff; }
     .view-cube .ax-x { background: #e25b5b; transform: rotateY(-90deg); }
     .view-cube .ax-x span { color: #e25b5b; }
     .view-cube .ax-y { background: #6ee08a; transform: rotateY(0deg); }
@@ -2265,6 +2282,9 @@
           <i class="axis ax-x"><span>X</span></i>
           <i class="axis ax-y"><span>Y</span></i>
           <i class="axis ax-z"><span>Z</span></i>
+          <b class="ax-lbl lbl-x" data-tip="0,0,52">X</b>
+          <b class="ax-lbl lbl-y" data-tip="52,0,0">Y</b>
+          <b class="ax-lbl lbl-z" data-tip="0,-52,0">Z</b>
           <button type="button" class="corner" data-view="1,1,1" style="transform:translate3d(26px,-26px,26px)" title="iso"></button>
           <button type="button" class="corner" data-view="1,-1,1" style="transform:translate3d(-26px,-26px,26px)"></button>
           <button type="button" class="corner" data-view="1,1,-1" style="transform:translate3d(26px,26px,26px)"></button>
@@ -9112,7 +9132,17 @@
       const p = Number(pitch);
       if (!isFinite(y) || !isFinite(p)) return;
       box.style.transform = "rotateX(" + (-p) + "deg) rotateY(" + (-y) + "deg)";
+      placeCubeLabels(y, p);
     }
+    // Each axis letter just past its axis's tip, turned back to face the viewer
+    // (the box turns by rotateX(-p) rotateY(-y); the label undoes it).
+    function placeCubeLabels(y, p) {
+      document.querySelectorAll(".view-cube .ax-lbl").forEach((el) => {
+        const tip = (el.dataset.tip || "0,0,0").split(",").map(Number);
+        el.style.transform = "translate3d(" + tip[0] + "px," + tip[1] + "px," + tip[2] + "px) rotateY(" + y + "deg) rotateX(" + p + "deg)";
+      });
+    }
+    placeCubeLabels(32, 28);
     (function setupViewCube() {
       const cube = document.getElementById("viewCube");
       if (!cube) return;
