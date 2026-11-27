@@ -1,0 +1,177 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project version="4">
+  <component name="AutoImportSettings">
+    <option name="autoReloadType" value="ALL" />
+  </component>
+  <component name="ChangeListManager">
+    <list default="true" id="83174ed1-eb41-49c2-986f-29b1b63a7447" name="Changes" comment="" />
+    <option name="SHOW_DIALOG" value="false" />
+    <option name="HIGHLIGHT_CONFLICTS" value="true" />
+    <option name="HIGHLIGHT_NON_ACTIVE_CHANGELIST" value="false" />
+    <option name="LAST_RESOLUTION" value="IGNORE" />
+  </component>
+  <component name="FlaskConsoleOptions" custom-start-script="import sys; print('Python %s on %s' % (sys.version, sys.platform)); sys.path.extend([WORKING_DIR_AND_PYTHON_PATHS])&#10;from flask.cli import ScriptInfo, NoAppException&#10;for module in [&quot;main.py&quot;, &quot;wsgi.py&quot;, &quot;app.py&quot;]:&#10;    try: locals().update(ScriptInfo(app_import_path=module, create_app=None).load_app().make_shell_context()); print(&quot;\nFlask App: %s&quot; % app.import_name); break&#10;    except NoAppException: pass">
+    <envs>
+      <env key="FLASK_APP" value="app" />
+    </envs>
+    <option name="myCustomStartScript" value="import sys; print('Python %s on %s' % (sys.version, sys.platform)); sys.path.extend([WORKING_DIR_AND_PYTHON_PATHS])&#10;from flask.cli import ScriptInfo, NoAppException&#10;for module in [&quot;main.py&quot;, &quot;wsgi.py&quot;, &quot;app.py&quot;]:&#10;    try: locals().update(ScriptInfo(app_import_path=module, create_app=None).load_app().make_shell_context()); print(&quot;\nFlask App: %s&quot; % app.import_name); break&#10;    except NoAppException: pass" />
+    <option name="myEnvs">
+      <map>
+        <entry key="FLASK_APP" value="app" />
+      </map>
+    </option>
+  </component>
+  <component name="Git.Settings">
+    <option name="RECENT_GIT_ROOT_PATH" value="$PROJECT_DIR$" />
+  </component>
+  <component name="NextEditCompletionFeaturesState">
+    <decayedCancelled>
+      <entry key="MS100" value="1.3283175047662803" />
+      <entry key="MS500" value="2.5113874740954802" />
+      <entry key="S2" value="5.456482416423181" />
+      <entry key="S5" value="10.112136651095481" />
+      <entry key="S10" value="13.926274784279673" />
+      <entry key="S30" value="21.990581470149102" />
+      <entry key="S60" value="27.4269320073806" />
+      <entry key="M2" value="31.934412755649404" />
+      <entry key="M5" value="39.7875230193253" />
+      <entry key="M10" value="47.6018535225177" />
+      <entry key="M15" value="51.75094725634599" />
+      <entry key="M30" value="57.09219570229725" />
+      <entry key="H1" value="60.32264492743557" />
+      <entry key="H2" value="62.101575976496086" />
+      <entry key="H4" value="63.0353363006507" />
+      <entry key="D1" value="63.83703147813431" />
+      <entry key="W1" value="63.9766645205308" />
+    </decayedCancelled>
+    <decayedSelected>
+      <entry key="MS100" value="5.306557057384383E-170" />
+      <entry key="MS500" value="1.3962480116054022E-34" />
+      <entry key="S2" value="3.437483655861752E-9" />
+      <entry key="S5" value="4.116197994878417E-4" />
+      <entry key="S10" value="0.020288415401106142" />
+      <entry key="S30" value="0.2727403391008224" />
+      <entry key="S60" value="0.5222454778174931" />
+      <entry key="M2" value="0.7226655366194609" />
+      <entry key="M5" value="0.8781626011830768" />
+      <entry key="M10" value="0.9371033033679246" />
+      <entry key="M15" value="0.9576165559908741" />
+      <entry key="M30" value="0.9785788450558665" />
+      <entry key="H1" value="0.9892314416029578" />
+      <entry key="H2" value="0.9946011469945915" />
+      <entry key="H4" value="0.9972969201770308" />
+      <entry key="D1" value="0.9995489784507966" />
+      <entry key="W1" value="0.9999355558923244" />
+    </decayedSelected>
+    <decayedShown>
+      <entry key="MS100" value="1.283418806345757" />
+      <entry key="MS500" value="2.4497694908636065" />
+      <entry key="S2" value="5.269003181377972" />
+      <entry key="S5" value="9.967758729449734" />
+      <entry key="S10" value="13.848248247802907" />
+      <entry key="S30" value="22.1959541184038" />
+      <entry key="S60" value="27.89980333524929" />
+      <entry key="M2" value="32.62581958737129" />
+      <entry key="M5" value="40.65019457142023" />
+      <entry key="M10" value="48.530149937759006" />
+      <entry key="M15" value="52.7023509188891" />
+      <entry key="M30" value="58.06745717188603" />
+      <entry key="H1" value="61.31015560817231" />
+      <entry key="H2" value="63.09529986629758" />
+      <entry key="H4" value="64.0321901897365" />
+      <entry key="D1" value="64.83650599038455" />
+      <entry key="W1" value="64.97658942280631" />
+    </decayedShown>
+  </component>
+  <component name="ProjectColorInfo"><![CDATA[{
+  "associatedIndex": 4,
+  "fromUser": false
+}]]></component>
+  <component name="ProjectId" id="3MZyH8v3qrX3qMxVzdxxezhiQkW" />
+  <component name="ProjectViewState">
+    <option name="hideEmptyMiddlePackages" value="true" />
+    <option name="showLibraryContents" value="true" />
+  </component>
+  <component name="PropertiesComponent"><![CDATA[{
+  "keyToString": {
+    "ModuleVcsDetector.initialDetectionPerformed": "true",
+    "Python.webui.executor": "Run",
+    "RunOnceActivity.ShowReadmeOnStart": "true",
+    "RunOnceActivity.git.unshallow": "true",
+    "RunOnceActivity.typescript.service.memoryLimit.init": "true",
+    "git-widget-placeholder": "multithread",
+    "ignore.virus.scanning.warn.message": "true",
+    "last_opened_file_path": "D:/Github/Arcs_Simulator",
+    "node.js.detected.package.eslint": "true",
+    "node.js.detected.package.tslint": "true",
+    "node.js.selected.package.eslint": "(autodetect)",
+    "node.js.selected.package.tslint": "(autodetect)",
+    "nodejs_package_manager_path": "npm",
+    "python.packages.toolwindow.project.migrated.to.right.top.v2": "true",
+    "settings.editor.selected.configurable": "configurable.group.language"
+  }
+}]]></component>
+  <component name="RunManager">
+    <configuration name="webui" type="PythonConfigurationType" factoryName="Python" nameIsGenerated="true">
+      <module name="Arcs_Simulator" />
+      <option name="ENV_FILES" value="" />
+      <option name="INTERPRETER_OPTIONS" value="" />
+      <option name="PARENT_ENVS" value="true" />
+      <envs>
+        <env name="PYTHONUNBUFFERED" value="1" />
+      </envs>
+      <option name="SDK_HOME" value="" />
+      <option name="SDK_NAME" value="D:\Github\Arcs_Simulator\.venv" />
+      <option name="WORKING_DIRECTORY" value="" />
+      <option name="IS_MODULE_SDK" value="false" />
+      <option name="ADD_CONTENT_ROOTS" value="true" />
+      <option name="ADD_SOURCE_ROOTS" value="true" />
+      <EXTENSION ID="PythonCoverageRunConfigurationExtension" runner="coverage.py" />
+      <option name="RUN_TOOL" value="" />
+      <option name="RUN_AS_SCRIPT" value="false" />
+      <option name="SCRIPT_NAME" value="backend/webui.py" />
+      <option name="PARAMETERS" value="" />
+      <option name="SHOW_COMMAND_LINE" value="false" />
+      <option name="EMULATE_TERMINAL" value="false" />
+      <option name="MODULE_MODE" value="false" />
+      <option name="REDIRECT_INPUT" value="false" />
+      <option name="INPUT_FILE" value="" />
+      <method v="2" />
+    </configuration>
+  </component>
+  <component name="SharedIndexes">
+    <attachedChunks>
+      <set>
+        <option value="bundled-python-sdk-342d7f33e45b-e0583fc556d1-com.jetbrains.pycharm.pro.sharedIndexes.bundled-PY-263.7307.351" />
+      </set>
+    </attachedChunks>
+  </component>
+  <component name="TaskManager">
+    <task active="true" id="Default" summary="Default task">
+      <changelist id="83174ed1-eb41-49c2-986f-29b1b63a7447" name="Changes" comment="" />
+      <created>1795572293811</created>
+      <option name="number" value="Default" />
+      <option name="presentableId" value="Default" />
+      <updated>1795572293811</updated>
+      <workItem from="1795572294860" duration="11095000" />
+    </task>
+    <servers />
+  </component>
+  <component name="TypeScriptGeneratedFilesManager">
+    <option name="version" value="3" />
+  </component>
+  <component name="Vcs.Log.Tabs.Properties">
+    <option name="TAB_STATES">
+      <map>
+        <entry key="MAIN">
+          <value>
+            <State />
+          </value>
+        </entry>
+      </map>
+    </option>
+  </component>
+  <component name="com.intellij.coverage.CoverageDataManagerImpl">
+    <SUITE FILE_PATH="coverage/Arcs_Simulator$webui.coverage" NAME="webui Coverage Results" MODIFIED="1795744660699" SOURCE_PROVIDER="com.intellij.coverage.DefaultCoverageFileProvider" RUNNER="coverage.py" COVERAGE_BY_TEST_ENABLED="false" COVERAGE_TRACING_ENABLED="false" WORKING_DIRECTORY="" />
+  </component>
+</project>

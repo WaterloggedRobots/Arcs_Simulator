@@ -18,11 +18,17 @@
   "spacing": 0.02,
   "path_window_radius": 1,
   "path_window_on": false,
+  "real_ghosts": true,
   "camera_urdf": "",
   "robot_model": "aubo_i5",
   "dev_mode": false,
   "hold_lin_mps": 0.01,
+  "preview_mps": 0.1,
+  "smooth_buffer": true,
+  "dense_ik": true,
+  "end_decel_s": 0.5,
   "ik_pref": "backup",
+  "language": "en",
   "robot_models": [
     {
       "id": "aubo_i5",
@@ -165,5 +171,7 @@
         }
       ]
     }
-  ]
+  ],
+  "robot_ip": "",
+  "robot_port": ""
 }

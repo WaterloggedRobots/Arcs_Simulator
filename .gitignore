@@ -11,6 +11,9 @@ user_files/gimbal_models/*.bak
 user_files/gimbal_models/*.tmp
 user_files/gimbal_models/*.orig
 user_files/gimbal_models/calibrations/
+docs/Internal
+docs/archive
+docs/CameraRemoteCommand-2.00.02
 # Autosave (webui._autosave_loop)
 backend/state/temp.json
 user_files/path_previews/
