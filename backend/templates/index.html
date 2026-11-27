@@ -1627,6 +1627,8 @@
     .rtm-row { display: grid; grid-template-columns: 1fr 90px; gap: 6px; align-items: center; margin: 3px 0; }
     .rtm-row label { font-size: 12px; color: #c8c9cf; }
     .rtm-row input { width: 100%; }
+    .rtm-row select { width: 100%; min-width: 0; height: 34px; background: #1c1d21; color: #e8e8ea; border: 1px solid #111; border-radius: 6px; padding: 6px; margin: 0; }
+    .rtm-row:has(select) { grid-template-columns: 1fr 124px; }
     /* Game-style effect line under each setting: what raising it does. */
     .rtm-fx { font-size: 10.5px; color: #8a8a92; margin: -1px 0 7px; letter-spacing: 0.1px; }
     .rtm-fx .fx-k { color: #6e6f78; margin-right: 4px; }
@@ -2068,20 +2070,13 @@
               <input id="previewMps" type="number" min="0.005" max="1" step="0.01" value="0.1" title="Speed of the tool for the Preview button: the whole path at this one speed, without its pauses" />
             </div>
             <div class="ctrl-pane" id="pane-sim" hidden>
-              <div class="pref-head">Simulator</div>
-              <label class="field">Bake spacing (m)</label>
-              <input id="spacing" type="number" min="0.01" max="1" step="0.01" value="0.05" />
-              <label class="field">Auto Sample</label>
-              <div class="tl-mode simple" id="autoSampleWrap" title="Run Auto Sample when baking">
-                <span class="mode-simple">Off</span>
-                <button type="button" class="slide" id="optomise" title="Auto Sample"></button>
-                <span class="mode-advanced">On</span>
-              </div>
+              <div class="pref-head">Path Window</div>
               <label class="field">Path window radius (s)</label>
               <input id="pathWinRad" type="number" min="0" step="0.1" value="1" />
               <label class="field">Afterburner</label>
               <label class="field tight">Burner duration (s)</label>
               <input id="burnerDur" type="number" min="0.05" step="0.1" value="2" />
+              <div class="pref-head">Offline Mode</div>
               <label class="field">Offline IK</label>
               <select id="ikPref" style="width:100%;background:#1c1d21;color:#e8e8ea;border:1px solid #111;border-radius:6px;padding:6px;margin-bottom:8px;">
                 <option value="backup">Use Backup IK</option>
@@ -2098,6 +2093,16 @@
               <p style="font-size:11px;color:#8a8a92;margin:6px 0 0;">Objects on the Sim Arm Cursor are mirrored onto the Real Arm Cursor (or onto "Robot Not Connected" while the robot is offline). Ghosts are the mirrored objects that have no real cursor of their own.</p>
             </div>
             <div class="ctrl-pane" id="pane-bake" hidden>
+              <div class="pref-head">Sample Points</div>
+              <label class="field">Bake spacing (m)</label>
+              <input id="spacing" type="number" min="0.01" max="1" step="0.01" value="0.05" />
+              <label class="field">Auto Sample</label>
+              <div class="tl-mode simple" id="autoSampleWrap" title="Run Auto Sample when baking">
+                <span class="mode-simple">Off</span>
+                <button type="button" class="slide" id="optomise" title="Auto Sample"></button>
+                <span class="mode-advanced">On</span>
+              </div>
+              <div class="pref-head">Smoothen Speed</div>
               <label class="field">Smooth path upload</label>
               <div class="tl-mode advanced" id="smoothBufferWrap" title="Join the baked samples with a smooth curve (continuous speed and acceleration, pauses kept still) for the arm's path buffer. Off: straight lines between samples, as before">
                 <span class="mode-simple">Off</span>

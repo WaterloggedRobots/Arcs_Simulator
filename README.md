@@ -453,7 +453,7 @@ After about 2 s of failed reads the CAN bus is reopened.
 - **Multi-camera handling** — the simulator, computer webcams and Sony cameras are handled separately, with split-screen views and an individual recording track for each.
 - **View console** for debugging.
 - **Path window** — render only a range of waypoints in the 3D viewer at a time, to keep busy scenes readable.
-- **Preferences** (*Edit > Preferences*) tabs, in order: **Robot Settings** (arm, type, address, joint limits, move / preview speeds); **Simulator** (two sections: *Simulator* with bake spacing, Auto Sample, path window, afterburner and offline IK; *Ghost Models* with the real-side ghosts switch); **Path Bake** (smooth path upload, slow down at the path's end, IK every 10 ms at bake); **Controller**; **Timeline**; **Real Time Motion**; **Language**; **Developer Mode**.
+- **Preferences** (*Edit > Preferences*) tabs, in order: **Robot Settings** (arm, type, address, joint limits, move / preview speeds); **Simulator** (sections *Path Window*: path window radius and afterburner; *Offline Mode*: offline IK; *Ghost Models*: the real-side ghosts switch); **Path Bake** (sections *Sample Points*: bake spacing and Auto Sample; *Smoothen Speed*: smooth path upload, slow down at the path's end, IK every 10 ms at bake); **Controller**; **Timeline**; **Real Time Motion**; **Language**; **Developer Mode**.
 - **View cube** — displays and controls the camera's viewing angle, as in CAD software.
 - **Dev mode toggle** with a password lock, to hide development features from regular users.
 
