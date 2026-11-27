@@ -1615,6 +1615,8 @@
     }
     .ctrl-tab { width: 100%; text-align: left; background: transparent; font-size: 12px; padding: 8px; }
     .ctrl-tab.on { background: #2a3344; }
+    .pref-head { font-size: 12px; font-weight: 600; color: #cfd2da; margin: 16px 0 2px; padding-bottom: 4px; border-bottom: 1px solid #2a2b32; }
+    .pref-head:first-child { margin-top: 0; }
     .ctrl-tab-icon { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
     .ctrl-tab .tab-ico { width: 15px; height: 15px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.5; opacity: 0.85; }
     html[lang="zh-CN"] #trackSmoothRow label { white-space: nowrap; }  /* 平滑 / 死区 broke one character per line */
@@ -1962,14 +1964,13 @@
           <div class="ctrl-body">
           <div class="ctrl-side">
             <button type="button" class="ctrl-tab on" data-tab="robot">Robot Settings</button>
+            <button type="button" class="ctrl-tab" data-tab="sim">Simulator</button>
+            <button type="button" class="ctrl-tab" data-tab="bake">Path Bake</button>
             <button type="button" class="ctrl-tab" data-tab="pad">Controller</button>
-            <button type="button" class="ctrl-tab" data-tab="wps">Waypoints</button>
-            <button type="button" class="ctrl-tab" data-tab="pwin">Path window</button>
             <button type="button" class="ctrl-tab" data-tab="tl">Timeline</button>
             <button type="button" class="ctrl-tab" data-tab="rtm">Real Time Motion</button>
-            <button type="button" class="ctrl-tab" data-tab="prefs">Offline Mode</button>
-            <button type="button" class="ctrl-tab" data-tab="dev">Developer Mode</button>
             <button type="button" class="ctrl-tab ctrl-tab-icon" data-tab="lang"><span>Language</span><svg class="tab-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18M4.6 7.5h14.8M4.6 16.5h14.8"/></svg></button>
+            <button type="button" class="ctrl-tab" data-tab="dev">Developer Mode</button>
           </div>
           <div class="ctrl-main">
             <div class="ctrl-pane" id="pane-pad" hidden>
@@ -1991,23 +1992,6 @@
                 <option value="speedJoint">speedJoint</option>
               </select>
               <p style="font-size:11px;color:#8a8a92;margin:0;">Shared with the Steam Deck edition. Speeds are at full tilt; Real ramp time is how long the real arm takes to reach full speed and to stop.</p>
-            </div>
-            <div class="ctrl-pane" id="pane-wps" hidden>
-              <label class="field">Bake spacing (m)</label>
-              <input id="spacing" type="number" min="0.01" max="1" step="0.01" value="0.05" />
-              <label class="field">Auto Sample</label>
-              <div class="tl-mode simple" id="autoSampleWrap" title="Run Auto Sample when baking">
-                <span class="mode-simple">Off</span>
-                <button type="button" class="slide" id="optomise" title="Auto Sample"></button>
-                <span class="mode-advanced">On</span>
-              </div>
-            </div>
-            <div class="ctrl-pane" id="pane-pwin" hidden>
-              <label class="field">Path window radius (s)</label>
-              <input id="pathWinRad" type="number" min="0" step="0.1" value="1" />
-              <label class="field">Afterburner</label>
-              <label class="field tight">Burner duration (s)</label>
-              <input id="burnerDur" type="number" min="0.05" step="0.1" value="2" />
             </div>
             <div class="ctrl-pane" id="pane-tl" hidden>
               <label class="field">Grid spacing (s)</label>
@@ -2055,14 +2039,6 @@
               <p class="lang-note">The 3D view's own panels (inside the viewer) stay in English.</p>
               <div id="uiLangMsg" class="lang-note"></div>
             </div>
-            <div class="ctrl-pane" id="pane-prefs" hidden>
-              <label class="field">Offline IK</label>
-              <select id="ikPref" style="width:100%;background:#1c1d21;color:#e8e8ea;border:1px solid #111;border-radius:6px;padding:6px;margin-bottom:8px;">
-                <option value="backup">Use Backup IK</option>
-                <option value="always_aubo">Always use Aubo IK</option>
-              </select>
-              <p style="font-size:11px;color:#8a8a92;margin:0;">Always use Aubo IK: sim cursor drag and bake IK need a connected arm. Use Backup IK: local solver only while disconnected. Reconnect clears the bake.</p>
-            </div>
             <div class="ctrl-pane" id="pane-robot">
               <label class="field">Aubo Arm</label>
               <select id="robotArm" class="arm-select" style="width:100%;background:#1c1d21;color:#e8e8ea;border:1px solid #111;border-radius:6px;padding:6px;margin-bottom:8px;" title="The arm these settings belong to. Selecting one of its cursors picks it too."></select>
@@ -2090,7 +2066,38 @@
               <input id="holdLinMps" type="number" min="0.001" step="0.001" value="0.05" />
               <label class="field">Preview speed (m/s)</label>
               <input id="previewMps" type="number" min="0.005" max="1" step="0.01" value="0.1" title="Speed of the tool for the Preview button: the whole path at this one speed, without its pauses" />
-              <hr style="border:0;border-top:1px solid #2a2b32;margin:12px 0;">
+            </div>
+            <div class="ctrl-pane" id="pane-sim" hidden>
+              <div class="pref-head">Simulator</div>
+              <label class="field">Bake spacing (m)</label>
+              <input id="spacing" type="number" min="0.01" max="1" step="0.01" value="0.05" />
+              <label class="field">Auto Sample</label>
+              <div class="tl-mode simple" id="autoSampleWrap" title="Run Auto Sample when baking">
+                <span class="mode-simple">Off</span>
+                <button type="button" class="slide" id="optomise" title="Auto Sample"></button>
+                <span class="mode-advanced">On</span>
+              </div>
+              <label class="field">Path window radius (s)</label>
+              <input id="pathWinRad" type="number" min="0" step="0.1" value="1" />
+              <label class="field">Afterburner</label>
+              <label class="field tight">Burner duration (s)</label>
+              <input id="burnerDur" type="number" min="0.05" step="0.1" value="2" />
+              <label class="field">Offline IK</label>
+              <select id="ikPref" style="width:100%;background:#1c1d21;color:#e8e8ea;border:1px solid #111;border-radius:6px;padding:6px;margin-bottom:8px;">
+                <option value="backup">Use Backup IK</option>
+                <option value="always_aubo">Always use Aubo IK</option>
+              </select>
+              <p style="font-size:11px;color:#8a8a92;margin:0;">Always use Aubo IK: sim cursor drag and bake IK need a connected arm. Use Backup IK: local solver only while disconnected. Reconnect clears the bake.</p>
+              <div class="pref-head">Ghost Models</div>
+              <label class="field">Ghosts on the real side</label>
+              <div class="tl-mode advanced" id="realGhostsWrap" title="Show see-through copies of what rides on the Sim Arm Cursor on the Real Arm Cursor (Real Gimbal Cursors always show)">
+                <span class="mode-simple">Off</span>
+                <button type="button" class="slide advanced" id="realGhosts"></button>
+                <span class="mode-advanced">On</span>
+              </div>
+              <p style="font-size:11px;color:#8a8a92;margin:6px 0 0;">Objects on the Sim Arm Cursor are mirrored onto the Real Arm Cursor (or onto "Robot Not Connected" while the robot is offline). Ghosts are the mirrored objects that have no real cursor of their own.</p>
+            </div>
+            <div class="ctrl-pane" id="pane-bake" hidden>
               <label class="field">Smooth path upload</label>
               <div class="tl-mode advanced" id="smoothBufferWrap" title="Join the baked samples with a smooth curve (continuous speed and acceleration, pauses kept still) for the arm's path buffer. Off: straight lines between samples, as before">
                 <span class="mode-simple">Off</span>
@@ -2105,14 +2112,6 @@
                 <button type="button" class="slide advanced opt-slide" id="denseIk" data-setting="dense_ik"></button>
                 <span class="mode-advanced">On</span>
               </div>
-              <hr style="border:0;border-top:1px solid #2a2b32;margin:12px 0;">
-              <label class="field">Ghosts on the real side</label>
-              <div class="tl-mode advanced" id="realGhostsWrap" title="Show see-through copies of what rides on the Sim Arm Cursor on the Real Arm Cursor (Real Gimbal Cursors always show)">
-                <span class="mode-simple">Off</span>
-                <button type="button" class="slide advanced" id="realGhosts"></button>
-                <span class="mode-advanced">On</span>
-              </div>
-              <p style="font-size:11px;color:#8a8a92;margin:6px 0 0;">Objects on the Sim Arm Cursor are mirrored onto the Real Arm Cursor (or onto "Robot Not Connected" while the robot is offline). Ghosts are the mirrored objects that have no real cursor of their own.</p>
             </div>
             <div class="ctrl-pane" id="pane-dev" hidden>
               <label class="field">Password</label>
@@ -9826,7 +9825,7 @@
         tab.onclick = () => {
           ctrlSettings.querySelectorAll(".ctrl-tab").forEach((t) => t.classList.remove("on"));
           tab.classList.add("on");
-          ["robot", "pad", "wps", "pwin", "tl", "rtm", "prefs", "dev", "lang"].forEach((id) => {
+          ["robot", "sim", "bake", "pad", "tl", "rtm", "lang", "dev"].forEach((id) => {
             const pane = document.getElementById("pane-" + id);
             if (pane) pane.hidden = tab.getAttribute("data-tab") !== id;
           });
