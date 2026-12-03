@@ -833,6 +833,9 @@ def _spans_from_timed():
     return out
 
 
+_SPAN_KEYS = ("t0", "t1", "status", "speed", "lin_m", "lin_mps", "acc", "over", "dt")
+
+
 def bump_timeline_cache():
     bake._tl_cache = None
 
@@ -898,6 +901,7 @@ def _timeline_payload_body():
             "status": st,
             "mode": w.get("mode", "arc"),
             "force_fk": bool(w.get("force_fk")),
+            "smooth": w.get("smooth"),
             "clip_id": w.get("clip_id"),
             "clip_name": w.get("clip_name"),
             "clip_locked": bool(w.get("clip_locked")),
@@ -1018,7 +1022,9 @@ def _timeline_payload_body():
                 rec["lin_mps"] = float(lin_m) / dt
             else:
                 rec["lin_mps"] = None
-        norm_spans.append(rec)
+        # Only what the page draws (each hop carried ~1 KB of per-joint speed
+        # detail the page never read: the status reply was 186 KB every poll).
+        norm_spans.append({k: rec.get(k) for k in _SPAN_KEYS if k in rec})
     spans = norm_spans
     data = {
         "keyframes": kfs,
@@ -1221,6 +1227,255 @@ def clipboard_info(t0=0.0):
 
 
 # Re-expose on the original modules so existing wp.* / bake.* callers keep working.
+# ---- keyframe Smooth (Transition > Smooth…) --------------------------------
+# Moves the sample frames either side of a keyframe so the tool's speed along
+# the path changes smoothly through it instead of stepping there (each span has
+# its own constant speed by default). The keyframe, the path's shape and every
+# span's own sample positions stay; only sample times move, each within its
+# span. Within the window [tk - range, tk + range] (inside the two spans) the
+# distance travelled s(t) becomes one degree-6 polynomial with the speed and
+# zero acceleration of the original at both window edges, through the keyframe
+# at its time (continuous speed and acceleration across the window); strength
+# blends each sample's time between its old time and that one.
+
+SMOOTH_RANGE_MAX = 5.0
+SMOOTH_RETIME = True   # also move the sample frames so the tool's speed has no step at the keyframe
+
+
+def _joint_preview(idx, range_s, strength):
+    """The joint whose motion changes most, its speed (deg/s) without / with this
+    keyframe's blend, and how far the blend moves the keyframe's joints."""
+    base = bake.unblended_samples()
+    t_lo = float(wp.waypoints[max(0, idx - 1)].get("t") or 0.0) - 0.5
+    t_hi = float(wp.waypoints[min(len(wp.waypoints) - 1, idx + 1)].get("t") or 0.0) + 0.5
+    base = [r for r in base if t_lo <= float(r["t"]) <= t_hi]   # only around the keyframe
+    others = [w for w in bake._blend_windows() if w[0] != idx]
+    before = bake._apply_blends(base, others)
+    w_old = wp.waypoints[idx].get("smooth")
+    wp.waypoints[idx]["smooth"] = {"range": float(range_s), "strength": float(strength)}
+    try:
+        mine = [w for w in bake._blend_windows() if w[0] == idx]
+    finally:
+        if w_old is None:
+            wp.waypoints[idx].pop("smooth", None)
+        else:
+            wp.waypoints[idx]["smooth"] = w_old
+    rep = []
+    after = bake._apply_blends(before, mine, report=rep)
+    if not mine:
+        return None
+    _i, a, b, tk, _st = mine[0]
+    pad = max(0.15, 0.25 * (b - a))
+
+    def series(recs):
+        ts = np.array([float(r["t"]) for r in recs])
+        qs = np.degrees(np.array([r["q"] for r in recs]))
+        m = (ts >= a - pad) & (ts <= b + pad)
+        t, q = ts[m], qs[m]
+        if len(t) < 3:
+            return t, np.zeros((0, 6))
+        v = np.diff(q, axis=0) / np.maximum(1e-6, np.diff(t))[:, None]
+        return 0.5 * (t[1:] + t[:-1]), v
+    tb, vb = series(before)
+    ta, va = series(after)
+    if not len(vb) or not len(va):
+        return None
+    acc_b = np.abs(np.diff(vb, axis=0)).max(0)
+    acc_a = np.abs(np.diff(va, axis=0)).max(0)
+    j = int(np.argmax(acc_b - acc_a))
+    step = max(1, len(tb) // 120)
+    return {"joint": "J%d" % (j + 1),
+            "joint_before": [{"t": round(float(t), 3), "v": round(float(v), 2)} for t, v in zip(tb[::step], vb[::step, j])],
+            "joint_after": [{"t": round(float(t), 3), "v": round(float(v), 2)} for t, v in zip(ta[::step], va[::step, j])],
+            "dev_deg": rep[0]["dev_deg"] if rep else 0.0,
+            "window": [round(a, 4), round(b, 4)]}
+
+
+def _smootherstep(u):
+    u = np.clip(u, 0.0, 1.0)
+    return u * u * u * (u * (6.0 * u - 15.0) + 10.0)
+
+
+def _smootherstep_int(u):
+    """Integral of smootherstep from 0 to u."""
+    u = np.clip(u, 0.0, 1.0)
+    return u ** 4 * (u * (u - 3.0) + 2.5)
+
+
+def _smooth_side(T, S, t_far, tk, r, v_k, side):
+    """New distance-versus-time for one span [t_far, tk] (side -1, left) or
+    [tk, t_far] (side +1, right), keeping both ends where they are.
+
+    The span's own speed v_cur(t) (its samples: piecewise constant) gets a
+    smootherstep ramp over the range r next to the keyframe, from 0 to
+    (v_k - v_edge) at the keyframe (so the speed there is v_k and its
+    acceleration 0, matching the other side); the distance that ramp adds
+    (or loses) is taken back by a C2 bump over the whole span, zero with zero
+    slope at both ends, so the keyframes stay at their times and the far
+    keyframe's speed and acceleration are untouched. Earlier versions moved
+    only the samples inside the window (a degree-6 polynomial pinned at the
+    keyframe): with each span's average speed fixed, that forced the speed to
+    dip and overshoot there, and joints jolted more than before.
+    Returns (f(t) = new distance, v(t) = new speed) on the span."""
+    lo, hi = (t_far, tk) if side < 0 else (tk, t_far)
+    span = hi - lo
+    r = min(r, span)
+    j = int(np.clip(np.searchsorted(T, tk, side="left") - 1, 0, len(T) - 2)) if side < 0 else \
+        int(np.clip(np.searchsorted(T, tk, side="right") - 1, 0, len(T) - 2))
+    v_edge = float((S[j + 1] - S[j]) / max(1e-9, T[j + 1] - T[j]))
+    dv = v_k - v_edge
+    # Ramp g(t) (speed added), as a function of the distance from the keyframe.
+    def ramp_int(t):   # integral of the ramp from lo to t
+        if side < 0:
+            u0 = (t - (tk - r)) / r     # 0 at the window start, 1 at tk
+            return dv * r * _smootherstep_int(u0) if t > tk - r else 0.0
+        u = (t - tk) / r                # ramp falls from dv at tk to 0 at tk + r
+        return dv * (min(t, tk + r) - tk - r * _smootherstep_int(min(1.0, max(0.0, u)))) if t > tk else 0.0
+    E = ramp_int(hi)
+
+    def bump_int(t):   # integral of 30 u^2 (1-u)^2 / span from lo to t  (= 1 at hi)
+        u = np.clip((t - lo) / span, 0.0, 1.0)
+        return u ** 3 * (10.0 - 15.0 * u + 6.0 * u * u)
+
+    def f(t):
+        return float(np.interp(t, T, S)) + ramp_int(t) - E * bump_int(t)
+    return f, (lo, hi), E
+
+
+def _smooth_window(idx, range_s):
+    wps = wp.waypoints
+    if idx is None or idx <= 0 or idx >= len(wps) - 1 or idx >= len(bake.segments):
+        return None, "pick a keyframe between two others"
+    left, right = bake.segments[idx - 1], bake.segments[idx]
+    for seg in (left, right):
+        sms = seg.get("samples") or []
+        if seg.get("status") != "ok" or len(sms) < 2 or any(sm.get("t") is None for sm in sms):
+            return None, "bake the spans either side first"
+        if seg.get("dwell"):
+            return None, "a pause next to the keyframe: nothing to smooth"
+    rows = []   # (t, s, seg, index)
+    s_acc = 0.0
+    prev = None
+    for seg_i, seg in ((idx - 1, left), (idx, right)):
+        sms = seg["samples"]
+        for k, sm in enumerate(sms):
+            if seg_i == idx and k == 0:
+                continue   # the keyframe, already the last of the left span
+            p = np.asarray(sm.get("pos"), dtype=float).reshape(3)
+            if prev is not None:
+                s_acc += float(np.linalg.norm(p - prev))
+            prev = p
+            rows.append((float(sm["t"]), s_acc, seg_i, k))
+    T = np.array([r[0] for r in rows])
+    S = np.array([r[1] for r in rows])
+    if np.any(np.diff(T) <= 0) or np.any(np.diff(S) < 0):
+        return None, "sample times out of order: bake again"
+    tk = float(wps[idx].get("t") or 0.0)
+    lo = float(left["samples"][0]["t"])
+    hi = float(right["samples"][-1]["t"])
+    r = max(0.0, min(float(range_s), SMOOTH_RANGE_MAX))
+    if r < 0.02 or tk - lo < 0.04 or hi - tk < 0.04:
+        return None, "range too short"
+    return {"rows": rows, "T": T, "S": S, "tk": tk, "lo": lo, "hi": hi, "r": r}, None
+
+
+def smooth_keyframe(idx, range_s, strength, grid=None, apply=False):
+    """Preview (apply False) or set the sample times around keyframe idx.
+    grid: the snap grid (s) when snapping is on: the range is a whole number of
+    grid steps, and moved sample times land on it. Returns the moves and the
+    hop speeds before / after for the popup's graph."""
+    try:
+        idx = int(idx)
+    except Exception:
+        return {"ok": False, "error": "no keyframe"}
+    strength = float(np.clip(float(strength or 0.0), 0.0, 1.0))
+    step = 0.001   # no snap: 1 ms (10 ms rounding of samples ~0.1 s apart made the speed step by 10 %)
+    if grid:
+        step = max(0.001, float(grid))
+        range_s = max(step, round(float(range_s) / step) * step)
+    w, err = _smooth_window(idx, range_s)
+    if w is None:
+        return {"ok": False, "error": err}
+    T, S, tk, lo, hi, r = w["T"], w["S"], w["tk"], w["lo"], w["hi"], w["r"]
+    jl = int(np.clip(np.searchsorted(T, tk, side="left") - 1, 0, len(T) - 2))
+    jr = int(np.clip(np.searchsorted(T, tk, side="right") - 1, 0, len(T) - 2))
+    vl = float((S[jl + 1] - S[jl]) / max(1e-9, T[jl + 1] - T[jl]))
+    vr = float((S[jr + 1] - S[jr]) / max(1e-9, T[jr + 1] - T[jr]))
+    # The keyframe's new speed: the two sides meet halfway (strength 0 keeps each side's own).
+    v_mid = 0.5 * (vl + vr)
+    fl, rng_l, _el = _smooth_side(T, S, lo, tk, r, vl + strength * (v_mid - vl), -1)
+    fr, rng_r, _er = _smooth_side(T, S, hi, tk, r, vr + strength * (v_mid - vr), +1)
+    # Check the new speed stays forward on both spans (a long range on a slow span could stop it).
+    retime = SMOOTH_RETIME
+    curves = {}
+    for side, f, (a, b) in ((-1, fl, rng_l), (1, fr, rng_r)):
+        g = np.linspace(a, b, 800)
+        sg = np.array([f(t) for t in g])
+        if np.any(np.diff(sg) <= 0):
+            retime = False   # it would stop on the way: blend the joints only
+        curves[side] = (g, np.maximum.accumulate(sg))
+    moves = []
+    new_T = T.copy()
+    for n, (t, s, seg_i, k) in enumerate(w["rows"]):
+        sms = bake.segments[seg_i]["samples"]
+        if k == 0 or k == len(sms) - 1 or not retime:
+            continue   # keyframes stay
+        g, sg = curves[-1 if seg_i == idx - 1 else 1]
+        tn = float(np.interp(s, sg, g))
+        new_T[n] = round(tn / step) * step
+    # Keep each sample strictly between its neighbours (rounding may have pushed it).
+    for n in range(1, len(new_T) - 1):
+        lo_t = new_T[n - 1] + 0.002
+        hi_t = new_T[n + 1] - 0.002
+        if not (lo_t <= new_T[n] <= hi_t):
+            new_T[n] = min(max(new_T[n], lo_t), max(lo_t, hi_t))
+    for n, (t, s, seg_i, k) in enumerate(w["rows"]):
+        if abs(new_T[n] - t) > 1e-6:
+            moves.append({"seg": seg_i, "index": k, "t0": round(t, 4), "t": round(float(new_T[n]), 4)})
+
+    def _speeds(times):
+        return [{"t": round(0.5 * (times[n] + times[n + 1]), 4),
+                 "v": round(float((S[n + 1] - S[n]) / max(1e-6, times[n + 1] - times[n])), 4)}
+                for n in range(len(times) - 1)]
+    out = {"ok": True, "index": idx, "t": tk, "window": [round(max(lo, tk - r), 4), round(min(hi, tk + r), 4)],
+           "range": round(float(range_s), 4), "strength": strength, "moves": moves,
+           "speed_before": _speeds(T), "speed_after": _speeds(new_T)}
+    try:
+        jp = _joint_preview(idx, r, strength)
+    except Exception as e:
+        print("smooth: joint preview failed", e)
+        jp = None
+    if jp:
+        out.update(jp)
+    if apply:
+        if hasattr(wp, "_push_history"):
+            wp._push_history()
+        if strength > 0:
+            wp.waypoints[idx]["smooth"] = {"range": round(float(r), 4), "strength": round(strength, 3)}
+        else:
+            wp.waypoints[idx].pop("smooth", None)   # strength 0: the keyframe's blend is removed
+        for mv in moves:
+            sm = bake.segments[mv["seg"]]["samples"][mv["index"]]
+            sm["t"] = float(mv["t"])
+            sm["t_lock"] = float(mv["t"])
+        invalidate_timing_from(idx - 1)
+        try:
+            bake.evaluate_timing(force=True)
+            bake._speed_valid = True
+            bake.store_bake_motion()
+        except Exception as e:
+            print("smooth: timing check failed", e)
+        # The two spans' IK every 10 ms went stale with their sample times. It is not
+        # solved here: on a path whose dense points were stale the request took tens of
+        # seconds and Apply looked dead. The page runs a Bake after this (only stale spans).
+        out["rebake"] = bool(bake.DENSE_IK)
+        bump_timeline_cache()
+        print("smooth keyframe %d: blend +/- %.2f s, strength %.0f %%, %d sample frames moved, keyframe joints move %.2f deg"
+              % (idx, float(range_s), 100 * strength, len(moves), float(out.get("dev_deg") or 0.0)))
+    out["applied"] = bool(apply)
+    return out
+
+
 _WAYPOINT_API = (
     "_segment_length_m",
     "apply_linear_speed",

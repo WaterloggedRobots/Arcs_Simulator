@@ -208,6 +208,10 @@ HOLD_LIN_MPS = 0.05
 HOLD_REACH_M = 0.85
 
 
+# Path buffer upload: a C2 spline through the samples (joint_spline.py), holds
+# flat, instead of straight lines (settings.json smooth_buffer).
+SMOOTH_BUFFER = True
+
 # Preview upload (Preview button): the baked path at one tool speed, no pauses.
 PREVIEW_MPS = 0.1
 PREVIEW_JOINT_FRACTION = 0.3   # a hop that mostly turns: at most this share of each joint's top speed
@@ -2442,7 +2446,7 @@ def _ik_sim_cursor():
     _last_good_q = q
 
 
-def solve_backup_ik(target_pos, target_wxyz, seed_q=None, quiet=False, precise=False, model=None, lock=None):
+def solve_backup_ik(target_pos, target_wxyz, seed_q=None, quiet=False, precise=False, model=None, lock=None, fine=False):
     """Offline 6-DOF IK. Current q first, then home. No position-only fallback.
     quiet: no prints (live Look At calls it every frame).
     precise: solve to IK_PRECISE_POS / IK_PRECISE_ANG instead of 2 mm / 0.05 rad
@@ -2451,6 +2455,13 @@ def solve_backup_ik(target_pos, target_wxyz, seed_q=None, quiet=False, precise=F
     model / lock: another IK model and its lock (the streamed Live run has its
     own, so it never waits for the viewer's robot_ik)."""
     stop_pos, stop_ang = (IK_PRECISE_POS, IK_PRECISE_ANG) if precise else (0.002, 0.05)
+    if fine:
+        # IK every 10 ms at bake: what is left of the error differs from one
+        # point to the next, and at 10 ms apart 0.03 deg of it is ~300 deg/s^2
+        # of joint acceleration (the ripple between keyframes). CineRobo refines
+        # to 1e-7 for the same reason ("fine time grids amplify residual
+        # position jumps").
+        stop_pos, stop_ang = IK_FINE_POS, IK_FINE_ANG
     import builtins
 
     def print(*a, **k):  # noqa: A001  (silenced when quiet)
@@ -2492,8 +2503,8 @@ def solve_backup_ik(target_pos, target_wxyz, seed_q=None, quiet=False, precise=F
             print("backup IK already there", tag, "pos", round(dpos, 4), "ang", round(dang, 4))
             return np.array(seed_use, dtype=float)
         print("backup IK target", [round(float(v), 4) for v in pose], "seed", tag, [round(float(v), 4) for v in seed_use])
-        qq = _jacobian_ik6(model, p_des, rot, seed_use, iters=28 if not precise else 40,
-                           stop_pos=stop_pos, stop_ang=stop_ang)
+        qq = _jacobian_ik6(model, p_des, rot, seed_use, iters=60 if fine else (40 if precise else 28),
+                           stop_pos=stop_pos, stop_ang=stop_ang, lam_min=1e-6 if fine else 0.02)
         if qq is None:
             print("backup IK fail", tag, "target", [round(float(v), 4) for v in pose])
             return None
@@ -2566,9 +2577,11 @@ IK_ANG_TOL = 0.1
 
 IK_PRECISE_POS = 0.00005   # m
 IK_PRECISE_ANG = 0.0005    # rad (0.03 deg)
+IK_FINE_POS = 1e-6         # m: IK every 10 ms at bake (solve_backup_ik fine=True)
+IK_FINE_ANG = 1e-5         # rad
 
 
-def _jacobian_ik6(model, p_des, R_des, seed_q, iters=28, stop_pos=0.002, stop_ang=0.05):
+def _jacobian_ik6(model, p_des, R_des, seed_q, iters=28, stop_pos=0.002, stop_ang=0.05, lam_min=0.02):
     """6-DOF damped Jacobian on hidden robot_ik (position + orientation)."""
     if model is None or seed_q is None:
         return None
@@ -2616,7 +2629,7 @@ def _jacobian_ik6(model, p_des, R_des, seed_q, iters=28, stop_pos=0.002, stop_an
         if not ok:
             break
         Jw = W[:, None] * J
-        lam = 0.02 + 0.5 * min(best, 0.5)
+        lam = lam_min + 0.5 * min(best, 0.5)
         try:
             dq = -np.linalg.solve(Jw.T.dot(Jw) + lam * np.eye(6), Jw.T.dot(W * e))
         except Exception:
@@ -2630,7 +2643,7 @@ def _jacobian_ik6(model, p_des, R_des, seed_q, iters=28, stop_pos=0.002, stop_an
             except Exception:
                 break
             cost = float(np.linalg.norm(W * en))
-            if cost < best - 1e-7:
+            if cost < best - min(1e-7, 1e-3 * best):
                 q, e, dp, da = qn, en, dpn, dan
                 best = cost
                 best_q = q.copy()
@@ -3027,18 +3040,22 @@ def _apply_q_at_t(t):
     elif t >= samples[-1]["t"]:
         q = samples[-1]["q"]
     else:
-        q = samples[-1]["q"]
-        for a, b in zip(samples, samples[1:]):
-            if a["t"] <= t <= b["t"]:
-                qa = np.asarray(a["q"], dtype=float).reshape(-1)[:6]
-                qb = np.asarray(b["q"], dtype=float).reshape(-1)[:6]
-                if float(np.max(np.abs(qa - qb))) < 1e-5:
-                    q = qa
-                else:
-                    span = max(1e-9, b["t"] - a["t"])
-                    u = (t - a["t"]) / span
-                    q = (1 - u) * qa + u * qb
-                break
+        # Bisect: with the dense IK points (every 10 ms) a scan per tick was slow.
+        import bisect
+        times = _pb.get("_times")
+        if times is None or _pb.get("_times_of") is not samples:
+            times = [float(sm["t"]) for sm in samples]
+            _pb["_times"], _pb["_times_of"] = times, samples
+        k = max(0, min(len(samples) - 2, bisect.bisect_right(times, t) - 1))
+        a, b = samples[k], samples[k + 1]
+        qa = np.asarray(a["q"], dtype=float).reshape(-1)[:6]
+        qb = np.asarray(b["q"], dtype=float).reshape(-1)[:6]
+        if float(np.max(np.abs(qa - qb))) < 1e-5:
+            q = qa
+        else:
+            span = max(1e-9, b["t"] - a["t"])
+            u = min(1.0, max(0.0, (t - a["t"]) / span))
+            q = (1 - u) * qa + u * qb
     try:
         # Look At "Live": the baked joints re-aimed at the target where it is now.
         import live_aim
@@ -3626,6 +3643,10 @@ def upload_real_path(loops=0, delay=0.0, preview=False):
             plan = getattr(robot, "plan_joint_path", None) or getattr(robot, "prepare_path_buffer", None)
             if plan is None:
                 raise AttributeError("no plan_joint_path")
+            try:
+                robot.smooth_buffer = bool(SMOOTH_BUFFER)
+            except Exception:
+                pass
             kw = {"interval": interval, "name": _rp["name"], "times": times}
             try:
                 plan(qs, **kw)

@@ -474,6 +474,7 @@ def _build_doc_one(include_waypoint_flag=False, tracks=None):
                 "clip_head": bool(w.get("clip_head")),
                 "transition": w.get("transition"),
                 "lin_speed": w.get("lin_speed"),
+                "smooth": w.get("smooth"),
                 "trans_c1": w.get("trans_c1"),
                 "trans_c2": w.get("trans_c2"),
             })
@@ -668,6 +669,7 @@ def resolve_point_fields(raw, index=0, t_prev=0.0, q_prev=None, pos_prev=None):
         "clip_head": bool(p.get("clip_head")),
         "transition": p.get("transition"),
         "lin_speed": p.get("lin_speed"),
+        "smooth": p.get("smooth"),
         "trans_c1": p.get("trans_c1"),
         "trans_c2": p.get("trans_c2"),
         "out_ctrl_rel": p.get("out_ctrl_rel"),
@@ -720,6 +722,11 @@ def parse_project_doc(data):
             break
     if inner is not None:
         data = inner
+    import cinerobo_import
+    if cinerobo_import.kind(data):
+        # CineRobo trajectory / trajpoints / joint command export: its own
+        # frames and units (a command export's "pose" is joints, not x y z rx ry rz).
+        data = cinerobo_import.to_doc(data)
     return data
 
 
@@ -833,7 +840,11 @@ def _apply_doc_one(data):
         # Do not write it to settings.json, which is the user's preference.
         wp.snap_to_grid = False
     _apply_arm_rest(data)
-    return {"ok": True, "waypoints": len(wp.waypoints), "points": len(pts)}
+    out = {"ok": True, "waypoints": len(wp.waypoints), "points": len(pts)}
+    if data.get("cinerobo") == "joints":
+        # CineRobo's joints: Simulate and Run play them as they are (no IK).
+        out["imported_joints"] = bake.adopt_imported_joints(data.get("points"))
+    return out
 
 
 def _apply_arm_comps(data):

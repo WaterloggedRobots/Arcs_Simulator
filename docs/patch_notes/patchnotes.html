@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Sandbox Patch Notes</title>
+<style>
+  @page { size: A4; margin: 14mm 14mm 16mm; }
+  :root { --ink: #1d1f24; --muted: #5f636d; --line: #e3e5ea; --accent: #257de0; --tag: #eef4fd; }
+  body { font-family: "Inter", "Segoe UI", Helvetica, Arial, sans-serif; color: var(--ink); font-size: 10.3pt; line-height: 1.45; margin: 0; background: #fff; }
+  h1 { font-size: 22pt; margin: 0 0 2px; letter-spacing: -0.01em; }
+  .sub { color: var(--muted); margin: 0 0 14px; }
+  h2 { font-size: 14pt; margin: 22px 0 4px; padding-top: 10px; border-top: 1px solid var(--line); page-break-after: avoid; }
+  h2 .tag { font-size: 8pt; font-weight: 600; color: var(--accent); background: var(--tag); border-radius: 3px; padding: 2px 6px; margin-left: 8px; vertical-align: 3px; }
+  h3 { font-size: 11pt; margin: 12px 0 2px; page-break-after: avoid; }
+  p { margin: 4px 0 6px; }
+  ul { margin: 4px 0 8px; padding-left: 18px; }
+  li { margin: 2px 0; }
+  figure { margin: 8px 0 10px; page-break-inside: avoid; }
+  figure img { width: 100%; border: 1px solid var(--line); border-radius: 4px; display: block; }
+  figure.narrow img { width: auto; max-width: 100%; max-height: 250px; margin: 0 auto; }
+  figure.chart img { border: 0; }
+  figure.chart { max-width: 92%; margin-left: auto; margin-right: auto; }
+  figcaption { color: var(--muted); font-size: 8.6pt; margin-top: 4px; }
+  .two { display: flex; gap: 10px; align-items: flex-start; }
+  .two figure { flex: 1; }
+  table { border-collapse: collapse; width: 100%; font-size: 9.2pt; margin: 6px 0 10px; page-break-inside: avoid; }
+  th, td { border-bottom: 1px solid var(--line); padding: 3px 6px; text-align: left; vertical-align: top; }
+  th { background: #f6f7f9; font-weight: 600; }
+  td.n { text-align: right; white-space: nowrap; }
+  .toc { columns: 2; column-gap: 24px; margin: 6px 0 4px; padding-left: 18px; }
+  .note { color: var(--muted); font-size: 9pt; }
+  .where { font-size: 9pt; color: var(--muted); }
+  kbd { font-family: inherit; font-size: 8.6pt; border: 1px solid #cfd3da; border-bottom-width: 2px; border-radius: 3px; padding: 0 4px; background: #fafbfc; }
+  .page-break { page-break-before: always; }
+</style>
+</head>
+<body>
+
+<h1>Sandbox Patch Notes</h1>
+<p class="sub">New and improved features since the controller rework · 27 November 2026</p>
+
+<figure>
+  <img src="img/app_en.png" alt="The sandbox with CineRobo's figure-eight path open and baked">
+  <figcaption>The sandbox with CineRobo's figure-eight opened from its JSON file and baked: 18 waypoints, 176 sample points and 1,686 points of IK every 10 ms, ready to Simulate or upload.</figcaption>
+</figure>
+
+<ol class="toc">
+  <li>Game controller buttons</li>
+  <li>Simplified Chinese</li>
+  <li>Open CineRobo paths</li>
+  <li>Smoother real runs</li>
+  <li>Bake progress</li>
+  <li>Keyframe Smooth</li>
+  <li>Slow-down at the path's end</li>
+  <li>A much faster app</li>
+  <li>Smaller improvements</li>
+</ol>
+
+<h2>1. Game controller buttons</h2>
+<p>An Xbox, PlayStation or other game controller (USB or wireless) now runs the whole workflow, not just jogging. Every button does what its on-screen button does, with the same checks and messages.</p>
+<div class="two">
+  <div style="flex:1">
+    <table>
+      <tr><th>Button</th><th>Action</th></tr>
+      <tr><td>A</td><td>Add a waypoint from the cursor the controller drives (Sim or Real)</td></tr>
+      <tr><td>B</td><td>Delete the selected waypoints, else the one on the playhead</td></tr>
+      <tr><td>X</td><td>Bake</td></tr>
+      <tr><td>Y</td><td>Sim: Simulate, Pause / Resume. Real: Upload, hold to move to the start, then Run; Stop while running</td></tr>
+      <tr><td>D-pad left / right</td><td>Playhead back / on one timeline mark (hold to keep moving)</td></tr>
+      <tr><td>D-pad up / down</td><td>Zoom the timeline in / out around the playhead</td></tr>
+      <tr><td>View (hold)</td><td>Move the real arm to the sim pose</td></tr>
+      <tr><td>Menu</td><td>Switch between the Sim bot and the Real bot</td></tr>
+    </table>
+    <p class="where">Sticks and shoulders jog as before: left stick forward +x, left +y; L1 / L2 ±z; right stick and R1 / R2 turn about the tool. <b>Edit &gt; Preferences &gt; Controller</b> lists the buttons with the controller's own labels.</p>
+  </div>
+  <figure class="narrow" style="flex:1"><img src="img/prefs_controller.png" alt="Preferences, Controller"><figcaption>Preferences &gt; Controller.</figcaption></figure>
+</div>
+
+<h2>2. Simplified Chinese</h2>
+<p><b>Edit &gt; Preferences &gt; Language</b> (the globe tab) switches the whole app between English and 简体中文: menus, buttons, tabs, Properties, tooltips, dialogs, status messages and the timeline. <b>Apply</b> switches at once with no reload, and the choice is kept for the next start. The console's log lines and the names you give things stay as written.</p>
+<figure>
+  <img src="img/app_zh.png" alt="The sandbox in Simplified Chinese">
+  <figcaption>The same session in Simplified Chinese.</figcaption>
+</figure>
+
+<h2>3. Open CineRobo paths <span class="tag">NEW</span></h2>
+<p><b>File &gt; Open</b> now takes CineRobo's JSON files directly:</p>
+<ul>
+  <li><b>Trajectory</b> (dense camera positions every <code>delta_t</code>): becomes waypoints every second, with the handles fitted to the points between, and the camera aimed at the file's object as CineRobo aims it.</li>
+  <li><b>Trajpoints</b> (a few points, no timing): each point becomes a waypoint, timed at 0.2 m/s.</li>
+  <li><b>Joint command export</b>: the arm plays <b>CineRobo's own joints exactly as they are</b>, with no IK. You can still edit the waypoints: only spans you change are baked again, and the rest keep the file's joints.</li>
+</ul>
+<p>Measured against CineRobo's own planner, the joints agree within 0.5° at the waypoints. Played as is, a joint export reaches the arm identical to CineRobo's output (0.00°).</p>
+
+<h2>4. Smoother real runs <span class="tag">IMPROVED</span></h2>
+<p>The same path used to run noticeably rougher from the sandbox than CineRobo's output. The upload joined sample points about 0.1 s apart with straight lines, so the arm's speed changed abruptly about 10 times a second. Two new settings in <b>Preferences &gt; Robot Settings</b>, both on by default, fix most of it:</p>
+<ul>
+  <li><b>Smooth path upload</b>: the points sent to the arm every 10 ms lie on a smooth curve (no jumps in speed or acceleration). Pauses stay perfectly still, and the curve never swings past the path by more than 0.5°.</li>
+  <li><b>IK every 10 ms at bake</b>: after a bake the joints are solved every 10 ms along one smooth curve through the path, to a tighter tolerance than the sample points. Spans with Look At are re-aimed at every point. A point that won't solve is skipped, and unchanged spans aren't solved again.</li>
+</ul>
+<figure class="chart"><img src="img/chart_smoothness.png" alt="Joint smoothness chart"><figcaption>Acceleration ripple of the uploaded path, per joint (same figure-eight, same timing, controller playback modelled; log scale). Peak joint accelerations fell from 2,400–9,300 to 250–940 deg/s². A CineRobo joint export played as is matches CineRobo exactly.</figcaption></figure>
+<figure class="narrow"><img style="max-height:230px" src="img/prefs_robot_low.png" alt="Robot Settings"><figcaption>Preferences &gt; Robot Settings: <i>Smooth path upload</i>, <i>Slow down at the path's end</i> and <i>IK every 10 ms at bake</i>.</figcaption></figure>
+
+<h2>5. Bake progress <span class="tag">IMPROVED</span></h2>
+<ul>
+  <li>While a bake runs, the status line shows where it is: the span, the points solved and the time so far. Before, the page froze until the bake was done.</li>
+  <li>If a few sample points inside a span won't solve, the bake skips them (up to a quarter of the span, at most two in a row) instead of failing the whole span, and says how many it skipped.</li>
+  <li>View &gt; Console logs each span's IK time and the total, so a slow bake shows where its time goes.</li>
+</ul>
+<figure class="narrow"><img src="img/bake_progress.png" alt="Bake progress" style="max-height:44px"><figcaption>The status line during a bake.</figcaption></figure>
+
+<h2>6. Keyframe Smooth <span class="tag">NEW</span></h2>
+<p>Right-click a keyframe &gt; <b>Transition &gt; Smooth…</b> rounds the motion through it. Where the path turns at a keyframe, the joints change direction within a fraction of a second, and the arm feels that as a jolt. A small window opens above the timeline, so the track stays in view:</p>
+<ul>
+  <li><b>Strength</b> and <b>Range</b> sliders preview live. The moved sample points show in blue on the timeline. The graph compares the speed of the joint that changes most, before (grey) and after (blue). The note says how far the keyframe pose moves.</li>
+  <li><b>Apply</b> is one undo step and is saved with the project; Strength 0 removes it. Moved times follow the snap grid when snap is on.</li>
+  <li>The arm rounds the keyframe slightly, like a blend radius, instead of passing exactly through it.</li>
+</ul>
+<figure><img src="img/smooth_popup.png" alt="Keyframe Smooth popup"><figcaption>Smooth on keyframe 8 (7.00 s), ±0.6 s: the shaded window and the moved sample points (blue) preview on the timeline.</figcaption></figure>
+<figure class="chart"><img src="img/chart_keyframe_smooth.png" alt="J4 acceleration through a keyframe"><figcaption>On this keyframe, peak joint acceleration fell from 605 to 167 deg/s² on J4 (376 to 40 on J2, 264 to 61 on J6), for 3.8° of rounding.</figcaption></figure>
+
+<h2>7. Slow-down at the path's end <span class="tag">NEW</span></h2>
+<p>When the path's last span gets new sample points at a bake, the tool slows smoothly to a stop over its last <b>0.5 s</b> instead of halting from full speed. To keep the span's end time, the rest of that span runs a little faster. Set when the slow-down starts in <b>Preferences &gt; Robot Settings &gt; Slow down at the path's end (s)</b>; 0 turns it off. Sample points you've moved by hand keep their timing.</p>
+<figure class="chart"><img src="img/chart_end_slowdown.png" alt="End of path joint speed"><figcaption>The fastest joint over the path's last 1.5 s. The upload used to end at 41°/s, so the arm had to stop dead; it now comes down to rest.</figcaption></figure>
+
+<h2>8. A much faster app <span class="tag">IMPROVED</span></h2>
+<p>Buttons and Simulate had become laggy. The 3D view's loop was rebuilding the whole 10 ms joint list on every tick, which held up every other request. That list is now built once per change, and the status reply is a third of its old size. Simulate now starts 50 ms after the click and plays in real time.</p>
+<figure class="chart"><img src="img/chart_speed.png" alt="Response times"><figcaption>Server answer times with the figure-eight loaded and baked.</figcaption></figure>
+
+<h2>9. Smaller improvements</h2>
+<div class="two">
+  <div style="flex:1.4">
+    <ul>
+      <li><b>View cube</b>: the X / Y / Z letters always face you and stay inside the 3D view. Before, they lay in each axis's own plane and were cut off at most angles.</li>
+      <li><b>Controller switch</b>: the Sim / Real switch in the 3D view's top-right box only shows while a controller is connected. The line saying no controller is connected stays.</li>
+      <li><b>Simplified Chinese</b> covers every new feature in these notes (Smooth, the new settings, bake progress).</li>
+    </ul>
+  </div>
+  <figure class="narrow" style="flex:1"><img src="img/viewcube.png" alt="View cube" style="max-height:170px"><figcaption>The view cube's axis letters.</figcaption></figure>
+</div>
+
+<p class="note" style="margin-top:18px">Images are screenshots of the sandbox (3D view rendered in software) and charts from measurements on CineRobo's figure-eight path with a stand-in controller. Nothing in these notes has been tried on the real arm yet. Simplified Chinese is on the <code>main</code> branch; the CineRobo import and the features from section 4 on are on the <code>cine-smooth</code> branch.</p>
+
+</body>
+</html>

@@ -54,6 +54,10 @@ SETTINGS_DEFAULT = {
     "dev_mode": False,
     "hold_lin_mps": 0.05,
     "preview_mps": 0.1,
+    "smooth_buffer": True,
+    "dense_ik": True,
+    "flow_timing": True,
+    "end_decel_s": 0.5,
     "ik_pref": "backup",
     "language": "en",
     "robot_models": [
@@ -66,7 +70,7 @@ app = Flask(__name__, template_folder=str(ROOT / "templates"), static_folder=Non
 
 # Every request runs as the active Aubo Arm, one at a time with the viewer
 # loop and the viewer's click / gizmo callbacks (see arms.py).
-_LOCK_FREE = {"/api/cam_frame", "/api/cam_stream", "/api/console", "/api/pad_events"}
+_LOCK_FREE = {"/api/cam_frame", "/api/cam_stream", "/api/console", "/api/pad_events", "/api/bake_progress"}
 _lock_held = threading.local()
 
 
@@ -322,6 +326,17 @@ def apply_settings(data):
             pass
     if "real_ghosts" in data:
         real_mirror.set_ghosts(data.get("real_ghosts") is not False)
+    if "smooth_buffer" in data:
+        rr.SMOOTH_BUFFER = data.get("smooth_buffer") is not False
+    if "dense_ik" in data:
+        bake.DENSE_IK = data.get("dense_ik") is not False
+    if "flow_timing" in data:
+        bake.FLOW_TIMING = data.get("flow_timing") is not False
+    if "end_decel_s" in data:
+        try:
+            bake.END_DECEL_S = min(10.0, max(0.0, float(data.get("end_decel_s") or 0.0)))
+        except (TypeError, ValueError):
+            pass
     if isinstance(data.get("live_tuning"), dict):
         try:
             import live_aim
@@ -1057,6 +1072,22 @@ def api_sample_time():
     return jsonify({"ok": True, "moves": applied})
 
 
+@app.route("/api/smooth_key", methods=["POST"])
+def api_smooth_key():
+    """Keyframe Smooth: preview (apply false) or set the sample times around a keyframe."""
+    import timeline
+    data = request.get_json(silent=True) or {}
+    out = timeline.smooth_keyframe(data.get("index"), data.get("range", 0.5), data.get("strength", 1.0),
+                                   grid=data.get("grid"), apply=bool(data.get("apply")))
+    if out.get("applied"):
+        _status_dirty.set()
+        try:
+            out["timeline"] = timeline.timeline_payload()
+        except Exception:
+            pass
+    return jsonify(out)
+
+
 @app.route("/api/force_fk", methods=["POST"])
 def api_force_fk():
     data = request.get_json(silent=True) or {}
@@ -1086,7 +1117,11 @@ def api_bake():
     once ("Bake 0/0", the button enabled again) before anything was baked, so a
     click looked ignored and was repeated."""
     data = request.get_json(silent=True) or {}
-    req = {"spacing": data.get("spacing"), "done": threading.Event(), "result": None}
+    global _bake_seq
+    _bake_seq += 1
+    req = {"spacing": data.get("spacing"), "done": threading.Event(), "result": None,
+           "id": _bake_seq, "queued": time.time()}
+    print("bake request #%d queued (%d already waiting)" % (_bake_seq, len(viewer_main.bake_requests)))
     viewer_main.bake_requests.append(req)
     # The loop needs the arm lock this request holds: let go while waiting.
     finished = _unlocked(req["done"].wait)(BAKE_WAIT_S)
@@ -1094,13 +1129,27 @@ def api_bake():
     out = {"ok": bool(res.get("ok")) if finished else False,
            "baked": res.get("baked", 0), "total": res.get("total", 0),
            "failed_at": res.get("failed_at"), "error": res.get("error") or ("" if finished else "still baking"),
-           "pending": not finished}
+           "pending": not finished, "dense": res.get("dense"), "skipped": res.get("skipped", 0)}
     try:
         out["bake"] = bake.status_dict()
     except Exception:
         pass
+    if not finished:
+        print("bake request #%d: no result after %.0f s, the status line follows it" % (req["id"], BAKE_WAIT_S))
     _status_dirty.set()
     return jsonify(out)
+
+
+_bake_seq = 0
+
+
+@app.route("/api/bake_progress")
+def api_bake_progress():
+    """What the bake is doing (lock-free: the bake holds the arm lock on the viewer loop)."""
+    try:
+        return jsonify({"ok": True, **bake.progress_dict()})
+    except Exception as e:
+        return jsonify({"ok": False, "error": str(e)})
 
 
 @app.route("/api/clear_bake", methods=["POST"])

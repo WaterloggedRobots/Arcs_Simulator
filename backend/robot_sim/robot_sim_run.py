@@ -388,6 +388,8 @@ def start_viewer():
             # result), or a bare spacing from older callers.
             sp = req.get("spacing") if isinstance(req, dict) else req
             res = None
+            if isinstance(req, dict) and req.get("queued"):
+                print("bake request #%s picked up after %.0f ms" % (req.get("id"), 1000.0 * (time.time() - req["queued"])))
             try:
                 for aid in arms.each():
                     with arms.using(aid):
