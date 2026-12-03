@@ -517,7 +517,7 @@ def robot_address():
             "set_ip": _robot_addr["ip"] or "", "set_port": _robot_addr["port"] or ""}
 
 
-def init(viser_viewer, urdf_path=URDF_PATH):
+def init(viser_viewer, urdf_path=None):
     global viewer, robot
     arms.capture_defaults()
     viewer = viser_viewer
@@ -525,7 +525,9 @@ def init(viser_viewer, urdf_path=URDF_PATH):
         ip=_robot_addr["ip"] or arcscontrol.robot_ip,
         port=_robot_addr["port"] or arcscontrol.robot_port,
         block=False)
-    import_robots(urdf_path)
+    # Resolved here, not as a default argument: the default is bound to the
+    # i5 before the saved model is applied, so a saved iS7 loaded as an i5.
+    import_robots(urdf_path or URDF_PATH, URDF_SIM_PATH)
     if robot_connected():
         set_hide_real_robot(False)
         reset_sim_to_real()
@@ -2803,8 +2805,10 @@ def _jacobian_ik(model, p_des, seed_q, iters=16):
     return best_q
 
 
-def import_robots(urdf_path=URDF_PATH, urdf_sim_path=URDF_SIM_PATH):
+def import_robots(urdf_path=None, urdf_sim_path=None):
     global robot_actual, robot_sim, robot_ik
+    urdf_path = urdf_path or URDF_PATH
+    urdf_sim_path = urdf_sim_path or URDF_SIM_PATH
     robot_actual = RobotModel()
     print("real urdf", urdf_path)
     robot_actual.load_urdf_file(urdf_path)
