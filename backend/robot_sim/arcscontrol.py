@@ -20,6 +20,9 @@ class RobotArcs:
         self.mc = None
         self._dead = True
         self._connecting = False
+        self._cfg = None
+        # None = not asked yet; False = controller would not say.
+        self._lim_cache = None
         self.initPos = [-1.4687596998706127, 0.6089765683721227, 1.9923472065558696, -0.1984839510809548, 1.57996713558883, 0.1695107834780384]
         self.loadPosJ = [0, -15*math.pi/180, 100*math.pi/180, 25*math.pi/180, 90*math.pi/180, 0]
         if block:
@@ -38,6 +41,8 @@ class RobotArcs:
         self.mc = None
         self.interface = None
         self.name = None
+        self._cfg = None
+        self._lim_cache = None
         self._dead = True
 
     def hasConnected(self):
@@ -74,8 +79,66 @@ class RobotArcs:
         self.mc.setSpeedFraction(0.75)
         cfg.setTcpOffset([0, 0, 0, 0, 0, 0])
         self._dead = False
+        self._cfg = cfg
+        try:
+            self._lim_cache = self._read_controller_limits() or False
+        except Exception as e:
+            print("arcscontrol: limit query failed", e)
+            self._lim_cache = False
         print("arcscontrol: RPC connected", self.ip)
         return True
+
+    def _read_controller_limits(self):
+        """The controller's joint speed/accel caps (rad/s, rad/s^2), J1..J6,
+        or None when this firmware has no getter for them."""
+        cfg = self._cfg
+        if cfg is None and self.interface is not None:
+            cfg = self.interface.getRobotConfig()
+            self._cfg = cfg
+        if cfg is None:
+            return None
+        getters = (
+            ("getLimitJointMaxSpeeds", "getLimitJointMaxAccelerations"),
+            ("getJointMaxSpeeds", "getJointMaxAccelerations"),
+            ("getJointMaxSpeed", "getJointMaxAcceleration"),
+        )
+        for vname, aname in getters:
+            if not (hasattr(cfg, vname) and hasattr(cfg, aname)):
+                continue
+            try:
+                v = [float(x) for x in getattr(cfg, vname)()][:6]
+                a = [float(x) for x in getattr(cfg, aname)()][:6]
+            except Exception:
+                continue
+            if len(v) != 6 or len(a) != 6 or min(v) <= 0.0 or min(a) <= 0.0:
+                continue
+            if max(v) > 20.0:
+                # Reported in deg/s, not the rad/s pathBufferEval takes.
+                v = [math.radians(x) for x in v]
+                a = [math.radians(x) for x in a]
+            # Joint speeds are 0.5 .. 20 rad/s; anything else is a fraction or
+            # a percent and would crawl the arm.
+            if not 0.5 <= max(v) <= 20.0 or max(a) < 0.5:
+                continue
+            print("arcscontrol: controller joint limits", [round(x, 3) for x in v])
+            return v, a
+        return None
+
+    def joint_limit_rad(self):
+        """The controller's own joint speed/accel caps (rad/s, rad/s^2), or None."""
+        if self._lim_cache is False:
+            return None
+        try:
+            if not self.hasConnected():
+                return None
+        except Exception:
+            return None
+        if self._lim_cache is None:
+            try:
+                self._lim_cache = self._read_controller_limits() or False
+            except Exception:
+                self._lim_cache = False
+        return self._lim_cache or None
 
     def connect(self, force=False, timeout_s=8.0):
         """One shot connect+login. Returns True if ready for motion."""
@@ -435,10 +498,13 @@ class RobotArcs:
         return out, dt
 
     def prepare_path_buffer(self, points, name="rec", interval=0.01,
-                            path_type=None, chunk=10, times=None):
+                            path_type=None, chunk=10, times=None,
+                            vmax=None, amax=None):
         """Load joint waypoints into a controller pathBuffer. Does NOT execute.
 
         Matches Aubo demo: cubic_spline + ~10 ms samples.
+        vmax / amax are joint caps in rad/s and rad/s^2; None uses the
+        controller's own limits (or the i5's when it cannot be asked).
         pathBufferEval -5 = invalid args; any non-zero return fails the upload.
         """
         raw = self._unwrap_traj(self._as_joint_list(points))
@@ -497,8 +563,13 @@ class RobotArcs:
             self.client.setRequestTimeout(120000)
         except Exception:
             pass
-        vmax = [3.892, 3.892, 3.892, 4.136, 4.136, 4.136]
-        amax = [8.65, 8.65, 8.65, 10.37, 10.37, 10.37]
+        if vmax is None or amax is None:
+            lim = self.joint_limit_rad()
+            if lim is not None:
+                vmax = vmax if vmax is not None else lim[0]
+                amax = amax if amax is not None else lim[1]
+        vmax = [float(x) for x in (vmax or [3.892, 3.892, 3.892, 4.136, 4.136, 4.136])][:6]
+        amax = [float(x) for x in (amax or [8.65, 8.65, 8.65, 10.37, 10.37, 10.37])][:6]
         wait_s = max(20.0, min(120.0, 10.0 + n * 0.008))
         try:
             try:
@@ -552,10 +623,11 @@ class RobotArcs:
             time.sleep(0.05)
         return 0
 
-    def plan_joint_path(self, points, interval=0.01, name="rec", times=None):
+    def plan_joint_path(self, points, interval=0.01, name="rec", times=None,
+                        vmax=None, amax=None):
         """Validate + upload buffer only. Never starts motion."""
         return self.prepare_path_buffer(
-            points, name=name, interval=interval, times=times
+            points, name=name, interval=interval, times=times, vmax=vmax, amax=amax
         )
 
     def estimate_move_duration(self, current_q, target_q, speed_fraction=0.3, max_joint_speed=100):

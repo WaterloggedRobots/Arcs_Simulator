@@ -495,7 +495,7 @@ def own_model():
     m = RobotModel()
     m.load_urdf_file(path)
     try:
-        rr.apply_aubo_i5_joint_limits(m)
+        rr.apply_joint_limits(m)
     except Exception:
         pass
     try:

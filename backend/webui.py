@@ -62,7 +62,7 @@ SETTINGS_DEFAULT = {
     "language": "en",
     "robot_models": [
         {"id": "aubo_i5", "name": "aubo i5"},
-        {"id": "aubo_i7", "name": "aubo i7"},
+        {"id": "aubo_iS7", "name": "aubo iS7"},
     ],
 }
 
@@ -261,7 +261,20 @@ def load_settings():
                 data.update(raw)
     except Exception as e:
         print("load settings failed", e)
-    data["robot_model"] = str(data.get("robot_model") or "aubo_i5")
+    alias = getattr(rr, "MODEL_ALIASES", {})
+    mid = str(data.get("robot_model") or "aubo_i5")
+    data["robot_model"] = alias.get(mid, mid)
+    rows = data.get("robot_models")
+    if isinstance(rows, list) and rows:
+        out = []
+        for row in rows:
+            if not isinstance(row, dict):
+                continue
+            rid = str(row.get("id") or "")
+            new = alias.get(rid, rid)
+            name = new.replace("_", " ") if new != rid else (row.get("name") or new)
+            out.append({"id": new, "name": name})
+        data["robot_models"] = out or list(SETTINGS_DEFAULT["robot_models"])
     return data
 
 
@@ -371,11 +384,11 @@ def apply_settings(data):
     try:
         if hasattr(rr, "set_robot_model"):
             rr.set_robot_model(mid)
-        if hasattr(rr, "apply_aubo_i5_joint_limits"):
-            if getattr(rr, "robot_actual", None) is not None:
-                rr.apply_aubo_i5_joint_limits(rr.robot_actual)
-            if getattr(rr, "robot_sim", None) is not None:
-                rr.apply_aubo_i5_joint_limits(rr.robot_sim)
+        if hasattr(rr, "apply_joint_limits"):
+            for attr in ("robot_actual", "robot_sim", "robot_ik"):
+                model = getattr(rr, attr, None)
+                if model is not None:
+                    rr.apply_joint_limits(model)
     except Exception as e:
         print("apply robot model failed", e)
 
@@ -1267,6 +1280,7 @@ def api_robot_model():
     mid = str(data.get("id") or data.get("robot_model") or "").strip()
     if not mid:
         return jsonify({"ok": False, "error": "no model"}), 400
+    mid = getattr(rr, "MODEL_ALIASES", {}).get(mid, mid)
     n_wp = len(getattr(wp, "waypoints", None) or [])
     if n_wp > 0 and not data.get("confirm"):
         return jsonify({"ok": False, "needs_confirm": True, "waypoints": n_wp})
@@ -1275,6 +1289,9 @@ def api_robot_model():
     if arms.is_default():
         st = save_settings({"robot_model": mid})
         apply_settings(st)
+        # A model switch may take the new arm's factory limits.
+        vel, acc = rr.joint_limits()
+        st = save_settings({"joint_vel_deg": vel, "joint_acc_deg": acc})
     else:
         st = load_settings()
         rr.set_robot_model(mid)
@@ -1286,7 +1303,7 @@ def api_robot_model():
             print("reload robots failed", e)
     return jsonify({
         "ok": True,
-        "robot_model": mid,
+        "robot_model": rr.current_robot_model() if hasattr(rr, "current_robot_model") else mid,
         "settings": st,
         "reloaded": reloaded,
         "waypoints_cleared": n_wp,

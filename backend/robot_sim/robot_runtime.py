@@ -84,10 +84,16 @@ def list_robot_models():
     return rows
 
 
+# The old bundled "i7" was an i5 scaled up 1.34x, so saved settings that still
+# say aubo_i7 land on the real iS7 instead.
+MODEL_ALIASES = {"aubo_i7": "aubo_iS7"}
+
+
 def resolve_urdf(model_id=None):
     model_id = str(model_id or "aubo_i5").strip() or "aubo_i5"
     if model_id.lower().endswith(".urdf"):
         model_id = Path(model_id).stem
+    model_id = MODEL_ALIASES.get(model_id, model_id)
     path = _URDF_DIR / ("%s.urdf" % model_id)
     if not path.is_file():
         path = _URDF_DIR / "aubo_i5.urdf"
@@ -109,6 +115,8 @@ def set_robot_model(model_id):
     URDF_PATH = str(path)
     URDF_SIM_PATH = str(sim)
     changed = mid != _MODEL_ID
+    if changed:
+        _adopt_factory_limits(_MODEL_ID, mid)
     _MODEL_ID = mid
     print("robot model", mid, URDF_PATH)
     return {"id": mid, "path": URDF_PATH, "sim_path": URDF_SIM_PATH, "changed": changed}
@@ -188,6 +196,37 @@ AUBO_I5_MAX_ACCEL_DEG = {
     "wrist2_joint": 594.0,
     "wrist3_joint": 594.0,
 }
+# Factory limits per model (deg/s, deg/s^2), J1..J6; the tables above hold the
+# arm's configured values and start from the i5's. AUBO's iS7 URDF gives
+# 2.5964/3.1105 rad/s; its accelerations are unpublished, so these keep the
+# i5's ramp time (v / a) at the lower speed.
+MODEL_LIMITS_DEG = {
+    "aubo_i5": ([223.0, 223.0, 223.0, 267.0, 267.0, 267.0],
+                [496.0, 496.0, 496.0, 594.0, 594.0, 594.0]),
+    "aubo_iS7": ([148.8, 148.8, 148.8, 178.2, 178.2, 178.2],
+                 [330.9, 330.9, 330.9, 396.4, 396.4, 396.4]),
+}
+
+
+def _factory_limits(model_id):
+    vel, acc = MODEL_LIMITS_DEG.get(model_id or "", MODEL_LIMITS_DEG["aubo_i5"])
+    return [float(v) for v in vel], [float(v) for v in acc]
+
+
+def _adopt_factory_limits(old_id, new_id):
+    """Switching model: take the new model's factory limits unless the arm's
+    were customised (an iS7 must not inherit the i5's faster defaults)."""
+    vel, acc = joint_limits()
+    old_v, old_a = _factory_limits(old_id)
+    if any(abs(a - b) > 1e-6 for a, b in zip(vel, old_v)):
+        return
+    if any(abs(a - b) > 1e-6 for a, b in zip(acc, old_a)):
+        return
+    new_v, new_a = _factory_limits(new_id)
+    for name, v in zip(_JOINT_ORDER, new_v):
+        AUBO_I5_MAX_VEL_DEG[name] = v
+    for name, a in zip(_JOINT_ORDER, new_a):
+        AUBO_I5_MAX_ACCEL_DEG[name] = a
 
 
 class SimMode(Enum):
@@ -202,8 +241,6 @@ return_delay = 1.5
 stop_flag = threading.Event()
 mode_lock = threading.Lock()
 HOLD_MOVE_FRACTION = 0.6
-HOLD_MOVE_SPEED = math.radians(223.0) * HOLD_MOVE_FRACTION  # rad/s, 60% of J1–J3 max
-HOLD_MOVE_ACCEL = math.radians(496.0) * HOLD_MOVE_FRACTION
 HOLD_LIN_MPS = 0.05
 HOLD_REACH_M = 0.85
 
@@ -1100,7 +1137,7 @@ def set_joint_limits(vel_deg=None, acc_deg=None):
     if changed:
         for model in (robot_actual, robot_sim, robot_ik):
             if model is not None:
-                apply_aubo_i5_joint_limits(model)
+                apply_joint_limits(model)
     return changed
 
 
@@ -1110,12 +1147,58 @@ def joint_limits():
             [float(AUBO_I5_MAX_ACCEL_DEG.get(n, 0.0)) for n in _JOINT_ORDER])
 
 
-def apply_aubo_i5_joint_limits(model):
+def _joint_key(name):
+    return str(name or "").lower()
+
+
+def apply_joint_limits(model):
+    """Apply the arm's speed limits, but never faster than the URDF allows."""
     for joint in model.joint_list:
-        name = getattr(joint, "name", None)
-        if name not in AUBO_I5_MAX_VEL_DEG:
+        key = _joint_key(getattr(joint, "name", None))
+        if key not in AUBO_I5_MAX_VEL_DEG:
             continue
-        joint.max_joint_velocity = math.radians(AUBO_I5_MAX_VEL_DEG[name])
+        # The URDF value is kept aside: this rewrites max_joint_velocity, and
+        # reading it back would make a raised limit stick at the lower one.
+        urdf_vel = getattr(joint, "_urdf_velocity", None)
+        if urdf_vel is None:
+            urdf_vel = getattr(joint, "max_joint_velocity", None) or 0.0
+            joint._urdf_velocity = float(urdf_vel)
+        vel = math.radians(AUBO_I5_MAX_VEL_DEG[key])
+        if urdf_vel > 0.0:
+            vel = min(vel, urdf_vel)
+        joint.max_joint_velocity = vel
+
+
+def path_buffer_limits():
+    """Joint speed/accel caps (rad/s, rad/s^2) for the uploaded pathBuffer.
+
+    The arm's Preferences limits and the controller's own limits, whichever is
+    lower: an iS7 must not be driven at the i5's speeds.
+    """
+    vel_deg, acc_deg = joint_limits()
+    vmax = np.radians(np.asarray(vel_deg, dtype=float))
+    amax = np.radians(np.asarray(acc_deg, dtype=float))
+    # A missing table entry must not become a zero cap.
+    vmax = np.where(vmax > 0.0, vmax, np.radians(180.0))
+    amax = np.where(amax > 0.0, amax, np.radians(400.0))
+    ctrl = None
+    try:
+        if robot is not None and robot_connected():
+            ctrl = robot.joint_limit_rad()
+    except Exception as e:
+        print("controller limits unavailable:", e)
+    if ctrl is not None:
+        cv = np.asarray(ctrl[0], dtype=float)
+        ca = np.asarray(ctrl[1], dtype=float)
+        vmax = np.minimum(vmax, cv)
+        amax = np.minimum(amax, ca)
+    return vmax.tolist(), amax.tolist()
+
+
+def hold_move_limits():
+    """MoveJ speed/accel (rad/s, rad/s^2): the slowest joint, at 60%."""
+    vmax, amax = path_buffer_limits()
+    return min(vmax) * HOLD_MOVE_FRACTION, min(amax) * HOLD_MOVE_FRACTION
 
 
 def set_opacity_only(model, opacity=153, rgb=None):
@@ -2725,14 +2808,14 @@ def import_robots(urdf_path=URDF_PATH, urdf_sim_path=URDF_SIM_PATH):
     robot_actual = RobotModel()
     print("real urdf", urdf_path)
     robot_actual.load_urdf_file(urdf_path)
-    apply_aubo_i5_joint_limits(robot_actual)
+    apply_joint_limits(robot_actual)
     robot_sim = RobotModel()
     print("sim urdf", urdf_sim_path)
     robot_sim.load_urdf_file(urdf_sim_path)
-    apply_aubo_i5_joint_limits(robot_sim)
+    apply_joint_limits(robot_sim)
     robot_ik = RobotModel()
     robot_ik.load_urdf_file(urdf_sim_path)
-    apply_aubo_i5_joint_limits(robot_ik)
+    apply_joint_limits(robot_ik)
     for model in (robot_actual, robot_sim, robot_ik):
         _apply_base(model)
     set_opacity_only(robot_sim, SIM_OPACITY, rgb=SIM_RGB)
@@ -2780,8 +2863,7 @@ def start_hold_move(ik=None, q=None, mode="ik"):
             robot.StartMove()
         except Exception:
             pass
-        jvel = float(HOLD_MOVE_SPEED)
-        jacc = float(HOLD_MOVE_ACCEL)
+        jvel, jacc = hold_move_limits()
         if _hold_mode == "fk":
             if hasattr(robot, "MoveJAsync"):
                 robot.MoveJAsync(_hold_target_q, jvel=jvel, jacc=jacc)
@@ -3647,7 +3729,9 @@ def upload_real_path(loops=0, delay=0.0, preview=False):
                 robot.smooth_buffer = bool(SMOOTH_BUFFER)
             except Exception:
                 pass
-            kw = {"interval": interval, "name": _rp["name"], "times": times}
+            vmax, amax = path_buffer_limits()
+            kw = {"interval": interval, "name": _rp["name"], "times": times,
+                  "vmax": vmax, "amax": amax}
             try:
                 plan(qs, **kw)
             except TypeError:
@@ -3831,7 +3915,9 @@ def pause_real_path():
                     rest = (_rp["samples"] or [])[-2:]
                 if len(rest) >= 2:
                     interval = bake.sample_interval(rest)
-                    robot.plan_joint_path([s["q"] for s in rest], interval=interval, name=_rp["name"])
+                    vmax, amax = path_buffer_limits()
+                    robot.plan_joint_path([s["q"] for s in rest], interval=interval,
+                                          name=_rp["name"], vmax=vmax, amax=amax)
                     robot.run_path_buffer(_rp["name"], wait=False)
             print("real path resumed")
     except Exception as e:
@@ -4068,7 +4154,7 @@ def real_path_status():
         "gimbal_start": _gimbal_start_text(),
         "locked": edits_locked(),
         "start_q": start_q,
-        "speed": HOLD_MOVE_SPEED,
+        "speed": hold_move_limits()[0],
         "connected": robot_connected(),
         "ik_pref": IK_PREF,
         "ik_ok": ik_allowed(),

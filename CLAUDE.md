@@ -14,8 +14,13 @@ Notes for working on this repo. The README is the user manual (features, control
 
 - Every file the app reads or writes resolves through `backend/app_paths.py`. `ARCS_USER_DIR` / `ARCS_STATE_DIR` relocate `user_files/` and `backend/state/` (the .exe points them into its unpack folder).
 - Modules in `backend/robot_sim/` and `backend/cameras/` are imported by bare name (`import waypoints as wp`, `import robot_runtime as rr`); `webui.py` puts those folders on `sys.path`. `webui.py` registers itself as `webui` when run as `__main__`, so `import webui` reuses the running module.
-- `robot_runtime.py` finds URDFs under `<its folder>/aubo-i5-full-master/aubo_description/urdf` (`aubo_i*.urdf`, with an optional `<model>_sim.urdf`).
+- `robot_runtime.py` finds URDFs under `<its folder>/aubo-i5-full-master/aubo_description/urdf` (`aubo_i*.urdf`, with an optional `<model>_sim.urdf`). The models offered are `aubo_i5` and `aubo_iS7`. `aubo_iS7` is AUBO's own URDF and `link0..6` meshes (from dkyou/touch_ws): zero-pose flange 1.0085 m up, the datasheet reach. The old synthetic `aubo_i7` (an i5 scaled 1.34x, so no real arm matched it and the sim cursor sat off the arm) is gone; `MODEL_ALIASES` maps old `aubo_i7` settings to `aubo_iS7`.
 - `user_files/settings.json` holds settings plus the global saved points and paths. `user_files/paths/` and `user_files/exports/` are git-ignored.
+
+## Robot limits
+
+- `AUBO_I5_MAX_VEL_DEG` / `AUBO_I5_MAX_ACCEL_DEG` hold the arm's configured (Preferences) limits even for other types; `MODEL_LIMITS_DEG` gives each model's factory values and `set_robot_model` adopts them on a type switch unless the arm's were edited. `apply_joint_limits` lowercases joint names (the deleted `aubo_i7` used `shoulder_Joint`, so every limit lookup missed it and the bake fell back to 180 / 400) and never exceeds the URDF's joint velocity.
+- The uploaded pathBuffer's `vmax` / `amax` (and MoveJ hold moves) are `min(arm limits, controller)`: `RobotArcs.joint_limit_rad()` reads `RobotConfig.getLimitJointMaxSpeeds` / `Accelerations` once per connection (rad/s, deg/s converted if > 20) and `prepare_path_buffer(vmax=, amax=)` takes the result; `None` falls back to the controller's, then the i5's hard numbers.
 
 ## Gimbal objects
 

@@ -2904,8 +2904,8 @@ def _joint_wmax():
         "shoulder_joint", "upperArm_joint", "foreArm_joint",
         "wrist1_joint", "wrist2_joint", "wrist3_joint",
     ]
-    vel = getattr(rr, "AUBO_I5_MAX_VEL_DEG", {})
-    acc = getattr(rr, "AUBO_I5_MAX_ACCEL_DEG", {})
+    vel = {str(k).lower(): v for k, v in (getattr(rr, "AUBO_I5_MAX_VEL_DEG", {}) or {}).items()}
+    acc = {str(k).lower(): v for k, v in (getattr(rr, "AUBO_I5_MAX_ACCEL_DEG", {}) or {}).items()}
     w = [math.radians(float(vel.get(n, 180.0))) for n in order]
     a = [math.radians(float(acc.get(n, 400.0))) for n in order]
     return w, a

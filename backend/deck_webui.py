@@ -801,9 +801,13 @@ def api_deck_settings():
     if save:
         webui.save_settings(save)
     mid = str(data.get("robot_model") or "").strip()
+    mid = getattr(rr, "MODEL_ALIASES", {}).get(mid, mid)
     if mid and mid != (getattr(rr, "_MODEL_ID", None) or ""):
         # Same as /api/robot_model; this edition has no waypoints to clear.
         webui.apply_settings(webui.save_settings({"robot_model": mid}))
+        # A model switch may take the new arm's factory limits.
+        vel, acc = rr.joint_limits()
+        webui.save_settings({"joint_vel_deg": vel, "joint_acc_deg": acc})
         try:
             rr.reload_robot_models()
         except Exception as e:
