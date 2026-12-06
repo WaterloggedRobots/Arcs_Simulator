@@ -1,12 +1,23 @@
+# .NET build output
+bin/
+obj/
+*.user
+.vs/
+.idea/
+# build.bat output: dist/ArcsSimulator (exe, backend, user_files, build/python)
+/dist/
+/build/
+# Python helpers' caches and a dev venv (build.bat puts its own Python in dist/ArcsSimulator/build/python)
 __pycache__/
 *.pyc
+/.venv-py/
 ~$*
+# runtime state (autosave) and user data that stays on the PC
+backend/state/
 user_files/paths/
 user_files/exports/
-# Deck .exe build (packaging/deck)
-/build/
-/dist/
-/.venv-deck-build/
+user_files/recordings/
+user_files/path_previews/
 user_files/gimbal_models/*.bak
 user_files/gimbal_models/*.tmp
 user_files/gimbal_models/*.orig
@@ -14,6 +25,3 @@ user_files/gimbal_models/calibrations/
 docs/Internal
 docs/archive
 docs/CameraRemoteCommand-2.00.02
-# Autosave (webui._autosave_loop)
-backend/state/temp.json
-user_files/path_previews/

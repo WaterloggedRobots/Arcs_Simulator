@@ -1,0 +1,112 @@
+@echo off
+rem ==========================================================================
+rem  AUBO ARCS Simulator: one-click build for Windows.
+rem  Makes dist\ArcsSimulator, a folder that runs on its own (copy it anywhere):
+rem    ArcsSimulator.exe   the app, one file with .NET inside (nothing to install)
+rem    backend\            Python helpers, robot model, web page (and state\ at run time)
+rem    user_files\         settings, saved paths, exports, meshes, scripts, gimbal models
+rem    build\python\       a private Python for camera scripts, webcams and gimbal drivers
+rem  Steps:
+rem    1. checks for the .NET 8 SDK (installs it with winget when missing)
+rem    2. publishes the app as a single self-contained exe
+rem    3. copies backend\ (replaced) and user_files\ (only files the dist lacks: your data stays)
+rem    4. installs embeddable Python 3.12 + packages into build\python (once; delete it to redo)
+rem  Run it by double-clicking, or from a terminal: build.bat [--no-pause] [--no-python]
+rem ==========================================================================
+setlocal EnableExtensions
+cd /d "%~dp0"
+set "ROOT=%~dp0"
+set "OUT=%~dp0dist\ArcsSimulator"
+set "PUB=%~dp0build\publish"
+set "PYVER=3.12.10"
+set "NOPAUSE="
+set "NOPY="
+for %%a in (%*) do (
+  if /i "%%~a"=="--no-pause" set "NOPAUSE=1"
+  if /i "%%~a"=="--no-python" set "NOPY=1"
+)
+
+echo.
+echo === AUBO ARCS Simulator build ===
+echo.
+
+where dotnet >nul 2>nul
+if errorlevel 1 goto :install_dotnet
+dotnet --list-sdks | findstr /b "8." >nul
+if errorlevel 1 goto :install_dotnet
+goto :have_dotnet
+
+:install_dotnet
+echo The .NET 8 SDK was not found. Installing it with winget...
+where winget >nul 2>nul
+if errorlevel 1 (
+  echo winget is not available. Install the .NET 8 SDK from https://dotnet.microsoft.com/download/dotnet/8.0 and run build.bat again.
+  goto :fail
+)
+winget install --id Microsoft.DotNet.SDK.8 -e --accept-source-agreements --accept-package-agreements
+if errorlevel 1 goto :fail
+set "PATH=%ProgramFiles%\dotnet;%PATH%"
+
+:have_dotnet
+echo [1/4] Publishing ArcsSimulator.exe (single file, .NET included)...
+if exist "%PUB%" rmdir /s /q "%PUB%"
+dotnet publish "%ROOT%src\ArcsSim.Desktop\ArcsSim.Desktop.csproj" -c Release -r win-x64 --self-contained true ^
+  -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true ^
+  -p:DebugType=embedded -o "%PUB%"
+if errorlevel 1 goto :fail
+
+echo.
+echo [2/4] Laying out %OUT% ...
+if not exist "%OUT%" mkdir "%OUT%"
+copy /y "%PUB%\ArcsSimulator.exe" "%OUT%\ArcsSimulator.exe" >nul
+if errorlevel 1 ( echo Could not write ArcsSimulator.exe: is the app still running? & goto :fail )
+rem program parts of backend\ are replaced; backend\state (autosave) is kept
+robocopy "%ROOT%backend\python" "%OUT%\backend\python" /MIR /XD __pycache__ /NFL /NDL /NJH /NJS /NP >nul
+robocopy "%ROOT%backend\wwwroot" "%OUT%\backend\wwwroot" /MIR /NFL /NDL /NJH /NJS /NP >nul
+robocopy "%ROOT%backend\robot\aubo-i5-full-master\aubo_description\urdf" "%OUT%\backend\robot\aubo-i5-full-master\aubo_description\urdf" /MIR /NFL /NDL /NJH /NJS /NP >nul
+robocopy "%ROOT%backend\robot\aubo-i5-full-master\aubo_description\meshes" "%OUT%\backend\robot\aubo-i5-full-master\aubo_description\meshes" /MIR /NFL /NDL /NJH /NJS /NP >nul
+if not exist "%OUT%\backend\state" mkdir "%OUT%\backend\state"
+
+echo.
+echo [3/4] user_files (only files the dist folder does not have yet)...
+robocopy "%ROOT%user_files" "%OUT%\user_files" /E /XC /XN /XO /XD __pycache__ /NFL /NDL /NJH /NJS /NP >nul
+
+echo.
+echo [4/4] Python for camera scripts, webcams and gimbal drivers...
+if defined NOPY ( echo skipped ^(--no-python^) & goto :done )
+set "PYDIR=%OUT%\build\python"
+if exist "%PYDIR%\python.exe" goto :py_packages
+echo Downloading embeddable Python %PYVER% ...
+if not exist "%PYDIR%" mkdir "%PYDIR%"
+powershell -NoProfile -ExecutionPolicy Bypass -Command ^
+  "$ErrorActionPreference='Stop'; [Net.ServicePointManager]::SecurityProtocol='Tls12';" ^
+  "Invoke-WebRequest 'https://www.python.org/ftp/python/%PYVER%/python-%PYVER%-embed-amd64.zip' -OutFile '%PYDIR%\py.zip';" ^
+  "Expand-Archive -Force '%PYDIR%\py.zip' '%PYDIR%'; Remove-Item '%PYDIR%\py.zip';" ^
+  "$pth = Get-ChildItem '%PYDIR%' -Filter 'python*._pth' | Select-Object -First 1;" ^
+  "(Get-Content $pth.FullName) -replace '^#\s*import site','import site' | Set-Content $pth.FullName;" ^
+  "Invoke-WebRequest 'https://bootstrap.pypa.io/get-pip.py' -OutFile '%PYDIR%\get-pip.py'"
+if errorlevel 1 ( echo Could not download Python: the app runs, but camera scripts, webcams and gimbals need it. Run build.bat again when online. & goto :done )
+"%PYDIR%\python.exe" "%PYDIR%\get-pip.py" --no-warn-script-location
+if errorlevel 1 ( echo pip did not install. & goto :done )
+del "%PYDIR%\get-pip.py" >nul 2>nul
+
+:py_packages
+"%PYDIR%\python.exe" -m pip install --no-warn-script-location --upgrade -r "%ROOT%backend\python\requirements.txt"
+if errorlevel 1 echo Some Python packages did not install; camera scripts that need them will show an error.
+rem optional: only for robot passwords other than the default
+"%PYDIR%\python.exe" -m pip install --no-warn-script-location pyaubo-sdk >nul 2>nul
+
+:done
+echo.
+echo Build finished: %OUT%
+echo   run %OUT%\ArcsSimulator.exe  (add --web for the browser page on http://127.0.0.1:5000)
+echo   the whole ArcsSimulator folder can be copied to another PC.
+echo.
+if not defined NOPAUSE pause
+exit /b 0
+
+:fail
+echo.
+echo BUILD FAILED. See the messages above.
+if not defined NOPAUSE pause
+exit /b 1
