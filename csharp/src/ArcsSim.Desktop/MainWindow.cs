@@ -28,7 +28,7 @@ public sealed partial class MainWindow : Window
     readonly ViewCube _cube = new();
     readonly TimelineControl _tl = new();
     readonly SpeedGraph _spd = new();
-    readonly Border _hover = new() { Background = Br("#000000cc"), CornerRadius = new CornerRadius(4), Padding = new Thickness(6, 2), IsVisible = false, IsHitTestVisible = false };
+    readonly Border _hover = new() { Background = Br("#cc000000"), CornerRadius = new CornerRadius(4), Padding = new Thickness(6, 2), IsVisible = false, IsHitTestVisible = false };
     readonly TextBlock _hoverText = new() { FontSize = 11, Foreground = Brushes.White };
     JsonObject _status = new();
     SceneBuilder.RobotModel _robot;
@@ -45,6 +45,16 @@ public sealed partial class MainWindow : Window
         WireViewport();
         WireTimeline();
         KeyDown += OnKey;
+        // Alt+wheel zooms the timeline: releasing Alt after it must not open the menu bar
+        _tl.AltWheel += () => _altWheel = true;
+        AddHandler(KeyUpEvent, (_, e) =>
+        {
+            if (e.Key is Key.LeftAlt or Key.RightAlt && _altWheel)
+            {
+                _altWheel = false;
+                Dispatcher.UIThread.Post(() => _menuBar?.Close(), DispatcherPriority.Input);
+            }
+        }, Avalonia.Interactivity.RoutingStrategies.Tunnel | Avalonia.Interactivity.RoutingStrategies.Bubble, handledEventsToo: true);
 
         // 3D scene: rebuilt when the core's Version moves (without waiting on the lock)
         new DispatcherTimer(TimeSpan.FromMilliseconds(16), DispatcherPriority.Background, (_, _) => PumpScene()).Start();
@@ -75,28 +85,54 @@ public sealed partial class MainWindow : Window
         Grid.SetRow(viewer, 1); Grid.SetColumn(viewer, 1);
         root.Children.Add(viewer);
 
-        var split1 = new GridSplitter { Background = Br("#16171b"), ResizeDirection = GridResizeDirection.Rows };
+        _rootGrid = root;
+        var split1 = RowSplitter(3);
         Grid.SetRow(split1, 2); Grid.SetColumn(split1, 1); root.Children.Add(split1);
         var tl = BuildTimeline();
         Grid.SetRow(tl, 3); Grid.SetColumn(tl, 1); root.Children.Add(tl);
-        _spdSplit = new GridSplitter { Background = Br("#16171b"), ResizeDirection = GridResizeDirection.Rows };
+        _spdSplit = RowSplitter(5);
         Grid.SetRow(_spdSplit, 4); Grid.SetColumn(_spdSplit, 1); root.Children.Add(_spdSplit);
         _spdPanel = BuildSpeedGraph();
         Grid.SetRow(_spdPanel, 5); Grid.SetColumn(_spdPanel, 1); root.Children.Add(_spdPanel);
         _rootGrid = root;
         return root;
     }
-    Grid _rootGrid; Control _spdPanel; GridSplitter _spdSplit;
+    Grid _rootGrid; Control _spdPanel; Border _spdSplit;
+
+    /// <summary>A bar that resizes the panel below it (row <paramref name="row"/>); the 3D view takes up the difference.
+    /// GridSplitter resized the rows on both sides, so the speed graph's bar moved the timeline instead.</summary>
+    Border RowSplitter(int row)
+    {
+        var bar = new Border { Background = Br("#16171b"), Cursor = new Cursor(StandardCursorType.SizeNorthSouth) };
+        double startY = 0, startH = 0; bool drag = false;
+        bar.PointerPressed += (_, e) =>
+        {
+            drag = true; startY = e.GetPosition(_rootGrid).Y; startH = _rootGrid.RowDefinitions[row].ActualHeight;
+            e.Pointer.Capture(bar); e.Handled = true;
+        };
+        bar.PointerMoved += (_, e) =>
+        {
+            if (!drag) return;
+            double dy = e.GetPosition(_rootGrid).Y - startY;
+            double others = 0;
+            for (int i = 0; i < _rootGrid.RowDefinitions.Count; i++) if (i != 1 && i != row) others += _rootGrid.RowDefinitions[i].ActualHeight;
+            double max = Math.Max(60, _rootGrid.Bounds.Height - others - 120);   // keep 120 px of 3D view
+            _rootGrid.RowDefinitions[row].Height = new GridLength(Math.Clamp(startH - dy, 60, max));
+        };
+        bar.PointerReleased += (_, e) => { drag = false; e.Pointer.Capture(null); };
+        return bar;
+    }
 
     void ToggleSpeedGraph()
     {
         bool show = !_spdPanel.IsVisible;
         _spdPanel.IsVisible = show; _spdSplit.IsVisible = show;
         _rootGrid.RowDefinitions[4].Height = new GridLength(show ? 6 : 0);
-        _rootGrid.RowDefinitions[5].Height = new GridLength(show ? 168 : 0);
+        if (show) _rootGrid.RowDefinitions[5].Height = new GridLength(_spdH);
+        else { _spdH = Math.Max(60, _rootGrid.RowDefinitions[5].ActualHeight); _rootGrid.RowDefinitions[5].Height = new GridLength(0); }
         _spdMenu.Header = show ? "Speed graph ✓" : "Speed graph";
     }
-    MenuItem _spdMenu;
+    MenuItem _spdMenu; double _spdH = 168; Menu _menuBar; bool _altWheel;
 
     static TextBlock T(string text, double size = 13, IBrush fg = null, FontWeight w = FontWeight.Normal) =>
         new() { Text = text, FontSize = size, Foreground = fg ?? TextB, FontWeight = w, VerticalAlignment = VerticalAlignment.Center };
@@ -143,7 +179,7 @@ public sealed partial class MainWindow : Window
         };
         var hud = new Border
         {
-            Background = Br("#16171bdd"), CornerRadius = new CornerRadius(6), Padding = new Thickness(10, 8), Margin = new Thickness(0, 8, 10, 0),
+            Background = Br("#e8202021"), CornerRadius = new CornerRadius(6), Padding = new Thickness(10, 8), Margin = new Thickness(0, 8, 10, 0),
             HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top,
             Child = new StackPanel { Spacing = 2, Children = { HudRow("Axes Mode", "Local", _axesSwitch, "Global"), HudRow("Path Window", "Off", pathWin, "On"), _linkWarn } },
         };
@@ -179,7 +215,7 @@ public sealed partial class MainWindow : Window
             _cube.InvalidateVisual();
             // keep /api/camera_state (and a browser's view cube) in step
             var yaw = _view.Camera.Yaw; var pitch = _view.Camera.Pitch;
-            ThreadPool.QueueUserWorkItem(_ => { lock (S.Lock) S.ViewerInput(new JsonObject { ["type"] = "view", ["yaw"] = yaw, ["pitch"] = pitch }); });
+            ThreadPool.QueueUserWorkItem(_ => { try { lock (S.Lock) S.ViewerInput(new JsonObject { ["type"] = "view", ["yaw"] = (double)yaw, ["pitch"] = (double)pitch }); } catch (Exception ex) { Log.Error("view", ex); } });
         };
         _view.Picked += async (target, mode) =>
         {
@@ -253,21 +289,50 @@ public sealed partial class MainWindow : Window
         _snapBtn = Btn("⊓", "tiny on");
         ToolTip.SetTip(_snapBtn, "Snap to grid");
         _snapBtn.Click += (_, _) => { _tl.Snap = !_tl.Snap; _snapBtn.Classes.Set("on", _tl.Snap); UpdateReadout(); };
+        var mirrorBtn = Btn("⇋", "tiny");
+        ToolTip.SetTip(mirrorBtn, "Mirror: append the path (or the selected keyframes) played back from the playhead");
+        mirrorBtn.Click += async (_, _) => await TlAction("mirror", _tl.Playhead);
         var head = new Border
         {
             Background = PanelB, BorderBrush = LineB, BorderThickness = new Thickness(0, 0, 0, 1), Padding = new Thickness(10, 6),
-            Child = new DockPanel { Children = { DockRight(_snapBtn), DockRight(_tlReadout, new Thickness(0, 0, 12, 0)), T("Timeline", 13) } },
+            Child = new DockPanel { Children = { DockRight(_snapBtn), DockRight(mirrorBtn, new Thickness(0, 0, 6, 0)), DockRight(_tlReadout, new Thickness(0, 0, 12, 0)), T("Timeline", 13) } },
+        };
+        // horizontal scroll bar under the lanes (seconds; the names column stays put)
+        _tlScroll = new ScrollBar { Orientation = Orientation.Horizontal, Margin = new Thickness(TimelineControl.NamesW, 0, 0, 0), AllowAutoHide = false, Minimum = 0 };
+        _tlScroll.ValueChanged += (_, e) =>
+        {
+            if (_tlScrollSync) return;
+            _tl.ScrollX = e.NewValue; _tl.InvalidateVisual(); UpdateReadout();
         };
         var d = new DockPanel { Background = Br("#16171b") };
         DockPanel.SetDock(head, Dock.Top);
-        d.Children.Add(head); d.Children.Add(_tl);
+        DockPanel.SetDock(_tlScroll, Dock.Bottom);
+        d.Children.Add(head); d.Children.Add(_tlScroll); d.Children.Add(_tl);
+        _tl.SizeChanged += (_, _) => SyncTlScroll();
         return d;
     }
 
     static Control DockRight(Control c, Thickness? m = null) { DockPanel.SetDock(c, Dock.Right); if (m is Thickness t) c.Margin = t; return c; }
 
+    ScrollBar _tlScroll; bool _tlScrollSync;
+
+    /// <summary>Range / thumb of the timeline scroll bar from the zoom, the content's end and ScrollX.</summary>
+    void SyncTlScroll()
+    {
+        if (_tlScroll == null) return;
+        _tlScrollSync = true;
+        double vis = _tl.VisibleSeconds;
+        double max = Math.Max(_tl.ScrollX, _tl.ContentEnd - vis);
+        _tlScroll.Maximum = Math.Max(0, max);
+        _tlScroll.ViewportSize = vis;
+        _tlScroll.LargeChange = vis * 0.8; _tlScroll.SmallChange = vis * 0.1;
+        _tlScroll.Value = Math.Clamp(_tl.ScrollX, 0, _tlScroll.Maximum);
+        _tlScrollSync = false;
+    }
+
     void UpdateReadout()
     {
+        SyncTlScroll();
         int tracks = 1;
         _tlReadout.Text = $"{_tl.Playhead:0.00}s · {_tl.Pps:0} px/s · tick {(_tl.Pps >= 100 ? 0.1 : _tl.Pps >= 20 ? 0.5 : 1)}s · {tracks} tracks";
     }

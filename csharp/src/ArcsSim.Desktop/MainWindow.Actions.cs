@@ -62,6 +62,7 @@ public sealed partial class MainWindow
         _spdMenu = Item("Speed graph ✓", ToggleSpeedGraph);
         panel.Items.Add(_spdMenu);
         var menu = new Menu { Items = { file, edit, add, view, panel } };
+        _menuBar = menu;
         menu.Classes.Add("bar");
         return new Border { Background = Br("#22232a"), BorderBrush = LineB, BorderThickness = new Thickness(0, 0, 0, 1), Child = menu };
     }
@@ -137,7 +138,7 @@ public sealed partial class MainWindow
             _tl.Locked = B(real["locked"]);
             _tl.RealOk = B(real["connected"]);
             _tl.ShowSamples = !st.ContainsKey("show_tl_samples") || B(st["show_tl_samples"]);
-            _tl.InvalidateVisual();
+            _tl.InvalidateVisual(); SyncTlScroll();
             if (st["measure"] is JsonObject me) { _measure.IsVisible = true; _measure.Text = $"Distance {D(me["dist"]) * 1000:0.0} mm"; }
             else _measure.IsVisible = false;
         }
@@ -206,6 +207,11 @@ public sealed partial class MainWindow
                 if (!B(r["ok"])) _statusLine.Text = Str(r["error"]) ?? "";
                 break;
             case "delete": await Call("/api/delete_keyframes", new JsonObject { ["indices"] = sel }); break;
+            case "mirror":
+                var m = await Call("/api/mirror_path", new JsonObject { ["t"] = t, ["indices"] = sel });
+                if (!B(m["ok"])) await Dialogs.Dialogs.Info(this, "Mirror", Str(m["error"]) ?? "Mirror failed");
+                else { _tl.SelectedKeys.Clear(); _sceneDirty = true; }
+                break;
         }
         await PollStatus();
     }

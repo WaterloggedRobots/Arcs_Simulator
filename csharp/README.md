@@ -91,7 +91,7 @@ Multiple arms; Look At (cursor and waypoints) and Live aim / streaming
 (`live_aim`, `stream_run`); Real Time Motion tuning; colliders; the Animate
 component; gimbal frames, run drive, model files, Look At and calibration
 (reading and plain moves work); keyframe Smooth, transitions other than
-linear, dense IK, CineRobo import, Mirror, Auto level, Preview upload; saved
+linear, dense IK, CineRobo import, Auto level, Preview upload; saved
 path GIF previews; Sony live view; FBX import; game controller; the Steam Deck
 edition. The page shows these controls but the server answers "not ported".
 
@@ -99,6 +99,16 @@ Native window, not yet: camera panes with the live image, Path Window,
 gimbal frame editing on the timeline, Look At panel, Real Time Motion and
 Controller / Language preferences, clip bars and saved-path hover previews,
 the measure tool's drag. The rest of the window matches the page.
+
+Native window controls: left drag orbits the 3D view, right / middle drag pans,
+the wheel zooms. Over the timeline the wheel scrolls sideways and Alt+wheel
+zooms; the bar under the lanes scrolls too. The bars above the timeline and the
+speed graph resize the panel below them. Timeline Mirror (⇋ in the timeline
+header) appends the path, or the selected keyframes, played back from the
+playhead (`/api/mirror_path`; the copies bake again rather than carrying
+mirrored frames).
+
+Avalonia colours with alpha are `#AARRGGBB` (not CSS `#RRGGBBAA`).
 
 ## Testing
 

@@ -34,6 +34,7 @@ public sealed class TimelineControl : Control
     public event Action<List<(int index, double t)>> KeysMoved;  // on release
     public event Action<string, double> ContextAction;            // copy / cut / paste / delete, at time
     public event Action<string> AddWaypoint;                      // "sim" / "real"
+    public event Action AltWheel;                                  // Alt+wheel zoom (the window keeps the menu shut)
     public event Action Changed;                                   // zoom / scroll (readout)
 
     static readonly Dictionary<string, Color> KfColor = new()
@@ -241,12 +242,14 @@ public sealed class TimelineControl : Control
     protected override void OnPointerWheelChanged(PointerWheelEventArgs e)
     {
         var p = e.GetPosition(this);
-        if (e.KeyModifiers.HasFlag(KeyModifiers.Shift) || Math.Abs(e.Delta.X) > Math.Abs(e.Delta.Y))
-        {
-            double d = Math.Abs(e.Delta.X) > 0 ? e.Delta.X : e.Delta.Y;
-            ScrollX = Math.Max(0, ScrollX - d * 60 / Pps);
-        }
-        else ZoomAt(p.X < NamesW ? TimeToX(Playhead) : p.X, e.Delta.Y > 0 ? 1.25 : 0.8);
+        // wheel scrolls sideways, Alt+wheel zooms (some systems turn Alt+wheel into a sideways delta)
+        double d = Math.Abs(e.Delta.Y) >= Math.Abs(e.Delta.X) ? e.Delta.Y : e.Delta.X;
+        if (e.KeyModifiers.HasFlag(KeyModifiers.Alt))
+            AltWheel?.Invoke();
+        if (e.KeyModifiers.HasFlag(KeyModifiers.Alt))
+            ZoomAt(p.X < NamesW ? TimeToX(Playhead) : p.X, d > 0 ? 1.25 : 0.8);
+        else
+            ScrollX = Math.Clamp(ScrollX - d * 80 / Pps, 0, Math.Max(0, ContentEnd - VisibleSeconds * 0.5));
         e.Handled = true;
         InvalidateVisual(); Changed?.Invoke();
     }
@@ -257,6 +260,21 @@ public sealed class TimelineControl : Control
         Pps = Math.Clamp(Pps * factor, 5, 4000);
         ScrollX = Math.Max(0, t - (x - LanesX) / Pps);
         InvalidateVisual(); Changed?.Invoke();
+    }
+
+    /// <summary>Seconds of track the lanes show at the current zoom.</summary>
+    public double VisibleSeconds => LanesW / Pps;
+
+    /// <summary>The end of the content (last keyframe / sample / playhead) plus room to add after it.</summary>
+    public double ContentEnd
+    {
+        get
+        {
+            double end = Math.Max(Playhead, 10);
+            foreach (var n in Keyframes) if (n?["t"] is JsonNode t) end = Math.Max(end, (double)t);
+            foreach (var n in Samples) if (n?["t"] is JsonNode t) end = Math.Max(end, (double)t);
+            return end + Math.Max(2, VisibleSeconds * 0.25);
+        }
     }
 
     /// <summary>Keep the playhead in view while it plays.</summary>

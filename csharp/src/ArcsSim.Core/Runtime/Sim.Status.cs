@@ -200,4 +200,45 @@ public sealed partial class Sim
         InvalidateFrom(0);
         return new JsonObject { ["ok"] = true, ["t"] = t0 };
     }
+
+    /// <summary>Timeline Mirror (waypoints.mirror_path): each chosen waypoint before the playhead gets a copy at
+    /// 2 axis - t, so after the playhead the arm plays back the way it came. indices: 2 or more (a placed saved
+    /// path whole), else all. Refused while waypoints after the playhead lie in the copy's way. One undo step.
+    /// The spans are unbaked (the Python edition carries mirrored frames; here they bake again).</summary>
+    public JsonObject MirrorPath(double axis, IEnumerable<int> indices)
+    {
+        int n = Waypoints.Count;
+        if (EditsLocked) return new JsonObject { ["ok"] = false, ["error"] = "edits are locked while the robot runs" };
+        if (n < 2) return new JsonObject { ["ok"] = false, ["error"] = "the arm's path needs 2 waypoints or more" };
+        var pick = (indices ?? Enumerable.Empty<int>()).Where(i => i >= 0 && i < n).ToHashSet();
+        if (pick.Count > 0)
+        {
+            var clips = pick.Select(i => Waypoints[i].ClipId).Where(c => !string.IsNullOrEmpty(c)).ToHashSet();
+            for (int j = 0; j < n; j++) if (!string.IsNullOrEmpty(Waypoints[j].ClipId) && clips.Contains(Waypoints[j].ClipId)) pick.Add(j);
+        }
+        if (pick.Count < 2) pick = Enumerable.Range(0, n).ToHashSet();
+        if (pick.Any(i => Waypoints[i].T == null)) return new JsonObject { ["ok"] = false, ["error"] = "a waypoint has no time" };
+        var src = pick.Where(i => Waypoints[i].T.Value < axis - 1e-3).OrderBy(i => i).ToList();
+        if (src.Count == 0) return new JsonObject { ["ok"] = false, ["error"] = "no waypoints before the playhead: put the playhead at the end of the part to mirror" };
+        double end = src.Max(i => 2 * axis - Waypoints[i].T.Value);
+        int after = Waypoints.Count(w => w.T is double t && t > axis + 1e-3 && t <= end + 1e-3);
+        if (after > 0) return new JsonObject { ["ok"] = false, ["error"] = $"{after} waypoint(s) after the playhead (up to {end:0.00} s) are in the way: put the playhead at the path's end" };
+        PushHistory();
+        var rows = Waypoints.Select((w, i) => (t: w.T.Value, copy: 0, i, w)).ToList();
+        foreach (var i in src)
+        {
+            var c = Waypoints[i].Clone();
+            c.T = Math.Round((2 * axis - Waypoints[i].T.Value) * 1e6) / 1e6;
+            (c.OutCtrl, c.InCtrl) = (c.InCtrl, c.OutCtrl);   // played backwards: the way in is the old way out
+            c.ClipId = null; c.ClipName = null; c.ClipPath = null; c.ClipLocked = false; c.ClipHead = false;
+            rows.Add((c.T.Value, 1, i, c));
+        }
+        Waypoints.Clear();
+        Waypoints.AddRange(rows.OrderBy(r => r.t).ThenBy(r => r.copy).ThenBy(r => r.i).Select(r => r.w));
+        for (int i = 0; i < Waypoints.Count; i++) PlaceSegmentCtrls(i);
+        DeselectAll();
+        InvalidateFrom(0);
+        Log.Info($"mirrored {src.Count} waypoint(s) about {axis:0.00} s (appended)");
+        return new JsonObject { ["ok"] = true, ["count"] = src.Count };
+    }
 }

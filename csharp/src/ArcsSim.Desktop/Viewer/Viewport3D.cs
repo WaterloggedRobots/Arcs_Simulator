@@ -16,8 +16,10 @@ namespace ArcsSim.Desktop.Viewer;
 /// Mouse: left drag orbits, right / middle drag pans, wheel zooms, click picks; W / E switch the
 /// gizmo between move and rotate.
 /// </summary>
-public sealed class Viewport3D : OpenGlControlBase
+public sealed class Viewport3D : OpenGlControlBase, Avalonia.Rendering.ICustomHitTest
 {
+    /// <summary>The GL surface draws nothing Avalonia can hit-test, so take every point inside the bounds (drags never arrived otherwise).</summary>
+    public bool HitTest(Point p) => new Rect(Bounds.Size).Contains(p);
     public readonly OrbitCamera Camera = new();
     volatile RenderScene _scene;
     public RenderScene Scene { get => _scene; set { _scene = value; SyncGizmo(); RequestNextFrameRendering(); } }

@@ -354,6 +354,7 @@ public static class Routes
             S.DeleteWaypoints(idx);
             return new JsonObject { ["ok"] = idx.Count > 0, ["deleted"] = idx.Count };
         });
+        Post(app, "/api/mirror_path", b => S.MirrorPath(D(b["t"]) ?? S.Playhead, (b["indices"] as JsonArray)?.Select(n => (int)D(n)).ToList()));
         Post(app, "/api/copy", b => S.Copy(KeySel(b), false));
         Post(app, "/api/cut", b => S.Copy(KeySel(b), true));
         Post(app, "/api/paste", b => S.Paste(D(b["t"]) ?? S.Playhead));
