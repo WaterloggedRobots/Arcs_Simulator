@@ -41,7 +41,7 @@ public sealed class Viewport3D : OpenGlControlBase, Avalonia.Rendering.ICustomHi
         Focusable = true;
         ClipToBounds = true;
         _floor = Shapes.Box();
-        _torus = Shapes.Torus(0.012f);
+        _torus = Shapes.Torus(0.02f);
         var g = new List<float>();
         for (int i = -20; i <= 20; i++)
         {
@@ -244,8 +244,10 @@ void main() {
         _gTranslateOnly = g["translate_only"] is JsonNode tn && (bool)tn;
     }
 
-    bool Rotating => GizmoMode == "rotate" && !_gTranslateOnly;
-    float GizmoScale => Vector3.Distance(Camera.Eye, _gPos) * 0.16f;
+    // Arrows and rings together, like the viser gizmo (W / E only pick which wins where they overlap)
+    bool Rotating => !_gTranslateOnly;
+    const float RingR = 0.62f;
+    float GizmoScale => Vector3.Distance(Camera.Eye, _gPos) * 0.12f;
     Quaternion GizmoFrame => _gWorld ? Quaternion.Identity : _gRot;
     Vector3 GAxis(char c) => Vector3.Transform(c == 'x' ? Vector3.UnitX : c == 'y' ? Vector3.UnitY : Vector3.UnitZ, GizmoFrame);
 
@@ -260,15 +262,12 @@ void main() {
             uint baseCol = c == 'x' ? 0xff3352u : c == 'y' ? 0x8bdc00u : 0x2c8fffu;
             if (Rotating)
             {
-                bool hot = _gHot == "r" + c;
-                var m = Matrix4x4.CreateScale(sz * 0.9f) * SceneBuilder.AlignZ(GAxis(c)) * at;
-                l.Add(new DrawItem { Mesh = _torus, Model = m, Color = SceneBuilder.Hex(hot ? 0xffe040 : baseCol), Lit = false });
+                bool hotR = _gHot == "r" + c;
+                var m = Matrix4x4.CreateScale(sz * RingR) * SceneBuilder.AlignZ(GAxis(c)) * at;
+                l.Add(new DrawItem { Mesh = _torus, Model = m, Color = SceneBuilder.Hex(hotR ? 0xffe040 : baseCol), Lit = false });
             }
-            else
-            {
-                bool hot = _gHot == "t" + c;
-                l.AddRange(SceneBuilder.ArrowItems(at, GAxis(c), sz, SceneBuilder.Hex(hot ? 0xffe040 : baseCol), null, false, sz * 0.02f));
-            }
+            bool hot = _gHot == "t" + c;
+            l.AddRange(SceneBuilder.ArrowItems(at, GAxis(c), sz, SceneBuilder.Hex(hot ? 0xffe040 : baseCol), null, false, sz * 0.02f));
         }
         l.Add(new DrawItem { Mesh = SceneBuilder.SmallSphere, Model = Matrix4x4.CreateScale(sz * 0.06f) * at, Color = SceneBuilder.Hex(0xffffff), Lit = false });
         return l;
@@ -294,15 +293,15 @@ void main() {
                 for (int i = 0; i <= 48; i++)
                 {
                     float a = i * MathF.PI * 2 / 48;
-                    var sp = Camera.Project(_gPos + (u * MathF.Cos(a) + v * MathF.Sin(a)) * sz * 0.9f, w, h);
-                    if (sp is Vector2 s && prev is Vector2 pr) { var d = SegDist(mouse, pr, s); if (d < bestD) { bestD = d; best = "r" + c; } }
+                    var sp = Camera.Project(_gPos + (u * MathF.Cos(a) + v * MathF.Sin(a)) * sz * RingR, w, h);
+                    // W / E give their handles a slight edge where arrows and rings cross
+                    if (sp is Vector2 s && prev is Vector2 pr) { var d = SegDist(mouse, pr, s) - (GizmoMode == "rotate" ? 2 : 0); if (d < bestD) { bestD = d; best = "r" + c; } }
                     prev = sp;
                 }
             }
-            else
             {
                 var a = Camera.Project(_gPos + ax * sz * 0.15f, w, h); var b = Camera.Project(_gPos + ax * sz, w, h);
-                if (a is Vector2 sa && b is Vector2 sb) { var d = SegDist(mouse, sa, sb); if (d < bestD) { bestD = d; best = "t" + c; } }
+                if (a is Vector2 sa && b is Vector2 sb) { var d = SegDist(mouse, sa, sb) - (GizmoMode == "translate" ? 2 : 0); if (d < bestD) { bestD = d; best = "t" + c; } }
             }
         }
         return best;

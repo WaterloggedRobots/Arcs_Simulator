@@ -45,7 +45,7 @@ public static class Backend
     });
 
     // ---- small JSON helpers ----
-    public static double D(JsonNode n, double def = 0) { try { return n == null ? def : (double)n; } catch { return def; } }
+    public static double D(JsonNode n, double def = 0) => Sim.Num(n) ?? def;
     public static bool B(JsonNode n) { try { return n != null && (bool)n; } catch { return false; } }
     public static string Str(JsonNode n) => n?.ToString();
     public static double[] Arr(JsonNode n) => Sim.Arr(n);

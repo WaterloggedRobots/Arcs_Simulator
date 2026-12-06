@@ -16,6 +16,7 @@ namespace ArcsSim.Desktop.Controls;
 /// </summary>
 public sealed class TimelineControl : Control
 {
+    static double N(System.Text.Json.Nodes.JsonNode n) => ArcsSim.Runtime.Sim.Num(n) ?? 0;
     public const double RulerH = 28, TrackH = 28, NamesW = 196;
     public double Pps = 100;               // pixels per second
     public double ScrollX;                 // seconds at the left edge of the lanes
@@ -94,7 +95,7 @@ public sealed class TimelineControl : Control
             {
                 var st = sp["status"]?.ToString();
                 if (st == null || st == "pending" || sp["t0"] == null || sp["t1"] == null) continue;
-                double a = (double)sp["t0"], b = (double)sp["t1"];
+                double a = N(sp["t0"]), b = N(sp["t1"]);
                 if (b < a) (a, b) = (b, a);
                 if (b <= a + 1e-6) continue;
                 var col = Locked ? C("#555555") : KfColor.GetValueOrDefault(st, KfColor["uncalc"]);
@@ -105,19 +106,19 @@ public sealed class TimelineControl : Control
                 foreach (var sm in Samples.OfType<JsonObject>())
                 {
                     if (sm["t"] == null) continue;
-                    double x = TimeToX((double)sm["t"]);
+                    double x = TimeToX(N(sm["t"]));
                     if (x < LanesX - 10 || x > w + 10) continue;
                     var st = sm["status"]?.ToString() ?? "ok";
                     var col = Locked ? C("#555555") : KfColor.GetValueOrDefault(st, C("#888888"));
-                    bool sel = SelectedSample is (int s, int k) && (int)sm["seg"] == s && (int)sm["index"] == k;
+                    bool sel = SelectedSample is (int s, int k) && (int)N(sm["seg"]) == s && (int)N(sm["index"]) == k;
                     ctx.DrawEllipse(new SolidColorBrush(col), sel ? new Pen(Brushes.White, 2) : null, new Point(x, cy), 4.5, 4.5);
                 }
             // keyframes
             foreach (var kf in Keyframes.OfType<JsonObject>())
             {
                 if (kf["t"] == null) continue;
-                int idx = (int)kf["index"];
-                double t = (double)kf["t"];
+                int idx = (int)N(kf["index"]);
+                double t = N(kf["t"]);
                 if (_drag != null && _drag.Any(d => d.idx == idx)) t = Math.Max(0, _drag.First(d => d.idx == idx).t0 + _dragDt);
                 double x = TimeToX(t);
                 var st = Backend.B(kf["force_fk"]) ? "force_fk" : kf["status"]?.ToString() ?? "unbaked";
@@ -162,8 +163,8 @@ public sealed class TimelineControl : Control
         foreach (var kf in Keyframes.OfType<JsonObject>())
         {
             if (kf["t"] == null) continue;
-            var d = Math.Abs(TimeToX((double)kf["t"]) - p.X);
-            if (d < bd) { bd = d; best = (int)kf["index"]; }
+            var d = Math.Abs(TimeToX(N(kf["t"])) - p.X);
+            if (d < bd) { bd = d; best = (int)N(kf["index"]); }
         }
         return best;
     }
@@ -172,7 +173,7 @@ public sealed class TimelineControl : Control
     {
         if (!ShowSamples || Math.Abs(p.Y - ArmCy) > 7) return null;
         foreach (var sm in Samples.OfType<JsonObject>())
-            if (sm["t"] != null && Math.Abs(TimeToX((double)sm["t"]) - p.X) < 5) return ((int)sm["seg"], (int)sm["index"]);
+            if (sm["t"] != null && Math.Abs(TimeToX(N(sm["t"])) - p.X) < 5) return ((int)N(sm["seg"]), (int)N(sm["index"]));
         return null;
     }
 
@@ -203,7 +204,7 @@ public sealed class TimelineControl : Control
             if (mode != "replace" || !SelectedKeys.Contains(idx)) KeySelected?.Invoke(idx, mode);
             if (Locked) return;
             var sel = mode == "replace" && !SelectedKeys.Contains(idx) ? new HashSet<int> { idx } : new HashSet<int>(SelectedKeys) { idx };
-            _drag = Keyframes.OfType<JsonObject>().Where(k => sel.Contains((int)k["index"]) && k["t"] != null).Select(k => ((int)k["index"], (double)k["t"])).ToList();
+            _drag = Keyframes.OfType<JsonObject>().Where(k => sel.Contains((int)N(k["index"])) && k["t"] != null).Select(k => ((int)N(k["index"]), N(k["t"]))).ToList();
             _dragX0 = p.X; _dragMoved = false; _dragDt = 0;
             e.Pointer.Capture(this);
             return;

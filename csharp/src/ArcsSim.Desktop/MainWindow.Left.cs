@@ -43,11 +43,15 @@ public sealed partial class MainWindow
         };
         var titleBar = new Border { Background = PanelB, BorderBrush = Br("#4a4b54"), BorderThickness = new Thickness(0, 1, 0, 0), Child = _docTitle };
 
-        var tabs = new UniformGrid { Rows = 1, Margin = new Thickness(4, 4, 4, 0) };
+        var tabs = new Grid { ColumnDefinitions = new ColumnDefinitions("*,*,*,*"), Margin = new Thickness(6, 6, 6, 0) };
+        int ti = 0;
         foreach (var (id, label) in new[] { ("objects", "Objects"), ("waypoints", "Waypoints"), ("saved", "Bookmarks"), ("tracked", "Tracked Points") })
         {
             var b = Btn(label, "htab");
             b.Click += (_, _) => ShowTab(id);
+            // each tab tucks 6 px under its left neighbour; bottom -1 so the open tab covers the bar's line
+            b.Margin = new Thickness(ti == 0 ? 0 : -6, 0, 0, -1);
+            Grid.SetColumn(b, ti++);
             _htabs[id] = b; tabs.Children.Add(b);
         }
         var tabBar = new Border { Background = Br("#16171c"), BorderBrush = LineB, BorderThickness = new Thickness(0, 0, 0, 1), Child = tabs };
@@ -137,7 +141,8 @@ public sealed partial class MainWindow
 
     void ShowTab(string id)
     {
-        foreach (var (k, b) in _htabs) b.Classes.Set("on", k == id);
+        int z = _htabs.Count;
+        foreach (var (k, b) in _htabs) { b.Classes.Set("on", k == id); b.ZIndex = k == id ? 100 : z--; }
         foreach (var (k, s) in _hsecs) s.IsVisible = k == id;
     }
 
@@ -454,7 +459,7 @@ public sealed partial class MainWindow
         _delay = new TextBox { Text = "0", Width = 56, Classes = { "big" } };
         sp.Children.Add(new StackPanel
         {
-            Orientation = Orientation.Horizontal, Spacing = 6, Margin = new Thickness(0, 14, 0, 0),
+            Orientation = Orientation.Horizontal, Spacing = 6, Margin = new Thickness(0, 24, 0, 0),
             Children = { T("Repeat", 13, Br("#c8c8cf")), _repeat, _infBtn, new Border { Width = 18 }, T("Delay", 13, Br("#c8c8cf")), _delay, T("s", 11, Br("#8a8a92")) },
         });
         sp.Children.Add(new TextBlock { Text = "v_beta10.06 · C# native", FontSize = 11, Foreground = Br("#8a8a93"), Margin = new Thickness(-6, 22, 0, 0) });

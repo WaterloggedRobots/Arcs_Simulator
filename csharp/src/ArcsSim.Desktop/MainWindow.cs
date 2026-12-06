@@ -264,7 +264,7 @@ public sealed partial class MainWindow : Window
         TryLocked(s =>
         {
             var d = s.RobotDescription();
-            if ((int)d["version"] != _robotVer) { desc = d; _robotVer = (int)d["version"]; }
+            if ((int)D(d["version"]) != _robotVer) { desc = d; _robotVer = (int)D(d["version"]); }
             if (s.Version != _sceneVer || _sceneDirty || desc != null) { frame = s.SceneFrame(); _sceneVer = s.Version; _sceneDirty = false; }
         });
         if (desc != null) _robot = SceneBuilder.LoadRobot(desc, () => Dispatcher.UIThread.Post(() => _sceneDirty = true));
@@ -274,7 +274,7 @@ public sealed partial class MainWindow : Window
     MeshData UserMesh(string path)
     {
         if (string.IsNullOrEmpty(path)) return null;
-        var t = MeshLoader.Load(path);
+        var t = MeshLoader.LoadUser(path);
         if (t.IsCompleted) return t.Status == TaskStatus.RanToCompletion ? t.Result : null;
         t.ContinueWith(_ => Dispatcher.UIThread.Post(() => _sceneDirty = true));
         return null;

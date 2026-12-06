@@ -108,6 +108,25 @@ public static class MeshLoader
             catch (Exception e) { Log.Error("mesh " + p, e); return null; }
         }));
 
+    static readonly ConcurrentDictionary<string, Task<MeshData>> _userCache = new();
+
+    /// <summary>An imported object's mesh (simulatorview._load_mesh_arrays / _fit_import_mesh): found in
+    /// user_files/meshes when the saved path moved, centred, and mm-scale CAD (over 2 m across) brought to 0.25 m.</summary>
+    public static Task<MeshData> LoadUser(string path) =>
+        _userCache.GetOrAdd(path ?? "", p => Task.Run(async () =>
+        {
+            var f = p;
+            if (!File.Exists(f)) { var alt = System.IO.Path.Combine(AppPaths.MeshesDir, System.IO.Path.GetFileName(p)); if (File.Exists(alt)) f = alt; }
+            var m = await Load(f);
+            if (m == null || m.Verts.Length == 0) return m;
+            var c = (m.Min + m.Max) * 0.5f; var ext = m.Max - m.Min;
+            float span = Math.Max(ext.X, Math.Max(ext.Y, ext.Z));
+            float k = span > 2f ? 0.25f / span : 1f;
+            var v = (float[])m.Verts.Clone();
+            for (int i = 0; i < v.Length; i += 6) { v[i] = (v[i] - c.X) * k; v[i + 1] = (v[i + 1] - c.Y) * k; v[i + 2] = (v[i + 2] - c.Z) * k; }
+            return new MeshData(v);
+        }));
+
     /// <summary>A URDF "package://..." (or relative) mesh name as a file on disk.</summary>
     public static string ResolveRobotMesh(string mesh)
     {

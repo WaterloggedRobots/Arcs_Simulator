@@ -29,7 +29,7 @@ public static class Routes
         catch { return new JsonObject(); }
     }
 
-    static double? D(JsonNode n) { try { return n == null ? null : (double)n; } catch { try { return double.Parse(n.ToString(), System.Globalization.CultureInfo.InvariantCulture); } catch { return null; } } }
+    static double? D(JsonNode n) => Sim.Num(n);
     static int? I(JsonNode n) => D(n) is double d ? (int)d : null;
     static bool B(JsonNode n, bool def = false) { try { return n == null ? def : n.GetValueKind() == JsonValueKind.True || (n.GetValueKind() == JsonValueKind.Number && (double)n != 0); } catch { return def; } }
     static string Str(JsonNode n) => n?.ToString();

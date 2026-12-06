@@ -114,6 +114,16 @@ The ⟳ button right of Move is Auto level (hold, like Move): `/api/level_ee` ->
 J1-J3 and J6 as read; refused past 120 deg of wrist turn. Checked against a
 small fake controller (moveJoint changes J4 / J5 only, release stops).
 
+The 3D view's gizmo shows move arrows and rotate rings together (W / E only
+favour one where they overlap). A selected waypoint shows its Bézier handles
+and the far handles of its two spans; handles that sat on their waypoints
+(keys added at one pose) unfold to thirds once the waypoints move apart.
+Imported STL meshes are centred and, past 2 m across (mm CAD), scaled to
+0.25 m, as in the Python app.
+
+Numbers built in-process are `JsonValue<int>` / `<float>`, which `(double)node`
+rejects: read them with `Sim.Num` (the window read every waypoint index as 0).
+
 Avalonia colours with alpha are `#AARRGGBB` (not CSS `#RRGGBBAA`).
 
 ## Testing

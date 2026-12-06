@@ -106,7 +106,7 @@ public static class ServerHost
                     if (!_sockets.IsEmpty && (Sim.I.Version != lastSent || _newClient))
                     {
                         var d = Sim.I.RobotDescription();
-                        if ((int)d["version"] != robotVer || _newClient) { robotVer = (int)d["version"]; robotDesc = d; desc = new JsonObject { ["type"] = "robot", ["robot"] = d }.ToJsonString(); }
+                        if ((int)(Sim.Num(d["version"]) ?? 0) != robotVer || _newClient) { robotVer = (int)(Sim.Num(d["version"]) ?? 0); robotDesc = d; desc = new JsonObject { ["type"] = "robot", ["robot"] = d }.ToJsonString(); }
                         frame = Sim.I.SceneFrame().ToJsonString();
                         lastSent = Sim.I.Version; _newClient = false;
                     }

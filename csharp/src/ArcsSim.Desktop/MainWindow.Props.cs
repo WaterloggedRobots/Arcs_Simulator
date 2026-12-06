@@ -90,7 +90,8 @@ public sealed partial class MainWindow
     void RenderProps(JsonObject obj)
     {
         string kind = Str(obj?["kind"]);
-        _propName.Text = kind == null ? "Nothing selected" : Str(obj["name"]) ?? kind;
+        // the name sits in the Name field (or the panel's own heading): only say when nothing is selected
+        _propName.Text = "Nothing selected"; _propName.IsVisible = kind == null;
         bool camera = obj?["camera"] is JsonObject;
         string key = $"{kind}|{Str(obj?["id"])}|{Str(obj?["index"])}|{Str(obj?["seg"])}|{camera}|{Str(obj?["space"])}|{_deg}";
         if (key != _propKey)

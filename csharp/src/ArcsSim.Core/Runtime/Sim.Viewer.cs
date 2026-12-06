@@ -81,9 +81,15 @@ public sealed partial class Sim
         int? ci = SelectedIdx;
         if (ci is int c && (SelKind == "waypoint" || SelKind == "ctrl") && c < Waypoints.Count)
         {
-            var w = Waypoints[c];
-            if (c > 0 && w.InCtrl is Vec3 inn) ctrls.Add(new JsonObject { ["i"] = c, ["which"] = "in", ["p"] = inn.ToJson(), ["anchor"] = w.Pos.ToJson(), ["sel"] = SelectedCtrl == $"{c}:in" });
-            if (c < Waypoints.Count - 1 && w.OutCtrl is Vec3 outc) ctrls.Add(new JsonObject { ["i"] = c, ["which"] = "out", ["p"] = outc.ToJson(), ["anchor"] = w.Pos.ToJson(), ["sel"] = SelectedCtrl == $"{c}:out" });
+            // the selected waypoint's handles plus the far handles of its two spans (both ends of each curve)
+            void Add(int k, string which)
+            {
+                if (k < 0 || k >= Waypoints.Count) return;
+                var w = Waypoints[k];
+                if (which == "in" && k > 0 && w.InCtrl is Vec3 inn) ctrls.Add(new JsonObject { ["i"] = k, ["which"] = "in", ["p"] = inn.ToJson(), ["anchor"] = w.Pos.ToJson(), ["sel"] = SelectedCtrl == $"{k}:in" });
+                if (which == "out" && k < Waypoints.Count - 1 && w.OutCtrl is Vec3 outc) ctrls.Add(new JsonObject { ["i"] = k, ["which"] = "out", ["p"] = outc.ToJson(), ["anchor"] = w.Pos.ToJson(), ["sel"] = SelectedCtrl == $"{k}:out" });
+            }
+            Add(c, "in"); Add(c, "out"); Add(c - 1, "out"); Add(c + 1, "in");
         }
         var objs = new JsonArray();
         foreach (var o in Objects)
@@ -95,7 +101,7 @@ public sealed partial class Sim
             {
                 ["id"] = id, ["kind"] = o["kind"]?.DeepClone(), ["name"] = o["name"]?.DeepClone(), ["p"] = P(ObjWorld(o)),
                 ["scale"] = o["scale"]?.DeepClone(), ["sel"] = SelectedObjIds.Contains(id),
-                ["mesh"] = o["mesh_path"] is JsonNode mp ? "/user_mesh?path=" + Uri.EscapeDataString(mp.ToString()) : null,
+                ["mesh"] = o["mesh_path"] is JsonNode mp ? "/user_mesh?path=" + Uri.EscapeDataString(mp.ToString()) : null, ["mesh_path"] = o["mesh_path"]?.DeepClone(),
                 ["camera"] = o["camera"] != null,
                 ["gimbal_read"] = o["kind"]?.ToString() == "gimbal" && Gimbals.Reading(id) is double[] r ? A(r) : null,
             });
@@ -144,8 +150,8 @@ public sealed partial class Sim
         if (type == "view")
         {
             // world view's orbit angles, for the page's view cube (/api/camera_state)
-            CamYaw = (double?)m["yaw"] ?? CamYaw;
-            CamPitch = (double?)m["pitch"] ?? CamPitch;
+            CamYaw = Num(m["yaw"]) ?? CamYaw;
+            CamPitch = Num(m["pitch"]) ?? CamPitch;
             return;
         }
         if (type == "pick")

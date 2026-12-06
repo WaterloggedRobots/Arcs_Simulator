@@ -275,7 +275,12 @@ public sealed partial class Sim
         Version++;
     }
 
-    public void SelectControl(int i, string which) { DeselectAll(); SelectedCtrl = $"{i}:{which}"; SelKind = "ctrl"; SelectedIdx = i; Version++; }
+    public void SelectControl(int i, string which)
+    {
+        // a neighbour's handle shown with the selected waypoint keeps that waypoint's set of handles up
+        int anchor = SelectedIdx is int c && (SelKind == "waypoint" || SelKind == "ctrl") && Math.Abs(c - i) <= 1 ? c : i;
+        DeselectAll(); SelectedCtrl = $"{i}:{which}"; SelKind = "ctrl"; SelectedIdx = anchor; Version++;
+    }
 
     // ---------------------------------------------------------------- waypoints
     public bool EditsLocked => Pb.Active || Rp.Active || Rp.Uploading;
@@ -338,11 +343,26 @@ public sealed partial class Sim
         if (idx < 0 || idx >= Waypoints.Count) return;
         var w = Waypoints[idx];
         var d = pos - w.Pos;
+        // spans whose handles sit on their waypoints (a dwell, or keys added at one pose) unfold to thirds once
+        // moved apart (waypoints.unfold_collapsed_ctrls): otherwise their handles stay hidden inside the waypoints
+        var collapsed = new List<int>();
+        for (int s = Math.Max(0, idx - 1); s <= Math.Min(Waypoints.Count - 2, idx); s++)
+        {
+            var a = Waypoints[s]; var b = Waypoints[s + 1];
+            bool outOn = a.OutCtrl is not Vec3 ao || (ao - a.Pos).Length < 1e-6, inOn = b.InCtrl is not Vec3 bi || (bi - b.Pos).Length < 1e-6;
+            if (outOn && inOn) collapsed.Add(s);
+        }
         w.Pos = pos;
         if (wxyz is Quat r) w.Wxyz = r.Normalized();
         // handles ride along with their waypoint
         if (w.OutCtrl is Vec3 o) w.OutCtrl = o + d;
         if (w.InCtrl is Vec3 n) w.InCtrl = n + d;
+        foreach (var s in collapsed)
+        {
+            var a = Waypoints[s]; var b = Waypoints[s + 1];
+            if ((b.Pos - a.Pos).Length < 1e-6) continue;
+            a.OutCtrl = a.Pos + (b.Pos - a.Pos) / 3.0; b.InCtrl = a.Pos + (b.Pos - a.Pos) * (2.0 / 3.0);
+        }
         if (q != null) { w.Q = MathX.Copy(q); w.QDirty = false; }
         else
         {
@@ -430,5 +450,20 @@ public sealed partial class Sim
     public bool Undo() { if (_undo.Count == 0 || EditsLocked) return false; _redo.Add(Snapshot()); Restore(_undo[^1]); _undo.RemoveAt(_undo.Count - 1); return true; }
     public bool Redo() { if (_redo.Count == 0 || EditsLocked) return false; _undo.Add(Snapshot()); Restore(_redo[^1]); _redo.RemoveAt(_redo.Count - 1); return true; }
 
-    public static double[] Arr(JsonNode n) => n is JsonArray a ? a.Select(x => x == null ? 0.0 : (double)x).ToArray() : null;
+    public static double[] Arr(JsonNode n) => n is JsonArray a ? a.Select(x => Num(x) ?? 0.0).ToArray() : null;
+
+    /// <summary>A number from any JsonNode: parsed JSON, or a value built in-process from an int / float / long
+    /// (`(double)node` throws for those, which read every in-process int as 0 in the desktop window).</summary>
+    public static double? Num(JsonNode n)
+    {
+        if (n is not JsonValue v) return null;
+        if (v.TryGetValue<double>(out var d)) return d;
+        if (v.TryGetValue<int>(out var i)) return i;
+        if (v.TryGetValue<long>(out var l)) return l;
+        if (v.TryGetValue<float>(out var f)) return f;
+        if (v.TryGetValue<decimal>(out var m)) return (double)m;
+        if (v.TryGetValue<short>(out var sh)) return sh;
+        if (v.TryGetValue<System.Text.Json.JsonElement>(out var e) && e.ValueKind == System.Text.Json.JsonValueKind.Number) return e.GetDouble();
+        return double.TryParse(v.ToString(), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var p) ? p : null;
+    }
 }

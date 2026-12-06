@@ -35,6 +35,7 @@ public sealed class RenderScene
 /// </summary>
 public static class SceneBuilder
 {
+    static double N(JsonNode n) => ArcsSim.Runtime.Sim.Num(n) ?? 0;
     public static readonly MeshData Sphere = Shapes.Sphere(), SmallSphere = Shapes.Sphere(10, 7), Box = Shapes.Box(),
         Cyl = Shapes.Cylinder(), Cone = Shapes.Cylinder(16, 0), Octa = Shapes.Octahedron();
 
@@ -48,11 +49,11 @@ public static class SceneBuilder
     public static Matrix4x4 PoseM(JsonNode p)
     {
         if (p is not JsonArray a || a.Count < 7) return Matrix4x4.Identity;
-        var q = new Quaternion((float)(double)a[4], (float)(double)a[5], (float)(double)a[6], (float)(double)a[3]);
-        return Matrix4x4.CreateFromQuaternion(Quaternion.Normalize(q)) * Matrix4x4.CreateTranslation((float)(double)a[0], (float)(double)a[1], (float)(double)a[2]);
+        var q = new Quaternion((float)N(a[4]), (float)N(a[5]), (float)N(a[6]), (float)N(a[3]));
+        return Matrix4x4.CreateFromQuaternion(Quaternion.Normalize(q)) * Matrix4x4.CreateTranslation((float)N(a[0]), (float)N(a[1]), (float)N(a[2]));
     }
 
-    static Vector3 V3(JsonNode n) => n is JsonArray a && a.Count >= 3 ? new Vector3((float)(double)a[0], (float)(double)a[1], (float)(double)a[2]) : Vector3.Zero;
+    static Vector3 V3(JsonNode n) => n is JsonArray a && a.Count >= 3 ? new Vector3((float)N(a[0]), (float)N(a[1]), (float)N(a[2])) : Vector3.Zero;
 
     // ------------------------------------------------------------------ robot description
     public sealed class LinkVisual { public string Link; public MeshData Mesh; public Matrix4x4 Origin; public Vector4 Rgba; }
@@ -71,12 +72,12 @@ public static class SceneBuilder
                 var rel = url.StartsWith(pre) ? url[pre.Length..] : url;
                 var path = System.IO.Path.Combine(AppPaths.RobotDescriptionDir, rel.Replace('/', System.IO.Path.DirectorySeparatorChar));
                 var sc = v["scale"] as JsonArray;
-                var scale = sc != null && sc.Count >= 3 ? Matrix4x4.CreateScale((float)(double)sc[0], (float)(double)sc[1], (float)(double)sc[2]) : Matrix4x4.Identity;
+                var scale = sc != null && sc.Count >= 3 ? Matrix4x4.CreateScale((float)N(sc[0]), (float)N(sc[1]), (float)N(sc[2])) : Matrix4x4.Identity;
                 var rgba = v["rgba"] as JsonArray;
                 var lv = new LinkVisual
                 {
                     Link = l["name"]?.ToString(), Origin = scale * PoseM(v["origin"]),
-                    Rgba = rgba != null && rgba.Count >= 3 ? new Vector4((float)(double)rgba[0], (float)(double)rgba[1], (float)(double)rgba[2], 1) : Vector4.One,
+                    Rgba = rgba != null && rgba.Count >= 3 ? new Vector4((float)N(rgba[0]), (float)N(rgba[1]), (float)N(rgba[2]), 1) : Vector4.One,
                 };
                 Interlocked.Increment(ref rm.Loading);
                 MeshLoader.Load(path).ContinueWith(t =>
@@ -113,16 +114,16 @@ public static class SceneBuilder
             var m = PoseM(w["p"]); var st = w["status"]?.ToString();
             bool sel = w["sel"] is JsonNode sn && (bool)sn;
             long col = sel ? 0xffd34d : st == "fail" ? 0xd24a4a : st == "too_fast" ? 0xe39a3b : 0xf0f0f0;
-            var id = "wp:" + (int)w["i"];
+            var id = "wp:" + (int)N(w["i"]);
             Add(s, Sphere, Matrix4x4.CreateScale(0.02f) * m, Hex(col), id);
             Arrow(s, m, Vector3.UnitZ, 0.06f, Hex(0x50a0ff), id);
             Arrow(s, m, Vector3.UnitX, 0.04f, Hex(0xd24a4a), id);
-            s.Names[id] = "Waypoint #" + (int)w["i"];
+            s.Names[id] = "Waypoint #" + (int)N(w["i"]);
         }
         // path curves
         foreach (var p in (f["paths"] as JsonArray ?? new()).OfType<JsonObject>())
         {
-            var pts = (p["pts"] as JsonArray)?.Select(x => (float)(double)x).ToArray() ?? Array.Empty<float>();
+            var pts = (p["pts"] as JsonArray)?.Select(x => (float)N(x)).ToArray() ?? Array.Empty<float>();
             var seg = new List<float>();
             for (int i = 0; i + 5 < pts.Length; i += 3) seg.AddRange(new[] { pts[i], pts[i + 1], pts[i + 2], pts[i + 3], pts[i + 4], pts[i + 5] });
             s.Lines.Add(new LineBatch { Pts = seg.ToArray(), Color = Css(p["color"]?.ToString()) });
@@ -130,19 +131,19 @@ public static class SceneBuilder
         // sample dots
         foreach (var d in (f["dots"] as JsonArray ?? new()).OfType<JsonArray>())
         {
-            var id = $"sample:{(int)d[0]}:{(int)d[1]}";
-            var m = Matrix4x4.CreateScale(0.006f) * Matrix4x4.CreateTranslation((float)(double)d[2], (float)(double)d[3], (float)(double)d[4]);
-            Add(s, SmallSphere, m, Hex((int)d[5] == 1 ? 0xffd34d : 0xbfc5cc), id);
-            s.Names[id] = $"Sample s{(int)d[0]}.{(int)d[1]}";
+            var id = $"sample:{(int)N(d[0])}:{(int)N(d[1])}";
+            var m = Matrix4x4.CreateScale(0.006f) * Matrix4x4.CreateTranslation((float)N(d[2]), (float)N(d[3]), (float)N(d[4]));
+            Add(s, SmallSphere, m, Hex((int)N(d[5]) == 1 ? 0xffd34d : 0xbfc5cc), id);
+            s.Names[id] = $"Sample s{(int)N(d[0])}.{(int)N(d[1])}";
         }
         // bezier handles
         foreach (var c in (f["ctrls"] as JsonArray ?? new()).OfType<JsonObject>())
         {
             var p = V3(c["p"]); var a = V3(c["anchor"]);
             bool sel = c["sel"] is JsonNode sn && (bool)sn;
-            var id = $"ctrl:{(int)c["i"]}:{c["which"]}";
-            Add(s, Sphere, Matrix4x4.CreateScale(0.012f) * Matrix4x4.CreateTranslation(p), Hex(sel ? 0xffd34d : 0xc080ff), id);
-            s.Lines.Add(new LineBatch { Pts = Dashed(a, p, 0.01f, 0.008f), Color = Hex(0xc080ff) });
+            var id = $"ctrl:{(int)N(c["i"])}:{c["which"]}";
+            Add(s, Sphere, Matrix4x4.CreateScale(0.018f) * Matrix4x4.CreateTranslation(p), Hex(sel ? 0xffd34d : 0xd08cff), id);
+            s.Lines.Add(new LineBatch { Pts = Dashed(a, p, 0.012f, 0.008f), Color = Hex(0xe0b0ff) });
             s.Names[id] = c["which"]?.ToString() == "in" ? "In handle" : "Out handle";
         }
         // scene objects
@@ -192,7 +193,7 @@ public static class SceneBuilder
         s.Names[id] = o["name"]?.ToString() ?? id;
         var m = PoseM(o["p"]);
         var sc = o["scale"] as JsonArray;
-        var scale = sc != null && sc.Count >= 3 ? Matrix4x4.CreateScale((float)(double)sc[0], (float)(double)sc[1], (float)(double)sc[2]) : Matrix4x4.Identity;
+        var scale = sc != null && sc.Count >= 3 ? Matrix4x4.CreateScale((float)N(sc[0]), (float)N(sc[1]), (float)N(sc[2])) : Matrix4x4.Identity;
         var world = scale * m;
         bool sel = o["sel"] is JsonNode sn && (bool)sn;
         var col = Hex(sel ? 0xffd34d : 0x9fb3c8, 0.9f);
@@ -218,10 +219,10 @@ public static class SceneBuilder
         }
         if (o["camera"] is JsonNode cn && (bool)cn)
         {
-            // a camera looks along its -z, y up
+            // a camera looks along its -z, y up; the frustum is drawn 7x the old 8 cm (too small to see)
             Vector3[] f = { new(0, 0, 0), new(-0.04f, -0.03f, -0.08f), new(0, 0, 0), new(0.04f, -0.03f, -0.08f), new(0, 0, 0), new(0.04f, 0.03f, -0.08f), new(0, 0, 0), new(-0.04f, 0.03f, -0.08f),
                 new(-0.04f, -0.03f, -0.08f), new(0.04f, -0.03f, -0.08f), new(0.04f, -0.03f, -0.08f), new(0.04f, 0.03f, -0.08f), new(0.04f, 0.03f, -0.08f), new(-0.04f, 0.03f, -0.08f), new(-0.04f, 0.03f, -0.08f), new(-0.04f, -0.03f, -0.08f) };
-            s.Lines.Add(new LineBatch { Pts = f.SelectMany(p => { var w = Vector3.Transform(p, world); return new[] { w.X, w.Y, w.Z }; }).ToArray(), Color = Hex(0x66d9ef) });
+            s.Lines.Add(new LineBatch { Pts = f.SelectMany(p => { var w = Vector3.Transform(p * 7f, world); return new[] { w.X, w.Y, w.Z }; }).ToArray(), Color = Hex(0x66d9ef) });
         }
     }
 

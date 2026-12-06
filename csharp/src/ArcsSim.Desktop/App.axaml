@@ -75,13 +75,15 @@
 
     <!-- hierarchy tabs -->
     <Style Selector="Button.htab">
-      <Setter Property="FontSize" Value="9.5" /><Setter Property="FontWeight" Value="SemiBold" /><Setter Property="Padding" Value="6,3,6,4" />
-      <Setter Property="CornerRadius" Value="5,5,0,0" /><Setter Property="Foreground" Value="#9a9aa3" /><Setter Property="Margin" Value="0,0,1,0" />
-      <Setter Property="HorizontalAlignment" Value="Stretch" /><Setter Property="HorizontalContentAlignment" Value="Center" /><Setter Property="MinHeight" Value="0" />
+      <Setter Property="FontSize" Value="9.5" /><Setter Property="FontWeight" Value="SemiBold" /><Setter Property="Padding" Value="10,5,10,5" />
+      <Setter Property="CornerRadius" Value="7,7,0,0" /><Setter Property="Foreground" Value="#8a8a93" />
+      <Setter Property="HorizontalAlignment" Value="Stretch" /><Setter Property="VerticalAlignment" Value="Bottom" /><Setter Property="HorizontalContentAlignment" Value="Center" /><Setter Property="MinHeight" Value="0" />
     </Style>
-    <Style Selector="Button.htab /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="#22232a" /><Setter Property="BorderBrush" Value="#111" /><Setter Property="BorderThickness" Value="1,1,1,0" /></Style>
-    <Style Selector="Button.htab.on /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="#2a3140" /></Style>
-    <Style Selector="Button.htab.on"><Setter Property="Foreground" Value="#e8e8ee" /></Style>
+    <!-- folder-style tabs: they overlap (negative margins, ZIndex in code); the open one is the panel's colour and covers the bar's bottom line -->
+    <Style Selector="Button.htab /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="#1f2025" /><Setter Property="BorderBrush" Value="#3a3b42" /><Setter Property="BorderThickness" Value="1,1,1,0" /></Style>
+    <Style Selector="Button.htab:pointerover /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="#25262c" /><Setter Property="BorderBrush" Value="#45464e" /></Style>
+    <Style Selector="Button.htab.on /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="#2a2b31" /><Setter Property="BorderBrush" Value="#55565e" /></Style>
+    <Style Selector="Button.htab.on"><Setter Property="Foreground" Value="#e8e8ee" /><Setter Property="Padding" Value="10,7,10,6" /></Style>
 
     <!-- inputs -->
     <Style Selector="TextBox">
