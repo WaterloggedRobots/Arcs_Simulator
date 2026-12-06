@@ -40,7 +40,7 @@ if errorlevel 1 goto :fail
 echo.
 echo [2/3] Publishing the app to %OUT% ...
 if exist "%OUT%" rmdir /s /q "%OUT%"
-dotnet publish "%~dp0src\ArcsSim.App\ArcsSim.App.csproj" -c Release -r win-x64 --self-contained true -o "%OUT%"
+dotnet publish "%~dp0src\ArcsSim.Desktop\ArcsSim.Desktop.csproj" -c Release -r win-x64 --self-contained true -o "%OUT%"
 if errorlevel 1 goto :fail
 
 echo.

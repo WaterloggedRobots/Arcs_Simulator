@@ -1,0 +1,512 @@
+using System.Text.Json.Nodes;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
+using Avalonia.Input;
+using Avalonia.Layout;
+using Avalonia.Media;
+using static ArcsSim.Desktop.Backend;
+
+namespace ArcsSim.Desktop;
+
+/// <summary>Left column: hierarchy (Objects / Waypoints / Bookmarks / Tracked Points) and the action panel.</summary>
+public sealed partial class MainWindow
+{
+    TextBlock _docTitle;
+    readonly Dictionary<string, Button> _htabs = new();
+    readonly Dictionary<string, Control> _hsecs = new();
+    StackPanel _objList, _wpList, _poseList, _pathList, _trackList;
+    TextBlock _objCount, _wpCount, _poseCount, _pathCount, _trackCount;
+    Button _moveBtn, _bakeBtn, _clearBakeBtn, _simBtn, _previewBtn, _uploadBtn, _runBtn, _clearUpBtn, _simToggle, _simStop, _realStop, _addSimBtn, _addRealBtn;
+    TextBlock _bakeHint, _statusLine;
+    TextBox _repeat, _delay;
+    Button _infBtn;
+
+    Control BuildLeftColumn()
+    {
+        var col = new DockPanel { Background = BgB };
+        var side = BuildSidebar();
+        DockPanel.SetDock(side, Dock.Bottom);
+        col.Children.Add(side);
+        col.Children.Add(BuildHierarchy());
+        return new Border { BorderBrush = LineB, BorderThickness = new Thickness(0, 0, 1, 0), Child = col };
+    }
+
+    Control BuildHierarchy()
+    {
+        _docTitle = new TextBlock { Text = "Path editor", FontSize = 15, FontWeight = FontWeight.SemiBold, Foreground = TextB, Margin = new Thickness(10, 10, 10, 8) };
+        ToolTip.SetTip(_docTitle, "Double-click to rename");
+        _docTitle.DoubleTapped += async (_, _) =>
+        {
+            var name = await Dialogs.Dialogs.Prompt(this, "Rename", "Name of this path document:", _docTitle.Text);
+            if (!string.IsNullOrWhiteSpace(name)) { await Locked(s => s.Session["title"] = name.Trim()); _docTitle.Text = name.Trim(); }
+        };
+        var titleBar = new Border { Background = PanelB, BorderBrush = Br("#4a4b54"), BorderThickness = new Thickness(0, 1, 0, 0), Child = _docTitle };
+
+        var tabs = new UniformGrid { Rows = 1, Margin = new Thickness(4, 4, 4, 0) };
+        foreach (var (id, label) in new[] { ("objects", "Objects"), ("waypoints", "Waypoints"), ("saved", "Bookmarks"), ("tracked", "Tracked Points") })
+        {
+            var b = Btn(label, "htab");
+            b.Click += (_, _) => ShowTab(id);
+            _htabs[id] = b; tabs.Children.Add(b);
+        }
+        var tabBar = new Border { Background = Br("#16171c"), BorderBrush = LineB, BorderThickness = new Thickness(0, 0, 0, 1), Child = tabs };
+
+        Control Section(string id, params Control[] parts)
+        {
+            var d = new DockPanel();
+            foreach (var p in parts.Take(parts.Length - 1)) { DockPanel.SetDock(p, Dock.Top); d.Children.Add(p); }
+            d.Children.Add(parts[^1]);
+            _hsecs[id] = d; return d;
+        }
+        ScrollViewer List(out StackPanel sp) { sp = new StackPanel(); return new ScrollViewer { Content = sp, Background = Br("#121318") }; }
+
+        // Objects
+        _objCount = T("(0)", 12, MutedB);
+        var addObj = Btn("+", "tiny");
+        addObj.Click += (_, _) => AddMenu().Open(addObj);
+        var objHead = Head("Objects", _objCount, EyeBtn("obj"), addObj);
+        var objSec = Section("objects", objHead, List(out _objList));
+
+        // Waypoints
+        _wpCount = T("(0)", 12, MutedB);
+        _addRealBtn = Btn("+", "tiny real"); ToolTip.SetTip(_addRealBtn, "Add waypoint on real robot (E)");
+        _addRealBtn.Click += async (_, _) => await AddWaypoint("real");
+        _addSimBtn = Btn("+", "tiny sim"); ToolTip.SetTip(_addSimBtn, "Add waypoint from the Sim Arm Cursor (R)");
+        _addSimBtn.Click += async (_, _) => await AddWaypoint("sim");
+        var wpSec = Section("waypoints", Head("Waypoints", _wpCount, EyeBtn("wp"), _addRealBtn, _addSimBtn), List(out _wpList));
+
+        // Bookmarks: saved points + saved paths
+        _poseCount = T("(0)", 12, MutedB); _pathCount = T("(0)", 12, MutedB);
+        var pReal = Btn("+", "tiny real"); ToolTip.SetTip(pReal, "Add saved point at the Real Arm Cursor");
+        pReal.Click += async (_, _) => { await Call("/api/sim_poses", new JsonObject { ["act"] = "add", ["source"] = "real" }); await PollStatus(); };
+        var pSim = Btn("+", "tiny sim"); ToolTip.SetTip(pSim, "Add saved point at the Sim Arm Cursor");
+        pSim.Click += async (_, _) => { await Call("/api/sim_poses", new JsonObject { ["act"] = "add", ["source"] = "sim" }); await PollStatus(); };
+        var pathAdd = Btn("+", "tiny"); ToolTip.SetTip(pathAdd, "Save current timeline as a path");
+        pathAdd.Click += async (_, _) =>
+        {
+            var name = await Dialogs.Dialogs.Prompt(this, "Save path", "Name of the saved path:", "");
+            if (name == null) return;
+            var r = await Call("/api/saved_paths", new JsonObject { ["act"] = "add", ["name"] = string.IsNullOrWhiteSpace(name) ? null : name });
+            if (!B(r["ok"])) await Dialogs.Dialogs.Info(this, "Save path", Str(r["error"]) ?? "Could not save the path.");
+            await PollStatus();
+        };
+        var poses = List(out _poseList); var paths = List(out _pathList);
+        var bm = new Grid { RowDefinitions = new RowDefinitions("Auto,*,Auto,*") };
+        var ph = Head("Saved Points", _poseCount, EyeBtn("pose"), pReal, pSim); var pth = Head("Saved Paths", _pathCount, pathAdd);
+        Grid.SetRow(poses, 1); Grid.SetRow(pth, 2); Grid.SetRow(paths, 3);
+        bm.Children.Add(ph); bm.Children.Add(poses); bm.Children.Add(pth); bm.Children.Add(paths);
+        _hsecs["saved"] = bm;
+
+        // Tracked points
+        _trackCount = T("(0)", 12, MutedB);
+        var trSec = Section("tracked", Head("Tracked Points", _trackCount, EyeBtn("track")), List(out _trackList));
+
+        var body = new Panel { Children = { objSec, wpSec, bm, trSec } };
+        var d = new DockPanel { Background = Br("#121318") };
+        DockPanel.SetDock(titleBar, Dock.Top); DockPanel.SetDock(tabBar, Dock.Top);
+        d.Children.Add(titleBar); d.Children.Add(tabBar); d.Children.Add(body);
+        ShowTab("objects");
+        return d;
+    }
+
+    Control Head(string title, TextBlock count, params Control[] buttons)
+    {
+        var btns = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, HorizontalAlignment = HorizontalAlignment.Right };
+        foreach (var b in buttons) btns.Children.Add(b);
+        var dp = new DockPanel { Children = { DockRight(btns), new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Children = { T(title, 12.5, TextB, FontWeight.SemiBold), count } } } };
+        return new Border { Background = PanelB, BorderBrush = LineB, BorderThickness = new Thickness(0, 0, 0, 1), Padding = new Thickness(10, 6), Child = dp };
+    }
+
+    readonly Dictionary<string, bool> _listVis = new();
+    Button EyeBtn(string kind)
+    {
+        var b = Btn("👁", "tiny");
+        ToolTip.SetTip(b, "Show / hide in the 3D view");
+        b.Click += async (_, _) =>
+        {
+            bool on = !_listVis.GetValueOrDefault(kind, true);
+            _listVis[kind] = on;
+            b.Opacity = on ? 1 : 0.45;
+            if (kind == "pose") await Call("/api/pose_markers", new JsonObject { ["on"] = on });
+            else if (kind == "wp") await Call("/api/view_samples", new JsonObject { ["viewer"] = on });
+            else await Call("/api/list_vis", new JsonObject { ["kind"] = kind, ["on"] = on });
+        };
+        return b;
+    }
+
+    void ShowTab(string id)
+    {
+        foreach (var (k, b) in _htabs) b.Classes.Set("on", k == id);
+        foreach (var (k, s) in _hsecs) s.IsVisible = k == id;
+    }
+
+    ContextMenu AddMenu()
+    {
+        var m = new ContextMenu();
+        foreach (var (label, kind) in new[] { ("Empty", "empty"), ("Sphere", "sphere"), ("Cube", "cube"), ("Camera", "camera"), ("Gimbal", "gimbal"), ("Import object", "import") })
+        {
+            var it = new MenuItem { Header = label };
+            it.Click += async (_, _) => await AddObject(kind);
+            m.Items.Add(it);
+        }
+        return m;
+    }
+
+    // ------------------------------------------------------------------ hierarchy rows
+    Border Row(string label, bool selected, Action<KeyModifiers> click, int indent = 0, IBrush fg = null, Control right = null, Action rightClick = null, Action dbl = null, IBrush dot = null)
+    {
+        var left = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Margin = new Thickness(indent * 14, 0, 0, 0) };
+        if (dot != null) left.Children.Add(new Border { Width = 8, Height = 8, CornerRadius = new CornerRadius(4), Background = dot, VerticalAlignment = VerticalAlignment.Center });
+        left.Children.Add(new TextBlock { Text = label, FontSize = 12.5, Foreground = fg ?? (selected ? Br("#e8e8ee") : Br("#b0b0b8")), TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center });
+        var dp = new DockPanel();
+        if (right != null) { DockPanel.SetDock(right, Dock.Right); dp.Children.Add(right); }
+        dp.Children.Add(left);
+        var b = new Border { Padding = new Thickness(10, 6), Child = dp, Cursor = new Cursor(StandardCursorType.Hand) };
+        b.PointerPressed += (_, e) =>
+        {
+            var pt = e.GetCurrentPoint(b);
+            if (pt.Properties.IsRightButtonPressed) { rightClick?.Invoke(); return; }
+            if (e.ClickCount == 2 && dbl != null) { dbl(); return; }
+            click?.Invoke(e.KeyModifiers);
+        };
+        b.Tag = selected;
+        return b;
+    }
+
+    static void Stripe(StackPanel list)
+    {
+        int i = 0;
+        foreach (var c in list.Children.OfType<Border>())
+            c.Background = c.Tag is true ? Br("#2a3140") : i++ % 2 == 0 ? Br("#16171c") : Br("#1c1d22");
+    }
+
+    static string Mode(KeyModifiers m) => m.HasFlag(KeyModifiers.Control) || m.HasFlag(KeyModifiers.Meta) ? "add" : m.HasFlag(KeyModifiers.Shift) ? "range" : "replace";
+
+    Button RowEye(string kind, string id, bool on)
+    {
+        var b = new Button { Content = "👁", FontSize = 11, Padding = new Thickness(2, 0), Background = Brushes.Transparent, Opacity = on ? 0.9 : 0.3, MinHeight = 0, Height = 18 };
+        b.Click += async (_, _) => { await Call("/api/vis", new JsonObject { ["kind"] = kind, ["id"] = id, ["on"] = !on }); await PollStatus(); };
+        return b;
+    }
+
+    string _hierSig;
+    void RenderHierarchy(JsonObject st)
+    {
+        var objs = (st["scene_objects"] as JsonArray ?? new()).OfType<JsonObject>().ToList();
+        var obj = st["object"] as JsonObject;
+        string selKind = Str(obj?["kind"]);
+        var selObjs = (st["selected_obj_ids"] as JsonArray ?? new()).Select(Str).ToHashSet();
+        var selWps = (st["selected_wp_idxs"] as JsonArray ?? new()).Select(n => (int)D(n)).ToHashSet();
+        if (selKind == "waypoint" && obj?["index"] != null) selWps.Add((int)D(obj["index"]));
+        var selPoses = (st["selected_pose_ids"] as JsonArray ?? new()).Select(Str).ToHashSet();
+        var kfs = (st["keyframes"] as JsonArray ?? new()).OfType<JsonObject>().ToList();
+        var poses = (st["sim_poses"] as JsonArray ?? new()).OfType<JsonObject>().ToList();
+        var paths = (st["saved_paths"] as JsonArray ?? new()).OfType<JsonObject>().ToList();
+        var tracked = (st["tracked_points"] as JsonArray ?? new()).OfType<JsonObject>().ToList();
+        bool connected = B((st["real"] as JsonObject)?["connected"]);
+        var itemVis = st["item_vis"] as JsonObject ?? new();
+        var sig = string.Join("|", selKind, string.Join(",", selObjs), string.Join(",", selWps), string.Join(",", selPoses), connected, Str(st["selected_path_id"]),
+            string.Join(",", objs.Select(o => $"{o["id"]}:{o["name"]}:{o["parent_id"]}:{o["kind"]}")), string.Join(",", kfs.Select(k => $"{k["t"]}:{k["status"]}")),
+            string.Join(",", poses.Select(p => $"{p["id"]}:{p["name"]}")), string.Join(",", paths.Select(p => $"{p["id"]}:{p["name"]}")), tracked.Count, itemVis.ToJsonString());
+        if (sig == _hierSig) return;
+        _hierSig = sig;
+
+        // ---- objects: the arm, its cursors, then scene objects as a tree
+        _objList.Children.Clear();
+        _objList.Children.Add(Row("Aubo Arm", selKind == "bot", _ => Select("sim_bot"), right: null));
+        _objList.Children.Add(Row("Sim Arm Cursor", selKind == "sim", _ => Select("sim"), dot: Br("#3aadc4")));
+        AddChildren(objs, "sim", 1, selObjs, itemVis);
+        if (connected) _objList.Children.Add(Row("Real Arm Cursor", selKind == "real", _ => Select("real"), dot: Br("#e39a3c")));
+        AddChildren(objs, null, 0, selObjs, itemVis);
+        Stripe(_objList);
+        _objCount.Text = $"({objs.Count})";
+
+        // ---- waypoints
+        _wpList.Children.Clear();
+        foreach (var k in kfs)
+        {
+            int i = (int)D(k["index"]);
+            var st2 = Str(k["status"]);
+            IBrush dot = st2 == "ok" ? Br("#6ee08a") : st2 == "fail" ? Br("#e25b5b") : st2 == "too_fast" ? Br("#f08a3a") : Br("#f2f2f2");
+            var name = $"#{i}  {D(k["t"]):0.00}s";
+            if (Str(k["clip_name"]) is string cn) name += "  · " + cn;
+            _wpList.Children.Add(Row(name, selWps.Contains(i), m => SelectWaypoint(i, Mode(m)), dot: dot,
+                rightClick: () => WaypointMenu(i)));
+        }
+        Stripe(_wpList);
+        _wpCount.Text = $"({kfs.Count})";
+
+        // ---- saved points / paths
+        _poseList.Children.Clear();
+        foreach (var p in poses)
+        {
+            var id = Str(p["id"]);
+            var go = Btn("Go", "tiny sim"); go.Width = 34; ToolTip.SetTip(go, "Move the sim arm here");
+            go.Click += async (_, _) => { await Call("/api/point_go", new JsonObject { ["id"] = id, ["target"] = "sim" }); await PollStatus(); };
+            _poseList.Children.Add(Row(Str(p["name"]) ?? id, selPoses.Contains(id), m => SelectPose(id, Mode(m)), fg: Br(id == "home" ? "#b0b0b8" : "#f4a0c8"), right: go,
+                rightClick: id == "home" ? null : () => PoseMenu(p)));
+        }
+        Stripe(_poseList);
+        _poseCount.Text = $"({poses.Count})";
+        _pathList.Children.Clear();
+        foreach (var p in paths)
+        {
+            var id = Str(p["id"]);
+            var place = Btn("Place", "tiny sim"); place.Width = 46; ToolTip.SetTip(place, "Place this path on the timeline at the playhead");
+            place.Click += async (_, _) => await PlacePath(id);
+            _pathList.Children.Add(Row(Str(p["name"]) ?? id, Str(st["selected_path_id"]) == id,
+                m => { _ = Call("/api/saved_paths", new JsonObject { ["act"] = "select", ["id"] = id }); }, right: place, rightClick: () => PathMenu(p)));
+        }
+        Stripe(_pathList);
+        _pathCount.Text = $"({paths.Count})";
+
+        // ---- tracked points (camera scripts' targets)
+        _trackList.Children.Clear();
+        foreach (var t in tracked)
+        {
+            var pos = Arr(t["pos"]) ?? new double[3];
+            _trackList.Children.Add(Row($"{(B(t["primary"]) ? "Primary target" : "Target")} · {Str(t["camera"])}  ({pos[0]:0.000}, {pos[1]:0.000}, {pos[2]:0.000})", false, null, fg: Br(B(t["primary"]) ? "#ff4d6d" : "#ff9db0")));
+        }
+        Stripe(_trackList);
+        _trackCount.Text = $"({tracked.Count})";
+    }
+
+    void AddChildren(List<JsonObject> objs, string parent, int indent, HashSet<string> sel, JsonObject itemVis)
+    {
+        foreach (var o in objs.Where(o =>
+        {
+            var p = Str(o["parent_id"]);
+            if (parent == null) return string.IsNullOrEmpty(p) || (p != "sim" && p != "sim_cursor" && !objs.Any(x => Str(x["id"]) == p.Split('#')[0]));
+            return p == parent || (parent == "sim" && p == "sim_cursor") || p?.Split('#')[0] == parent;
+        }))
+        {
+            var id = Str(o["id"]);
+            bool vis = itemVis[$"obj:{id}"] is not JsonNode v || v.GetValueKind() != System.Text.Json.JsonValueKind.False;
+            var label = (indent > 0 ? "↳ " : "") + (Str(o["name"]) ?? id) + (o["camera"] != null && Str(o["kind"]) != "gimbal" ? "  📷" : "");
+            _objList.Children.Add(Row(label, sel.Contains(id), m => Select(id, Mode(m)), indent, right: RowEye("obj", id, vis),
+                rightClick: () => ObjectMenu(o, objs), dbl: async () => await RenameObject(o)));
+            if (indent < 6) AddChildren(objs, id, indent + 1, sel, itemVis);
+        }
+    }
+
+    async void Select(string id, string mode = "replace")
+    {
+        await Call("/api/select_object", new JsonObject { ["id"] = id, ["mode"] = mode });
+        _sceneDirty = true; await PollStatus();
+    }
+
+    async void SelectWaypoint(int i, string mode)
+    {
+        await Call("/api/select_waypoint", new JsonObject { ["index"] = i, ["mode"] = mode });
+        _sceneDirty = true; await PollStatus();
+    }
+
+    async void SelectPose(string id, string mode)
+    {
+        await Call("/api/select_pose", new JsonObject { ["id"] = id, ["mode"] = mode });
+        _sceneDirty = true; await PollStatus();
+    }
+
+    // ------------------------------------------------------------------ context menus
+    void Popup(Control at, params (string label, Action act)[] items)
+    {
+        var m = new ContextMenu { Placement = PlacementMode.Pointer };
+        foreach (var (label, act) in items) { var it = new MenuItem { Header = label }; it.Click += (_, _) => act(); m.Items.Add(it); }
+        m.Open(at);
+    }
+
+    void ObjectMenu(JsonObject o, List<JsonObject> objs)
+    {
+        var id = Str(o["id"]);
+        var items = new List<(string, Action)>
+        {
+            ("Rename…", async () => await RenameObject(o)),
+            (o["camera"] == null ? "Add camera" : "Remove camera", async () =>
+            {
+                if (o["camera"] == null) await Call("/api/add_camera_component", new JsonObject { ["id"] = id });
+                else await Call("/api/object_props", new JsonObject { ["id"] = id, ["remove_camera"] = true });
+                await PollStatus();
+            }),
+            ("Parent to Sim Arm Cursor", async () => { await Call("/api/reparent", new JsonObject { ["id"] = id, ["parent_id"] = "sim" }); await PollStatus(); }),
+            ("Unparent", async () => { await Call("/api/reparent", new JsonObject { ["id"] = id, ["parent_id"] = null }); await PollStatus(); }),
+        };
+        foreach (var other in objs.Where(x => Str(x["id"]) != id))
+        {
+            var pid = Str(other["id"]);
+            items.Add(("Parent to " + Str(other["name"]), async () => { await Call("/api/reparent", new JsonObject { ["id"] = id, ["parent_id"] = pid }); await PollStatus(); }));
+        }
+        items.Add(("Delete", async () => { await Call("/api/select_object", new JsonObject { ["id"] = id }); await Call("/api/delete_selected"); await PollStatus(); }));
+        Popup(_objList, items.ToArray());
+    }
+
+    async Task RenameObject(JsonObject o)
+    {
+        var name = await Dialogs.Dialogs.Prompt(this, "Rename", "Object name:", Str(o["name"]));
+        if (string.IsNullOrWhiteSpace(name)) return;
+        await Call("/api/object_props", new JsonObject { ["id"] = Str(o["id"]), ["name"] = name.Trim() });
+        await PollStatus();
+    }
+
+    void WaypointMenu(int i) => Popup(_wpList,
+        ("Go to (playhead)", async () =>
+        {
+            var t = (_status["keyframes"] as JsonArray)?.OfType<JsonObject>().FirstOrDefault(k => (int)D(k["index"]) == i)?["t"];
+            if (t != null) await Call("/api/playhead", new JsonObject { ["t"] = D(t) });
+        }),
+        ("Copy", async () => await Call("/api/copy", new JsonObject { ["keyframes"] = new JsonArray(i) })),
+        ("Cut", async () => { await Call("/api/cut", new JsonObject { ["keyframes"] = new JsonArray(i) }); await PollStatus(); }),
+        ("Delete", async () => { await Call("/api/delete_keyframes", new JsonObject { ["indices"] = new JsonArray(i) }); await PollStatus(); }));
+
+    void PoseMenu(JsonObject p)
+    {
+        var id = Str(p["id"]);
+        Popup(_poseList,
+            ("Move real arm here (hold)…", async () => await Dialogs.Dialogs.Info(this, "Saved point", "Select the point and hold Move in the panel below to drive the real arm there.")),
+            ("Rename…", async () =>
+            {
+                var n = await Dialogs.Dialogs.Prompt(this, "Rename", "Saved point name:", Str(p["name"]));
+                if (!string.IsNullOrWhiteSpace(n)) { await Call("/api/sim_poses", new JsonObject { ["act"] = "rename", ["id"] = id, ["name"] = n.Trim() }); await PollStatus(); }
+            }),
+            ("Delete", async () =>
+            {
+                if (await Dialogs.Dialogs.Confirm(this, "Remove pose?", $"Remove \"{Str(p["name"])}\" from the list?"))
+                { await Call("/api/sim_poses", new JsonObject { ["act"] = "delete", ["id"] = id }); await PollStatus(); }
+            }));
+    }
+
+    void PathMenu(JsonObject p)
+    {
+        var id = Str(p["id"]);
+        Popup(_pathList,
+            ("Place at playhead", async () => await PlacePath(id)),
+            ("Rename…", async () =>
+            {
+                var n = await Dialogs.Dialogs.Prompt(this, "Rename", "Saved path name:", Str(p["name"]));
+                if (!string.IsNullOrWhiteSpace(n)) { await Call("/api/saved_paths", new JsonObject { ["act"] = "rename", ["id"] = id, ["name"] = n.Trim() }); await PollStatus(); }
+            }),
+            ("Delete", async () => { await Call("/api/saved_paths", new JsonObject { ["act"] = "delete", ["id"] = id }); await PollStatus(); }));
+    }
+
+    async Task PlacePath(string id)
+    {
+        var r = await Call("/api/saved_paths", new JsonObject { ["act"] = "place", ["id"] = id, ["t"] = _tl.Playhead });
+        if (B(r["needs_confirm"]) && await Dialogs.Dialogs.Confirm(this, "Place path", "Waypoints already sit in that range. Place the path anyway?"))
+            r = await Call("/api/saved_paths", new JsonObject { ["act"] = "place", ["id"] = id, ["t"] = _tl.Playhead, ["confirm"] = true });
+        await PollStatus();
+    }
+
+    // ------------------------------------------------------------------ action panel
+    Control BuildSidebar()
+    {
+        var sp = new StackPanel { Spacing = 0, Margin = new Thickness(16, 10, 16, 8) };
+
+        sp.Children.Add(new TextBlock { Text = "Move Robot to Pose:", Classes = { "field" } });
+        _moveBtn = Btn("Move", "act stop"); _moveBtn.IsEnabled = false;
+        ToolTip.SetTip(_moveBtn, "Hold to move the real arm to the Sim Arm Cursor's pose");
+        HoldButton(_moveBtn, () => Call("/api/move_hold", new JsonObject { ["mode"] = "fk" }));
+        var snap = Btn("⟳", "act outline"); snap.Width = 36; ToolTip.SetTip(snap, "Snap the sim arm to the real arm");
+        snap.Click += async (_, _) => { await Call("/api/snap_sim_to_real"); await PollStatus(); };
+        sp.Children.Add(new DockPanel { Margin = new Thickness(0, 0, 0, 22), Children = { DockRight(snap, new Thickness(8, 0, 0, 0)), _moveBtn } });
+
+        sp.Children.Add(new TextBlock { Text = "Bake Movement Path", Classes = { "field" } });
+        _bakeBtn = Btn("Bake path (Ctrl+B)", "act outline");
+        _bakeBtn.Click += async (_, _) => await DoBake();
+        _clearBakeBtn = Btn("🗑", "act outline-orange"); _clearBakeBtn.Width = 64; ToolTip.SetTip(_clearBakeBtn, "Clear bake");
+        _clearBakeBtn.Click += async (_, _) => { await Call("/api/clear_bake"); await PollStatus(); };
+        sp.Children.Add(new DockPanel { Children = { DockRight(_clearBakeBtn, new Thickness(8, 0, 0, 0)), _bakeBtn } });
+        _bakeHint = new TextBlock { FontSize = 11, Foreground = Br("#9a9aa3"), Margin = new Thickness(0, 6, 0, 0), TextWrapping = TextWrapping.Wrap };
+        _statusLine = new TextBlock { FontSize = 11, Foreground = Br("#e39a3c"), Margin = new Thickness(0, 4, 0, 14), TextWrapping = TextWrapping.Wrap };
+        sp.Children.Add(_bakeHint); sp.Children.Add(_statusLine);
+
+        _simBtn = Btn("Simulate", "act play"); _simBtn.Click += async (_, _) => await Simulate();
+        _previewBtn = Btn("Preview", "act real"); _previewBtn.Click += async (_, _) => await Upload(true);
+        ToolTip.SetTip(_previewBtn, "Upload a preview of the path: the whole path at the Preview speed, without its pauses");
+        _uploadBtn = Btn("Upload", "act real"); _uploadBtn.Click += async (_, _) => await Upload(false);
+        _runBtn = Btn("Move", "act real");
+        _runBtn.AddHandler(PointerPressedEvent, async (_, e) =>
+        {
+            if (!_runBtn.IsEnabled) return;
+            if (_runIsRun) { await Call("/api/real/start"); await PollStatus(); return; }
+            _holdingRun = true;
+            await Call("/api/move_hold", new JsonObject { ["path_start"] = true, ["mode"] = "fk" });
+        }, Avalonia.Interactivity.RoutingStrategies.Tunnel);
+        _runBtn.AddHandler(PointerReleasedEvent, async (_, _) => { if (_holdingRun) { _holdingRun = false; await Call("/api/move_release"); } }, Avalonia.Interactivity.RoutingStrategies.Tunnel);
+        _clearUpBtn = Btn("Clear", "act stop"); ToolTip.SetTip(_clearUpBtn, "Clear the uploaded path: empties the robot's path buffer and cancels the upload");
+        _clearUpBtn.Click += async (_, _) => { await Call("/api/real/stop"); await PollStatus(); };
+        _simToggle = Btn("❚❚ Pause", "act play"); _simToggle.Click += async (_, _) => { await Call("/api/sim/pause"); await PollStatus(); };
+        _simStop = Btn("Stop", "act stop"); _simStop.Click += async (_, _) => { await Call("/api/halt"); await PollStatus(); };
+        _realStop = Btn("Stop", "act stop"); _realStop.Click += async (_, _) => { await Call("/api/halt"); await PollStatus(); };
+        _playRow = new Grid { ColumnDefinitions = new ColumnDefinitions("*,8,*,8,*") };
+        sp.Children.Add(_playRow);
+
+        _repeat = new TextBox { Text = "0", Width = 52, Classes = { "big" } };
+        _infBtn = Btn("∞", "tiny sim"); _infBtn.Width = 28; _infBtn.Height = 28; ToolTip.SetTip(_infBtn, "Infinite");
+        _infBtn.Click += (_, _) => _repeat.Text = _repeat.Text == "-1" ? "0" : "-1";
+        _delay = new TextBox { Text = "0", Width = 56, Classes = { "big" } };
+        sp.Children.Add(new StackPanel
+        {
+            Orientation = Orientation.Horizontal, Spacing = 6, Margin = new Thickness(0, 14, 0, 0),
+            Children = { T("Repeat", 13, Br("#c8c8cf")), _repeat, _infBtn, new Border { Width = 18 }, T("Delay", 13, Br("#c8c8cf")), _delay, T("s", 11, Br("#8a8a92")) },
+        });
+        sp.Children.Add(new TextBlock { Text = "v_beta10.06 · C# native", FontSize = 11, Foreground = Br("#8a8a93"), Margin = new Thickness(-6, 22, 0, 0) });
+        return new Border { Background = PanelB, Child = sp };
+    }
+    Grid _playRow; bool _runIsRun, _holdingRun;
+
+    void HoldButton(Button b, Func<Task> start)
+    {
+        bool holding = false;
+        b.AddHandler(PointerPressedEvent, async (_, _) => { if (!b.IsEnabled) return; holding = true; await start(); }, Avalonia.Interactivity.RoutingStrategies.Tunnel);
+        b.AddHandler(PointerReleasedEvent, async (_, _) => { if (!holding) return; holding = false; await Call("/api/move_release"); }, Avalonia.Interactivity.RoutingStrategies.Tunnel);
+        b.AddHandler(PointerCaptureLostEvent, async (_, _) => { if (!holding) return; holding = false; await Call("/api/move_release"); });
+    }
+
+    void SetPlayRow(params Button[] buttons)
+    {
+        if (_playRow.Children.Count == buttons.Length && _playRow.Children.Cast<Control>().SequenceEqual(buttons)) return;
+        _playRow.Children.Clear();
+        _playRow.ColumnDefinitions = new ColumnDefinitions(string.Join(",8,", buttons.Select(b => b == _runBtn && buttons.Length == 2 ? "2*" : "*")));
+        for (int i = 0; i < buttons.Length; i++) { Grid.SetColumn(buttons[i], i * 2); _playRow.Children.Add(buttons[i]); }
+    }
+
+    void SyncPlayButtons(JsonObject st)
+    {
+        var sim = st["sim"] as JsonObject ?? new(); var real = st["real"] as JsonObject ?? new();
+        bool simRun = B(sim["active"]), realRun = B(real["active"]), playing = simRun || realRun;
+        bool uploading = B(real["uploading"]), uploaded = B(real["uploaded"]) && !uploading;
+        bool atStart = B(real["at_start"]), connected = B(real["connected"]);
+        bool runnable = B(st["runnable"]), simRunnable = B(st["sim_runnable"]);
+        bool baking = B((st["bake"] as JsonObject)?["baking"]) || _bakeWaiting;
+        if (simRun && !realRun) SetPlayRow(_simToggle, _simStop);
+        else if (realRun) SetPlayRow(_realStop);
+        else if (uploaded) SetPlayRow(_runBtn, _clearUpBtn);
+        else SetPlayRow(_simBtn, _previewBtn, _uploadBtn);
+        _simToggle.Content = B(sim["paused"]) ? "▶ Resume" : "❚❚ Pause";
+        _simBtn.IsEnabled = simRunnable && !playing && !baking;
+        _uploadBtn.Content = uploading ? "Uploading…" : "Upload";
+        _uploadBtn.IsEnabled = !uploading && !playing && runnable && !baking && connected;
+        _previewBtn.IsEnabled = _uploadBtn.IsEnabled;
+        _runIsRun = atStart;
+        _runBtn.Content = atStart ? "Run" : "Move";
+        _runBtn.IsEnabled = !baking && connected && (!atStart || runnable);
+        ToolTip.SetTip(_runBtn, atStart ? "Run the uploaded path" : "Hold to move the real arm to the path's start");
+        _bakeBtn.IsEnabled = !baking && !playing && !B(real["locked"]);
+        _bakeBtn.Content = baking ? "Baking…" : "Bake path (Ctrl+B)";
+        _moveBtn.IsEnabled = connected && !playing;
+        _addRealBtn.IsEnabled = connected && !playing;
+        _addSimBtn.IsEnabled = !playing;
+    }
+
+    void UpdateBakeHint(JsonObject st)
+    {
+        var bk = st["bake"] as JsonObject ?? new();
+        if (_bakeWaiting) return;
+        _bakeHint.Text = $"IK {D(bk["ik_pts"]):0}/{D(bk["ik_total"]):0} hops {D(bk["speed_ok"]):0}/{D(bk["speed_total"]):0}" +
+            (B(bk["runnable"]) ? $" · {D(bk["path_distance"]):0.000} m" : "");
+        var note = Str(st["out_of_span_note"]);
+        var real = st["real"] as JsonObject ?? new();
+        var phase = Str(real["phase"]);
+        _statusLine.Text = !string.IsNullOrEmpty(note) ? note : !string.IsNullOrEmpty(phase) && (B(real["uploading"]) || B(real["active"])) ? phase : "";
+    }
+}

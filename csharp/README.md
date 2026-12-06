@@ -1,9 +1,12 @@
 # AUBO ARCS Simulator, C# edition
 
 A C# (.NET 8) rewrite of the sandbox, ported from branch `is7-cursor-accel-fixes`
-(iS7 model, per-model joint limits). It runs as a Windows desktop app; the page
-is the same `index.html` as the Python app, so the design is unchanged. OpenCV
-camera scripts and gimbal drivers stay Python and run in child processes.
+(iS7 model, per-model joint limits). On branch `c-sharp-avalonia` it runs as a
+native Windows desktop app: the panels are Avalonia UI laid out like the
+original page (menus, hierarchy, sidebar, Object Properties, timeline, speed
+graph), and the 3D view is drawn with OpenGL through Silk.NET (ANGLE on
+Windows). No browser or WebView2 is involved. OpenCV camera scripts and gimbal
+drivers stay Python and run in child processes.
 
 This is a first phase: the core workflow (waypoints, bake, Simulate, upload
 and run on the arm, scene objects, cameras, files) is ported. See
@@ -22,13 +25,16 @@ Double-click `csharp\build.bat`. It:
 
 `build.bat --no-pause` skips the final pause (for scripts / CI).
 
-The app needs the WebView2 runtime (part of Windows 10/11 with Edge). Without
-it the app opens the page in the default browser instead.
+The app needs nothing else installed: Avalonia, Skia and ANGLE (OpenGL ES on
+Direct3D) ship in the publish folder.
 
 ## Run
 
-- `dist\ArcsSimulator\ArcsSimulator.exe`: desktop app (server in-process on a
-  free local port, page in a WebView2 window, native Open / Save dialogs).
+- `dist\ArcsSimulator\ArcsSimulator.exe`: desktop app. The core runs
+  in-process: the window calls the same handlers as the `/api/...` routes
+  directly (`Routes.Call`), no HTTP. Options: `--web` also starts the web server
+  on a free port (View > Open web page shows the old page), `--trace` prints
+  Avalonia warnings to the console.
 - `ArcsSim.Server.exe [--port=5000]`: headless server; open
   http://127.0.0.1:5000 in a browser.
 - From source: `dotnet run --project src/ArcsSim.Server`.
@@ -46,7 +52,7 @@ app's, so both can open each other's work.
 |---|---|
 | `src/ArcsSim.Core` | Everything except the web layer: maths, URDF + FK / IK (`Robot/Kinematics.cs`), the ARCS RPC client (`Robot/ArcsRpcClient.cs`, `RobotArcs.cs`; talks the controller's JSON-RPC wire protocol directly, no `pyaubo_sdk`), path bake / timing (`Runtime/Sim.Bake.cs`), Simulate and real runs (`Sim.Play.cs`), scene objects, cameras, files, gimbals, the Python host (`Python/PyHost.cs`). |
 | `src/ArcsSim.Server` | ASP.NET Core minimal API with the same `/api/...` routes as `webui.py` (`Routes.cs`), the threads (`ServerHost.cs`), and `wwwroot/` (the page, i18n, and the three.js 3D view `viewer.html` / `viewer.js` that replaces Viser). Routes not ported answer `{ok: false, not_ported: true}`. |
-| `src/ArcsSim.App` | WinForms + WebView2 window (`ArcsSimulator.exe`) hosting the server. |
+| `src/ArcsSim.Desktop` | Avalonia window (`ArcsSimulator.exe`): `MainWindow*.cs` (layout, hierarchy, sidebar, properties, menus / actions), `Controls/` (timeline, speed graph, view cube), `Viewer/` (OpenGL viewport, orbit camera, gizmo, scene builder from `Sim.SceneFrame()`, Collada / STL loaders), `Dialogs/` (confirm / prompt, Preferences, Console). The WinForms + WebView2 `ArcsSim.App` of branch `C-Sharp` is gone here. |
 | `python/` | `script_host.py` (runs one camera script or gimbal driver per process), `webcam_proc.py`, `aubo_login_blob.py`, `requirements.txt`. |
 
 ## Threads (same shape as the Python app)
@@ -59,6 +65,7 @@ app's, so both can open each other's work.
 | Path upload | upload thread | `path-upload`: resample, `pathBufferAppend`, wait valid |
 | Gimbal (10 Hz) | `gimbal` | `gimbal`: all gimbal I/O, requests queued |
 | Autosave | `_autosave_loop` | `autosave`: every 60 s and ~2 s after an edit |
+| UI | Flask requests from the page | Avalonia UI thread; every backend call runs on a worker (`Backend.Call` -> `Routes.Call` under `Sim.Lock`) so a bake never freezes the window. Status polled every 250 ms, clock every 50 ms; the 3D scene is rebuilt from `Sim.SceneFrame()` when `Sim.Version` changes (16 ms pump, `Monitor.TryEnter`), gizmo drags go through one coalescing worker to `Sim.ViewerInput` |
 | Camera scripts / webcams / gimbal drivers | threads / processes | one Python process each (`script_host.py`, `webcam_proc.py`), read by a C# thread per process |
 
 Python bridge: commands go to the process as JSON lines on stdin; replies come
@@ -88,9 +95,20 @@ linear, dense IK, CineRobo import, Mirror, Auto level, Preview upload; saved
 path GIF previews; Sony live view; FBX import; game controller; the Steam Deck
 edition. The page shows these controls but the server answers "not ported".
 
+Native window, not yet: camera panes with the live image, Path Window,
+gimbal frame editing on the timeline, Look At panel, Real Time Motion and
+Controller / Language preferences, clip bars and saved-path hover previews,
+the measure tool's drag. The rest of the window matches the page.
+
 ## Testing
 
 Built and checked on Linux (the Windows app cross-built with
 `EnableWindowsTargeting`): waypoints, bake, Simulate, upload / run against a
 fake ARCS controller, page and 3D view in headless Chromium. Not yet run on
 Windows hardware.
+
+Native window on Linux: run under `Xvfb :99` with Mesa (`DISPLAY=:99 dotnet
+bin/Release/net8.0/ArcsSimulator.dll`), drive it with `xdotool`, screenshot
+with `import -window root`. Avalonia refuses llvmpipe by default; the app sets
+`GlxRendererBlacklist` empty so software GL works. `dotnet publish -r win-x64`
+cross-builds from Linux (ANGLE `av_libglesv2.dll` included).

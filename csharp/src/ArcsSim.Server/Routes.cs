@@ -36,14 +36,36 @@ public static class Routes
     static double[] Arr(JsonNode n) => Sim.Arr(n);
 
     /// <summary>POST route run under the state lock (the Python app's before_request arms.LOCK).</summary>
-    static void Post(WebApplication app, string path, Func<JsonObject, JsonNode> fn) =>
+    static void Post(WebApplication app, string path, Func<JsonObject, JsonNode> fn)
+    {
+        Local[path] = b => fn(b ?? new JsonObject());
         app.MapPost(path, async (HttpRequest r) => { var b = await Body(r); lock (S.Lock) return Json(fn(b)); });
-    static void Get(WebApplication app, string path, Func<HttpRequest, JsonNode> fn) =>
+    }
+    static void Get(WebApplication app, string path, Func<HttpRequest, JsonNode> fn)
+    {
+        Local[path] = _ => fn(null);
         app.MapGet(path, (HttpRequest r) => { lock (S.Lock) return Json(fn(r)); });
+    }
     static void Both(WebApplication app, string path, Func<JsonObject, bool, JsonNode> fn)
     {
+        Local[path] = b => fn(b ?? new JsonObject(), b != null);
         app.MapPost(path, async (HttpRequest r) => { var b = await Body(r); lock (S.Lock) return Json(fn(b, true)); });
         app.MapGet(path, () => { lock (S.Lock) return Json(fn(new JsonObject(), false)); });
+    }
+
+    /// <summary>
+    /// The same routes, callable in-process (the native desktop app): path -> handler.
+    /// A null body is a GET; anything else a POST. Filled by <see cref="Map"/>.
+    /// </summary>
+    public static readonly Dictionary<string, Func<JsonObject, JsonNode>> Local = new();
+
+    /// <summary>Run a route in-process under the state lock, as a web request would.</summary>
+    public static JsonObject Call(string path, JsonObject body = null)
+    {
+        if (!Local.TryGetValue(path, out var fn))
+            return new JsonObject { ["ok"] = false, ["error"] = $"{path} is not in the C# edition yet", ["not_ported"] = true };
+        try { lock (S.Lock) return fn(body) as JsonObject ?? new JsonObject { ["ok"] = true }; }
+        catch (Exception e) { Log.Error(path, e); return new JsonObject { ["ok"] = false, ["error"] = e.Message }; }
     }
 
     public static readonly JsonArray Languages = new(

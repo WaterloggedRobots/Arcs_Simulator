@@ -1,0 +1,282 @@
+using System.Numerics;
+using System.Text.Json.Nodes;
+
+namespace ArcsSim.Desktop.Viewer;
+
+public sealed class DrawItem
+{
+    public MeshData Mesh;
+    public Matrix4x4 Model;
+    public Vector4 Color;
+    public bool Lit = true;
+    public bool NoDepthWrite;
+    public string Pick;
+}
+
+public sealed class LineBatch
+{
+    public float[] Pts;          // x y z per vertex, GL_LINES pairs
+    public Vector4 Color;
+}
+
+/// <summary>What the 3D view draws: built from a scene frame (Sim.SceneFrame) on the UI thread, read by the render thread.</summary>
+public sealed class RenderScene
+{
+    public readonly List<DrawItem> Opaque = new(), Transparent = new();
+    public readonly List<LineBatch> Lines = new();
+    public JsonObject Gizmo;            // what the transform handle sits on (frame["gizmo"])
+    public JsonObject Frame;
+    public readonly Dictionary<string, string> Names = new();   // pick id -> hover name
+}
+
+/// <summary>
+/// Turns a scene frame into draw lists, the same layers and colours as the three.js view
+/// (wwwroot/viewer.js) of the web edition.
+/// </summary>
+public static class SceneBuilder
+{
+    public static readonly MeshData Sphere = Shapes.Sphere(), SmallSphere = Shapes.Sphere(10, 7), Box = Shapes.Box(),
+        Cyl = Shapes.Cylinder(), Cone = Shapes.Cylinder(16, 0), Octa = Shapes.Octahedron();
+
+    public static Vector4 Hex(long c, float a = 1) => new(((c >> 16) & 255) / 255f, ((c >> 8) & 255) / 255f, (c & 255) / 255f, a);
+    public static Vector4 Css(string s, float a = 1)
+    {
+        if (string.IsNullOrEmpty(s) || s[0] != '#') return Hex(0x9a9a9a, a);
+        return Hex(Convert.ToUInt32(s[1..], 16), a);
+    }
+
+    public static Matrix4x4 PoseM(JsonNode p)
+    {
+        if (p is not JsonArray a || a.Count < 7) return Matrix4x4.Identity;
+        var q = new Quaternion((float)(double)a[4], (float)(double)a[5], (float)(double)a[6], (float)(double)a[3]);
+        return Matrix4x4.CreateFromQuaternion(Quaternion.Normalize(q)) * Matrix4x4.CreateTranslation((float)(double)a[0], (float)(double)a[1], (float)(double)a[2]);
+    }
+
+    static Vector3 V3(JsonNode n) => n is JsonArray a && a.Count >= 3 ? new Vector3((float)(double)a[0], (float)(double)a[1], (float)(double)a[2]) : Vector3.Zero;
+
+    // ------------------------------------------------------------------ robot description
+    public sealed class LinkVisual { public string Link; public MeshData Mesh; public Matrix4x4 Origin; public Vector4 Rgba; }
+    public sealed class RobotModel { public int Version; public List<LinkVisual> Visuals = new(); public int Loading; }
+
+    /// <summary>Start loading the robot's meshes; visuals fill in as they arrive.</summary>
+    public static RobotModel LoadRobot(JsonObject desc, Action changed)
+    {
+        var rm = new RobotModel { Version = (int?)desc["version"] ?? 0 };
+        foreach (var l in (desc["links"] as JsonArray ?? new JsonArray()).OfType<JsonObject>())
+            foreach (var v in (l["visuals"] as JsonArray ?? new JsonArray()).OfType<JsonObject>())
+            {
+                var url = v["url"]?.ToString();
+                if (url == null) continue;
+                const string pre = "/robot_meshes/";
+                var rel = url.StartsWith(pre) ? url[pre.Length..] : url;
+                var path = System.IO.Path.Combine(AppPaths.RobotDescriptionDir, rel.Replace('/', System.IO.Path.DirectorySeparatorChar));
+                var sc = v["scale"] as JsonArray;
+                var scale = sc != null && sc.Count >= 3 ? Matrix4x4.CreateScale((float)(double)sc[0], (float)(double)sc[1], (float)(double)sc[2]) : Matrix4x4.Identity;
+                var rgba = v["rgba"] as JsonArray;
+                var lv = new LinkVisual
+                {
+                    Link = l["name"]?.ToString(), Origin = scale * PoseM(v["origin"]),
+                    Rgba = rgba != null && rgba.Count >= 3 ? new Vector4((float)(double)rgba[0], (float)(double)rgba[1], (float)(double)rgba[2], 1) : Vector4.One,
+                };
+                Interlocked.Increment(ref rm.Loading);
+                MeshLoader.Load(path).ContinueWith(t =>
+                {
+                    lv.Mesh = t.Status == TaskStatus.RanToCompletion ? t.Result : null;
+                    lock (rm.Visuals) rm.Visuals.Add(lv);
+                    Interlocked.Decrement(ref rm.Loading);
+                    changed?.Invoke();
+                });
+            }
+        return rm;
+    }
+
+    // ------------------------------------------------------------------ scene
+    public static RenderScene Build(JsonObject f, RobotModel robot, Func<string, MeshData> userMesh)
+    {
+        var s = new RenderScene { Frame = f, Gizmo = f["gizmo"] as JsonObject };
+        if (robot != null)
+        {
+            List<LinkVisual> vis; lock (robot.Visuals) vis = robot.Visuals.ToList();
+            AddRobot(s, vis, f["sim"] as JsonObject, Hex(0x5a96e6, 0.6f), "bot");
+            if (f["real"] is JsonObject real) AddRobot(s, vis, real, null, "real");
+        }
+        s.Names["bot"] = "Aubo Arm"; s.Names["sim"] = "Sim Arm Cursor"; s.Names["real"] = "Real Arm Cursor";
+
+        // cursors
+        bool simSel = f["sim_cursor_sel"] is JsonNode ss && (bool)ss;
+        AddCursor(s, PoseM(f["sim_cursor"]), simSel ? 0xffd34d : 0x50c8ff, 0x50c8ff, "sim");
+        if (f["real_cursor"] != null) AddCursor(s, PoseM(f["real_cursor"]), 0xffb450, 0xffb450, "real");
+
+        // waypoints
+        foreach (var w in (f["waypoints"] as JsonArray ?? new()).OfType<JsonObject>())
+        {
+            var m = PoseM(w["p"]); var st = w["status"]?.ToString();
+            bool sel = w["sel"] is JsonNode sn && (bool)sn;
+            long col = sel ? 0xffd34d : st == "fail" ? 0xd24a4a : st == "too_fast" ? 0xe39a3b : 0xf0f0f0;
+            var id = "wp:" + (int)w["i"];
+            Add(s, Sphere, Matrix4x4.CreateScale(0.02f) * m, Hex(col), id);
+            Arrow(s, m, Vector3.UnitZ, 0.06f, Hex(0x50a0ff), id);
+            Arrow(s, m, Vector3.UnitX, 0.04f, Hex(0xd24a4a), id);
+            s.Names[id] = "Waypoint #" + (int)w["i"];
+        }
+        // path curves
+        foreach (var p in (f["paths"] as JsonArray ?? new()).OfType<JsonObject>())
+        {
+            var pts = (p["pts"] as JsonArray)?.Select(x => (float)(double)x).ToArray() ?? Array.Empty<float>();
+            var seg = new List<float>();
+            for (int i = 0; i + 5 < pts.Length; i += 3) seg.AddRange(new[] { pts[i], pts[i + 1], pts[i + 2], pts[i + 3], pts[i + 4], pts[i + 5] });
+            s.Lines.Add(new LineBatch { Pts = seg.ToArray(), Color = Css(p["color"]?.ToString()) });
+        }
+        // sample dots
+        foreach (var d in (f["dots"] as JsonArray ?? new()).OfType<JsonArray>())
+        {
+            var id = $"sample:{(int)d[0]}:{(int)d[1]}";
+            var m = Matrix4x4.CreateScale(0.006f) * Matrix4x4.CreateTranslation((float)(double)d[2], (float)(double)d[3], (float)(double)d[4]);
+            Add(s, SmallSphere, m, Hex((int)d[5] == 1 ? 0xffd34d : 0xbfc5cc), id);
+            s.Names[id] = $"Sample s{(int)d[0]}.{(int)d[1]}";
+        }
+        // bezier handles
+        foreach (var c in (f["ctrls"] as JsonArray ?? new()).OfType<JsonObject>())
+        {
+            var p = V3(c["p"]); var a = V3(c["anchor"]);
+            bool sel = c["sel"] is JsonNode sn && (bool)sn;
+            var id = $"ctrl:{(int)c["i"]}:{c["which"]}";
+            Add(s, Sphere, Matrix4x4.CreateScale(0.012f) * Matrix4x4.CreateTranslation(p), Hex(sel ? 0xffd34d : 0xc080ff), id);
+            s.Lines.Add(new LineBatch { Pts = Dashed(a, p, 0.01f, 0.008f), Color = Hex(0xc080ff) });
+            s.Names[id] = c["which"]?.ToString() == "in" ? "In handle" : "Out handle";
+        }
+        // scene objects
+        foreach (var o in (f["objects"] as JsonArray ?? new()).OfType<JsonObject>()) AddObject(s, o, userMesh);
+        // saved points
+        foreach (var p in (f["poses"] as JsonArray ?? new()).OfType<JsonObject>())
+        {
+            if (p["p"] == null) continue;
+            var id = "pose:" + p["id"];
+            bool sel = p["sel"] is JsonNode sn && (bool)sn;
+            Add(s, Octa, Matrix4x4.CreateScale(0.015f) * Matrix4x4.CreateTranslation(V3(p["p"])), Hex(sel ? 0xffd34d : 0x8fd18f), id);
+            s.Names[id] = p["name"]?.ToString() ?? "Saved point";
+        }
+        // measure line, tracked points
+        if (f["measure"] is JsonObject me && me["a"] != null)
+            s.Lines.Add(new LineBatch { Pts = Seg(V3(me["a"]), V3(me["b"])), Color = Hex(0xffd34d) });
+        foreach (var t in (f["tracked"] as JsonArray ?? new()).OfType<JsonObject>())
+        {
+            bool prim = t["primary"] is JsonNode pn && (bool)pn;
+            s.Transparent.Add(new DrawItem { Mesh = SmallSphere, Model = Matrix4x4.CreateScale(prim ? 0.018f : 0.012f) * Matrix4x4.CreateTranslation(V3(t["pos"])), Color = Hex(prim ? 0xff4d6d : 0xff9db0), Lit = false });
+        }
+        return s;
+    }
+
+    static void AddRobot(RenderScene s, List<LinkVisual> vis, JsonObject poses, Vector4? tint, string pick)
+    {
+        if (poses == null) return;
+        foreach (var v in vis)
+        {
+            if (v.Mesh == null || v.Link == null || poses[v.Link] is not JsonArray lp) continue;
+            var col = tint ?? (v.Rgba.X >= 0.999f && v.Rgba.Y >= 0.999f && v.Rgba.Z >= 0.999f ? Hex(0xd8d8d8) : v.Rgba);
+            var item = new DrawItem { Mesh = v.Mesh, Model = v.Origin * PoseM(lp), Color = col, Pick = pick, NoDepthWrite = tint != null };
+            (col.W < 1 ? s.Transparent : s.Opaque).Add(item);
+        }
+    }
+
+    static void AddCursor(RenderScene s, Matrix4x4 m, long ball, long arrow, string pick)
+    {
+        Add(s, Sphere, Matrix4x4.CreateScale(0.03f) * m, Hex(ball, 0.85f), pick);
+        Arrow(s, m, Vector3.UnitZ, 0.07f, Hex(arrow), pick);
+        Arrow(s, m, Vector3.UnitX, 0.05f, Hex(0xd24a4a), pick);
+    }
+
+    static void AddObject(RenderScene s, JsonObject o, Func<string, MeshData> userMesh)
+    {
+        var id = "obj:" + o["id"];
+        s.Names[id] = o["name"]?.ToString() ?? id;
+        var m = PoseM(o["p"]);
+        var sc = o["scale"] as JsonArray;
+        var scale = sc != null && sc.Count >= 3 ? Matrix4x4.CreateScale((float)(double)sc[0], (float)(double)sc[1], (float)(double)sc[2]) : Matrix4x4.Identity;
+        var world = scale * m;
+        bool sel = o["sel"] is JsonNode sn && (bool)sn;
+        var col = Hex(sel ? 0xffd34d : 0x9fb3c8, 0.9f);
+        switch (o["kind"]?.ToString())
+        {
+            case "cube": Add(s, Box, Matrix4x4.CreateScale(0.1f) * world, col, id); break;
+            case "sphere": Add(s, Sphere, Matrix4x4.CreateScale(0.05f) * world, col, id); break;
+            case "cylinder": Add(s, Cyl, Matrix4x4.CreateScale(0.05f, 0.05f, 0.1f) * Matrix4x4.CreateTranslation(0, 0, -0.05f) * world, col, id); break;
+            case "gimbal":
+                Add(s, Box, Matrix4x4.CreateScale(0.035f, 0.035f, 0.16f) * Matrix4x4.CreateTranslation(0, 0, 0.08f) * world, Hex(sel ? 0xffd34d : 0x555a60), id);
+                Add(s, Box, Matrix4x4.CreateScale(0.07f, 0.05f, 0.05f) * Matrix4x4.CreateTranslation(0.03f, 0, 0.19f) * world, Hex(0x303438), id);
+                break;
+            case "mesh":
+                var mesh = userMesh(o["mesh_path"]?.ToString());
+                if (mesh != null) Add(s, mesh, world, Hex(sel ? 0xffd34d : 0x9fb3c8, 0.95f), id);
+                else Axes(s, world, 0.08f);
+                break;
+            default:
+                Axes(s, world, 0.08f);
+                // an invisible ball so an Empty can be clicked
+                s.Transparent.Add(new DrawItem { Mesh = SmallSphere, Model = Matrix4x4.CreateScale(0.015f) * world, Color = Hex(sel ? 0xffd34d : 0x9fb3c8, sel ? 0.9f : 0.35f), Pick = id, Lit = false });
+                break;
+        }
+        if (o["camera"] is JsonNode cn && (bool)cn)
+        {
+            // a camera looks along its -z, y up
+            Vector3[] f = { new(0, 0, 0), new(-0.04f, -0.03f, -0.08f), new(0, 0, 0), new(0.04f, -0.03f, -0.08f), new(0, 0, 0), new(0.04f, 0.03f, -0.08f), new(0, 0, 0), new(-0.04f, 0.03f, -0.08f),
+                new(-0.04f, -0.03f, -0.08f), new(0.04f, -0.03f, -0.08f), new(0.04f, -0.03f, -0.08f), new(0.04f, 0.03f, -0.08f), new(0.04f, 0.03f, -0.08f), new(-0.04f, 0.03f, -0.08f), new(-0.04f, 0.03f, -0.08f), new(-0.04f, -0.03f, -0.08f) };
+            s.Lines.Add(new LineBatch { Pts = f.SelectMany(p => { var w = Vector3.Transform(p, world); return new[] { w.X, w.Y, w.Z }; }).ToArray(), Color = Hex(0x66d9ef) });
+        }
+    }
+
+    public static void Axes(RenderScene s, Matrix4x4 m, float len)
+    {
+        var o = Vector3.Transform(Vector3.Zero, m);
+        s.Lines.Add(new LineBatch { Pts = Seg(o, Vector3.Transform(Vector3.UnitX * len, m)), Color = Hex(0xff5050) });
+        s.Lines.Add(new LineBatch { Pts = Seg(o, Vector3.Transform(Vector3.UnitY * len, m)), Color = Hex(0x50e050) });
+        s.Lines.Add(new LineBatch { Pts = Seg(o, Vector3.Transform(Vector3.UnitZ * len, m)), Color = Hex(0x5090ff) });
+    }
+
+    static void Add(RenderScene s, MeshData mesh, Matrix4x4 m, Vector4 col, string pick)
+    {
+        var it = new DrawItem { Mesh = mesh, Model = m, Color = col, Pick = pick };
+        (col.W < 1 ? s.Transparent : s.Opaque).Add(it);
+    }
+
+    /// <summary>An arrow (ArrowHelper): shaft + cone, length len along a local axis of m.</summary>
+    public static void Arrow(RenderScene s, Matrix4x4 m, Vector3 axis, float len, Vector4 col, string pick, bool lit = true)
+    {
+        foreach (var it in ArrowItems(m, axis, len, col, pick, lit)) (col.W < 1 ? s.Transparent : s.Opaque).Add(it);
+    }
+
+    public static IEnumerable<DrawItem> ArrowItems(Matrix4x4 m, Vector3 axis, float len, Vector4 col, string pick, bool lit = true, float shaftR = 0)
+    {
+        var rot = AlignZ(axis);
+        float head = len * 0.3f, hw = len * 0.09f, r = shaftR > 0 ? shaftR : Math.Max(0.0012f, len * 0.025f);
+        yield return new DrawItem { Mesh = Cyl, Model = Matrix4x4.CreateScale(r, r, len - head) * rot * m, Color = col, Pick = pick, Lit = lit };
+        yield return new DrawItem { Mesh = Cone, Model = Matrix4x4.CreateScale(hw, hw, head) * Matrix4x4.CreateTranslation(0, 0, len - head) * rot * m, Color = col, Pick = pick, Lit = lit };
+    }
+
+    /// <summary>Rotation taking +z to the given axis.</summary>
+    public static Matrix4x4 AlignZ(Vector3 axis)
+    {
+        axis = Vector3.Normalize(axis);
+        var d = Vector3.Dot(Vector3.UnitZ, axis);
+        if (d > 0.9999f) return Matrix4x4.Identity;
+        if (d < -0.9999f) return Matrix4x4.CreateRotationX(MathF.PI);
+        var ax = Vector3.Normalize(Vector3.Cross(Vector3.UnitZ, axis));
+        return Matrix4x4.CreateFromAxisAngle(ax, MathF.Acos(d));
+    }
+
+    public static float[] Seg(Vector3 a, Vector3 b) => new[] { a.X, a.Y, a.Z, b.X, b.Y, b.Z };
+
+    static float[] Dashed(Vector3 a, Vector3 b, float dash, float gap)
+    {
+        var d = b - a; float len = d.Length();
+        if (len < 1e-6f) return Array.Empty<float>();
+        d /= len;
+        var o = new List<float>();
+        for (float t = 0; t < len; t += dash + gap)
+        {
+            var p0 = a + d * t; var p1 = a + d * Math.Min(len, t + dash);
+            o.AddRange(new[] { p0.X, p0.Y, p0.Z, p1.X, p1.Y, p1.Z });
+        }
+        return o.ToArray();
+    }
+}

@@ -1,0 +1,459 @@
+using System.Numerics;
+using System.Text.Json.Nodes;
+using Avalonia;
+using Avalonia.Input;
+using Avalonia.OpenGL;
+using Avalonia.OpenGL.Controls;
+using Avalonia.Threading;
+using Silk.NET.OpenGL;
+
+namespace ArcsSim.Desktop.Viewer;
+
+/// <summary>
+/// The native 3D view (replaces Viser / the three.js page): an OpenGL viewport in the
+/// Avalonia window, drawn with Silk.NET. Scene content comes from <see cref="RenderScene"/>
+/// (built from Sim.SceneFrame on the UI thread); picks and gizmo drags go back through the events.
+/// Mouse: left drag orbits, right / middle drag pans, wheel zooms, click picks; W / E switch the
+/// gizmo between move and rotate.
+/// </summary>
+public sealed class Viewport3D : OpenGlControlBase
+{
+    public readonly OrbitCamera Camera = new();
+    volatile RenderScene _scene;
+    public RenderScene Scene { get => _scene; set { _scene = value; SyncGizmo(); RequestNextFrameRendering(); } }
+
+    public event Action<string, string> Picked;                       // target ("" = empty space), mode (replace / add / range)
+    public event Action<string, Vector3, Quaternion, bool> GizmoDragged; // target, pos, wxyz, start of drag
+    public event Action<string, Point?> Hovered;                       // label (null = none), position
+    public event Action CameraMoved;
+
+    GL _gl;
+    uint _prog; int _uModel, _uVp, _uColor, _uLit;
+    readonly Dictionary<MeshData, (uint vao, uint vbo, int n)> _gpu = new();
+    uint _lineVao, _lineVbo;
+    MeshData _floor, _torus;
+    float[] _gridPts;
+
+    public Viewport3D()
+    {
+        Focusable = true;
+        ClipToBounds = true;
+        _floor = Shapes.Box();
+        _torus = Shapes.Torus(0.012f);
+        var g = new List<float>();
+        for (int i = -20; i <= 20; i++)
+        {
+            float v = i * 0.1f;
+            g.AddRange(new[] { v, -2f, 0.001f, v, 2f, 0.001f, -2f, v, 0.001f, 2f, v, 0.001f });
+        }
+        _gridPts = g.ToArray();
+        var tick = new DispatcherTimer(TimeSpan.FromMilliseconds(16), DispatcherPriority.Render, (_, _) =>
+        {
+            if (Camera.Step(0.016f)) { RequestNextFrameRendering(); CameraMoved?.Invoke(); }
+        });
+        tick.Start();
+    }
+
+    // ================================================================== GL
+    protected override void OnOpenGlInit(GlInterface gi)
+    {
+        _gl = GL.GetApi(gi.GetProcAddress);
+        Log.Info($"3D view: {GlVersion.Type} {GlVersion.Major}.{GlVersion.Minor}, {_gl.GetStringS(StringName.Renderer)}");
+        bool es = GlVersion.Type == GlProfileType.OpenGLES;
+        string head = es ? "#version 300 es\nprecision highp float;\n" : "#version 330 core\n";
+        const string vs = @"
+layout(location = 0) in vec3 aPos;
+layout(location = 1) in vec3 aNrm;
+uniform mat4 uModel;
+uniform mat4 uVp;
+out vec3 vN;
+void main() {
+  vN = mat3(uModel) * aNrm;
+  gl_Position = uVp * uModel * vec4(aPos, 1.0);
+}";
+        const string fs = @"
+in vec3 vN;
+uniform vec4 uColor;
+uniform float uLit;
+out vec4 fragColor;
+void main() {
+  vec3 n = length(vN) > 1e-6 ? normalize(vN) : vec3(0.0, 0.0, 1.0);
+  if (!gl_FrontFacing) n = -n;
+  float hemi = mix(0.42, 1.0, n.z * 0.5 + 0.5);
+  float sun = max(dot(n, normalize(vec3(2.0, -1.5, 3.0))), 0.0);
+  vec3 lit = uColor.rgb * (0.62 * hemi + 0.55 * sun);
+  fragColor = vec4(mix(uColor.rgb, lit, uLit), uColor.a);
+}";
+        _prog = Link(head + vs, head + fs);
+        _uModel = _gl.GetUniformLocation(_prog, "uModel"); _uVp = _gl.GetUniformLocation(_prog, "uVp");
+        _uColor = _gl.GetUniformLocation(_prog, "uColor"); _uLit = _gl.GetUniformLocation(_prog, "uLit");
+        _lineVao = _gl.GenVertexArray(); _lineVbo = _gl.GenBuffer();
+        _gl.BindVertexArray(_lineVao);
+        _gl.BindBuffer(BufferTargetARB.ArrayBuffer, _lineVbo);
+        Attribs(3);
+        _gl.BindVertexArray(0);
+    }
+
+    uint Link(string vsrc, string fsrc)
+    {
+        uint Comp(ShaderType t, string src)
+        {
+            var s = _gl.CreateShader(t); _gl.ShaderSource(s, src); _gl.CompileShader(s);
+            _gl.GetShader(s, ShaderParameterName.CompileStatus, out int ok);
+            if (ok == 0) Log.Info("viewport shader: " + _gl.GetShaderInfoLog(s));
+            return s;
+        }
+        var v = Comp(ShaderType.VertexShader, vsrc); var f = Comp(ShaderType.FragmentShader, fsrc);
+        var p = _gl.CreateProgram(); _gl.AttachShader(p, v); _gl.AttachShader(p, f); _gl.LinkProgram(p);
+        _gl.GetProgram(p, ProgramPropertyARB.LinkStatus, out int lk);
+        if (lk == 0) Log.Info("viewport program: " + _gl.GetProgramInfoLog(p));
+        _gl.DeleteShader(v); _gl.DeleteShader(f);
+        return p;
+    }
+
+    unsafe void Attribs(int floats)
+    {
+        // floats = 6: position + normal; 3: position only (normal attribute constant)
+        _gl.EnableVertexAttribArray(0);
+        _gl.VertexAttribPointer(0, 3, VertexAttribPointerType.Float, false, (uint)(floats * 4), (void*)0);
+        if (floats == 6)
+        {
+            _gl.EnableVertexAttribArray(1);
+            _gl.VertexAttribPointer(1, 3, VertexAttribPointerType.Float, false, 24, (void*)12);
+        }
+        else { _gl.DisableVertexAttribArray(1); _gl.VertexAttrib3(1, 0f, 0f, 0f); }
+    }
+
+    unsafe (uint vao, uint vbo, int n) Gpu(MeshData m)
+    {
+        if (_gpu.TryGetValue(m, out var g)) return g;
+        var vao = _gl.GenVertexArray(); var vbo = _gl.GenBuffer();
+        _gl.BindVertexArray(vao);
+        _gl.BindBuffer(BufferTargetARB.ArrayBuffer, vbo);
+        fixed (float* p = m.Verts) _gl.BufferData(BufferTargetARB.ArrayBuffer, (nuint)(m.Verts.Length * 4), p, BufferUsageARB.StaticDraw);
+        Attribs(6);
+        _gl.BindVertexArray(0);
+        g = (vao, vbo, m.VertexCount);
+        _gpu[m] = g;
+        return g;
+    }
+
+    protected override void OnOpenGlDeinit(GlInterface gi)
+    {
+        if (_gl == null) return;
+        foreach (var g in _gpu.Values) { _gl.DeleteBuffer(g.vbo); _gl.DeleteVertexArray(g.vao); }
+        _gpu.Clear();
+        _gl.DeleteBuffer(_lineVbo); _gl.DeleteVertexArray(_lineVao); _gl.DeleteProgram(_prog);
+        _gl = null;
+    }
+
+    unsafe void SetMat(int loc, Matrix4x4 m) => _gl.UniformMatrix4(loc, 1, false, (float*)&m);
+
+    void Draw(DrawItem it)
+    {
+        var g = Gpu(it.Mesh);
+        SetMat(_uModel, it.Model);
+        _gl.Uniform4(_uColor, it.Color.X, it.Color.Y, it.Color.Z, it.Color.W);
+        _gl.Uniform1(_uLit, it.Lit ? 1f : 0f);
+        _gl.BindVertexArray(g.vao);
+        _gl.DrawArrays(PrimitiveType.Triangles, 0, (uint)g.n);
+    }
+
+    unsafe void DrawLines(float[] pts, Vector4 col)
+    {
+        if (pts == null || pts.Length < 6) return;
+        SetMat(_uModel, Matrix4x4.Identity);
+        _gl.Uniform4(_uColor, col.X, col.Y, col.Z, col.W);
+        _gl.Uniform1(_uLit, 0f);
+        _gl.BindVertexArray(_lineVao);
+        _gl.BindBuffer(BufferTargetARB.ArrayBuffer, _lineVbo);
+        fixed (float* p = pts) _gl.BufferData(BufferTargetARB.ArrayBuffer, (nuint)(pts.Length * 4), p, BufferUsageARB.StreamDraw);
+        _gl.DrawArrays(PrimitiveType.Lines, 0, (uint)(pts.Length / 3));
+    }
+
+    protected override void OnOpenGlRender(GlInterface gi, int fb)
+    {
+        if (_gl == null) return;
+        double scale = VisualRoot?.RenderScaling ?? 1;
+        int w = Math.Max(1, (int)(Bounds.Width * scale)), h = Math.Max(1, (int)(Bounds.Height * scale));
+        _gl.Viewport(0, 0, (uint)w, (uint)h);
+        _gl.ClearColor(0x21 / 255f, 0x22 / 255f, 0x24 / 255f, 1);
+        _gl.ClearDepth(1);
+        _gl.Clear((uint)(ClearBufferMask.ColorBufferBit | ClearBufferMask.DepthBufferBit));
+        _gl.Enable(EnableCap.DepthTest);
+        _gl.DepthFunc(DepthFunction.Lequal);
+        _gl.Disable(EnableCap.CullFace);
+        _gl.Enable(EnableCap.Blend);
+        _gl.BlendFunc(BlendingFactor.SrcAlpha, BlendingFactor.OneMinusSrcAlpha);
+        _gl.UseProgram(_prog);
+        Camera.Aspect = (float)w / h;
+        var vp = Camera.View() * Camera.Proj();
+        SetMat(_uVp, vp);
+
+        // floor, grid, world axes
+        Draw(new DrawItem { Mesh = _floor, Model = Matrix4x4.CreateScale(4, 4, 0.004f) * Matrix4x4.CreateTranslation(0, 0, -0.002f), Color = SceneBuilder.Hex(0x5a5a5a) });
+        DrawLines(_gridPts, SceneBuilder.Hex(0x484848));
+        DrawLines(SceneBuilder.Seg(new(0, 0, 0.002f), new(0.15f, 0, 0.002f)), SceneBuilder.Hex(0xff3030));
+        DrawLines(SceneBuilder.Seg(new(0, 0, 0.002f), new(0, 0.15f, 0.002f)), SceneBuilder.Hex(0x30e030));
+        DrawLines(SceneBuilder.Seg(new(0, 0, 0.002f), new(0, 0, 0.15f)), SceneBuilder.Hex(0x3070ff));
+
+        var s = _scene;
+        if (s != null)
+        {
+            foreach (var it in s.Opaque) Draw(it);
+            foreach (var l in s.Lines) DrawLines(l.Pts, l.Color);
+            // see-through things last, back to front
+            var eye = Camera.Eye;
+            foreach (var it in s.Transparent.OrderByDescending(i => Vector3.DistanceSquared(i.Model.Translation, eye)))
+            {
+                if (it.NoDepthWrite) _gl.DepthMask(false);
+                Draw(it);
+                _gl.DepthMask(true);
+            }
+        }
+        // gizmo on top
+        var gz = GizmoItems();
+        if (gz.Count > 0)
+        {
+            _gl.Clear((uint)ClearBufferMask.DepthBufferBit);
+            foreach (var it in gz) Draw(it);
+        }
+        _gl.BindVertexArray(0);
+    }
+
+    // ================================================================== gizmo
+    string _gTarget; Vector3 _gPos; Quaternion _gRot = Quaternion.Identity; bool _gWorld, _gTranslateOnly;
+    public string GizmoMode = "translate";       // translate | rotate (W / E)
+    string _gHot;                                // hovered / dragged handle: "tx" "ty" "tz" "rx" "ry" "rz"
+    bool _gDragging;
+    Vector3 _dStartPos, _dAxis, _dPlaneHit; Quaternion _dStartRot; float _dStartAxisT, _dStartAngle;
+    bool _dSentStart;
+
+    void SyncGizmo()
+    {
+        var g = _scene?.Gizmo;
+        if (g == null) { if (!_gDragging) _gTarget = null; return; }
+        var t = g["target"]?.ToString();
+        if (_gDragging && t == _gTarget) return;   // the drag owns the pose
+        _gTarget = t;
+        var m = SceneBuilder.PoseM(g["p"]);
+        Matrix4x4.Decompose(m, out _, out _gRot, out _gPos);
+        _gWorld = g["space"]?.ToString() == "world";
+        _gTranslateOnly = g["translate_only"] is JsonNode tn && (bool)tn;
+    }
+
+    bool Rotating => GizmoMode == "rotate" && !_gTranslateOnly;
+    float GizmoScale => Vector3.Distance(Camera.Eye, _gPos) * 0.16f;
+    Quaternion GizmoFrame => _gWorld ? Quaternion.Identity : _gRot;
+    Vector3 GAxis(char c) => Vector3.Transform(c == 'x' ? Vector3.UnitX : c == 'y' ? Vector3.UnitY : Vector3.UnitZ, GizmoFrame);
+
+    List<DrawItem> GizmoItems()
+    {
+        var l = new List<DrawItem>();
+        if (_gTarget == null) return l;
+        float sz = GizmoScale;
+        var at = Matrix4x4.CreateTranslation(_gPos);
+        foreach (var c in "xyz")
+        {
+            uint baseCol = c == 'x' ? 0xff3352u : c == 'y' ? 0x8bdc00u : 0x2c8fffu;
+            if (Rotating)
+            {
+                bool hot = _gHot == "r" + c;
+                var m = Matrix4x4.CreateScale(sz * 0.9f) * SceneBuilder.AlignZ(GAxis(c)) * at;
+                l.Add(new DrawItem { Mesh = _torus, Model = m, Color = SceneBuilder.Hex(hot ? 0xffe040 : baseCol), Lit = false });
+            }
+            else
+            {
+                bool hot = _gHot == "t" + c;
+                l.AddRange(SceneBuilder.ArrowItems(at, GAxis(c), sz, SceneBuilder.Hex(hot ? 0xffe040 : baseCol), null, false, sz * 0.02f));
+            }
+        }
+        l.Add(new DrawItem { Mesh = SceneBuilder.SmallSphere, Model = Matrix4x4.CreateScale(sz * 0.06f) * at, Color = SceneBuilder.Hex(0xffffff), Lit = false });
+        return l;
+    }
+
+    /// <summary>The gizmo handle under a pixel (screen-space distance), or null.</summary>
+    string GizmoHit(Point p)
+    {
+        if (_gTarget == null) return null;
+        double w = Bounds.Width, h = Bounds.Height;
+        float sz = GizmoScale;
+        string best = null; double bestD = 9;
+        var mouse = new Vector2((float)p.X, (float)p.Y);
+        foreach (var c in "xyz")
+        {
+            var ax = GAxis(c);
+            if (Rotating)
+            {
+                // sample the ring
+                var u = Vector3.Normalize(Math.Abs(ax.Z) < 0.9f ? Vector3.Cross(ax, Vector3.UnitZ) : Vector3.Cross(ax, Vector3.UnitX));
+                var v = Vector3.Cross(ax, u);
+                Vector2? prev = null;
+                for (int i = 0; i <= 48; i++)
+                {
+                    float a = i * MathF.PI * 2 / 48;
+                    var sp = Camera.Project(_gPos + (u * MathF.Cos(a) + v * MathF.Sin(a)) * sz * 0.9f, w, h);
+                    if (sp is Vector2 s && prev is Vector2 pr) { var d = SegDist(mouse, pr, s); if (d < bestD) { bestD = d; best = "r" + c; } }
+                    prev = sp;
+                }
+            }
+            else
+            {
+                var a = Camera.Project(_gPos + ax * sz * 0.15f, w, h); var b = Camera.Project(_gPos + ax * sz, w, h);
+                if (a is Vector2 sa && b is Vector2 sb) { var d = SegDist(mouse, sa, sb); if (d < bestD) { bestD = d; best = "t" + c; } }
+            }
+        }
+        return best;
+    }
+
+    static double SegDist(Vector2 p, Vector2 a, Vector2 b)
+    {
+        var ab = b - a; float t = ab.LengthSquared() < 1e-6f ? 0 : Math.Clamp(Vector2.Dot(p - a, ab) / ab.LengthSquared(), 0, 1);
+        return Vector2.Distance(p, a + ab * t);
+    }
+
+    /// <summary>Parameter along the line (o0 + t d0) closest to the ray.</summary>
+    static float ClosestOnLine(Vector3 o0, Vector3 d0, Vector3 ro, Vector3 rd)
+    {
+        var w = o0 - ro; float a = Vector3.Dot(d0, d0), b = Vector3.Dot(d0, rd), c = Vector3.Dot(rd, rd), d = Vector3.Dot(d0, w), e = Vector3.Dot(rd, w);
+        float den = a * c - b * b;
+        return Math.Abs(den) < 1e-9f ? 0 : (b * e - c * d) / den;
+    }
+
+    static Vector3? RayPlane(Vector3 ro, Vector3 rd, Vector3 p0, Vector3 n)
+    {
+        float den = Vector3.Dot(rd, n);
+        if (Math.Abs(den) < 1e-6f) return null;
+        float t = Vector3.Dot(p0 - ro, n) / den;
+        return t < 0 ? null : ro + rd * t;
+    }
+
+    float RingAngle(Vector3 hit)
+    {
+        var u = Vector3.Normalize(Math.Abs(_dAxis.Z) < 0.9f ? Vector3.Cross(_dAxis, Vector3.UnitZ) : Vector3.Cross(_dAxis, Vector3.UnitX));
+        var v = Vector3.Cross(_dAxis, u);
+        var r = hit - _dStartPos;
+        return MathF.Atan2(Vector3.Dot(r, v), Vector3.Dot(r, u));
+    }
+
+    // ================================================================== input
+    Point _down; Point _last; bool _orbiting, _panning, _moved;
+    PointerUpdateKind _button;
+
+    protected override void OnPointerPressed(PointerPressedEventArgs e)
+    {
+        Focus();
+        var pt = e.GetCurrentPoint(this);
+        _down = _last = pt.Position; _moved = false;
+        _button = pt.Properties.PointerUpdateKind;
+        if (_button == PointerUpdateKind.LeftButtonPressed)
+        {
+            var hit = GizmoHit(pt.Position);
+            if (hit != null)
+            {
+                _gHot = hit; _gDragging = true; _dSentStart = false;
+                _dStartPos = _gPos; _dStartRot = _gRot; _dAxis = GAxis(hit[1]);
+                var (ro, rd) = Camera.Ray(pt.Position.X, pt.Position.Y, Bounds.Width, Bounds.Height);
+                if (hit[0] == 't') _dStartAxisT = ClosestOnLine(_dStartPos, _dAxis, ro, rd);
+                else { _dPlaneHit = RayPlane(ro, rd, _dStartPos, _dAxis) ?? _dStartPos; _dStartAngle = RingAngle(_dPlaneHit); }
+            }
+            else _orbiting = true;
+        }
+        else if (_button is PointerUpdateKind.RightButtonPressed or PointerUpdateKind.MiddleButtonPressed) _panning = true;
+        e.Pointer.Capture(this);
+        e.Handled = true;
+    }
+
+    protected override void OnPointerMoved(PointerEventArgs e)
+    {
+        var p = e.GetPosition(this);
+        var d = p - _last; _last = p;
+        if (Math.Abs(p.X - _down.X) + Math.Abs(p.Y - _down.Y) > 4) _moved = true;
+        if (_gDragging)
+        {
+            var (ro, rd) = Camera.Ray(p.X, p.Y, Bounds.Width, Bounds.Height);
+            if (_gHot[0] == 't')
+            {
+                float t = ClosestOnLine(_dStartPos, _dAxis, ro, rd);
+                _gPos = _dStartPos + _dAxis * (t - _dStartAxisT);
+            }
+            else if (RayPlane(ro, rd, _dStartPos, _dAxis) is Vector3 hit)
+            {
+                float ang = RingAngle(hit) - _dStartAngle;
+                _gRot = Quaternion.Normalize(Quaternion.CreateFromAxisAngle(_dAxis, ang) * _dStartRot);
+            }
+            GizmoDragged?.Invoke(_gTarget, _gPos, _gRot, !_dSentStart);
+            _dSentStart = true;
+            RequestNextFrameRendering();
+        }
+        else if (_orbiting) { Camera.Orbit((float)d.X, (float)d.Y); RequestNextFrameRendering(); CameraMoved?.Invoke(); }
+        else if (_panning) { Camera.Pan((float)d.X, (float)d.Y, (float)Bounds.Height); RequestNextFrameRendering(); CameraMoved?.Invoke(); }
+        else
+        {
+            var hot = GizmoHit(p);
+            if (hot != _gHot) { _gHot = hot; RequestNextFrameRendering(); }
+            var target = hot == null ? PickAt(p) : null;
+            Hovered?.Invoke(target != null && _scene != null && _scene.Names.TryGetValue(target, out var nm) ? nm : null, p);
+        }
+    }
+
+    protected override void OnPointerReleased(PointerReleasedEventArgs e)
+    {
+        var p = e.GetPosition(this);
+        bool wasGizmo = _gDragging;
+        if (_gDragging)
+        {
+            _gDragging = false;
+            if (_dSentStart) GizmoDragged?.Invoke(_gTarget, _gPos, _gRot, false);
+        }
+        bool click = !_moved && !wasGizmo && _button == PointerUpdateKind.LeftButtonPressed;
+        _orbiting = _panning = false;
+        e.Pointer.Capture(null);
+        if (click)
+        {
+            var mods = e.KeyModifiers;
+            string mode = mods.HasFlag(KeyModifiers.Control) || mods.HasFlag(KeyModifiers.Meta) ? "add" : mods.HasFlag(KeyModifiers.Shift) ? "range" : "replace";
+            Picked?.Invoke(PickAt(p) ?? "", mode);
+        }
+        RequestNextFrameRendering();
+    }
+
+    protected override void OnPointerExited(PointerEventArgs e) => Hovered?.Invoke(null, null);
+
+    protected override void OnPointerWheelChanged(PointerWheelEventArgs e)
+    {
+        Camera.Zoom((float)e.Delta.Y);
+        RequestNextFrameRendering(); CameraMoved?.Invoke();
+        e.Handled = true;
+    }
+
+    protected override void OnKeyDown(KeyEventArgs e)
+    {
+        if (e.KeyModifiers == KeyModifiers.None && e.Key == Key.W) { GizmoMode = "translate"; RequestNextFrameRendering(); e.Handled = true; return; }
+        if (e.KeyModifiers == KeyModifiers.None && e.Key is Key.E) { GizmoMode = "rotate"; RequestNextFrameRendering(); e.Handled = true; return; }
+        base.OnKeyDown(e);
+    }
+
+    /// <summary>The nearest pickable thing under a pixel.</summary>
+    public string PickAt(Point p)
+    {
+        var s = _scene; if (s == null) return null;
+        var (ro, rd) = Camera.Ray(p.X, p.Y, Bounds.Width, Bounds.Height);
+        string best = null; float bestD = float.MaxValue;
+        foreach (var it in s.Opaque.Concat(s.Transparent))
+        {
+            if (it.Pick == null) continue;
+            if (!Matrix4x4.Invert(it.Model, out var inv)) continue;
+            var lo = Vector3.Transform(ro, inv); var ld = Vector3.TransformNormal(rd, inv);
+            if (it.Mesh.Raycast(lo, ld) is float t)
+            {
+                var hit = Vector3.Transform(lo + ld * t, it.Model);
+                float dist = Vector3.Distance(hit, ro);
+                // small handles win over the robot body behind them
+                if (it.Pick is "bot" or "real") dist += 0.02f;
+                if (dist < bestD) { bestD = dist; best = it.Pick; }
+            }
+        }
+        return best;
+    }
+}

@@ -1,0 +1,303 @@
+using System.Numerics;
+using System.Text.Json.Nodes;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
+using Avalonia.Input;
+using Avalonia.Layout;
+using Avalonia.Media;
+using Avalonia.Threading;
+using ArcsSim.Desktop.Controls;
+using ArcsSim.Desktop.Viewer;
+using static ArcsSim.Desktop.Backend;
+
+namespace ArcsSim.Desktop;
+
+/// <summary>
+/// The main window, laid out like index.html: menu bar; left column (hierarchy + Move / Bake /
+/// Simulate / Upload); the 3D view with its HUD and view cube; Object Properties on the right;
+/// the timeline and the speed graph below. State comes from the same JSON the page polled
+/// (/api/status every 250 ms, /api/clock every 50 ms), the 3D scene from Sim.SceneFrame.
+/// </summary>
+public sealed partial class MainWindow : Window
+{
+    public static readonly IBrush BgB = Br("#1c1d21"), PanelB = Br("#2a2b31"), MutedB = Br("#9a9aa3"), TextB = Br("#e8e8ea"), LineB = Br("#111111");
+    public static SolidColorBrush Br(string c) => new(Color.Parse(c));
+
+    readonly Viewport3D _view = new();
+    readonly ViewCube _cube = new();
+    readonly TimelineControl _tl = new();
+    readonly SpeedGraph _spd = new();
+    readonly Border _hover = new() { Background = Br("#000000cc"), CornerRadius = new CornerRadius(4), Padding = new Thickness(6, 2), IsVisible = false, IsHitTestVisible = false };
+    readonly TextBlock _hoverText = new() { FontSize = 11, Foreground = Brushes.White };
+    JsonObject _status = new();
+    SceneBuilder.RobotModel _robot;
+    int _robotVer = -1;
+    long _sceneVer = -1;
+    bool _sceneDirty = true;
+
+    public MainWindow()
+    {
+        Title = "AUBO ARCS Simulator";
+        Width = 1600; Height = 900; MinWidth = 1100; MinHeight = 700;
+        WindowState = WindowState.Maximized;
+        Content = BuildLayout();
+        WireViewport();
+        WireTimeline();
+        KeyDown += OnKey;
+
+        // 3D scene: rebuilt when the core's Version moves (without waiting on the lock)
+        new DispatcherTimer(TimeSpan.FromMilliseconds(16), DispatcherPriority.Background, (_, _) => PumpScene()).Start();
+        new DispatcherTimer(TimeSpan.FromMilliseconds(250), DispatcherPriority.Background, async (_, _) => await PollStatus()).Start();
+        new DispatcherTimer(TimeSpan.FromMilliseconds(50), DispatcherPriority.Background, async (_, _) => await PollClock()).Start();
+        new DispatcherTimer(TimeSpan.FromMilliseconds(100), DispatcherPriority.Background, (_, _) => SampleSpeed()).Start();
+        Opened += async (_, _) => await OfferAutosave();
+        Closing += (_, _) => { try { lock (S.Lock) S.StopHoldMove(); } catch { } };
+    }
+
+    // =================================================================== layout
+    Control BuildLayout()
+    {
+        var root = new Grid
+        {
+            RowDefinitions = new RowDefinitions("32,*,6,168,6,168"),
+            ColumnDefinitions = new ColumnDefinitions("320,*"),
+        };
+        var menu = BuildMenu();
+        Grid.SetColumnSpan(menu, 2);
+        root.Children.Add(menu);
+
+        var left = BuildLeftColumn();
+        Grid.SetRow(left, 1); Grid.SetRowSpan(left, 5);
+        root.Children.Add(left);
+
+        var viewer = BuildViewer();
+        Grid.SetRow(viewer, 1); Grid.SetColumn(viewer, 1);
+        root.Children.Add(viewer);
+
+        var split1 = new GridSplitter { Background = Br("#16171b"), ResizeDirection = GridResizeDirection.Rows };
+        Grid.SetRow(split1, 2); Grid.SetColumn(split1, 1); root.Children.Add(split1);
+        var tl = BuildTimeline();
+        Grid.SetRow(tl, 3); Grid.SetColumn(tl, 1); root.Children.Add(tl);
+        _spdSplit = new GridSplitter { Background = Br("#16171b"), ResizeDirection = GridResizeDirection.Rows };
+        Grid.SetRow(_spdSplit, 4); Grid.SetColumn(_spdSplit, 1); root.Children.Add(_spdSplit);
+        _spdPanel = BuildSpeedGraph();
+        Grid.SetRow(_spdPanel, 5); Grid.SetColumn(_spdPanel, 1); root.Children.Add(_spdPanel);
+        _rootGrid = root;
+        return root;
+    }
+    Grid _rootGrid; Control _spdPanel; GridSplitter _spdSplit;
+
+    void ToggleSpeedGraph()
+    {
+        bool show = !_spdPanel.IsVisible;
+        _spdPanel.IsVisible = show; _spdSplit.IsVisible = show;
+        _rootGrid.RowDefinitions[4].Height = new GridLength(show ? 6 : 0);
+        _rootGrid.RowDefinitions[5].Height = new GridLength(show ? 168 : 0);
+        _spdMenu.Header = show ? "Speed graph ✓" : "Speed graph";
+    }
+    MenuItem _spdMenu;
+
+    static TextBlock T(string text, double size = 13, IBrush fg = null, FontWeight w = FontWeight.Normal) =>
+        new() { Text = text, FontSize = size, Foreground = fg ?? TextB, FontWeight = w, VerticalAlignment = VerticalAlignment.Center };
+
+    static Button Btn(string text, string classes, EventHandler<Avalonia.Interactivity.RoutedEventArgs> click = null)
+    {
+        var b = new Button { Content = text };
+        foreach (var c in classes.Split(' ', StringSplitOptions.RemoveEmptyEntries)) b.Classes.Add(c);
+        if (click != null) b.Click += click;
+        return b;
+    }
+
+    // ------------------------------------------------------------------ viewer
+    TextBlock _linkWarn; ToggleSwitch _axesSwitch; TextBlock _measure;
+
+    Control BuildViewer()
+    {
+        var g = new Grid { ColumnDefinitions = new ColumnDefinitions("*,378") };
+        var centre = new Grid { RowDefinitions = new RowDefinitions("28,*") };
+        var bar = new Border
+        {
+            Background = Br("#121316"), BorderBrush = PanelB, BorderThickness = new Thickness(0, 0, 0, 1), Padding = new Thickness(8, 0),
+            Child = T("World view", 13),
+        };
+        centre.Children.Add(bar);
+        var stage = new Panel();
+        Grid.SetRow(stage, 1);
+        stage.Children.Add(_view);
+
+        // HUD box, top right (Axes Mode / Path Window / robot link)
+        _axesSwitch = new ToggleSwitch { Margin = new Thickness(4, 0) };
+        _axesSwitch.IsCheckedChanged += async (_, _) =>
+        {
+            if (_syncing) return;
+            await Call("/api/gizmo_space", new JsonObject { ["space"] = _axesSwitch.IsChecked == true ? "world" : "local" });
+        };
+        var pathWin = new ToggleSwitch { Margin = new Thickness(4, 0), IsEnabled = false };
+        ToolTip.SetTip(pathWin, "Path Window is not in the C# edition yet");
+        _linkWarn = new TextBlock { Text = "Robot not connected", Foreground = Br("#e05555"), FontSize = 12, FontWeight = FontWeight.SemiBold, Margin = new Thickness(0, 4, 0, 0) };
+        Control HudRow(string label, string off, ToggleSwitch sw, string on) => new StackPanel
+        {
+            Orientation = Orientation.Horizontal, Spacing = 4,
+            Children = { new TextBlock { Text = label, FontSize = 12, Width = 78, VerticalAlignment = VerticalAlignment.Center }, T(off, 12, Br("#e39a3c")), sw, T(on, 12) },
+        };
+        var hud = new Border
+        {
+            Background = Br("#16171bdd"), CornerRadius = new CornerRadius(6), Padding = new Thickness(10, 8), Margin = new Thickness(0, 8, 10, 0),
+            HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top,
+            Child = new StackPanel { Spacing = 2, Children = { HudRow("Axes Mode", "Local", _axesSwitch, "Global"), HudRow("Path Window", "Off", pathWin, "On"), _linkWarn } },
+        };
+        stage.Children.Add(hud);
+
+        _cube.Camera = _view.Camera;
+        _cube.HorizontalAlignment = HorizontalAlignment.Right; _cube.VerticalAlignment = VerticalAlignment.Bottom;
+        _cube.Margin = new Thickness(0, 0, 30, 18);
+        _cube.FacePicked += v => { _view.Camera.SetView(v); _view.RequestNextFrameRendering(); };
+        _cube.CornerPicked += c => { _view.Camera.SetDirection(c); _view.RequestNextFrameRendering(); };
+        stage.Children.Add(_cube);
+
+        _measure = new TextBlock { FontSize = 12, Foreground = Br("#ffd34d"), Margin = new Thickness(10, 8), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top, IsVisible = false };
+        stage.Children.Add(_measure);
+        _hover.Child = _hoverText;
+        _hover.HorizontalAlignment = HorizontalAlignment.Left; _hover.VerticalAlignment = VerticalAlignment.Top;
+        stage.Children.Add(_hover);
+        var gizmoTip = new TextBlock { Text = "W move · E rotate · left drag orbit · right drag pan", FontSize = 10.5, Foreground = Br("#6a6b72"), Margin = new Thickness(10, 0, 0, 6), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Bottom, IsHitTestVisible = false };
+        stage.Children.Add(gizmoTip);
+        centre.Children.Add(stage);
+        g.Children.Add(centre);
+
+        var props = BuildProps();
+        Grid.SetColumn(props, 1);
+        g.Children.Add(props);
+        return g;
+    }
+
+    void WireViewport()
+    {
+        _view.CameraMoved += () =>
+        {
+            _cube.InvalidateVisual();
+            // keep /api/camera_state (and a browser's view cube) in step
+            var yaw = _view.Camera.Yaw; var pitch = _view.Camera.Pitch;
+            ThreadPool.QueueUserWorkItem(_ => { lock (S.Lock) S.ViewerInput(new JsonObject { ["type"] = "view", ["yaw"] = yaw, ["pitch"] = pitch }); });
+        };
+        _view.Picked += async (target, mode) =>
+        {
+            var m = new JsonObject { ["type"] = "pick", ["target"] = target, ["mode"] = mode };
+            await Locked(s => s.ViewerInput(m));
+            _sceneDirty = true; await PollStatus();
+        };
+        _view.Hovered += (label, p) =>
+        {
+            _hover.IsVisible = label != null && p != null;
+            if (label != null && p is Point pt) { _hoverText.Text = label; _hover.Margin = new Thickness(pt.X + 12, pt.Y + 10, 0, 0); }
+        };
+        _view.GizmoDragged += (target, pos, rot, start) => GizmoQueue(target, pos, rot, start);
+    }
+
+    // gizmo drags: latest wins, one worker at a time (a bake can hold the lock)
+    JsonObject _gizmoPending; bool _gizmoBusy; readonly object _gizmoLock = new();
+    void GizmoQueue(string target, Vector3 pos, Quaternion rot, bool start)
+    {
+        var m = new JsonObject
+        {
+            ["type"] = "gizmo", ["target"] = target, ["start"] = start,
+            ["p"] = new JsonArray((double)pos.X, (double)pos.Y, (double)pos.Z, (double)rot.W, (double)rot.X, (double)rot.Y, (double)rot.Z),
+        };
+        lock (_gizmoLock)
+        {
+            if (_gizmoPending != null && Backend.B(_gizmoPending["start"])) m["start"] = true;
+            _gizmoPending = m;
+            if (_gizmoBusy) return;
+            _gizmoBusy = true;
+        }
+        ThreadPool.QueueUserWorkItem(_ =>
+        {
+            while (true)
+            {
+                JsonObject next;
+                lock (_gizmoLock) { next = _gizmoPending; _gizmoPending = null; if (next == null) { _gizmoBusy = false; return; } }
+                try { lock (S.Lock) S.ViewerInput(next); } catch (Exception e) { Log.Error("gizmo", e); }
+            }
+        });
+    }
+
+    void PumpScene()
+    {
+        JsonObject frame = null, desc = null;
+        TryLocked(s =>
+        {
+            var d = s.RobotDescription();
+            if ((int)d["version"] != _robotVer) { desc = d; _robotVer = (int)d["version"]; }
+            if (s.Version != _sceneVer || _sceneDirty || desc != null) { frame = s.SceneFrame(); _sceneVer = s.Version; _sceneDirty = false; }
+        });
+        if (desc != null) _robot = SceneBuilder.LoadRobot(desc, () => Dispatcher.UIThread.Post(() => _sceneDirty = true));
+        if (frame != null) _view.Scene = SceneBuilder.Build(frame, _robot, path => UserMesh(path));
+    }
+
+    MeshData UserMesh(string path)
+    {
+        if (string.IsNullOrEmpty(path)) return null;
+        var t = MeshLoader.Load(path);
+        if (t.IsCompleted) return t.Status == TaskStatus.RanToCompletion ? t.Result : null;
+        t.ContinueWith(_ => Dispatcher.UIThread.Post(() => _sceneDirty = true));
+        return null;
+    }
+
+    // ------------------------------------------------------------------ timeline + speed graph
+    TextBlock _tlReadout; Button _snapBtn; TextBlock _spdNow;
+
+    Control BuildTimeline()
+    {
+        _tlReadout = T("", 12, MutedB);
+        _snapBtn = Btn("⊓", "tiny on");
+        ToolTip.SetTip(_snapBtn, "Snap to grid");
+        _snapBtn.Click += (_, _) => { _tl.Snap = !_tl.Snap; _snapBtn.Classes.Set("on", _tl.Snap); UpdateReadout(); };
+        var head = new Border
+        {
+            Background = PanelB, BorderBrush = LineB, BorderThickness = new Thickness(0, 0, 0, 1), Padding = new Thickness(10, 6),
+            Child = new DockPanel { Children = { DockRight(_snapBtn), DockRight(_tlReadout, new Thickness(0, 0, 12, 0)), T("Timeline", 13) } },
+        };
+        var d = new DockPanel { Background = Br("#16171b") };
+        DockPanel.SetDock(head, Dock.Top);
+        d.Children.Add(head); d.Children.Add(_tl);
+        return d;
+    }
+
+    static Control DockRight(Control c, Thickness? m = null) { DockPanel.SetDock(c, Dock.Right); if (m is Thickness t) c.Margin = t; return c; }
+
+    void UpdateReadout()
+    {
+        int tracks = 1;
+        _tlReadout.Text = $"{_tl.Playhead:0.00}s · {_tl.Pps:0} px/s · tick {(_tl.Pps >= 100 ? 0.1 : _tl.Pps >= 20 ? 0.5 : 1)}s · {tracks} tracks";
+    }
+
+    Control BuildSpeedGraph()
+    {
+        _spdNow = T("0.00 m/s", 13);
+        var export = Btn("Export", "act play");
+        export.Height = 26; export.FontSize = 13; export.Width = 64; export.HorizontalAlignment = HorizontalAlignment.Right;
+        export.Click += async (_, _) => await ExportSpeed();
+        var legend = new StackPanel
+        {
+            Orientation = Orientation.Horizontal, Spacing = 6, Margin = new Thickness(0, 0, 10, 0), VerticalAlignment = VerticalAlignment.Center,
+            Children = { T("Sim EE", 11.5, Br("#3aadc4"), FontWeight.SemiBold), T("·", 11.5, MutedB), T("Real EE", 11.5, Br("#e39a3c"), FontWeight.SemiBold) },
+        };
+        var head = new Border
+        {
+            Background = PanelB, BorderBrush = LineB, BorderThickness = new Thickness(0, 0, 0, 1), Padding = new Thickness(10, 5),
+            Child = new DockPanel { Children = { DockRight(export), DockRight(legend), new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Children = { T("Speed Graph", 13), _spdNow } } } },
+        };
+        var d = new DockPanel();
+        DockPanel.SetDock(head, Dock.Top);
+        d.Children.Add(head); d.Children.Add(_spd);
+        return d;
+    }
+
+    double _linSim, _linReal, _clockT; bool _playing;
+    void SampleSpeed()
+    {
+        if (_playing) _spd.Push(_clockT, _linSim, _linReal);
+        _spdNow.Text = $"{(_linReal > 1e-4 ? _linReal : _linSim):0.00} m/s";
+    }
+}

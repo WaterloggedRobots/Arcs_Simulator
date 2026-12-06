@@ -9,6 +9,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ArcsSim.Core", "src\ArcsSim
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ArcsSim.Server", "src\ArcsSim.Server\ArcsSim.Server.csproj", "{C61B3544-C8F3-4B67-8A40-2D930121A4B5}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ArcsSim.Desktop", "src\ArcsSim.Desktop\ArcsSim.Desktop.csproj", "{3FCEA286-F42B-4CA6-91E8-A9B4F9B30697}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -26,9 +28,14 @@ Global
 		{C61B3544-C8F3-4B67-8A40-2D930121A4B5}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{C61B3544-C8F3-4B67-8A40-2D930121A4B5}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{C61B3544-C8F3-4B67-8A40-2D930121A4B5}.Release|Any CPU.Build.0 = Release|Any CPU
+		{3FCEA286-F42B-4CA6-91E8-A9B4F9B30697}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{3FCEA286-F42B-4CA6-91E8-A9B4F9B30697}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{3FCEA286-F42B-4CA6-91E8-A9B4F9B30697}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{3FCEA286-F42B-4CA6-91E8-A9B4F9B30697}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(NestedProjects) = preSolution
 		{9E2AB707-10E5-439B-B77D-8F27BF1C1B64} = {9135934E-3E25-4818-B014-ABFC404487BE}
 		{C61B3544-C8F3-4B67-8A40-2D930121A4B5} = {9135934E-3E25-4818-B014-ABFC404487BE}
+		{3FCEA286-F42B-4CA6-91E8-A9B4F9B30697} = {9135934E-3E25-4818-B014-ABFC404487BE}
 	EndGlobalSection
 EndGlobal

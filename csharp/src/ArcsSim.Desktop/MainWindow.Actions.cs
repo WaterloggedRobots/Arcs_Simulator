@@ -1,0 +1,425 @@
+using System.Globalization;
+using System.Text.Json.Nodes;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Platform.Storage;
+using ArcsSim.Desktop.Dialogs;
+using static ArcsSim.Desktop.Backend;
+
+namespace ArcsSim.Desktop;
+
+/// <summary>Menus, keyboard shortcuts, polling and the button actions.</summary>
+public sealed partial class MainWindow
+{
+    // =================================================================== menu bar
+    Control BuildMenu()
+    {
+        MenuItem Item(string header, Action act, string gesture = null)
+        {
+            var m = new MenuItem { Header = header };
+            if (gesture != null) m.InputGesture = KeyGesture.Parse(gesture);
+            m.Click += (_, _) => act();
+            return m;
+        }
+        var file = new MenuItem { Header = "File", Items =
+        {
+            Item("New", async () => await FileNew()),
+            Item("Open…", async () => await FileOpen(), "Ctrl+O"),
+            Item("Save", async () => await FileSave(false), "Ctrl+S"),
+            Item("Save as…", async () => await FileSave(true), "Ctrl+Shift+S"),
+            Item("Export (.json)", async () => await FileExport()),
+            new Separator(),
+            Item("Exit", Close),
+        } };
+        var edit = new MenuItem { Header = "Edit", Items =
+        {
+            Item("Undo", async () => await UndoRedo("/api/undo"), "Ctrl+Z"),
+            Item("Redo", async () => await UndoRedo("/api/redo"), "Ctrl+Shift+Z"),
+            new Separator(),
+            Item("Copy", async () => await TlAction("copy", _tl.Playhead), "Ctrl+C"),
+            Item("Cut", async () => await TlAction("cut", _tl.Playhead), "Ctrl+X"),
+            Item("Paste", async () => await TlAction("paste", _tl.Playhead), "Ctrl+V"),
+            Item("Delete", async () => await DeleteSelection(), "Delete"),
+            new Separator(),
+            Item("Preferences", async () => await new PreferencesWindow().ShowDialog(this)),
+        } };
+        var add = new MenuItem { Header = "Add" };
+        foreach (var (label, kind) in new[] { ("Empty object", "empty"), ("Sphere", "sphere"), ("Cube", "cube"), ("Camera", "camera"), ("Gimbal", "gimbal"), ("Import object (.stl)", "import") })
+            add.Items.Add(Item(label, async () => await AddObject(kind)));
+        var view = new MenuItem { Header = "View" };
+        view.Items.Add(Item("Console", () => ConsoleWindow.ShowFor(this)));
+        _realRobotMenu = Item("Real Robot ✓", async () => { var r = await Call("/api/hide_robot", new JsonObject { ["hide"] = !_hideRobot }); _hideRobot = B(r["hidden"]); _realRobotMenu.Header = _hideRobot ? "Real Robot" : "Real Robot ✓"; });
+        _poseMarkMenu = Item("Saved Points ✓", async () => { _poseMarks = !_poseMarks; await Call("/api/pose_markers", new JsonObject { ["on"] = _poseMarks }); _poseMarkMenu.Header = _poseMarks ? "Saved Points ✓" : "Saved Points"; });
+        _tlSampMenu = Item("Timeline samples ✓", async () => { var r = await Call("/api/view_samples", new JsonObject { ["timeline"] = !_tl.ShowSamples }); _tl.ShowSamples = B(r["timeline"]); _tlSampMenu.Header = _tl.ShowSamples ? "Timeline samples ✓" : "Timeline samples"; _tl.InvalidateVisual(); });
+        _viewSampMenu = Item("Viewer samples ✓", async () => { var r = await Call("/api/view_samples", new JsonObject { ["viewer"] = !_viewSamples }); _viewSamples = B(r["viewer"]); _viewSampMenu.Header = _viewSamples ? "Viewer samples ✓" : "Viewer samples"; });
+        view.Items.Add(_realRobotMenu); view.Items.Add(_poseMarkMenu); view.Items.Add(_tlSampMenu); view.Items.Add(_viewSampMenu);
+        view.Items.Add(new Separator());
+        foreach (var v in new[] { "front", "back", "left", "right", "top", "iso" })
+            view.Items.Add(Item("Camera: " + char.ToUpper(v[0]) + v[1..], () => { _view.Camera.SetView(v); _view.RequestNextFrameRendering(); }));
+        if (Program.WebUrl != null) view.Items.Add(Item("Open the web page", () => System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Program.WebUrl) { UseShellExecute = true })));
+        var panel = new MenuItem { Header = "Panel" };
+        _spdMenu = Item("Speed graph ✓", ToggleSpeedGraph);
+        panel.Items.Add(_spdMenu);
+        var menu = new Menu { Items = { file, edit, add, view, panel } };
+        menu.Classes.Add("bar");
+        return new Border { Background = Br("#22232a"), BorderBrush = LineB, BorderThickness = new Thickness(0, 0, 0, 1), Child = menu };
+    }
+    MenuItem _realRobotMenu, _poseMarkMenu, _tlSampMenu, _viewSampMenu;
+    bool _hideRobot, _poseMarks = true, _viewSamples = true;
+
+    // =================================================================== keys
+    void OnKey(object sender, KeyEventArgs e)
+    {
+        if (FocusManager?.GetFocusedElement() is TextBox) return;   // typing in a field
+        var ctrl = e.KeyModifiers.HasFlag(KeyModifiers.Control) || e.KeyModifiers.HasFlag(KeyModifiers.Meta);
+        var shift = e.KeyModifiers.HasFlag(KeyModifiers.Shift);
+        switch (e.Key)
+        {
+            case Key.Z when ctrl: _ = UndoRedo(shift ? "/api/redo" : "/api/undo"); break;
+            case Key.Y when ctrl: _ = UndoRedo("/api/redo"); break;
+            case Key.B when ctrl: _ = DoBake(); break;
+            case Key.S when ctrl: _ = FileSave(shift); break;
+            case Key.O when ctrl: _ = FileOpen(); break;
+            case Key.C when ctrl: _ = TlAction("copy", _tl.Playhead); break;
+            case Key.X when ctrl: _ = TlAction("cut", _tl.Playhead); break;
+            case Key.V when ctrl: _ = TlAction("paste", _tl.Playhead); break;
+            case Key.Delete or Key.Back: _ = DeleteSelection(); break;
+            case Key.R when !ctrl: _ = AddWaypoint("sim"); break;
+            case Key.E when !ctrl && !_view.IsFocused: _ = AddWaypoint("real"); break;
+            case Key.F when !ctrl: _view.Camera.SetView("front"); _view.RequestNextFrameRendering(); break;
+            case Key.Space: _ = (B((_status["sim"] as JsonObject)?["active"]) ? Call("/api/sim/pause") : Simulate()); break;
+            case Key.Escape: _ = Call("/api/select_waypoint", new JsonObject()); break;
+            default: return;
+        }
+        e.Handled = true;
+    }
+
+    // =================================================================== polling
+    bool _statusBusy, _clockBusy;
+    async Task PollStatus()
+    {
+        if (_statusBusy) return;
+        _statusBusy = true;
+        try
+        {
+            var st = await Get("/api/status");
+            if (st == null || !B(st["ok"])) return;
+            _status = st;
+            ApplyStatus(st);
+        }
+        catch (Exception e) { Log.Error("status", e); }
+        finally { _statusBusy = false; }
+    }
+
+    void ApplyStatus(JsonObject st)
+    {
+        _syncing = true;
+        try
+        {
+            RenderHierarchy(st);
+            RenderProps(st["object"] as JsonObject);
+            SyncPlayButtons(st);
+            UpdateBakeHint(st);
+            var real = st["real"] as JsonObject ?? new();
+            _linkWarn.IsVisible = !B(real["connected"]);
+            _axesSwitch.IsChecked = Str(st["gizmo_space"]) == "world";
+            var title = Str(st["doc_title"]) ?? "Path editor";
+            if (_docTitle.Text != title) _docTitle.Text = title;
+            Title = "AUBO ARCS Simulator · " + title;
+            // timeline
+            _tl.Keyframes = st["keyframes"] as JsonArray ?? new();
+            _tl.Samples = st["samples"] as JsonArray ?? new();
+            _tl.Spans = st["spans"] as JsonArray ?? new();
+            _tl.SelectedKeys = (st["selected_wp_idxs"] as JsonArray ?? new()).Select(n => (int)D(n)).ToHashSet();
+            if (Str((st["object"] as JsonObject)?["kind"]) == "waypoint" && st["selected"] != null) _tl.SelectedKeys.Add((int)D(st["selected"]));
+            _tl.SelectedSample = st["selected_sample"] is JsonArray ss && ss.Count == 2 ? ((int)D(ss[0]), (int)D(ss[1])) : null;
+            _tl.Locked = B(real["locked"]);
+            _tl.RealOk = B(real["connected"]);
+            _tl.ShowSamples = !st.ContainsKey("show_tl_samples") || B(st["show_tl_samples"]);
+            _tl.InvalidateVisual();
+            if (st["measure"] is JsonObject me) { _measure.IsVisible = true; _measure.Text = $"Distance {D(me["dist"]) * 1000:0.0} mm"; }
+            else _measure.IsVisible = false;
+        }
+        finally { _syncing = false; }
+    }
+
+    async Task PollClock()
+    {
+        if (_clockBusy) return;
+        _clockBusy = true;
+        try
+        {
+            var c = await Get("/api/clock");
+            if (c == null) return;
+            var sim = c["sim"] as JsonObject ?? new(); var real = c["real"] as JsonObject ?? new();
+            bool playing = B(sim["active"]) || B(real["active"]);
+            _clockT = D(c["t"]);
+            _linSim = D(c["lin_sim"]); _linReal = D(c["lin_real"]);
+            if (playing && !_playing) _spd.Clear();
+            _playing = playing;
+            if (Math.Abs(_tl.Playhead - _clockT) > 1e-6)
+            {
+                _tl.Playhead = _clockT;
+                if (playing) _tl.Follow();
+                _tl.InvalidateVisual();
+                UpdateReadout();
+            }
+            bool wasActive = B((_status["sim"] as JsonObject)?["active"]) || B((_status["real"] as JsonObject)?["active"]);
+            if (wasActive != playing) await PollStatus();
+        }
+        catch (Exception e) { Log.Error("clock", e); }
+        finally { _clockBusy = false; }
+    }
+
+    // =================================================================== timeline
+    void WireTimeline()
+    {
+        _tl.PlayheadSet += t =>
+        {
+            _tl.Playhead = t; _tl.InvalidateVisual(); UpdateReadout();
+            _ = Call("/api/playhead", new JsonObject { ["t"] = t });
+        };
+        _tl.KeySelected += async (i, mode) => { await Call("/api/select_waypoint", new JsonObject { ["index"] = i, ["mode"] = mode }); await PollStatus(); };
+        _tl.SampleSelected += async (s, k) => { await Call("/api/select_sample", new JsonObject { ["seg"] = s, ["index"] = k }); await PollStatus(); };
+        _tl.KeysMoved += async moves =>
+        {
+            var arr = new JsonArray(moves.Select(m => (JsonNode)new JsonObject { ["index"] = m.index, ["t"] = m.t }).ToArray());
+            await Call("/api/keyframe_time", new JsonObject { ["moves"] = arr, ["released"] = true });
+            await PollStatus();
+        };
+        _tl.ContextAction += async (act, t) => await TlAction(act, t);
+        _tl.AddWaypoint += async src => await AddWaypoint(src);
+        _tl.Changed += UpdateReadout;
+        UpdateReadout();
+    }
+
+    async Task TlAction(string act, double t)
+    {
+        var sel = new JsonArray(_tl.SelectedKeys.OrderBy(i => i).Select(i => (JsonNode)i).ToArray());
+        switch (act)
+        {
+            case "copy": await Call("/api/copy", new JsonObject { ["keyframes"] = sel }); break;
+            case "cut": await Call("/api/cut", new JsonObject { ["keyframes"] = sel }); break;
+            case "paste":
+                var r = await Call("/api/paste", new JsonObject { ["t"] = t });
+                if (!B(r["ok"])) _statusLine.Text = Str(r["error"]) ?? "";
+                break;
+            case "delete": await Call("/api/delete_keyframes", new JsonObject { ["indices"] = sel }); break;
+        }
+        await PollStatus();
+    }
+
+    async Task DeleteSelection()
+    {
+        if (_tl.SelectedKeys.Count > 0 && (_tl.IsFocused || Str((_status["object"] as JsonObject)?["kind"]) == "waypoint"))
+            await Call("/api/delete_keyframes", new JsonObject { ["indices"] = new JsonArray(_tl.SelectedKeys.Select(i => (JsonNode)i).ToArray()) });
+        else await Call("/api/delete_selected");
+        _sceneDirty = true;
+        await PollStatus();
+    }
+
+    async Task UndoRedo(string path) { await Call(path); _sceneDirty = true; await PollStatus(); }
+
+    // =================================================================== waypoints / objects
+    async Task AddWaypoint(string src)
+    {
+        var path = src == "real" ? "/api/add_waypoint_real" : "/api/add_waypoint_sim";
+        var body = new JsonObject { ["t"] = _tl.Playhead, ["replace"] = false };
+        if ((_status["keyframes"] as JsonArray)?.Count == 0) body["t"] = 0.0;
+        var r = await Call(path, body);
+        if (B(r["needs_confirm"]))
+        {
+            var pick = await Dialogs.Dialogs.Choose(this, "Replace waypoint?", "A waypoint already exists at this time.",
+                ("Cancel", "cancel"), ("Add as stored point", "store"), ("Replace", "replace"));
+            if (pick == "replace") r = await Call(path, new JsonObject { ["t"] = _tl.Playhead, ["replace"] = true });
+            else if (pick == "store") await Call("/api/sim_poses", new JsonObject { ["act"] = "add", ["source"] = src });
+        }
+        else if (!B(r["ok"]) && Str(r["error"]) is string e) _statusLine.Text = e;
+        // the next keyframe goes a second later, as in the page
+        if (B(r["ok"]) && r["t"] != null) { var t = D(r["t"]) + 1.0; _tl.Playhead = t; await Call("/api/playhead", new JsonObject { ["t"] = t }); }
+        _sceneDirty = true;
+        await PollStatus();
+    }
+
+    async Task AddObject(string kind)
+    {
+        if (kind == "import")
+        {
+            var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+            {
+                Title = "Import object", AllowMultiple = false,
+                FileTypeFilter = new[] { new FilePickerFileType("STL mesh") { Patterns = new[] { "*.stl", "*.STL" } } },
+            });
+            var p = files.FirstOrDefault()?.TryGetLocalPath();
+            if (p == null) return;
+            var r = await ImportMesh(p);
+            if (!B(r["ok"])) await Dialogs.Dialogs.Info(this, "Import object", Str(r["error"]) ?? "Import failed");
+        }
+        else await Call("/api/add_object", new JsonObject { ["kind"] = kind });
+        _sceneDirty = true;
+        ShowTab("objects");
+        await PollStatus();
+    }
+
+    static Task<JsonObject> ImportMesh(string src) => Task.Run(() =>
+    {
+        var dir = AppPaths.EnsureDir(AppPaths.MeshesDir);
+        var name = System.IO.Path.GetFileName(src);
+        var dest = System.IO.Path.Combine(dir, name);
+        for (int n = 1; File.Exists(dest); n++) dest = System.IO.Path.Combine(dir, $"{System.IO.Path.GetFileNameWithoutExtension(name)}_{n}{System.IO.Path.GetExtension(name)}");
+        File.Copy(src, dest);
+        lock (S.Lock)
+        {
+            var o = S.AddObject("mesh", dest, System.IO.Path.GetFileNameWithoutExtension(src));
+            return new JsonObject { ["ok"] = o != null, ["id"] = o?["id"]?.DeepClone() };
+        }
+    });
+
+    async Task PickCamScript(string oid)
+    {
+        var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        {
+            Title = "Camera script", AllowMultiple = false,
+            FileTypeFilter = new[] { new FilePickerFileType("Python script") { Patterns = new[] { "*.py" } } },
+        });
+        var src = files.FirstOrDefault()?.TryGetLocalPath();
+        if (src == null) return;
+        await Task.Run(() =>
+        {
+            // a copy in user_files/cam_scripts, as /api/cam_script makes
+            var dir = AppPaths.EnsureDir(AppPaths.CamScriptsDir);
+            var dest = System.IO.Path.Combine(dir, System.IO.Path.GetFileName(src));
+            if (!string.Equals(System.IO.Path.GetFullPath(src), System.IO.Path.GetFullPath(dest), StringComparison.OrdinalIgnoreCase)) File.Copy(src, dest, true);
+            lock (S.Lock)
+            {
+                var o = S.FindObject(oid);
+                if (o == null) return;
+                var cam = o["camera"] as JsonObject ?? new JsonObject();
+                cam["script"] = dest; cam["no_script"] = false; cam.Remove("click"); o["camera"] = cam; S.Version++;
+            }
+        });
+        _propKey = null;
+        await PollStatus();
+    }
+
+    // =================================================================== bake / play
+    bool _bakeWaiting;
+    async Task DoBake()
+    {
+        if (_bakeWaiting) return;
+        _bakeWaiting = true;
+        _bakeBtn.IsEnabled = false; _bakeBtn.Content = "Baking…";
+        var progress = new Avalonia.Threading.DispatcherTimer(TimeSpan.FromMilliseconds(300), Avalonia.Threading.DispatcherPriority.Background, (_, _) =>
+        {
+            var (done, total) = S.BakeProgress;
+            _bakeHint.Text = total > 0 ? $"Baking… span {done}/{total}" : "Baking…";
+        });
+        progress.Start();
+        try
+        {
+            var spacing = Settings.Num(Settings.Load(), "spacing", 0.05);
+            var r = await Bake(spacing);
+            if (!B(r["ok"]) && Str(r["error"]) is { Length: > 0 } e) _statusLine.Text = e;
+            else _statusLine.Text = "";
+        }
+        finally
+        {
+            progress.Stop();
+            _bakeWaiting = false;
+            _sceneDirty = true;
+            await PollStatus();
+        }
+    }
+
+    int Loops() => int.TryParse(_repeat.Text, out var n) ? n : 0;
+    double Delay() => double.TryParse(_delay.Text, NumberStyles.Float, CultureInfo.InvariantCulture, out var d) ? d : 0;
+
+    async Task Simulate()
+    {
+        var r = await Call("/api/simulate", new JsonObject { ["loops"] = Loops(), ["delay"] = Delay() });
+        if (!B(r["ok"])) _statusLine.Text = "Simulate needs a baked path (Bake first).";
+        await PollStatus();
+    }
+
+    async Task Upload(bool preview)
+    {
+        var r = await Call("/api/real/upload", new JsonObject { ["loops"] = Loops(), ["delay"] = Delay(), ["preview"] = preview });
+        if (!B(r["ok"])) _statusLine.Text = Str(r["error"]) ?? "upload not started";
+        await PollStatus();
+    }
+
+    async Task ExportSpeed()
+    {
+        var doc = _spd.Export();
+        var r = await Call("/api/speed_export", doc);
+        _statusLine.Text = B(r["ok"]) ? "Speed export written: " + Str(r["path"]) : Str(r["error"]) ?? "";
+    }
+
+    // =================================================================== files
+    static readonly FilePickerFileType ArcsType = new("Arcs path") { Patterns = new[] { "*.arcspath", "*.json" } };
+
+    async Task FileNew()
+    {
+        var r = await Call("/api/file/new", new JsonObject());
+        if (B(r["needs_confirm"]) && await Dialogs.Dialogs.Confirm(this, "Start a new file?", "This clears waypoints, objects, and camera components in the simulator."))
+            await Call("/api/file/new", new JsonObject { ["force"] = true });
+        _sceneDirty = true; await PollStatus();
+    }
+
+    async Task FileOpen()
+    {
+        var start = await StorageProvider.TryGetFolderFromPathAsync(AppPaths.EnsureDir(AppPaths.PathsDir));
+        var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions { Title = "Open", AllowMultiple = false, FileTypeFilter = new[] { ArcsType }, SuggestedStartLocation = start });
+        var path = files.FirstOrDefault()?.TryGetLocalPath();
+        if (path == null) return;
+        var r = await Locked(s => { try { return s.LoadFromPath(path); } catch (Exception e) { return new JsonObject { ["ok"] = false, ["error"] = e.Message }; } });
+        if (!B(r["ok"])) await Dialogs.Dialogs.Info(this, "Open", Str(r["error"]) ?? "Could not open the file.");
+        _sceneDirty = true; await PollStatus();
+    }
+
+    async Task FileSave(bool saveAs)
+    {
+        string path = null; string title = null;
+        await Locked(s => { path = Str(s.Session["path"]); title = Str(s.Session["title"]); });
+        if (saveAs || path == null)
+        {
+            var start = await StorageProvider.TryGetFolderFromPathAsync(AppPaths.EnsureDir(AppPaths.PathsDir));
+            var f = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+            {
+                Title = "Save as", SuggestedFileName = (title ?? "path") + ".arcspath", DefaultExtension = "arcspath", FileTypeChoices = new[] { ArcsType }, SuggestedStartLocation = start,
+            });
+            path = f?.TryGetLocalPath();
+            if (path == null) return;
+        }
+        var r = await Locked(s => { try { return s.WriteSaveFile(path, null, null, false); } catch (Exception e) { return new JsonObject { ["ok"] = false, ["error"] = e.Message }; } });
+        _statusLine.Text = B(r["ok"]) ? "Saved " + System.IO.Path.GetFileName(path) : Str(r["error"]) ?? "Save failed";
+        await PollStatus();
+    }
+
+    async Task FileExport()
+    {
+        var r = await Call("/api/file/export", new JsonObject());
+        if (!B(r["ok"])) { await Dialogs.Dialogs.Info(this, "Export", Str(r["error"]) ?? "Export failed"); return; }
+        var f = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+        {
+            Title = "Export", SuggestedFileName = System.IO.Path.GetFileName(Str(r["path"]) ?? "export.json"), DefaultExtension = "json",
+            FileTypeChoices = new[] { new FilePickerFileType("JSON") { Patterns = new[] { "*.json" } } },
+        });
+        var dest = f?.TryGetLocalPath();
+        if (dest != null && Str(r["path"]) is string src && File.Exists(src)) File.Copy(src, dest, true);
+        _statusLine.Text = dest != null ? "Exported " + System.IO.Path.GetFileName(dest) : "Export written: " + Str(r["path"]);
+    }
+
+    async Task OfferAutosave()
+    {
+        var s = await Get("/api/file/session");
+        if (!B((s["autosave"] as JsonObject)?["offer"])) return;
+        var a = (JsonObject)s["autosave"];
+        if (await Dialogs.Dialogs.Confirm(this, "Load autosave?", B(a["never_saved"]) ? $"An autosave of \"{Str(a["title"])}\" was never saved by hand." : "An autosave is newer than the last manual save."))
+        {
+            await Call("/api/file/load_autosave");
+            _sceneDirty = true; await PollStatus();
+        }
+    }
+}

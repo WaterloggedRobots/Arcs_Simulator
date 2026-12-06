@@ -12,7 +12,8 @@ Notes for working on this repo. The README is the user manual (features, control
 
 ## C# edition (branch C-Sharp)
 
-- `csharp/` holds a .NET 8 rewrite (Core / Server / WebView2 App, `build.bat`), ported from `is7-cursor-accel-fixes`; it reuses `backend/templates/index.html` (copied into `csharp/src/ArcsSim.Server/wwwroot/`) with a three.js view in place of Viser. See `csharp/README.md` for layout, threads, the ARCS RPC wire format and what is not ported yet. Cross-build on Linux with `EnableWindowsTargeting` (needs the WindowsDesktop SDK folder in the dotnet SDK).
+- `csharp/` holds a .NET 8 rewrite (Core / Server / WebView2 App, `build.bat`), ported from `is7-cursor-accel-fixes`; it reuses `backend/templates/index.html` (copied into `csharp/src/ArcsSim.Server/wwwroot/`) with a three.js view in place of Viser. See `csharp/README.md` for layout, threads, the ARCS RPC wire format and what is not ported yet.
+- Branch `c-sharp-avalonia`: the WebView2 app is replaced by `csharp/src/ArcsSim.Desktop` (Avalonia 11 panels + Silk.NET OpenGL 3D view, `ArcsSimulator.exe`), calling the route handlers in-process via `Routes.Call` (`Routes.Local`). `build.bat` publishes it. Test on Linux under Xvfb (llvmpipe allowed through `GlxRendererBlacklist`). Cross-build on Linux with `EnableWindowsTargeting` (needs the WindowsDesktop SDK folder in the dotnet SDK).
 
 ## Layout and paths
 
