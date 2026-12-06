@@ -29,6 +29,11 @@ public sealed class Viewport3D : OpenGlControlBase, Avalonia.Rendering.ICustomHi
     public Func<(Vector3 eye, Vector3 fwd, Vector3 up, float vfov)?> Pov;
     public string HidePick;
 
+    /// <summary>Camera view mode leaves out the camera's own body and the path editing marks (waypoints, path
+    /// curves, sample dots, Bezier handles): a sim camera sees only the scene.</summary>
+    bool Hidden(string pick) => Pov != null && pick != null &&
+        (pick == HidePick || pick == "path" || pick.StartsWith("wp:") || pick.StartsWith("sample:") || pick.StartsWith("ctrl:"));
+
     public event Action<string, string> Picked;                       // target ("" = empty space), mode (replace / add / range)
     public event Action<string, Vector3, Quaternion, bool> GizmoDragged; // target, pos, wxyz, start of drag
     public event Action<string, Point?> Hovered;                       // label (null = none), position
@@ -211,13 +216,13 @@ void main() {
         if (s != null)
         {
             var hide = Pov != null ? HidePick : null;
-            foreach (var it in s.Opaque) if (hide == null || it.Pick != hide) Draw(it);
-            foreach (var l in s.Lines) if (hide == null || l.Owner != hide) DrawLines(l.Pts, l.Color);
+            foreach (var it in s.Opaque) if (!Hidden(it.Pick)) Draw(it);
+            foreach (var l in s.Lines) if (!Hidden(l.Owner)) DrawLines(l.Pts, l.Color);
             // see-through things last, back to front
             var eye = pov is { } pv2 ? pv2.eye : Camera.Eye;
             foreach (var it in s.Transparent.OrderByDescending(i => Vector3.DistanceSquared(i.Model.Translation, eye)))
             {
-                if (hide != null && it.Pick == hide) continue;
+                if (Hidden(it.Pick)) continue;
                 if (it.NoDepthWrite) _gl.DepthMask(false);
                 Draw(it);
                 _gl.DepthMask(true);

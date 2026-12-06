@@ -129,7 +129,7 @@ public static class SceneBuilder
             var pts = (p["pts"] as JsonArray)?.Select(x => (float)N(x)).ToArray() ?? Array.Empty<float>();
             var seg = new List<float>();
             for (int i = 0; i + 5 < pts.Length; i += 3) seg.AddRange(new[] { pts[i], pts[i + 1], pts[i + 2], pts[i + 3], pts[i + 4], pts[i + 5] });
-            s.Lines.Add(new LineBatch { Pts = seg.ToArray(), Color = Css(p["color"]?.ToString()) });
+            s.Lines.Add(new LineBatch { Pts = seg.ToArray(), Color = Css(p["color"]?.ToString()), Owner = "path" });
         }
         // sample dots
         foreach (var d in (f["dots"] as JsonArray ?? new()).OfType<JsonArray>())
@@ -146,7 +146,7 @@ public static class SceneBuilder
             bool sel = c["sel"] is JsonNode sn && (bool)sn;
             var id = $"ctrl:{(int)N(c["i"])}:{c["which"]}";
             Add(s, Sphere, Matrix4x4.CreateScale(0.018f) * Matrix4x4.CreateTranslation(p), Hex(sel ? 0xffd34d : 0xd08cff), id);
-            s.Lines.Add(new LineBatch { Pts = Dashed(a, p, 0.012f, 0.008f), Color = Hex(0xe0b0ff) });
+            s.Lines.Add(new LineBatch { Pts = Dashed(a, p, 0.012f, 0.008f), Color = Hex(0xe0b0ff), Owner = id });
             s.Names[id] = c["which"]?.ToString() == "in" ? "In handle" : "Out handle";
         }
         // scene objects

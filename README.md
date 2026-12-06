@@ -147,7 +147,8 @@ controls but the server answers "not ported".
 
 Camera views: while any Camera component is enabled, a pane left of the world
 view shows it (drag the bar between them to resize). Tabs pick All (every
-camera stacked) or one camera. Sim cameras render the scene from the camera
+camera stacked) or one camera. Sim cameras render the scene from the camera, without waypoints, path curves,
+sample dots or Bezier handles
 (camera objects look along their -z with y up, the Sim Arm Cursor's camera
 along the tool's +z); webcam / OpenCV / Sony cameras show their latest frame,
 or their error.
