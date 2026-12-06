@@ -49,9 +49,12 @@ public sealed class TimelineControl : Control
     public TimelineControl() { Focusable = true; ClipToBounds = true; }
 
     double LanesX => NamesW;
+    /// <summary>Gap between the names column and 0 s, so the 0 s label, diamond and playhead are drawn whole.</summary>
+    public const double LeftPad = 14;
+    double T0X => NamesW + LeftPad;
     double LanesW => Math.Max(10, Bounds.Width - NamesW);
-    public double TimeToX(double t) => LanesX + (t - ScrollX) * Pps;
-    public double XToTime(double x) => (x - LanesX) / Pps + ScrollX;
+    public double TimeToX(double t) => T0X + (t - ScrollX) * Pps;
+    public double XToTime(double x) => (x - T0X) / Pps + ScrollX;
     double RowY(int row) => RulerH + row * TrackH;
     double ArmCy => RowY(0) + TrackH / 2;
     Rect RealPlus => new(NamesW - 56, RowY(0) + 6, 16, 16);
@@ -259,12 +262,12 @@ public sealed class TimelineControl : Control
     {
         double t = XToTime(x);
         Pps = Math.Clamp(Pps * factor, 5, 4000);
-        ScrollX = Math.Max(0, t - (x - LanesX) / Pps);
+        ScrollX = Math.Max(0, t - (x - T0X) / Pps);
         InvalidateVisual(); Changed?.Invoke();
     }
 
     /// <summary>Seconds of track the lanes show at the current zoom.</summary>
-    public double VisibleSeconds => LanesW / Pps;
+    public double VisibleSeconds => (LanesW - LeftPad) / Pps;
 
     /// <summary>The end of the content (last keyframe / sample / playhead) plus room to add after it.</summary>
     public double ContentEnd
