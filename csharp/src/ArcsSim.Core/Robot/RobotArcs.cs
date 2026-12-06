@@ -1,0 +1,222 @@
+using System.Text.Json.Nodes;
+using ArcsSim.MathUtil;
+
+namespace ArcsSim.Robot;
+
+/// <summary>
+/// One AUBO controller (port of arcscontrol.RobotArcs). Every method is safe
+/// to call while offline: reads return null and moves are dropped.
+/// </summary>
+public sealed class RobotArcs
+{
+    public string Ip, User = "aubo", Pwd = "123456";
+    public int Port;
+    ArcsRpcClient _c;
+    string _name;
+    volatile bool _connecting;
+    (double[] v, double[] a)? _limits;
+    public bool SmoothBuffer = true;
+
+    public RobotArcs(string ip = "192.168.2.124", int port = 30004) { Ip = ip; Port = port; }
+
+    public bool HasConnected => _c != null && _c.Connected && _name != null;
+
+    string M(string fn) => _name + ".MotionControl." + fn;
+    string S(string fn) => _name + ".RobotState." + fn;
+    string C(string fn) => _name + ".RobotConfig." + fn;
+    static JsonArray A(IEnumerable<double> v) => new(v.Select(x => (JsonNode)JsonValue.Create(x)).ToArray());
+
+    public bool SetAddress(string ip, int? port)
+    {
+        ip = string.IsNullOrWhiteSpace(ip) ? Ip : ip.Trim();
+        int p = port ?? Port;
+        if (ip == Ip && p == Port) return false;
+        Log.Info($"arcscontrol: robot address {Ip} -> {ip} {p}");
+        Ip = ip; Port = p; Drop();
+        return true;
+    }
+
+    void Drop() { var c = _c; _c = null; _name = null; _limits = null; try { c?.Disconnect(); } catch { } }
+
+    public bool Connect(int timeoutMs = 3000)
+    {
+        if (HasConnected) return true;
+        if (_connecting) return false;
+        _connecting = true;
+        try
+        {
+            Drop();
+            var c = new ArcsRpcClient();
+            if (!c.Connect(Ip, Port, timeoutMs)) return false;
+            try { c.Call("SystemInfo.getInterfaceVersionCode"); } catch { }
+            c.Login(User, Pwd);
+            var names = c.Call("getRobotNames") as JsonArray;
+            if (names == null || names.Count == 0) { Log.Info("arcscontrol: no robots on controller"); c.Disconnect(); return false; }
+            _c = c; _name = names[0].ToString();
+            try { _c.Call(M("setSpeedFraction"), new JsonObject { ["fraction"] = 0.75 }); } catch { }
+            try { _c.Call(C("setTcpOffset"), new JsonObject { ["offset"] = A(new double[6]) }); } catch { }
+            try { _limits = ReadLimits(); } catch { _limits = null; }
+            Log.Info("arcscontrol: RPC connected " + Ip);
+            return true;
+        }
+        catch (Exception e) { Log.Info("arcscontrol: " + e.Message); Drop(); return false; }
+        finally { _connecting = false; }
+    }
+
+    public bool Reconnect() => HasConnected || Connect(2000);
+    public void Close() => Drop();
+
+    JsonNode Call(string m, JsonObject a = null, int? to = null)
+    {
+        var c = _c;
+        if (c == null) throw new IOException("robot offline");
+        try { return c.Call(m, a, to); }
+        catch (IOException) { Drop(); throw; }
+    }
+
+    static double[] Arr(JsonNode n) => n is JsonArray a ? a.Select(x => (double)x).ToArray() : null;
+
+    (double[], double[])? ReadLimits()
+    {
+        foreach (var (vn, an) in new[] { ("getLimitJointMaxSpeeds", "getLimitJointMaxAccelerations"), ("getJointMaxSpeeds", "getJointMaxAccelerations") })
+        {
+            try
+            {
+                var v = Arr(Call(C(vn))); var a = Arr(Call(C(an)));
+                if (v == null || a == null || v.Length < 6 || a.Length < 6 || v.Min() <= 0 || a.Min() <= 0) continue;
+                if (v.Max() > 20) { v = v.Select(x => x * MathX.Deg).ToArray(); a = a.Select(x => x * MathX.Deg).ToArray(); }
+                if (v.Max() < 0.5 || v.Max() > 20 || a.Max() < 0.5) continue;
+                return (v.Take(6).ToArray(), a.Take(6).ToArray());
+            }
+            catch { }
+        }
+        return null;
+    }
+
+    public (double[] v, double[] a)? JointLimitRad => HasConnected ? _limits : null;
+
+    public double[] GetJoints() { if (!HasConnected) return null; try { return Arr(Call(S("getJointPositions"))); } catch { return null; } }
+    public double[] GetTcpPose() { if (!HasConnected) return null; try { return Arr(Call(S("getTcpPose"))); } catch { return null; } }
+    public double[] GetToolPose() { if (!HasConnected) return null; try { return Arr(Call(S("getToolPose"))); } catch { return null; } }
+
+    public double[] GetIK(double[] pose, double[] seed)
+    {
+        if (!HasConnected) return null;
+        seed ??= GetJoints();
+        if (seed == null) return null;
+        try
+        {
+            var r = Call(_name + ".RobotAlgorithm.inverseKinematics", new JsonObject { ["qnear"] = A(seed.Take(6)), ["pose"] = A(pose.Take(6)) });
+            // [[q...], code]
+            if (r is JsonArray a && a.Count >= 2 && a[0] is JsonArray qa)
+            {
+                if ((int)(double)a[1] != 0) return null;
+                var q = Arr(qa);
+                return q.Length == 6 ? q : null;
+            }
+        }
+        catch { }
+        return null;
+    }
+
+    void Try(string m, JsonObject a = null) { try { Call(m, a); } catch { } }
+
+    public void SetSpeed(double f) => Try(M("setSpeedFraction"), new JsonObject { ["fraction"] = f });
+    public int GetExecId() { try { return (int)(double)Call(M("getExecId")); } catch { return -1; } }
+
+    // Same positional mapping as arcscontrol (its 2nd argument goes in `a`, the 3rd in `v`).
+    public void MoveJAsync(double[] q, double jvel = 0.4, double jacc = 0.2) =>
+        Call(M("moveJoint"), new JsonObject { ["q"] = A(q.Take(6)), ["a"] = jvel, ["v"] = jacc, ["blend_radius"] = 0.0, ["duration"] = 0.0 });
+    public void MoveLAsync(double[] pose, double vel = 1.2, double acc = 0.25) =>
+        Call(M("moveLine"), new JsonObject { ["pose"] = A(pose.Take(6)), ["a"] = vel, ["v"] = acc, ["blend_radius"] = 0.0, ["duration"] = 0.0 });
+
+    public void StopMove()
+    {
+        Try(M("stopMove"), new JsonObject { ["quick"] = true, ["all_tasks"] = true });
+        Try(M("stopJoint"), new JsonObject { ["acc"] = 8.0 });
+        Try(M("stopLine"), new JsonObject { ["acc"] = 4.0, ["acc_rot"] = 8.0 });
+        Try(M("clearPath"));
+    }
+    public void PauseMove() => Try(M("stopMove"), new JsonObject { ["quick"] = true, ["all_tasks"] = true });
+    public void StartMove() { Try(M("clearPath")); Try(M("startMove")); }
+
+    public void AbortPathBuffer(string name = "rec")
+    {
+        StopMove();
+        Try(M("pathBufferFree"), new JsonObject { ["name"] = name });
+        var t0 = DateTime.UtcNow;
+        while (GetExecId() != -1 && (DateTime.UtcNow - t0).TotalSeconds < 0.25) { Try(M("stopJoint"), new JsonObject { ["acc"] = 8.0 }); Thread.Sleep(20); }
+    }
+
+    public int SpeedJoint(double[] qd, double acc = 1.0, double t = 0.2) { try { return (int)(double)Call(M("speedJoint"), new JsonObject { ["qd"] = A(qd.Take(6)), ["a"] = acc, ["t"] = t }); } catch { return -1; } }
+    public int SpeedLine(double[] xd, double acc = 0.5, double t = 0.2) { try { return (int)(double)Call(M("speedLine"), new JsonObject { ["xd"] = A(xd.Take(6)), ["a"] = acc, ["t"] = t }); } catch { return -1; } }
+    public void StopSpeed(double acc = 1.0, double rotAcc = 2.0, double jointAcc = 3.0)
+    {
+        Try(M("stopLine"), new JsonObject { ["acc"] = acc, ["acc_rot"] = rotAcc });
+        Try(M("stopJoint"), new JsonObject { ["acc"] = jointAcc });
+    }
+    public void PrepareJog()
+    {
+        Try(M("startMove"));
+        try { if ((bool)Call(M("isServoModeEnabled"))) Call(M("setServoMode"), new JsonObject { ["enable"] = false }); } catch { }
+        SetSpeed(1.0);
+    }
+
+    public int TrackJoint(double[] q, double t, double smooth = 0.5, double delay = 1.0)
+    {
+        try { return (int)(double)Call(M("trackJoint"), new JsonObject { ["q"] = A(q.Take(6)), ["t"] = t, ["smooth_scale"] = smooth, ["delay_sacle"] = delay }); }
+        catch { return -1; }
+    }
+    public int GetTrajectoryQueueSize() { try { return (int)(double)Call(M("getTrajectoryQueueSize")); } catch { return -1; } }
+
+    /// <summary>Load joint points into a controller path buffer (cubic spline, 10 ms). Does not move.</summary>
+    public void PreparePathBuffer(IList<double[]> points, IList<double> times, string name = "rec", double[] vmax = null, double[] amax = null)
+    {
+        if (points.Count < 2) throw new ArgumentException("pathBuffer needs at least 2 joint points");
+        // keep holds, drop zero-time duplicates
+        var kq = new List<double[]> { points[0] }; var kt = new List<double> { times[0] };
+        for (int i = 1; i < points.Count; i++)
+        {
+            bool same = MathX.MaxAbsDiff(points[i], kq[^1]) < 1e-4;
+            if (same && times[i] - kt[^1] < 1e-3) { kt[^1] = times[i]; continue; }
+            kq.Add(points[i]); kt.Add(times[i]);
+        }
+        if (kq.Count < 2) throw new ArgumentException("pathBuffer needs at least 2 joint points");
+        double dt = 0.01; double tEnd = Math.Max(kt[^1] - kt[0], dt);
+        int n = Math.Max(2, (int)Math.Round(tEnd / dt) + 1);
+        if (n > 4000) { dt = tEnd / 3999; n = 4000; }
+        var outT = Enumerable.Range(0, n).Select(i => kt[0] + Math.Min(i * dt, tEnd)).ToArray();
+        var traj = SmoothBuffer ? JointSpline.Resample(kq, kt, outT) : JointSpline.Linear(kq, kt, outT);
+        var lim = JointLimitRad;
+        vmax ??= lim?.v ?? new[] { 3.892, 3.892, 3.892, 4.136, 4.136, 4.136 };
+        amax ??= lim?.a ?? new[] { 8.65, 8.65, 8.65, 10.37, 10.37, 10.37 };
+        int to = 120000;
+        Try(M("pathBufferFree"), new JsonObject { ["name"] = name });
+        Call(M("pathBufferAlloc"), new JsonObject { ["name"] = name, ["type"] = 2, ["size"] = n }, to);
+        for (int i = 0; i < n; i += 40)
+        {
+            var chunk = new JsonArray(traj.Skip(i).Take(40).Select(q => (JsonNode)A(q)).ToArray());
+            Call(M("pathBufferAppend"), new JsonObject { ["name"] = name, ["waypoints"] = chunk }, to);
+        }
+        var ev = Call(M("pathBufferEval"), new JsonObject { ["name"] = name, ["v"] = A(vmax), ["a"] = A(amax), ["t"] = dt }, to);
+        Log.Info($"pathBufferEval {name} n {n} dt {dt} ret {ev}");
+        if (ev != null && (double)ev != 0) throw new InvalidOperationException($"pathBufferEval rejected {name} (ret={ev})");
+        double wait = Math.Max(20, Math.Min(120, 10 + n * 0.008));
+        var t0 = DateTime.UtcNow;
+        while (true)
+        {
+            bool ok = false;
+            try { ok = (bool)Call(M("pathBufferValid"), new JsonObject { ["name"] = name }, to); } catch { }
+            if (ok) break;
+            if ((DateTime.UtcNow - t0).TotalSeconds > wait) throw new TimeoutException("pathBufferEval timed out for " + name);
+            Thread.Sleep(50);
+        }
+    }
+
+    public void RunPathBuffer(string name = "rec")
+    {
+        Try(M("startMove"));
+        SetSpeed(1.0);
+        Call(M("movePathBuffer"), new JsonObject { ["name"] = name });
+    }
+}

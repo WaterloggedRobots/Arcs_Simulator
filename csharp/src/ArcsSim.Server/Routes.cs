@@ -1,0 +1,593 @@
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using ArcsSim.MathUtil;
+using ArcsSim.Python;
+using ArcsSim.Runtime;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Routing;
+
+namespace ArcsSim.Server;
+
+/// <summary>The page's API (webui.py routes), same paths and JSON fields.</summary>
+public static class Routes
+{
+    static Sim S => Sim.I;
+    static IResult Json(JsonNode n, int status = 200) => Results.Text(n?.ToJsonString() ?? "null", "application/json", Encoding.UTF8, status);
+    static JsonObject Ok(bool ok = true) => new() { ["ok"] = ok };
+
+    static async Task<JsonObject> Body(HttpRequest r)
+    {
+        if (r.HasFormContentType) return new JsonObject();
+        try
+        {
+            using var sr = new StreamReader(r.Body, Encoding.UTF8);
+            var s = await sr.ReadToEndAsync();
+            return string.IsNullOrWhiteSpace(s) ? new JsonObject() : JsonNode.Parse(s) as JsonObject ?? new JsonObject();
+        }
+        catch { return new JsonObject(); }
+    }
+
+    static double? D(JsonNode n) { try { return n == null ? null : (double)n; } catch { try { return double.Parse(n.ToString(), System.Globalization.CultureInfo.InvariantCulture); } catch { return null; } } }
+    static int? I(JsonNode n) => D(n) is double d ? (int)d : null;
+    static bool B(JsonNode n, bool def = false) { try { return n == null ? def : n.GetValueKind() == JsonValueKind.True || (n.GetValueKind() == JsonValueKind.Number && (double)n != 0); } catch { return def; } }
+    static string Str(JsonNode n) => n?.ToString();
+    static double[] Arr(JsonNode n) => Sim.Arr(n);
+
+    /// <summary>POST route run under the state lock (the Python app's before_request arms.LOCK).</summary>
+    static void Post(WebApplication app, string path, Func<JsonObject, JsonNode> fn) =>
+        app.MapPost(path, async (HttpRequest r) => { var b = await Body(r); lock (S.Lock) return Json(fn(b)); });
+    static void Get(WebApplication app, string path, Func<HttpRequest, JsonNode> fn) =>
+        app.MapGet(path, (HttpRequest r) => { lock (S.Lock) return Json(fn(r)); });
+    static void Both(WebApplication app, string path, Func<JsonObject, bool, JsonNode> fn)
+    {
+        app.MapPost(path, async (HttpRequest r) => { var b = await Body(r); lock (S.Lock) return Json(fn(b, true)); });
+        app.MapGet(path, () => { lock (S.Lock) return Json(fn(new JsonObject(), false)); });
+    }
+
+    public static readonly JsonArray Languages = new(
+        new JsonObject { ["code"] = "en", ["name"] = "English" },
+        new JsonObject { ["code"] = "zh-CN", ["name"] = "简体中文" });
+
+    static JsonNode I18nDict(string code)
+    {
+        if (code == "en") return null;
+        var p = System.IO.Path.Combine(ServerHost.WwwRoot, "i18n", code + ".json");
+        if (!File.Exists(p)) p = System.IO.Path.Combine(AppPaths.I18nDir, code + ".json");
+        try { return File.Exists(p) ? JsonNode.Parse(File.ReadAllText(p)) : null; } catch { return null; }
+    }
+
+    static string _indexTpl, _i18nJs; static DateTime _indexMt;
+    static string IndexHtml()
+    {
+        var p = System.IO.Path.Combine(ServerHost.WwwRoot, "index.html");
+        var mt = File.GetLastWriteTimeUtc(p);
+        if (_indexTpl == null || mt != _indexMt)
+        {
+            _indexTpl = File.ReadAllText(p); _indexMt = mt;
+            var jp = System.IO.Path.Combine(ServerHost.WwwRoot, "i18n_runtime.js");
+            _i18nJs = File.Exists(jp) ? File.ReadAllText(jp) : "";
+        }
+        var st = Settings.Load();
+        var lang = Settings.Str(st, "language", "en");
+        var dict = I18nDict(lang);
+        if (dict == null) lang = "en";
+        // The Jinja bits of templates/index.html, filled the same way.
+        return _indexTpl
+            .Replace("{{ ui_lang|default(\"en\")|tojson }}", JsonSerializer.Serialize(lang))
+            .Replace("{{ ui_dict|default(None)|tojson }}", dict?.ToJsonString() ?? "null")
+            .Replace("{{ ui_languages|default([])|tojson }}", Languages.ToJsonString())
+            .Replace("{{ viser_url }}", "/viewer?role=world")
+            .Replace("{{ viser_cam_url }}", "/viewer?role=camera")
+            .Replace("{% include \"i18n_runtime.js\" %}", _i18nJs);
+    }
+
+    public static void Map(WebApplication app)
+    {
+        app.MapGet("/", () => Results.Content(IndexHtml(), "text/html; charset=utf-8"));
+        app.MapGet("/viewer", () => Results.File(System.IO.Path.Combine(ServerHost.WwwRoot, "viewer.html"), "text/html; charset=utf-8"));
+        app.MapGet("/user_mesh", (string path) => File.Exists(path) ? Results.File(System.IO.Path.GetFullPath(path), "application/octet-stream") : Results.NotFound());
+        app.MapGet("/api/i18n/{code}", (string code) =>
+        {
+            var d = I18nDict(code);
+            return d == null ? Json(new JsonObject { ["ok"] = false, ["error"] = "no such language", ["languages"] = Languages.DeepClone() }, 404)
+                : Json(new JsonObject { ["ok"] = true, ["code"] = code, ["dict"] = d, ["languages"] = Languages.DeepClone() });
+        });
+
+        Get(app, "/api/status", _ => S.Status());
+        Get(app, "/api/clock", _ => S.Clock());
+        // Lock-free: the bake holds the lock on the viewer loop.
+        app.MapGet("/api/bake_progress", () => Json(new JsonObject { ["ok"] = true, ["active"] = S.Baking, ["done"] = S.BakeProgress.done, ["total"] = S.BakeProgress.total }));
+        app.MapGet("/api/console", (long? after) =>
+        {
+            var rows = Log.After(after ?? 0);
+            return Json(new JsonObject
+            {
+                ["ok"] = true,
+                ["lines"] = new JsonArray(rows.Select(r => (JsonNode)new JsonObject { ["i"] = r.id, ["t"] = r.ts, ["line"] = r.text }).ToArray()),
+                ["after"] = rows.Count > 0 ? rows[^1].id : (after ?? 0),
+            });
+        });
+
+        // ---------------- settings
+        Both(app, "/api/settings", (b, post) =>
+        {
+            if (post)
+            {
+                if (b["robot_ip"] != null || b["robot_port"] != null)
+                    S.SetRobotAddress(Str(b["robot_ip"]) ?? S.Robot.Ip, I(b["robot_port"]) ?? S.Robot.Port);
+                var st = Settings.Save(b);
+                S.ApplySettings(st);
+                return new JsonObject { ["ok"] = true, ["settings"] = st };
+            }
+            var s = Settings.Load();
+            s["robot_models"] = new JsonArray(Sim.ListModels().Select(m => (JsonNode)new JsonObject { ["id"] = m.id, ["name"] = m.id.Replace('_', ' ') }).ToArray());
+            s["robot_model"] = S.ModelId;
+            s["joint_vel_deg"] = new JsonArray(S.JointVelDeg.Select(v => (JsonNode)v).ToArray());
+            s["joint_acc_deg"] = new JsonArray(S.JointAccDeg.Select(v => (JsonNode)v).ToArray());
+            return new JsonObject { ["ok"] = true, ["settings"] = s };
+        });
+        Post(app, "/api/robot_model", b =>
+        {
+            var mid = Str(b["id"]) ?? Str(b["robot_model"]);
+            if (string.IsNullOrWhiteSpace(mid)) return new JsonObject { ["ok"] = false, ["error"] = "no model" };
+            int n = S.Waypoints.Count;
+            if (n > 0 && !B(b["confirm"])) return new JsonObject { ["ok"] = false, ["needs_confirm"] = true, ["waypoints"] = n };
+            if (n > 0) { S.PushHistory(); S.Waypoints.Clear(); S.InvalidateFrom(0); }
+            bool ok = S.LoadModel(mid);
+            var st = Settings.Save(new JsonObject { ["robot_model"] = S.ModelId,
+                ["joint_vel_deg"] = new JsonArray(S.JointVelDeg.Select(v => (JsonNode)v).ToArray()),
+                ["joint_acc_deg"] = new JsonArray(S.JointAccDeg.Select(v => (JsonNode)v).ToArray()) });
+            S.SnapCursorToEe();
+            return new JsonObject { ["ok"] = ok, ["robot_model"] = S.ModelId, ["settings"] = st, ["reloaded"] = ok, ["waypoints_cleared"] = n };
+        });
+        Post(app, "/api/dev_mode", b => { var st = Settings.Save(new JsonObject { ["dev_mode"] = B(b["on"]) }); S.DevMode = B(b["on"]); return new JsonObject { ["ok"] = true, ["dev_mode"] = st["dev_mode"]?.DeepClone() }; });
+
+        // ---------------- selection
+        Post(app, "/api/select_object", b => { S.SelectObject(Str(b["id"]), Str(b["mode"]) ?? "replace"); return Ok(); });
+        Post(app, "/api/select_waypoint", b => { if (I(b["index"]) is int i) S.SelectWaypoint(i, Str(b["mode"]) ?? "replace"); else S.DeselectAll(); return Ok(); });
+        Post(app, "/api/select_sample", b => { if (I(b["seg"]) is int s && I(b["index"]) is int k) S.SelectSample(s, k); return Ok(); });
+        Post(app, "/api/select_pose", b =>
+        {
+            var id = Str(b["id"]);
+            if (id == null) S.SelectedPoseIds.Clear();
+            else if (Str(b["mode"]) == "add") { if (!S.SelectedPoseIds.Remove(id)) S.SelectedPoseIds.Add(id); }
+            else S.SelectedPoseIds = new List<string> { id };
+            S.Version++;
+            return Ok();
+        });
+        Post(app, "/api/select_mods", b => { S.SelCtrl = B(b["ctrl"]); S.SelShift = B(b["shift"]); return Ok(); });
+
+        // ---------------- objects
+        Post(app, "/api/add_object", b =>
+        {
+            if (Str(b["kind"]) == "aubo_arm") return new JsonObject { ["ok"] = false, ["error"] = "more than one arm is not in the C# edition yet" };
+            var o = S.AddObject(Str(b["kind"]) ?? "empty");
+            return new JsonObject { ["ok"] = true, ["id"] = o?["id"]?.DeepClone() };
+        });
+        Post(app, "/api/add_camera_component", b =>
+        {
+            var oid = Str(b["kind"]) == "sim" ? "sim" : Str(b["id"]) ?? Str(b["oid"]);
+            var rec = S.AddCameraComponent(oid);
+            return new JsonObject { ["ok"] = rec != null, ["object"] = rec?.DeepClone() ?? new JsonObject() };
+        });
+        Post(app, "/api/object_props", b =>
+        {
+            if (b["ik"] is JsonArray ik)
+            {
+                var v = Arr(ik);
+                if (S.SelKind == "waypoint" && S.SelectedIdx is int wi) { S.PushHistory(); var ee = S.WorldFromAubo(v); var c = S.CursorFromEe(ee); S.MoveWaypoint(wi, c.P, c.Q); }
+                else { var ee = S.WorldFromAubo(v); var c = S.CursorFromEe(ee); S.SetSimCursor(c.P, c.Q); }
+            }
+            if (b["q"] is JsonArray qa)
+            {
+                var q = Arr(qa);
+                if (Str(b["units"]) == "deg") q = q.Select(x => x * MathX.Deg).ToArray();
+                if (S.SelKind == "waypoint" && S.SelectedIdx is int wi && wi < S.Waypoints.Count)
+                {
+                    S.PushHistory(); var c = S.CursorFromEe(S.Kin.Fk(q)); S.MoveWaypoint(wi, c.P, c.Q, q);
+                }
+                else S.SetSimQ(q);
+            }
+            if (!b.Any(kv => kv.Key is "pos" or "wxyz" or "scale" or "space" or "name" or "camera" or "remove_camera")) return Ok();
+            var oid = Str(b["id"]) ?? S.SelectedObjId;
+            if (Str(b["kind"]) == "bot" || oid == "sim_bot")
+            {
+                if (Arr(b["pos"]) is double[] p || Arr(b["wxyz"]) is double[]) { S.PushHistory(); S.SetArmBase(Arr(b["pos"]) is double[] pp ? Vec3.From(pp) : null, Arr(b["wxyz"]) is double[] qq ? Quat.From(qq) : null); }
+            }
+            else if (Str(b["kind"]) == "sim" || oid == "sim")
+            {
+                if (B(b["remove_camera"])) S.SimCamera = null;
+                else if (b["camera"] is JsonObject cam) { S.SimCamera ??= new JsonObject(); foreach (var kv in cam) S.SimCamera[kv.Key] = kv.Value?.DeepClone(); }
+                S.Version++;
+            }
+            else
+            {
+                S.PushHistory();
+                S.UpdateObject(oid, Str(b["name"]), Arr(b["pos"]), Arr(b["wxyz"]), Arr(b["scale"]), Str(b["space"]), b["camera"] as JsonObject, B(b["remove_camera"]));
+            }
+            return Ok();
+        });
+        Post(app, "/api/reparent", b => Ok(S.Reparent(Str(b["id"]), Str(b["parent_id"]))));
+        Post(app, "/api/delete_selected", b => { S.DeleteSelected(); return Ok(); });
+        Post(app, "/api/gizmo_space", b => { S.GizmoSpace = Str(b["space"]) == "world" ? "world" : "local"; S.Version++; return Ok(); });
+        Post(app, "/api/vis", b => { S.ItemVis[$"{Str(b["kind"])}:{Str(b["id"])}"] = B(b["on"], true); S.Version++; return Ok(); });
+        Post(app, "/api/list_vis", b => { S.ListVis[Str(b["kind"]) ?? ""] = B(b["on"], true); S.Version++; return new JsonObject { ["ok"] = true, ["on"] = B(b["on"], true) }; });
+        Post(app, "/api/view_samples", b =>
+        {
+            if (b["viewer"] != null) S.ShowViewerSamples = B(b["viewer"]);
+            if (b["timeline"] != null) S.ShowTlSamples = B(b["timeline"]);
+            S.Version++;
+            return new JsonObject { ["ok"] = true, ["viewer"] = S.ShowViewerSamples, ["timeline"] = S.ShowTlSamples };
+        });
+        Post(app, "/api/hide_robot", b => { S.HideRobot = B(b["hide"] ?? b["hidden"]); S.Version++; return new JsonObject { ["ok"] = true, ["hidden"] = S.HideRobot }; });
+        Post(app, "/api/pose_markers", b => { S.ShowPoseMarkers = B(b["on"], true); S.Version++; return Ok(); });
+        Post(app, "/api/camera", b =>
+        {
+            if (b["preview_id"] != null) { S.PreviewCamId = Str(b["preview_id"]); S.Version++; return Ok(); }
+            if (b["view"] != null) { S.CamView = Str(b["view"]); S.CamViewSeq++; S.Version++; return Ok(); }
+            return Ok();
+        });
+        Get(app, "/api/camera_state", _ => new JsonObject { ["ok"] = true, ["active"] = false, ["view"] = S.CamView });
+        Post(app, "/api/cam_click", b =>
+        {
+            var box = Arr(b["box"]);
+            return Ok(S.SetCameraClick(Str(b["id"]), D(b["u"]), D(b["v"]), box != null && box.Length >= 4 ? box : null));
+        });
+        app.MapPost("/api/cam_script", async (HttpRequest r) =>
+        {
+            if (!r.HasFormContentType) return Json(new JsonObject { ["ok"] = false, ["error"] = "no file" }, 400);
+            var form = await r.ReadFormAsync();
+            var f = form.Files.GetFile("file");
+            if (f == null || string.IsNullOrEmpty(f.FileName)) return Json(new JsonObject { ["ok"] = false, ["error"] = "no file" }, 400);
+            var dir = AppPaths.EnsureDir(AppPaths.CamScriptsDir);
+            var dest = UniquePath(dir, f.FileName);
+            using (var fs = File.Create(dest)) await f.CopyToAsync(fs);
+            lock (S.Lock)
+            {
+                var o = S.FindObject(form["id"].ToString());
+                if (o != null)
+                {
+                    var cam = o["camera"] as JsonObject ?? new JsonObject();
+                    cam["script"] = dest; cam["no_script"] = false; cam.Remove("click"); o["camera"] = cam;
+                }
+            }
+            return Json(new JsonObject { ["ok"] = true, ["path"] = dest });
+        });
+        app.MapPost("/api/import_mesh", async (HttpRequest r) =>
+        {
+            string path = null, name = null;
+            var dir = AppPaths.EnsureDir(AppPaths.MeshesDir);
+            if (r.HasFormContentType)
+            {
+                var f = (await r.ReadFormAsync()).Files.GetFile("file");
+                if (f == null) return Json(new JsonObject { ["ok"] = false, ["error"] = "no file" }, 400);
+                if (!f.FileName.ToLowerInvariant().EndsWith(".stl")) return Json(new JsonObject { ["ok"] = false, ["error"] = "need .stl (.fbx is not in the C# edition yet)" }, 400);
+                path = UniquePath(dir, f.FileName); name = System.IO.Path.GetFileNameWithoutExtension(f.FileName);
+                using var fs = File.Create(path); await f.CopyToAsync(fs);
+            }
+            else
+            {
+                var b = await Body(r); var src = Str(b["path"]) ?? Str(b["mesh_path"]);
+                if (src == null || !File.Exists(src)) return Json(new JsonObject { ["ok"] = false, ["error"] = "path not found" }, 400);
+                path = UniquePath(dir, System.IO.Path.GetFileName(src)); File.Copy(src, path); name = System.IO.Path.GetFileNameWithoutExtension(src);
+            }
+            lock (S.Lock)
+            {
+                var o = S.AddObject("mesh", path, name);
+                return Json(new JsonObject { ["ok"] = true, ["id"] = o["id"]?.DeepClone(), ["kind"] = "mesh", ["name"] = name, ["mesh_path"] = path });
+            }
+        });
+        app.MapGet("/api/webcams", () => Json(new JsonObject { ["ok"] = true, ["devices"] = WebcamHost.ListDevices(), ["listing"] = false }));
+        app.MapGet("/api/cam_frame", (string id) =>
+        {
+            var blob = string.IsNullOrEmpty(id) ? S.CamFrames.Values.FirstOrDefault() : S.CamFrames.TryGetValue(id, out var b) ? b : null;
+            return blob == null ? Results.StatusCode(204) : Results.Bytes(blob, "image/jpeg");
+        });
+        app.MapGet("/api/cam_stream", CamStream);
+
+        // ---------------- gimbal (first part)
+        Post(app, "/api/gimbal", b =>
+        {
+            var oid = Str(b["id"]) ?? S.SelectedObjId ?? "";
+            if (S.FindObject(oid)?["kind"]?.ToString() != "gimbal") return new JsonObject { ["ok"] = false, ["error"] = "no such gimbal" };
+            var act = Str(b["action"]) ?? "update";
+            bool ok = true;
+            if (b["cfg"] != null || b["target"] != null || b["look"] != null) { S.PushHistory(); ok = Gimbals.Update(S, oid, b); }
+            if (act == "move") ok = Gimbals.RequestMove(S, oid);
+            else if (act == "use_read")
+            {
+                var r = Gimbals.Reading(oid); ok = r != null;
+                if (ok) { S.PushHistory(); Gimbals.Update(S, oid, new JsonObject { ["target"] = new JsonArray(r.Select(v => (JsonNode)v).ToArray()) }); }
+            }
+            else if (act != "update") return new JsonObject { ["ok"] = false, ["error"] = $"gimbal {act} is not in the C# edition yet", ["gimbal"] = Gimbals.Status(oid) };
+            return new JsonObject { ["ok"] = ok, ["gimbal"] = Gimbals.Status(oid), ["tracks"] = S.Tracks.DeepClone() };
+        });
+
+        // ---------------- waypoints / timeline
+        Post(app, "/api/add_waypoint_sim", b => WithFrom(S.AddWaypoint(S.SimCursorPos, S.SimCursorWxyz, S.SimQ, D(b["t"]), b["replace"] == null ? null : B(b["replace"]), "sim"), "sim"));
+        Post(app, "/api/add_waypoint_real", b =>
+        {
+            if (!S.RobotConnected) return new JsonObject { ["ok"] = false, ["error"] = "robot offline" };
+            var c = S.CursorFromEe(S.Kin.Fk(S.RealQ));
+            return WithFrom(S.AddWaypoint(c.P, c.Q, S.RealQ, D(b["t"]), b["replace"] == null ? null : B(b["replace"]), "real"), "real");
+        });
+        Post(app, "/api/keyframe_time", b =>
+        {
+            if (S.EditsLocked) return new JsonObject { ["ok"] = false, ["error"] = "locked during playback" };
+            if (b["moves"] is JsonArray mv)
+            {
+                var moves = mv.OfType<JsonObject>().Where(m => m["index"] != null && m["t"] != null).Select(m => ((int)D(m["index"]), D(m["t"]).Value)).ToList();
+                S.SetKeyframeTimes(moves, B(b["released"]));
+                return new JsonObject { ["ok"] = true, ["moves"] = mv.DeepClone() };
+            }
+            if (I(b["index"]) is int i && D(b["t"]) is double t) S.SetKeyframeTimes(new[] { (i, t) }, B(b["released"]));
+            return new JsonObject { ["ok"] = true, ["t"] = D(b["t"]) };
+        });
+        Post(app, "/api/delete_keyframes", b =>
+        {
+            if (S.EditsLocked) return new JsonObject { ["ok"] = false, ["error"] = "edits are locked while the robot runs" };
+            var idx = (b["indices"] as JsonArray)?.Select(n => (int)D(n)).ToList() ?? new List<int>();
+            S.DeleteWaypoints(idx);
+            return new JsonObject { ["ok"] = idx.Count > 0, ["deleted"] = idx.Count };
+        });
+        Post(app, "/api/copy", b => S.Copy(KeySel(b), false));
+        Post(app, "/api/cut", b => S.Copy(KeySel(b), true));
+        Post(app, "/api/paste", b => S.Paste(D(b["t"]) ?? S.Playhead));
+        Post(app, "/api/playhead", b => { if (D(b["t"]) is double t) S.SeekPlayhead(t); return new JsonObject { ["ok"] = true, ["t"] = D(b["t"]) }; });
+        Post(app, "/api/undo", b => Ok(S.Undo()));
+        Post(app, "/api/redo", b => Ok(S.Redo()));
+        Post(app, "/api/clear_bake", b => { S.ClearBake(); return Ok(); });
+        Both(app, "/api/tracks", (b, post) =>
+        {
+            if (post && b["tracks"] is JsonArray tr) S.Tracks = (JsonArray)tr.DeepClone();
+            return new JsonObject { ["ok"] = true, ["tracks"] = S.Tracks.DeepClone() };
+        });
+        Post(app, "/api/point_rename", b =>
+        {
+            if (Str(b["kind"]) == "wp" || (b["index"] != null && Str(b["kind"]) != "pose"))
+            { if (I(b["index"]) is int i && i < S.Waypoints.Count) S.Waypoints[i].Name = Str(b["name"]) ?? ""; }
+            else { var p = S.SimPoses.FirstOrDefault(x => Str(x["id"]) == (Str(b["id"]) ?? Str(b["pid"]))); if (p != null) p["name"] = Str(b["name"]); }
+            S.Version++;
+            return Ok();
+        });
+
+        // ---------------- bake
+        app.MapPost("/api/bake", async (HttpRequest r) =>
+        {
+            var b = await Body(r);
+            var req = new ServerHost.BakeRequest { Spacing = D(b["spacing"]) };
+            ServerHost.BakeRequests.Add(req);
+            bool finished = req.Done.Wait(TimeSpan.FromSeconds(120));
+            lock (S.Lock)
+            {
+                var res = req.Result ?? new JsonObject();
+                var o = new JsonObject
+                {
+                    ["ok"] = finished && B(res["ok"]), ["baked"] = res["baked"]?.DeepClone() ?? 0, ["total"] = S.Segments.Count,
+                    ["failed_at"] = res["failed_at"]?.DeepClone(), ["error"] = Str(res["error"]) ?? (finished ? "" : "still baking"),
+                    ["pending"] = !finished, ["skipped"] = 0, ["bake"] = S.BakeStatus(),
+                };
+                return Json(o);
+            }
+        });
+
+        // ---------------- Simulate
+        Post(app, "/api/simulate", b => new JsonObject { ["ok"] = S.EnterSimulation(I(b["loops"] ?? b["repeat"]) ?? 0, D(b["delay"]) ?? 0), ["sim"] = S.SimStatus() });
+        Post(app, "/api/sim/pause", b => new JsonObject { ["ok"] = true, ["paused"] = S.ToggleSimPause(), ["sim"] = S.SimStatus() });
+        Post(app, "/api/halt", b => { S.Halt(); return new JsonObject { ["ok"] = true, ["sim"] = S.SimStatus(), ["real"] = S.RealStatus() }; });
+
+        // ---------------- real arm
+        Post(app, "/api/real/upload", b =>
+        {
+            bool ok = S.UploadRealPath(I(b["loops"] ?? b["repeat"]) ?? 0, D(b["delay"]) ?? 0, B(b["preview"]));
+            return new JsonObject { ["ok"] = ok, ["real"] = S.RealStatus(), ["error"] = ok ? null : (S.Rp.Phase is { Length: > 0 } ph ? ph : "upload not started") };
+        });
+        Post(app, "/api/real/start", b => { var err = S.FireRealPath(); return new JsonObject { ["ok"] = err == null, ["real"] = S.RealStatus(), ["error"] = err }; });
+        Post(app, "/api/real/pause", b => { S.PauseRealPath(); return new JsonObject { ["ok"] = true, ["real"] = S.RealStatus() }; });
+        Post(app, "/api/real/stop", b => { S.StopRealPath(); return new JsonObject { ["ok"] = true, ["real"] = S.RealStatus() }; });
+        Post(app, "/api/snap_sim_to_real", b => S.RobotConnected ? Ok(S.SnapSimToReal()) : new JsonObject { ["ok"] = false, ["error"] = "robot offline" });
+        Post(app, "/api/move_hold", b =>
+        {
+            double[] q = Arr(b["q"]);
+            if (B(b["path_start"])) q = S.FirstPathQ();
+            return Ok(S.StartHoldMove(q, Str(b["mode"]) ?? "fk"));
+        });
+        Post(app, "/api/move_release", b => { S.StopHoldMove(); return Ok(); });
+        Post(app, "/api/sim_go", b => { if (S.FirstPathQ() is double[] q) S.SetSimQ(q); return Ok(); });
+
+        // ---------------- saved points / paths
+        Both(app, "/api/sim_poses", (b, post) =>
+        {
+            var act = (Str(b["act"]) ?? Str(b["action"]) ?? "").ToLowerInvariant();
+            JsonObject pose = null;
+            if (post && act is "add" or "store" or "capture") pose = S.AddSimPose(Str(b["name"]), Str(b["source"]) ?? Str(b["from"]) ?? "sim");
+            else if (post && act is "delete" or "remove") S.DeleteSimPose(Str(b["id"]) ?? Str(b["pid"]));
+            else if (post && act == "rename") { var p = S.SimPoses.FirstOrDefault(x => Str(x["id"]) == (Str(b["id"]) ?? Str(b["pid"]))); if (p != null) p["name"] = Str(b["name"]); }
+            return new JsonObject { ["ok"] = true, ["pose"] = pose?.DeepClone(), ["poses"] = S.ListSimPoses() };
+        });
+        Post(app, "/api/point_go", b => S.GoToPoint(b));
+        Post(app, "/api/point_store", b => { S.AddSimPose(Str(b["name"]), Str(b["source"]) ?? "sim"); return Ok(); });
+        Post(app, "/api/point_order", b =>
+        {
+            if (b["order"] is JsonArray ord) { var ids = ord.Select(Str).ToList(); S.SimPoses = S.SimPoses.OrderBy(p => { int i = ids.IndexOf(Str(p["id"])); return i < 0 ? int.MaxValue : i; }).ToList(); }
+            return Ok();
+        });
+        Both(app, "/api/saved_paths", (b, post) =>
+        {
+            var act = (Str(b["act"]) ?? "").ToLowerInvariant();
+            JsonObject rec = null;
+            if (post && act is "add" or "capture")
+            {
+                if (S.Waypoints.Count == 0) return new JsonObject { ["ok"] = false, ["error"] = "no waypoints to save", ["paths"] = Paths() };
+                rec = new JsonObject
+                {
+                    ["id"] = "path_" + Guid.NewGuid().ToString("N")[..8], ["name"] = Str(b["name"]) ?? $"Path {S.SavedPaths.Count + 1}", ["store"] = "local",
+                    ["robot_model"] = S.ModelId,
+                    ["waypoints"] = new JsonArray(S.Waypoints.Select((w, i) => (JsonNode)w.ToJson(i, S.Waypoints.Count, null, null)).ToArray()),
+                };
+                S.SavedPaths.Add(rec);
+            }
+            else if (post && act is "delete" or "remove") S.SavedPaths.RemoveAll(p => Str(p["id"]) == Str(b["id"]));
+            else if (post && act == "rename") { rec = S.SavedPaths.FirstOrDefault(p => Str(p["id"]) == Str(b["id"])); if (rec != null) rec["name"] = Str(b["name"]); }
+            else if (post && act == "select") S.SelectedPathId = Str(b["id"]);
+            else if (post && act == "place")
+            {
+                rec = S.SavedPaths.FirstOrDefault(p => Str(p["id"]) == Str(b["id"]));
+                if (rec?["waypoints"] is JsonArray wps && wps.Count > 0)
+                {
+                    double t0 = D(b["t"]) ?? S.Playhead;
+                    var list = wps.OfType<JsonObject>().Select(Path.Waypoint.FromJson).ToList();
+                    double first = list[0].T ?? 0; var clip = "clip_" + Guid.NewGuid().ToString("N")[..6];
+                    double span = (list[^1].T ?? 0) - first;
+                    if (S.Waypoints.Any(w => w.T >= t0 - 1e-6 && w.T <= t0 + span + 1e-6) && !B(b["confirm"]))
+                        return new JsonObject { ["ok"] = false, ["needs_confirm"] = true, ["error"] = "the range is taken" };
+                    S.PushHistory();
+                    foreach (var w in list)
+                    {
+                        w.T = Math.Round((t0 + (w.T ?? 0) - first) * 100) / 100; w.ClipId = clip; w.ClipName = Str(rec["name"]); w.ClipPath = Str(rec["id"]);
+                        int idx = S.Waypoints.FindIndex(x => (x.T ?? 0) > w.T); if (idx < 0) idx = S.Waypoints.Count;
+                        S.Waypoints.Insert(idx, w);
+                    }
+                    S.InvalidateFrom(0);
+                    return new JsonObject { ["ok"] = true, ["path"] = rec.DeepClone(), ["timeline"] = S.TimelinePayload(), ["paths"] = Paths() };
+                }
+            }
+            S.Version++;
+            return new JsonObject { ["ok"] = true, ["path"] = rec?.DeepClone(), ["paths"] = Paths(), ["selected"] = S.SelectedPathId };
+        });
+        app.MapGet("/api/path_preview", (string id, string status) =>
+            status != null ? Json(new JsonObject { ["ok"] = true, ["exists"] = false, ["recording"] = false }) : Results.NotFound());
+
+        // ---------------- files
+        Post(app, "/api/file/new", b =>
+        {
+            if (!B(b["force"]) && !S.SceneIsEmpty) return new JsonObject { ["ok"] = false, ["needs_confirm"] = true };
+            var o = S.NewProject(); o["session"] = S.Session.DeepClone(); return o;
+        });
+        app.MapPost("/api/file/open", async (HttpRequest r) =>
+        {
+            var b = await Body(r);
+            string path = Str(b["path"]);
+            // A native dialog waits on the user: never while holding the lock.
+            if (b["doc"] == null && path == null) path = Sim.PickOpenPath?.Invoke();
+            lock (S.Lock)
+            {
+                try
+                {
+                    if (b["doc"] is JsonObject doc)
+                    {
+                        var o = S.ApplyDoc(doc); S.Session["path"] = path; if (doc["title"] != null) S.Session["title"] = Str(doc["title"]);
+                        o["session"] = S.Session.DeepClone(); o["title"] = S.Session["title"]?.DeepClone(); return Json(o);
+                    }
+                    if (path == null) return Json(new JsonObject { ["ok"] = false, ["cancelled"] = true });
+                    var res = S.LoadFromPath(path);
+                    res["session"] = S.Session.DeepClone(); res["title"] = S.Session["title"]?.DeepClone(); res["path"] = path;
+                    return Json(res);
+                }
+                catch (Exception e) { Log.Error("open", e); return Json(new JsonObject { ["ok"] = false, ["error"] = e.Message }); }
+            }
+        });
+        app.MapPost("/api/file/save", async (HttpRequest r) => SaveRoute(await Body(r), false));
+        app.MapPost("/api/file/save_as", async (HttpRequest r) => SaveRoute(await Body(r), true));
+        Get(app, "/api/file/session", _ =>
+        {
+            var o = (JsonObject)S.Session.DeepClone(); o["ok"] = true; o["empty"] = S.SceneIsEmpty; o["autosave"] = S.AutosaveOffer(); return o;
+        });
+        Post(app, "/api/file/autosave", b => S.WriteAutosave());
+        Post(app, "/api/file/load_autosave", b =>
+        {
+            var offer = S.AutosaveOffer();
+            if (!B(offer["offer"])) return new JsonObject { ["ok"] = false, ["error"] = "no autosave" };
+            var o = S.LoadFromPath(Str(offer["auto_path"]), true); o["session"] = S.Session.DeepClone(); return o;
+        });
+        Post(app, "/api/file/export", b => S.Export(Str(b["title"])));
+        Both(app, "/api/speed_export", (b, post) =>
+        {
+            var doc = new JsonObject { ["sim"] = b["sim"]?.DeepClone(), ["real"] = b["real"]?.DeepClone(), ["bake"] = S.BakeStatus() };
+            var p = System.IO.Path.Combine(AppPaths.EnsureDir(AppPaths.ExportsDir), "speed_export.json");
+            File.WriteAllText(p, doc.ToJsonString());
+            return new JsonObject { ["ok"] = true, ["path"] = p, ["doc"] = doc };
+        });
+
+        // ---------------- controller / pad (not in the C# edition yet)
+        Both(app, "/api/controller", (b, post) => new JsonObject { ["ok"] = true, ["connected"] = false, ["name"] = "", ["target"] = "sim", ["available"] = false });
+        app.MapGet("/api/pad_events", () => Json(new JsonObject { ["ok"] = true, ["events"] = new JsonArray() }));
+
+        // Anything else the page calls that this edition does not have yet.
+        app.MapMethods("/api/{**rest}", new[] { "GET", "POST" }, (string rest) =>
+            Json(new JsonObject { ["ok"] = false, ["error"] = $"/api/{rest} is not in the C# edition yet", ["not_ported"] = true }));
+    }
+
+    static JsonNode WithFrom(JsonObject o, string src) { o["added_from"] = src; return o; }
+    static List<int> KeySel(JsonObject b) => (b["keyframes"] as JsonArray)?.Select(n => (int)D(n)).ToList()
+        ?? (S.SelectedWpIdxs.Count > 0 ? S.SelectedWpIdxs.ToList() : S.SelectedIdx is int i ? new List<int> { i } : new List<int>());
+    static JsonArray Paths() => new(S.SavedPaths.Select(p => (JsonNode)p.DeepClone()).ToArray());
+
+    static IResult SaveRoute(JsonObject b, bool saveAs)
+    {
+        bool pick = saveAs || B(b["pick"]) || B(b["save_as"]);
+        string path = Str(b["path"]);
+        lock (S.Lock) if (S.Session["path"] == null) pick = true;
+        if (pick && path == null && Sim.PickSavePath != null)
+        {
+            string title; lock (S.Lock) title = Str(b["title"]) ?? Str(S.Session["title"]) ?? "path";
+            path = Sim.PickSavePath(title + ".arcspath");
+            if (path == null) lock (S.Lock) return Json(new JsonObject { ["ok"] = false, ["cancelled"] = true, ["session"] = S.Session.DeepClone() });
+        }
+        lock (S.Lock)
+        {
+            try
+            {
+                var o = S.WriteSaveFile(path, Str(b["title"]), b["tracks"] as JsonArray, pick && path == null);
+                o["session"] = S.Session.DeepClone();
+                return Json(o);
+            }
+            catch (Exception e) { return Json(new JsonObject { ["ok"] = false, ["error"] = e.Message }); }
+        }
+    }
+
+    static string UniquePath(string dir, string fileName)
+    {
+        var safe = new string(fileName.Select(c => char.IsLetterOrDigit(c) || "._-".Contains(c) ? c : '_').ToArray());
+        var dest = System.IO.Path.Combine(dir, safe);
+        var stem = System.IO.Path.GetFileNameWithoutExtension(safe); var ext = System.IO.Path.GetExtension(safe);
+        for (int n = 1; File.Exists(dest); n++) dest = System.IO.Path.Combine(dir, $"{stem}_{n}{ext}");
+        return dest;
+    }
+
+    /// <summary>MJPEG stream of a camera's frames (lock-free, like the Python route).</summary>
+    static async Task CamStream(HttpContext ctx)
+    {
+        var id = ctx.Request.Query["id"].ToString();
+        const string boundary = "arcsframe";
+        ctx.Response.ContentType = "multipart/x-mixed-replace; boundary=" + boundary;
+        ctx.Response.Headers.CacheControl = "no-store";
+        byte[] last = null; var sentAt = DateTime.MinValue; var seenAt = DateTime.UtcNow;
+        var ct = ctx.RequestAborted;
+        try
+        {
+            while (!ct.IsCancellationRequested)
+            {
+                var blob = string.IsNullOrEmpty(id) ? S.CamFrames.Values.FirstOrDefault() : S.CamFrames.TryGetValue(id, out var b) ? b : null;
+                var now = DateTime.UtcNow;
+                if (blob != null) seenAt = now; else if ((now - seenAt).TotalSeconds > 10) return;
+                bool fresh = blob != null && !ReferenceEquals(blob, last) && (now - sentAt).TotalSeconds >= 1.0 / 30;
+                bool keep = last != null && (now - sentAt).TotalSeconds >= 2.0;
+                if (fresh || keep)
+                {
+                    var part = fresh ? blob : last; last = part; sentAt = now;
+                    var head = Encoding.ASCII.GetBytes($"--{boundary}\r\nContent-Type: image/jpeg\r\nContent-Length: {part.Length}\r\n\r\n");
+                    await ctx.Response.Body.WriteAsync(head, ct);
+                    await ctx.Response.Body.WriteAsync(part, ct);
+                    await ctx.Response.Body.WriteAsync(Encoding.ASCII.GetBytes("\r\n"), ct);
+                    await ctx.Response.Body.FlushAsync(ct);
+                    continue;
+                }
+                await Task.Delay(5, ct);
+            }
+        }
+        catch { }
+    }
+}

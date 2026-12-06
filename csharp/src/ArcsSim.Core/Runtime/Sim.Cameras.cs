@@ -1,0 +1,121 @@
+using System.Collections.Concurrent;
+using System.Text.Json.Nodes;
+using ArcsSim.MathUtil;
+using ArcsSim.Python;
+
+namespace ArcsSim.Runtime;
+
+/// <summary>
+/// Cameras with a real image. OpenCV script cameras and webcams run in Python
+/// processes (csharp/python/script_host.py, webcam_proc.py); each process has
+/// its own reader thread, and the viewer loop only starts / stops them and
+/// picks up their newest frame and targets here.
+/// </summary>
+public sealed partial class Sim
+{
+    /// <summary>Newest JPEG per camera object id. Read lock-free by /api/cam_frame and /api/cam_stream.</summary>
+    public readonly ConcurrentDictionary<string, byte[]> CamFrames = new();
+    readonly Dictionary<string, CameraScriptHost> _camHosts = new();
+    readonly Dictionary<int, WebcamHost> _webcams = new();
+    /// <summary>World-space targets per camera from its script (primary first).</summary>
+    public readonly Dictionary<string, (Vec3? primary, List<Vec3> targets)> CamTargets = new();
+    double _nextCamTick;
+
+    static string CamType(JsonObject cam) => cam?["type"]?.ToString() ?? "sim";
+
+    string ResolveScript(JsonObject cam)
+    {
+        if (cam == null || (cam["no_script"] is JsonNode n && (bool)n)) return "";
+        var s = cam["script"]?.ToString();
+        if (string.IsNullOrWhiteSpace(s)) return "";
+        if (File.Exists(s)) return s;
+        var alt = System.IO.Path.Combine(AppPaths.CamScriptsDir, System.IO.Path.GetFileName(s));
+        return File.Exists(alt) ? alt : null;
+    }
+
+    void TickCameras()
+    {
+        double now = Environment.TickCount64 / 1000.0;
+        if (now < _nextCamTick) return;
+        _nextCamTick = now + 0.03;
+        var wantScripts = new HashSet<string>(); var wantCams = new HashSet<int>();
+        foreach (var o in Objects)
+        {
+            var id = o["id"]?.ToString(); var cam = o["camera"] as JsonObject;
+            if (id == null || cam == null || (cam["enabled"] is JsonNode en && !(bool)en)) continue;
+            var t = CamType(cam);
+            if (t is "cv" or "opencv")
+            {
+                var path = ResolveScript(cam);
+                if (path == null) { cam["error"] = "script not found"; continue; }
+                if (path == "") { cam["error"] = "No OpenCV script attached"; continue; }
+                wantScripts.Add(id);
+                if (_camHosts.TryGetValue(id, out var h) && (h.Path != path || h.MTime != File.GetLastWriteTimeUtc(path)))
+                {
+                    Log.Info("camera script changed, reloading " + path);
+                    h.Dispose(); _camHosts.Remove(id); h = null;
+                }
+                if (h == null && !_camHosts.ContainsKey(id))
+                {
+                    try { h = new CameraScriptHost(id, path); _camHosts[id] = h; cam["error"] = ""; }
+                    catch (Exception e) { cam["error"] = "python not found: " + e.Message; continue; }
+                }
+                if (h == null) continue;
+                if (cam["_box"] is JsonArray box) { h.Box(Arr(box)); cam.Remove("_box"); }
+                if (cam["_click"] is JsonArray clk) { var c = Arr(clk); h.Click(c[0], c[1]); cam.Remove("_click"); }
+                if (h.LastJpeg is byte[] jpg) CamFrames[id] = jpg;
+                cam["error"] = h.Error;
+                if (h.LastInfo is JsonObject info) CamTargets[id] = ScriptTargets(o, info);
+            }
+            else if (t == "webcam")
+            {
+                int idx = cam["cv_index"] is JsonNode ci ? (int)(double)ci : 0;
+                wantCams.Add(idx);
+                if (!_webcams.TryGetValue(idx, out var w))
+                {
+                    try { w = new WebcamHost(idx); _webcams[idx] = w; } catch (Exception e) { cam["error"] = "python not found: " + e.Message; continue; }
+                }
+                if (w.LastJpeg is byte[] jpg) CamFrames[id] = jpg; else CamFrames.TryRemove(id, out _);
+                cam["error"] = w.LastJpeg == null ? w.Error : "";
+            }
+        }
+        foreach (var id in _camHosts.Keys.Where(k => !wantScripts.Contains(k)).ToList()) DropCamera(id);
+        foreach (var idx in _webcams.Keys.Where(k => !wantCams.Contains(k)).ToList()) { _webcams[idx].Dispose(); _webcams.Remove(idx); }
+        foreach (var id in CamFrames.Keys.Where(k => !wantScripts.Contains(k) && !Objects.Any(o => o["id"]?.ToString() == k && CamType(o["camera"] as JsonObject) == "webcam")).ToList())
+            CamFrames.TryRemove(id, out _);
+    }
+
+    (Vec3? primary, List<Vec3> targets) ScriptTargets(JsonObject camObj, JsonObject info)
+    {
+        bool camSpace = info["space"]?.ToString() == "camera";
+        // Camera objects look along their -z with y up; script camera frames are z forward, y down.
+        var camPose = ObjWorld(camObj) * new Pose(Vec3.Zero, Quat.AxisAngle(Vec3.UnitX, Math.PI));
+        Vec3 Map(double[] p) { var v = new Vec3(p[0], p[1], p[2]); return camSpace ? camPose.Apply(v) : v; }
+        Vec3? prim = Arr(info["primary"]) is double[] pa ? Map(pa) : null;
+        var tg = (info["targets"] as JsonArray)?.Select(n => Map(Arr(n))).ToList() ?? new List<Vec3>();
+        return (prim, tg);
+    }
+
+    void DropCamera(string id)
+    {
+        if (_camHosts.Remove(id, out var h)) h.Dispose();
+        CamFrames.TryRemove(id, out _);
+        CamTargets.Remove(id);
+    }
+
+    public bool SetCameraClick(string id, double? u, double? v, double[] box)
+    {
+        var o = string.IsNullOrEmpty(id) ? Objects.FirstOrDefault(x => CamType(x["camera"] as JsonObject) is "cv" or "opencv") : FindObject(id);
+        if (o?["camera"] is not JsonObject cam) return false;
+        if (box != null) cam["_box"] = new JsonArray(box.Select(x => (JsonNode)x).ToArray());
+        else if (u is double uu && v is double vv) { cam["click"] = new JsonArray(uu, vv); cam["_click"] = new JsonArray(uu, vv); }
+        return true;
+    }
+
+    public void ShutdownCameras()
+    {
+        foreach (var h in _camHosts.Values) h.Dispose();
+        foreach (var w in _webcams.Values) w.Dispose();
+        _camHosts.Clear(); _webcams.Clear();
+    }
+}

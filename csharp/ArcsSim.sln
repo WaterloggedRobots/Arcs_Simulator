@@ -1,0 +1,34 @@
+﻿
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.0.31903.59
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "src", "src", "{9135934E-3E25-4818-B014-ABFC404487BE}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ArcsSim.Core", "src\ArcsSim.Core\ArcsSim.Core.csproj", "{9E2AB707-10E5-439B-B77D-8F27BF1C1B64}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ArcsSim.Server", "src\ArcsSim.Server\ArcsSim.Server.csproj", "{C61B3544-C8F3-4B67-8A40-2D930121A4B5}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{9E2AB707-10E5-439B-B77D-8F27BF1C1B64}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{9E2AB707-10E5-439B-B77D-8F27BF1C1B64}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{9E2AB707-10E5-439B-B77D-8F27BF1C1B64}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{9E2AB707-10E5-439B-B77D-8F27BF1C1B64}.Release|Any CPU.Build.0 = Release|Any CPU
+		{C61B3544-C8F3-4B67-8A40-2D930121A4B5}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{C61B3544-C8F3-4B67-8A40-2D930121A4B5}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{C61B3544-C8F3-4B67-8A40-2D930121A4B5}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{C61B3544-C8F3-4B67-8A40-2D930121A4B5}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(NestedProjects) = preSolution
+		{9E2AB707-10E5-439B-B77D-8F27BF1C1B64} = {9135934E-3E25-4818-B014-ABFC404487BE}
+		{C61B3544-C8F3-4B67-8A40-2D930121A4B5} = {9135934E-3E25-4818-B014-ABFC404487BE}
+	EndGlobalSection
+EndGlobal

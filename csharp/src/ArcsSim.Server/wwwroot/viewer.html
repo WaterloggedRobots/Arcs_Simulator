@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>3D view</title>
+  <style>
+    html, body { margin: 0; height: 100%; overflow: hidden; background: #212224; }
+    canvas { display: block; outline: none; }
+    #label { position: absolute; left: 8px; bottom: 6px; font: 11px system-ui, sans-serif; color: #9a9ca0; pointer-events: none; }
+    #hover { position: absolute; padding: 2px 6px; font: 11px system-ui, sans-serif; color: #eee; background: rgba(20,20,20,.85);
+             border-radius: 3px; pointer-events: none; display: none; white-space: nowrap; }
+  </style>
+  <script type="importmap">
+    { "imports": { "three": "/vendor/three/three.module.min.js", "three/addons/": "/vendor/three/addons/" } }
+  </script>
+</head>
+<body>
+  <div id="label"></div>
+  <div id="hover"></div>
+  <script type="module" src="/viewer.js"></script>
+</body>
+</html>
