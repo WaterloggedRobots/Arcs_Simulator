@@ -418,6 +418,7 @@ public static class Routes
             return Ok(S.StartHoldMove(q, Str(b["mode"]) ?? "fk"));
         });
         Post(app, "/api/move_release", b => { S.StopHoldMove(); return Ok(); });
+        Post(app, "/api/level_ee", b => S.EditsLocked ? new JsonObject { ["ok"] = false, ["error"] = "stop Simulate / the run before levelling" } : S.LevelRealArm());
         Post(app, "/api/sim_go", b => { if (S.FirstPathQ() is double[] q) S.SetSimQ(q); return Ok(); });
 
         // ---------------- saved points / paths

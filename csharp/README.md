@@ -91,7 +91,7 @@ Multiple arms; Look At (cursor and waypoints) and Live aim / streaming
 (`live_aim`, `stream_run`); Real Time Motion tuning; colliders; the Animate
 component; gimbal frames, run drive, model files, Look At and calibration
 (reading and plain moves work); keyframe Smooth, transitions other than
-linear, dense IK, CineRobo import, Auto level, Preview upload; saved
+linear, dense IK, CineRobo import, Preview upload; saved
 path GIF previews; Sony live view; FBX import; game controller; the Steam Deck
 edition. The page shows these controls but the server answers "not ported".
 
@@ -107,6 +107,12 @@ speed graph resize the panel below them. Timeline Mirror (⇋ in the timeline
 header) appends the path, or the selected keyframes, played back from the
 playhead (`/api/mirror_path`; the copies bake again rather than carrying
 mirrored frames).
+
+The ⟳ button right of Move is Auto level (hold, like Move): `/api/level_ee` ->
+`Sim.LevelRealArm` turns the real arm's tool straight down with J4 and J5 only
+(Gauss-Newton on the app's FK, the controller's TCP offset from `getTcpPose`),
+J1-J3 and J6 as read; refused past 120 deg of wrist turn. Checked against a
+small fake controller (moveJoint changes J4 / J5 only, release stops).
 
 Avalonia colours with alpha are `#AARRGGBB` (not CSS `#RRGGBBAA`).
 

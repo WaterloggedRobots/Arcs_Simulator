@@ -405,9 +405,17 @@ public sealed partial class MainWindow
         _moveBtn = Btn("Move", "act stop"); _moveBtn.IsEnabled = false;
         ToolTip.SetTip(_moveBtn, "Hold to move the real arm to the Sim Arm Cursor's pose");
         HoldButton(_moveBtn, () => Call("/api/move_hold", new JsonObject { ["mode"] = "fk" }));
-        var snap = Btn("⟳", "act outline"); snap.Width = 36; ToolTip.SetTip(snap, "Snap the sim arm to the real arm");
-        snap.Click += async (_, _) => { await Call("/api/snap_sim_to_real"); await PollStatus(); };
-        sp.Children.Add(new DockPanel { Margin = new Thickness(0, 0, 0, 22), Children = { DockRight(snap, new Thickness(8, 0, 0, 0)), _moveBtn } });
+        // Auto level (hold): the real arm's tool straight down with J4 / J5 only (/api/level_ee, released like Move)
+        _levelBtn = Btn("⟳", "act outline"); _levelBtn.Width = 36; _levelBtn.IsEnabled = false;
+        ToolTip.SetTip(_levelBtn, "Auto level (hold): tilts the real arm's end effector straight down with J4 and J5 only; J1-J3 and J6 stay as they are");
+        HoldButton(_levelBtn, async () =>
+        {
+            var r = await Call("/api/level_ee");
+            if (!B(r["ok"])) SetNote("Auto level: " + (Str(r["error"]) ?? "failed"));
+            else if (!B(r["moved"])) SetNote("Auto level: already straight down");
+            else SetNote($"Auto level: tool {D(r["turn_deg"]):0.0}° to straight down, tip moves {D(r["shift_mm"]):0.0} mm");
+        });
+        sp.Children.Add(new DockPanel { Margin = new Thickness(0, 0, 0, 22), Children = { DockRight(_levelBtn, new Thickness(8, 0, 0, 0)), _moveBtn } });
 
         sp.Children.Add(new TextBlock { Text = "Bake Movement Path", Classes = { "field" } });
         _bakeBtn = Btn("Bake path (Ctrl+B)", "act outline");
@@ -454,6 +462,11 @@ public sealed partial class MainWindow
     }
     Grid _playRow; bool _runIsRun, _holdingRun;
 
+    Button _levelBtn; string _note = ""; DateTime _noteUntil;
+
+    /// <summary>A short message in the status line, kept for 8 s over the status polls.</summary>
+    void SetNote(string text) { _note = text; _noteUntil = DateTime.UtcNow.AddSeconds(8); _statusLine.Text = text; }
+
     void HoldButton(Button b, Func<Task> start)
     {
         bool holding = false;
@@ -494,6 +507,7 @@ public sealed partial class MainWindow
         _bakeBtn.IsEnabled = !baking && !playing && !B(real["locked"]);
         _bakeBtn.Content = baking ? "Baking…" : "Bake path (Ctrl+B)";
         _moveBtn.IsEnabled = connected && !playing;
+        _levelBtn.IsEnabled = connected && !playing;
         _addRealBtn.IsEnabled = connected && !playing;
         _addSimBtn.IsEnabled = !playing;
     }
@@ -507,6 +521,7 @@ public sealed partial class MainWindow
         var note = Str(st["out_of_span_note"]);
         var real = st["real"] as JsonObject ?? new();
         var phase = Str(real["phase"]);
-        _statusLine.Text = !string.IsNullOrEmpty(note) ? note : !string.IsNullOrEmpty(phase) && (B(real["uploading"]) || B(real["active"])) ? phase : "";
+        _statusLine.Text = !string.IsNullOrEmpty(note) ? note : !string.IsNullOrEmpty(phase) && (B(real["uploading"]) || B(real["active"])) ? phase
+            : DateTime.UtcNow < _noteUntil ? _note : "";
     }
 }
