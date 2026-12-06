@@ -148,6 +148,8 @@ public static class Routes
             s["robot_model"] = S.ModelId;
             s["joint_vel_deg"] = new JsonArray(S.JointVelDeg.Select(v => (JsonNode)v).ToArray());
             s["joint_acc_deg"] = new JsonArray(S.JointAccDeg.Select(v => (JsonNode)v).ToArray());
+            s["live_tuning_defaults"] = Settings.LiveTuningDefaults();
+            s["languages"] = Languages.DeepClone();
             return new JsonObject { ["ok"] = true, ["settings"] = s };
         });
         Post(app, "/api/robot_model", b =>

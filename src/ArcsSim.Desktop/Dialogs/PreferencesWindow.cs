@@ -8,7 +8,7 @@ using static ArcsSim.Desktop.Backend;
 
 namespace ArcsSim.Desktop.Dialogs;
 
-/// <summary>Edit > Preferences (index.html's #ctrlSettings): Robot Settings, Simulator, Path Bake, Developer Mode.</summary>
+/// <summary>Edit > Preferences (index.html's #ctrlSettings): Robot Settings, Simulator, Path Bake, Controller, Timeline, Real Time Motion, Language, Developer Mode.</summary>
 public sealed class PreferencesWindow : Window
 {
     static IBrush Br(string c) => new SolidColorBrush(Color.Parse(c));
@@ -20,7 +20,7 @@ public sealed class PreferencesWindow : Window
     public PreferencesWindow()
     {
         Title = "Preferences"; Icon = App.Icon;
-        Width = 640; Height = 600; CanResize = false;
+        Width = 720; Height = 640; CanResize = false;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         Background = Br("#2a2b31");
         Opened += async (_, _) => { _st = (await Get("/api/settings"))["settings"] as JsonObject ?? new(); Build(); };
@@ -29,7 +29,7 @@ public sealed class PreferencesWindow : Window
     void Build()
     {
         var side = new StackPanel { Width = 170, Spacing = 2, Margin = new Thickness(0, 0, 12, 0) };
-        foreach (var (id, label, pane) in new[] { ("robot", "Robot Settings", RobotPane()), ("sim", "Simulator", SimPane()), ("bake", "Path Bake", BakePane()), ("dev", "Developer Mode", DevPane()) })
+        foreach (var (id, label, pane) in new[] { ("robot", "Robot Settings", RobotPane()), ("sim", "Simulator", SimPane()), ("bake", "Path Bake", BakePane()), ("pad", "Controller", PadPane()), ("tl", "Timeline", TlPane()), ("rtm", "Real Time Motion", RtmPane()), ("lang", "Language", LangPane()), ("dev", "Developer Mode", DevPane()) })
         {
             var b = new Button { Content = label, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Left, Padding = new Thickness(10, 7) };
             b.Classes.Add("htab");
@@ -37,7 +37,7 @@ public sealed class PreferencesWindow : Window
             b.FontSize = 12.5;
             b.Click += (_, _) => Show(id);
             _tabs[id] = b; side.Children.Add(b);
-            _panes[id] = new ScrollViewer { Content = pane };
+            _panes[id] = new ScrollViewer { Content = pane, Padding = new Thickness(0, 0, 14, 0) };
         }
         var ok = new Button { Content = "OK", Width = 90, Height = 32, HorizontalAlignment = HorizontalAlignment.Right };
         ok.Classes.Add("act"); ok.Classes.Add("play");
@@ -72,9 +72,10 @@ public sealed class PreferencesWindow : Window
         if (r["settings"] is JsonObject s) _st = s;
     }
 
-    TextBox Num(string key, double def, Func<double, JsonObject> changes = null)
+    TextBox Num(string key, double def, Func<double, JsonObject> changes = null, string tip = null)
     {
         var tb = new TextBox { Text = Settings.Num(_st, key, def).ToString(CultureInfo.InvariantCulture) };
+        if (tip != null) ToolTip.SetTip(tb, tip);
         async void Commit()
         {
             if (!double.TryParse(tb.Text, NumberStyles.Float, CultureInfo.InvariantCulture, out var v)) return;
@@ -85,10 +86,11 @@ public sealed class PreferencesWindow : Window
         return tb;
     }
 
-    Control Toggle(string key, bool def)
+    Control Toggle(string key, bool def, string tip = null)
     {
-        var sw = new ToggleSwitch { IsChecked = Settings.Bool(_st, key, def) };
+        var sw = new ToggleSwitch { IsChecked = Settings.Bool(_st, key, def), OnContent = "", OffContent = "" };
         sw.IsCheckedChanged += async (_, _) => await Save(new JsonObject { [key] = sw.IsChecked == true });
+        if (tip != null) ToolTip.SetTip(sw, tip);
         return new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, Children = { new TextBlock { Text = "Off", VerticalAlignment = VerticalAlignment.Center, Foreground = Br("#9a9aa3") }, sw, new TextBlock { Text = "On", VerticalAlignment = VerticalAlignment.Center } } };
     }
 
@@ -154,15 +156,22 @@ public sealed class PreferencesWindow : Window
     Control SimPane()
     {
         var sp = new StackPanel();
+        sp.Children.Add(Head("Path Window"));
+        sp.Children.Add(Label("Path window radius (s)")); sp.Children.Add(Num("path_window_radius", 1));
+        sp.Children.Add(Label("Afterburner"));
+        sp.Children.Add(Label("Burner duration (s)")); sp.Children.Add(Num("burner_duration", 2));
+        sp.Children.Add(Note("Saved for the Python app: the Path Window and the afterburner are not in the C# edition yet."));
         sp.Children.Add(Head("Offline Mode"));
-        var opts = new[] { ("backup", "Use Backup IK"), ("robot", "Use Aubo IK while connected") };
+        var opts = new[] { ("backup", "Use Backup IK"), ("always_aubo", "Always use Aubo IK") };
         var ik = new ComboBox { ItemsSource = opts.Select(o => o.Item2).ToList(), HorizontalAlignment = HorizontalAlignment.Stretch };
-        ik.SelectedIndex = Math.Max(0, Array.FindIndex(opts, o => o.Item1 == Str(_st["ik_pref"])));
+        var cur = Str(_st["ik_pref"]);
+        ik.SelectedIndex = cur is "always_aubo" or "robot" ? 1 : 0;
         ik.SelectionChanged += async (_, _) => await Save(new JsonObject { ["ik_pref"] = opts[Math.Max(0, ik.SelectedIndex)].Item1 });
         sp.Children.Add(Label("Offline IK")); sp.Children.Add(ik);
-        sp.Children.Add(Note("Use Backup IK: the app's own solver. Aubo IK: the controller's GetIK while the arm is connected."));
+        sp.Children.Add(Note("Always use Aubo IK: sim cursor drag and bake IK need a connected arm. Use Backup IK: local solver only while disconnected. Reconnect clears the bake."));
         sp.Children.Add(Head("Ghost Models"));
-        sp.Children.Add(Label("Ghosts on the real side")); sp.Children.Add(Toggle("real_ghosts", true));
+        sp.Children.Add(Label("Ghosts on the real side")); sp.Children.Add(Toggle("real_ghosts", true, "Show see-through copies of what rides on the Sim Arm Cursor on the Real Arm Cursor (Real Gimbal Cursors always show)"));
+        sp.Children.Add(Note("Objects on the Sim Arm Cursor are mirrored onto the Real Arm Cursor (or onto \"Robot Not Connected\" while the robot is offline). Ghosts are the mirrored objects that have no real cursor of their own."));
         return sp;
     }
 
@@ -171,12 +180,163 @@ public sealed class PreferencesWindow : Window
         var sp = new StackPanel();
         sp.Children.Add(Head("Sample Points"));
         sp.Children.Add(Label("Bake spacing (m)")); sp.Children.Add(Num("spacing", 0.05));
+        sp.Children.Add(Label("Auto Sample")); sp.Children.Add(Toggle("auto_sample", false, "Run Auto Sample when baking"));
+        sp.Children.Add(Note("Auto Sample is saved for the Python app; the C# edition does not run it yet."));
         sp.Children.Add(Head("Smoothen Speed"));
-        sp.Children.Add(Label("Smooth path upload")); sp.Children.Add(Toggle("smooth_buffer", true));
-        sp.Children.Add(Label("Carry speed through keyframes")); sp.Children.Add(Toggle("flow_timing", true));
-        sp.Children.Add(Label("Speed up / slow down at the path's ends (s)")); sp.Children.Add(Num("end_decel_s", 0.5));
-        sp.Children.Add(Label("IK every 10 ms at bake")); sp.Children.Add(Toggle("dense_ik", true));
+        sp.Children.Add(Label("Smooth path upload")); sp.Children.Add(Toggle("smooth_buffer", true, "Join the baked samples with a smooth curve (continuous speed and acceleration, pauses kept still) for the arm's path buffer. Off: straight lines between samples, as before"));
+        sp.Children.Add(Label("Carry speed through keyframes")); sp.Children.Add(Toggle("flow_timing", true, "When a span gets its sample frames, its speed at each keyframe matches the span on the other side (no sudden speed change at keyframes); each span still takes exactly its time. Off: each span runs at one constant speed"));
+        sp.Children.Add(Label("Speed up / slow down at the path's ends (s)")); sp.Children.Add(Num("end_decel_s", 0.5, null, "When the path's first and last spans get their sample frames (their first bake), the tool speeds up from rest over this many seconds at the start and slows to a stop over this many seconds before the end, instead of starting and stopping at full speed. 0: neither"));
+        sp.Children.Add(Label("IK every 10 ms at bake")); sp.Children.Add(Toggle("dense_ik", true, "After the bake, solve the arm's joints every 10 ms along the path (aimed like the samples) for Simulate and the upload. A point that won't solve is skipped. Off: only the baked samples"));
         sp.Children.Add(Note("Dense IK is saved for the Python app; the C# edition does not run it yet."));
+        return sp;
+    }
+
+    Control PadPane()
+    {
+        var sp = new StackPanel();
+        sp.Children.Add(Label("Game controller"));
+        sp.Children.Add(Note("The game controller is not in the C# edition yet. These settings are shared with the Python app and the Steam Deck edition."));
+        sp.Children.Add(Label("Stick speed (m/s)")); sp.Children.Add(Num("deck_lin_mps", 0.1));
+        sp.Children.Add(Label("Rotation speed (°/s)")); sp.Children.Add(Num("deck_rot_dps", 20));
+        sp.Children.Add(Label("Real ramp time (s)")); sp.Children.Add(Num("deck_ramp_s", 0.5));
+        var jogs = new[] { "servoJoint", "speedLine", "speedJoint" };
+        var jog = new ComboBox { ItemsSource = jogs, HorizontalAlignment = HorizontalAlignment.Stretch };
+        jog.SelectedIndex = Math.Max(0, Array.IndexOf(jogs, Settings.Str(_st, "deck_real_jog", "servoJoint")));
+        jog.SelectionChanged += async (_, _) => await Save(new JsonObject { ["deck_real_jog"] = jogs[Math.Max(0, jog.SelectedIndex)] });
+        sp.Children.Add(Label("Real jog command")); sp.Children.Add(jog);
+        sp.Children.Add(Note("Speeds are at full tilt; Real ramp time is how long the real arm takes to reach full speed and to stop."));
+        return sp;
+    }
+
+    Control TlPane()
+    {
+        var sp = new StackPanel();
+        sp.Children.Add(Label("Grid spacing (s)")); sp.Children.Add(Num("grid_spacing", 0.01, v => new JsonObject { ["grid_spacing"] = Math.Max(0.001, v) }));
+        sp.Children.Add(Note("Snap-to-grid uses this step when the magnet is on."));
+        return sp;
+    }
+
+    // Real Time Motion: settings.live_tuning (key, label, tooltip); presets as on the page
+    static readonly (string group, (string k, string label, string tip, string[] opts)[] rows)[] RtmRows =
+    {
+        ("Target", new[] {
+            ("smooth_s", "Target smoothing (s)", "Low-pass time constant on the followed target (0 = none). Higher hides jitter, adds lag.", (string[])null),
+            ("deadband_mm", "Target deadband (mm)", "The target is held while it moves less than this (0 = none).", null),
+            ("predict_s", "Target prediction (s)", "Between the target's updates (a camera target changes at the camera's frame rate) it is carried on at its speed this long, so the aim moves smoothly instead of in steps (0 = none).", null) }),
+        ("Aim", new[] {
+            ("aim_deadband_deg", "Aim deadband (°)", "Aim changes smaller than this are ignored; past it the aim follows at that distance (0 = none).", (string[])null),
+            ("aim_response_s", "Aim response time (s)", "The turn is at most what is left per this time: higher eases in, lower reacts sooner (0 = only the limits below).", null),
+            ("turn_dps", "Aim turn speed (°/s)", "Fastest turn of the aim.", null),
+            ("turn_acc", "Aim turn acceleration (°/s²)", "How fast the turn speeds up and slows down.", null),
+            ("aim_solver", "Aim solver", "Wrist first: points the lens with the wrist (J4-J6) before the base, shoulder and elbow, lets the tool drift a little and corrects the horizon gently, so small aim changes don't move all six joints. Exact pose: holds the baked position and a level horizon exactly (every correction spreads over all six joints).", new[] { "Exact pose", "Wrist first" }),
+            ("aim_hold_mm", "Position give (mm)", "Wrist first: how far the tool may drift from the baked path to keep the aim with the wrist (mm). More gives J2 / J3 less to do.", null),
+            ("horizon_s", "Horizon correction (s)", "Wrist first: how gently the camera's horizon is brought back level (time constant, s). Holding it exactly level turned J6 a lot for small aim changes, so target jitter became J6 swings; longer is smoother but the image may tilt a little more for a moment (0 = exact).", null),
+            ("horizon_dead_deg", "Horizon deadband (°)", "Wrist first: horizon tilts smaller than this are left alone (deg).", null) }),
+        ("Joints", new[] {
+            ("joint_smooth_s", "Joint smoothing (s)", "Time constant of the joints' filter after the IK (0 = none).", (string[])null),
+            ("joint_dps", "Joint speed cap (°/s)", "Fastest joint change the aim may add on top of the baked path (a streamed Run also checks each point against it).", null),
+            ("joint_acc", "Joint acceleration cap (°/s²)", "Acceleration of that change.", null) }),
+        ("Streamed Run (trackJoint)", new[] {
+            ("aim_hz", "Aim answers per second", "How many times per second of path the aim is solved, at evenly spaced times; the joints follow a smooth curve through the answers. Higher reacts sooner but computes more (which can slow the points going out).", (string[])null),
+            ("stream_process", "Sender", "Send the points from a program of its own, with its own connection to the controller (a second TCP session over the same cable): inside the app the sender shares Python with the 3D view, the camera and the aiming and manages only ~14 points a second. Falls back to the app if it can't start or connect. Takes effect at the next Upload.", new[] { "In the app", "Own process" }),
+            ("track_smooth", "trackJoint smooth scale", "trackJoint's smooth_scale (0 to 1).", null),
+            ("track_delay", "trackJoint delay scale", "trackJoint's delay_scale (lower = less controller lag).", null) }),
+    };
+
+    static readonly Dictionary<string, JsonObject> RtmPresets = new()
+    {
+        ["low"] = new() { ["smooth_s"] = 0.02, ["deadband_mm"] = 0, ["predict_s"] = 0.1, ["aim_deadband_deg"] = 0.05, ["aim_response_s"] = 0.05, ["joint_smooth_s"] = 0.01, ["aim_hz"] = 20 },
+        ["smooth"] = new() { ["smooth_s"] = 0.5, ["deadband_mm"] = 5, ["aim_deadband_deg"] = 2, ["aim_response_s"] = 0.8, ["turn_dps"] = 20, ["turn_acc"] = 40, ["joint_smooth_s"] = 0.15, ["aim_hz"] = 10, ["aim_solver"] = 1, ["aim_hold_mm"] = 20, ["horizon_s"] = 1.5, ["horizon_dead_deg"] = 2 },
+    };
+
+    readonly Dictionary<string, Action> _rtmRefresh = new();
+
+    double Rtm(string k)
+    {
+        var lt = _st["live_tuning"] as JsonObject ?? new();
+        var defs = _st["live_tuning_defaults"] as JsonObject ?? Settings.LiveTuningDefaults();
+        return Settings.Num(lt, k, Settings.Num(defs, k, 0));
+    }
+
+    async Task SaveRtm(JsonObject patch)
+    {
+        await Save(new JsonObject { ["live_tuning"] = patch });
+        foreach (var r in _rtmRefresh.Values) r();
+    }
+
+    Control RtmPane()
+    {
+        var sp = new StackPanel();
+        sp.Children.Add(new TextBlock { Text = "Look At Live (Simulate and the streamed Run) and the Sim Arm Cursor's own Look At. Changes apply at once, also during a run. Hover a field for what it does.", FontSize = 11, Foreground = Br("#8a8a92"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 6) });
+        var presets = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+        foreach (var (id, label) in new[] { ("low", "Least lag"), ("default", "Defaults"), ("smooth", "Smoothest") })
+        {
+            var b = new Button { Content = label, Padding = new Thickness(12, 5) };
+            b.Click += async (_, _) => await SaveRtm(id == "default" ? (_st["live_tuning_defaults"] as JsonObject ?? Settings.LiveTuningDefaults()).DeepClone().AsObject() : RtmPresets[id].DeepClone().AsObject());
+            presets.Children.Add(b);
+        }
+        sp.Children.Add(presets);
+        foreach (var (group, rows) in RtmRows)
+        {
+            sp.Children.Add(new TextBlock { Text = group, FontSize = 12.5, FontWeight = FontWeight.SemiBold, Foreground = Br("#cfd2da"), Margin = new Thickness(0, 12, 0, 2) });
+            foreach (var (k, label, tip, opts) in rows)
+            {
+                var g = new Grid { ColumnDefinitions = new ColumnDefinitions("*,150"), Margin = new Thickness(0, 2) };
+                ToolTip.SetTip(g, tip);
+                g.Children.Add(new TextBlock { Text = label, FontSize = 12, Foreground = Br("#c8c8cf"), VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap });
+                Control field;
+                if (opts != null)
+                {
+                    var cb = new ComboBox { ItemsSource = opts, HorizontalAlignment = HorizontalAlignment.Stretch, SelectedIndex = Rtm(k) >= 0.5 ? 1 : 0 };
+                    bool quiet = false;
+                    cb.SelectionChanged += async (_, _) => { if (!quiet) await SaveRtm(new JsonObject { [k] = Math.Max(0, cb.SelectedIndex) }); };
+                    _rtmRefresh[k] = () => { quiet = true; cb.SelectedIndex = Rtm(k) >= 0.5 ? 1 : 0; quiet = false; };
+                    field = cb;
+                }
+                else
+                {
+                    var tb = new TextBox { Text = Rtm(k).ToString(CultureInfo.InvariantCulture) };
+                    async void Commit()
+                    {
+                        if (!double.TryParse(tb.Text, NumberStyles.Float, CultureInfo.InvariantCulture, out var v)) { tb.Text = Rtm(k).ToString(CultureInfo.InvariantCulture); return; }
+                        if (Math.Abs(v - Rtm(k)) < 1e-12) return;
+                        await SaveRtm(new JsonObject { [k] = v });
+                    }
+                    tb.LostFocus += (_, _) => Commit();
+                    tb.KeyDown += (_, e) => { if (e.Key == Avalonia.Input.Key.Enter) Commit(); };
+                    _rtmRefresh[k] = () => tb.Text = Rtm(k).ToString(CultureInfo.InvariantCulture); // clamped value back from the save
+                    field = tb;
+                }
+                Grid.SetColumn(field, 1); g.Children.Add(field);
+                sp.Children.Add(g);
+            }
+        }
+        sp.Children.Add(Note("Lag adds up from target smoothing, aim response time and joint smoothing (plus the controller's own queue). \"Least lag\" keeps the speed and acceleration limits."));
+        return sp;
+    }
+
+    Control LangPane()
+    {
+        var sp = new StackPanel();
+        var langs = I18n.Languages().ToList();
+        var combo = new ComboBox { ItemsSource = langs.Select(l => l.name).ToList(), HorizontalAlignment = HorizontalAlignment.Stretch };
+        combo.Classes.Add("noi18n");
+        combo.SelectedIndex = Math.Max(0, langs.FindIndex(l => l.code == Settings.Str(_st, "language", "en")));
+        var apply = new Button { Content = "Apply", Padding = new Thickness(14, 5) };
+        apply.Classes.Add("act");
+        var msg = Note("");
+        apply.Click += async (_, _) =>
+        {
+            var code = langs[Math.Max(0, combo.SelectedIndex)].code;
+            await Save(new JsonObject { ["language"] = code });
+            I18n.Apply(code);
+            msg.Text = I18n.T(code == "en" ? "English is on." : "Language applied.");
+        };
+        var row = new Grid { ColumnDefinitions = new ColumnDefinitions("*,8,Auto") };
+        Grid.SetColumn(apply, 2); row.Children.Add(combo); row.Children.Add(apply);
+        sp.Children.Add(Label("Language")); sp.Children.Add(row);
+        sp.Children.Add(Note("Choose a language for the whole app (menus, buttons, hints and messages; the console's log lines stay as written). Apply switches it at once and keeps it for the next start."));
+        sp.Children.Add(msg);
         return sp;
     }
 

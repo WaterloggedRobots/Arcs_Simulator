@@ -93,6 +93,7 @@ public sealed partial class Sim
         FlowTiming = Settings.Bool(st, "flow_timing", true);
         EndDecelS = Settings.Num(st, "end_decel_s", 0.5);
         IkPref = Settings.Str(st, "ik_pref", "backup");
+        GridSpacing = Math.Max(0.001, Settings.Num(st, "grid_spacing", 0.01));
     }
 
     // ---------------------------------------------------------------- robot model
@@ -177,7 +178,7 @@ public sealed partial class Sim
     public double[] IkToPose(Pose ee, double[] seed, double posTol = 0.002, double angTol = 0.05)
     {
         seed ??= SimQ;
-        if (IkPref == "robot" && Robot.HasConnected)
+        if (IkPref is "robot" or "always_aubo" && Robot.HasConnected)
         {
             var q = Robot.GetIK(AuboPose(ee), seed);
             if (q != null) return Kin.Normalise(q);
@@ -292,7 +293,9 @@ public sealed partial class Sim
         return null;
     }
 
-    static double SnapT(double t) => Math.Round(Math.Max(0, t) * 100) / 100.0;
+    /// <summary>Timeline grid (Preferences > Timeline > Grid spacing): waypoint times land on it.</summary>
+    public double GridSpacing = 0.01;
+    double SnapT(double t) { var g = Math.Max(0.001, GridSpacing); return Math.Round(Math.Round(Math.Max(0, t) / g) * g, 4); }
 
     /// <summary>waypoints.add_waypoint: append (or replace at the same time) a keyframe at the cursor pose.</summary>
     public JsonObject AddWaypoint(Vec3 pos, Quat wxyz, double[] q, double? t, bool? replace, string from)

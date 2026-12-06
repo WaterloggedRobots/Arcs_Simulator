@@ -163,7 +163,9 @@ public sealed partial class MainWindow
     {
         var left = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Margin = new Thickness(indent * 14, 0, 0, 0) };
         if (dot != null) left.Children.Add(new Border { Width = 8, Height = 8, CornerRadius = new CornerRadius(4), Background = dot, VerticalAlignment = VerticalAlignment.Center });
-        left.Children.Add(new TextBlock { Text = label, FontSize = 12.5, Foreground = fg ?? (selected ? Br("#e8e8ee") : Br("#b0b0b8")), TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center });
+        var name = new TextBlock { Text = label, FontSize = 12.5, Foreground = fg ?? (selected ? Br("#e8e8ee") : Br("#b0b0b8")), TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center };
+        name.Classes.Add("noi18n"); // user names stay as typed (built-in names still translate)
+        left.Children.Add(name);
         var dp = new DockPanel();
         if (right != null) { DockPanel.SetDock(right, Dock.Right); dp.Children.Add(right); }
         dp.Children.Add(left);

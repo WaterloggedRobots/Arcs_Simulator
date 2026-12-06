@@ -154,9 +154,19 @@ along the tool's +z); webcam / OpenCV / Sony cameras show their latest frame,
 or their error.
 
 Native window, not yet: Path Window,
-gimbal frame editing on the timeline, Real Time Motion and Controller /
-Language preferences, clip bars and saved-path hover previews, the measure
-tool's drag. The rest of the window matches the page.
+gimbal frame editing on the timeline, clip bars and saved-path hover
+previews, the measure tool's drag. The rest of the window matches the page.
+
+Preferences (Edit > Preferences) has the page's eight tabs: Robot Settings,
+Simulator, Path Bake, Controller, Timeline, Real Time Motion, Language and
+Developer Mode. Every field saves to `settings.json` as on the page (Real Time
+Motion as `live_tuning`, clamped to the page's ranges). Timeline grid spacing
+sets the snap step. Language switches the whole window at once
+(`Desktop/I18n.cs`, the page's `wwwroot/i18n/*.json` dictionaries; names you
+typed stay as typed) and is applied again at start. Fields for features not
+in this edition (Path Window radius, afterburner, Auto Sample, dense IK, game
+controller, Real Time Motion while Live aim is not ported) are kept for the
+Python app and say so.
 
 Native window controls: left drag orbits the 3D view, right / middle drag pans,
 the wheel zooms. The move gizmo has a small square between each pair of

@@ -26,12 +26,41 @@ public static class Settings
         ["end_decel_s"] = 0.5,
         ["ik_pref"] = "backup",
         ["language"] = "en",
+        ["grid_spacing"] = 0.01,
+        ["burner_duration"] = 2.0,
+        ["auto_sample"] = false,
+        ["deck_lin_mps"] = 0.1,
+        ["deck_rot_dps"] = 20.0,
+        ["deck_ramp_s"] = 0.5,
+        ["deck_real_jog"] = "servoJoint",
+        ["live_tuning"] = LiveTuningDefaults(),
         ["robot_ip"] = "192.168.2.124",
         ["robot_port"] = 30004,
         ["robot_models"] = new JsonArray(
             new JsonObject { ["id"] = "aubo_i5", ["name"] = "aubo i5" },
             new JsonObject { ["id"] = "aubo_iS7", ["name"] = "aubo iS7" }),
     };
+
+    // Preferences > Real Time Motion (live_aim.py TUNE_DEFAULTS / TUNE_RANGES), saved as "live_tuning"
+    static readonly (string k, double def, double lo, double hi)[] LiveTune =
+    {
+        ("smooth_s", 0.5, 0, 5), ("deadband_mm", 5, 0, 50), ("predict_s", 0.1, 0, 0.5),
+        ("aim_deadband_deg", 2, 0, 10), ("aim_response_s", 0.8, 0, 5), ("turn_dps", 20, 1, 180), ("turn_acc", 40, 1, 2000),
+        ("joint_smooth_s", 0.15, 0, 1), ("joint_dps", 45, 1, 180), ("joint_acc", 180, 1, 2000),
+        ("ik_every", 1, 1, 10), ("aim_hz", 10, 2, 50), ("track_smooth", 0.5, 0, 1), ("track_delay", 1, 0, 2),
+        ("stream_process", 1, 0, 1), ("aim_solver", 1, 0, 1), ("aim_hold_mm", 20, 0.5, 50), ("horizon_s", 1.5, 0, 10), ("horizon_dead_deg", 2, 0, 10),
+    };
+    public static JsonObject LiveTuningDefaults() { var o = new JsonObject(); foreach (var t in LiveTune) o[t.k] = t.def; return o; }
+
+    /// <summary>Known live_tuning keys of `patch` on top of `cur`, clamped to their ranges (live_aim.set_tuning).</summary>
+    static JsonObject MergeTuning(JsonNode cur, JsonObject patch)
+    {
+        var o = LiveTuningDefaults();
+        if (cur is JsonObject c) foreach (var kv in c) if (o.ContainsKey(kv.Key) && Runtime.Sim.Num(kv.Value) is double v) o[kv.Key] = v;
+        foreach (var t in LiveTune)
+            if (Runtime.Sim.Num(patch[t.k]) is double v) o[t.k] = t.k == "ik_every" ? Math.Round(Math.Clamp(v, t.lo, t.hi)) : Math.Clamp(v, t.lo, t.hi);
+        return o;
+    }
 
     public static JsonObject Load()
     {
@@ -56,7 +85,8 @@ public static class Settings
             JsonObject file = null;
             try { if (File.Exists(AppPaths.SettingsPath)) file = JsonNode.Parse(File.ReadAllText(AppPaths.SettingsPath)) as JsonObject; } catch { }
             file ??= new JsonObject();
-            foreach (var kv in changes) file[kv.Key] = kv.Value?.DeepClone();
+            foreach (var kv in changes)
+                file[kv.Key] = kv.Key == "live_tuning" && kv.Value is JsonObject lt ? MergeTuning(file["live_tuning"], lt) : kv.Value?.DeepClone();
             AppPaths.EnsureDir(AppPaths.UserDir);
             var tmp = AppPaths.SettingsPath + ".tmp";
             File.WriteAllText(tmp, file.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
@@ -65,11 +95,11 @@ public static class Settings
         return Load();
     }
 
-    public static double Num(JsonObject st, string k, double def) { try { return st[k] is JsonNode n ? (double)n : def; } catch { return def; } }
+    public static double Num(JsonObject st, string k, double def) { try { return Runtime.Sim.Num(st[k]) ?? def; } catch { return def; } }
     public static bool Bool(JsonObject st, string k, bool def) { try { return st[k] is JsonNode n ? (bool)n : def; } catch { return def; } }
     public static string Str(JsonObject st, string k, string def) { try { return st[k]?.ToString() ?? def; } catch { return def; } }
     public static double[] Arr(JsonObject st, string k, double[] def)
     {
-        try { return st[k] is JsonArray a && a.Count >= def.Length ? a.Select(x => (double)x).ToArray() : def; } catch { return def; }
+        try { return st[k] is JsonArray a && a.Count >= def.Length ? a.Select(x => Runtime.Sim.Num(x) ?? 0).ToArray() : def; } catch { return def; }
     }
 }

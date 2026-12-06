@@ -42,7 +42,7 @@ public sealed partial class MainWindow
             Item("Paste", async () => await TlAction("paste", _tl.Playhead), "Ctrl+V"),
             Item("Delete", async () => await DeleteSelection(), "Delete"),
             new Separator(),
-            Item("Preferences", async () => await new PreferencesWindow().ShowDialog(this)),
+            Item("Preferences", async () => { await new PreferencesWindow().ShowDialog(this); ApplyPrefs(); }),
         } };
         var add = new MenuItem { Header = "Add" };
         foreach (var (label, kind) in new[] { ("Empty object", "empty"), ("Sphere", "sphere"), ("Cube", "cube"), ("Camera", "camera"), ("Gimbal", "gimbal"), ("Import object (.stl)", "import") })

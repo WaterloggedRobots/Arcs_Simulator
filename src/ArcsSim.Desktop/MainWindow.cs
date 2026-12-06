@@ -45,6 +45,8 @@ public sealed partial class MainWindow : Window
         WireViewport();
         WireTimeline();
         KeyDown += OnKey;
+        ApplyPrefs();
+        Opened += (_, _) => I18n.Apply(Settings.Str(Settings.Load(), "language", "en"));
         // Alt+wheel zooms the timeline: releasing Alt after it must not open the menu bar
         _tl.AltWheel += () => _altWheel = true;
         AddHandler(KeyUpEvent, (_, e) =>
@@ -364,5 +366,13 @@ public sealed partial class MainWindow : Window
     {
         if (_playing) _spd.Push(_clockT, _linSim, _linReal);
         _spdNow.Text = $"{(_linReal > 1e-4 ? _linReal : _linSim):0.00} m/s";
+    }
+
+    /// <summary>Settings the window itself uses (timeline grid spacing); run at start and after Preferences.</summary>
+    internal void ApplyPrefs()
+    {
+        var st = Settings.Load();
+        _tl.Grid = Math.Max(0.001, Settings.Num(st, "grid_spacing", 0.01));
+        _tl.InvalidateVisual();
     }
 }
