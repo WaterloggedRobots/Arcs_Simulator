@@ -31,7 +31,7 @@ public static class Routes
 
     static double? D(JsonNode n) => Sim.Num(n);
     static int? I(JsonNode n) => D(n) is double d ? (int)d : null;
-    static bool B(JsonNode n, bool def = false) { try { return n == null ? def : n.GetValueKind() == JsonValueKind.True || (n.GetValueKind() == JsonValueKind.Number && (double)n != 0); } catch { return def; } }
+    static bool B(JsonNode n, bool def = false) { try { return n == null ? def : n.GetValueKind() == JsonValueKind.True || (n.GetValueKind() == JsonValueKind.Number && (Sim.Num(n) ?? 0) != 0); } catch { return def; } }
     static string Str(JsonNode n) => n?.ToString();
     static double[] Arr(JsonNode n) => Sim.Arr(n);
 
@@ -193,6 +193,20 @@ public static class Routes
             var oid = Str(b["kind"]) == "sim" ? "sim" : Str(b["id"]) ?? Str(b["oid"]);
             var rec = S.AddCameraComponent(oid);
             return new JsonObject { ["ok"] = rec != null, ["object"] = rec?.DeepClone() ?? new JsonObject() };
+        });
+        Post(app, "/api/track_object", b => S.SetTrack(b));
+        Post(app, "/api/collider", b =>
+        {
+            var owner = Str(b["id"]) ?? Str(b["owner"]);
+            if (Str(b["kind"]) == "sim" || owner == "sim") return S.ColliderAct("sim", b);
+            if (Str(b["kind"]) == "bot") owner ??= "sim_bot";
+            return S.ColliderAct(owner ?? S.SelectedObjId, b);
+        });
+        Post(app, "/api/anim", b =>
+        {
+            var r = S.AnimAct(Str(b["id"]) ?? S.SelectedObjId, b);
+            r["tracks"] = S.Tracks.DeepClone();
+            return r;
         });
         Post(app, "/api/object_props", b =>
         {

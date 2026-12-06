@@ -27,7 +27,7 @@ public sealed partial class Sim
             ["title"] = Session["title"]?.DeepClone(), ["spacing"] = Spacing,
             ["cursor"] = new JsonObject { ["ik"] = new JsonArray(AuboPose(EeFromCursor(SimCursorPos, SimCursorWxyz)).Select(v => (JsonNode)v).ToArray()),
                 ["joints"] = new JsonArray(SimQ.Select(v => (JsonNode)v).ToArray()) },
-            ["sim_track"] = null,
+            ["sim_track"] = SimTrack.DeepClone(), ["bot_collider"] = BotCollider?.DeepClone(),
             ["arm_base"] = new JsonObject { ["pos"] = ArmBase.P.ToJson(), ["wxyz"] = ArmBase.Q.ToJson() },
             ["tracks"] = (tracks ?? Tracks).DeepClone(),
             ["sim_poses"] = new JsonArray(SimPoses.Select(p => (JsonNode)p.DeepClone()).ToArray()),
@@ -112,6 +112,8 @@ public sealed partial class Sim
         SimPoses = ((doc["sim_poses"] as JsonArray) ?? new JsonArray()).OfType<JsonObject>().Where(p => !(p["builtin"] is JsonNode b && (bool)b)).Select(p => (JsonObject)p.DeepClone()).ToList();
         SavedPaths = ((doc["saved_paths"] as JsonArray) ?? new JsonArray()).OfType<JsonObject>().Select(p => (JsonObject)p.DeepClone()).ToList();
         SimCamera = doc["sim_camera"]?.DeepClone() as JsonObject;
+        SimTrack = doc["sim_track"]?.DeepClone() as JsonObject ?? NewTrack();
+        BotCollider = doc["bot_collider"]?.DeepClone() as JsonObject;
         Segments.Clear(); SyncSegmentCount();
         ImportBakeState(doc["bake"] as JsonObject);
         AssignSampleTimes(); EvaluateTiming();

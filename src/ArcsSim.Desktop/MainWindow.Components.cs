@@ -1,0 +1,262 @@
+using System.Text.Json.Nodes;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Layout;
+using Avalonia.Media;
+using ArcsSim.MathUtil;
+using static ArcsSim.Desktop.Backend;
+
+namespace ArcsSim.Desktop;
+
+/// <summary>Components in Properties: Look At, Camera, Collider, Animate, and the "+" menu that adds them.
+/// Which object takes which comes from the server (Sim.ComponentsFor, index.html compMenu rules).</summary>
+public sealed partial class MainWindow
+{
+    static readonly Dictionary<string, string> CompLabels = new() { ["track"] = "Look At", ["camera"] = "Camera", ["collider"] = "Collider", ["anim"] = "Animate" };
+
+    static bool Added(JsonNode n) => n is JsonObject o && B(o["added"]);
+
+    /// <summary>Component state that changes the panel's layout (rebuild when it differs).</summary>
+    static string CompSig(JsonObject obj)
+    {
+        if (obj == null) return "";
+        var keys = (obj["anim"] as JsonObject)?["keys"] as JsonArray;
+        return string.Join("|", obj["track"]?.ToJsonString() is string t && Added(obj["track"]) ? t : "", Added(obj["collider"]) ? obj["collider"].ToJsonString() : "",
+            keys?.ToJsonString() ?? (Added(obj["anim"]) ? "anim" : ""), Added((obj["gimbal"] as JsonObject)?["look"]) ? (obj["gimbal"] as JsonObject)["look"].ToJsonString() : "",
+            B(obj["collision"]), Str(obj["gimbal_part"]), (_lastObjNames ?? ""));
+    }
+    static string _lastObjNames;
+
+    bool HasComp(JsonObject obj, string c, bool simGimbal) => c switch
+    {
+        "track" => simGimbal ? Added((obj["gimbal"] as JsonObject)?["look"]) : Added(obj["track"]),
+        "camera" => obj["camera"] is JsonObject,
+        "collider" => Added(obj["collider"]) || obj["collider"] is JsonObject co && co["enabled"] != null,
+        "anim" => Added(obj["anim"]),
+        _ => false,
+    };
+
+    void AddComponents(JsonObject obj, string kind)
+    {
+        var comps = (obj["components"] as JsonArray)?.Select(n => n?.ToString()).ToList() ?? new List<string>();
+        if (comps.Count == 0) return;
+        string id = kind is "sim" ? "sim" : kind == "bot" ? "sim_bot" : Str(obj["id"]);
+        bool simGimbal = kind == "gimbal" && Str(obj["gimbal_part"]) == "sim";
+        if (comps.Contains("track") && HasComp(obj, "track", simGimbal)) AddLookAtSection(obj, kind, simGimbal);
+        if (comps.Contains("camera") && obj["camera"] is JsonObject cam) AddCameraSection(cam, id);
+        if (comps.Contains("collider") && HasComp(obj, "collider", simGimbal)) AddColliderSection(obj, kind, simGimbal);
+        if (comps.Contains("anim") && Added(obj["anim"])) AddAnimSection(obj);
+
+        var add = Btn("+", "tiny"); add.Margin = new Thickness(0, 16, 0, 0); add.HorizontalAlignment = HorizontalAlignment.Center;
+        ToolTip.SetTip(add, "Add a component");
+        var menu = new ContextMenu();
+        foreach (var c in comps)
+        {
+            bool has = HasComp(obj, c, simGimbal);
+            var it = new MenuItem { Header = CompLabels.GetValueOrDefault(c, c), IsEnabled = !has };
+            it.Click += async (_, _) => { await AddComponent(c, obj, kind, id, simGimbal); _propKey = null; await PollStatus(); };
+            menu.Items.Add(it);
+        }
+        add.ContextMenu = menu;
+        add.Click += (_, _) => menu.Open(add);
+        _propsBody.Children.Add(add);
+    }
+
+    async Task AddComponent(string c, JsonObject obj, string kind, string id, bool simGimbal)
+    {
+        JsonObject r = null;
+        switch (c)
+        {
+            case "track" when simGimbal:
+                r = await Call("/api/gimbal", new JsonObject { ["id"] = id, ["look"] = new JsonObject { ["added"] = true, ["on"] = true, ["target"] = "" } }); break;
+            case "track":
+                var b = new JsonObject { ["added"] = true };
+                if (kind == "waypoint") b["index"] = obj["index"]?.DeepClone();
+                r = await Call("/api/track_object", b); break;
+            case "camera":
+                r = await Call("/api/add_camera_component", kind == "sim" ? new JsonObject { ["kind"] = "sim" } : new JsonObject { ["id"] = id }); break;
+            case "collider":
+                r = await Call("/api/collider", new JsonObject { ["id"] = id, ["kind"] = kind == "bot" ? "bot" : null, ["act"] = "add" }); break;
+            case "anim":
+                r = await Call("/api/anim", new JsonObject { ["id"] = id, ["action"] = "add" }); break;
+        }
+        if (r != null && !B(r["ok"]) && Str(r["error"]) is string e) _statusLine.Text = e;
+        _sceneDirty = true;
+    }
+
+    Button RemoveBtn(string tip, Func<Task> act)
+    {
+        var rm = Btn("✕", "tiny"); ToolTip.SetTip(rm, tip);
+        rm.Click += async (_, _) => { await act(); _propKey = null; _sceneDirty = true; await PollStatus(); };
+        return rm;
+    }
+
+    void Divider() => _propsBody.Children.Add(new Border { Height = 1, Background = Br("#2a2b31"), Margin = new Thickness(10, 14, 10, 0) });
+
+    Control Labelled(string label, Control c) => new DockPanel { Margin = new Thickness(10, 4), Children = { new TextBlock { Text = label, FontSize = 12, Foreground = MutedB, Width = 70, VerticalAlignment = VerticalAlignment.Center }, c } };
+
+    CheckBox Check(string text, bool on, Action<bool> changed)
+    {
+        var cb = new CheckBox { Content = new TextBlock { Text = text, FontSize = 12, Foreground = TextB }, IsChecked = on, Margin = new Thickness(10, 2) };
+        cb.IsCheckedChanged += (_, _) => { if (!_syncing) changed(cb.IsChecked == true); };
+        return cb;
+    }
+
+    /// <summary>Scene objects a Look At can aim at: (id, name).</summary>
+    List<(string id, string name)> TargetObjects(string self)
+    {
+        var objs = (_status?["scene_objects"] as JsonArray ?? new()).OfType<JsonObject>()
+            .Where(o => Str(o["id"]) != self).Select(o => (Str(o["id"]), Str(o["name"]) ?? Str(o["id"]))).ToList();
+        _lastObjNames = string.Join(",", objs.Select(o => o.Item1 + ":" + o.Item2));
+        return objs;
+    }
+
+    // ------------------------------------------------------------ Look At
+    void AddLookAtSection(JsonObject obj, string kind, bool simGimbal)
+    {
+        string oid = Str(obj["id"]);
+        var rec = simGimbal ? (obj["gimbal"] as JsonObject)?["look"] as JsonObject ?? new JsonObject() : obj["track"] as JsonObject ?? new JsonObject();
+        JsonObject Base() => kind == "waypoint" ? new JsonObject { ["index"] = obj["index"]?.DeepClone() } : new JsonObject();
+        async Task Post(JsonObject b)
+        {
+            if (simGimbal)
+            {
+                var look = (JsonObject)rec.DeepClone();
+                foreach (var kv in b) look[kv.Key] = kv.Value?.DeepClone();
+                await Call("/api/gimbal", new JsonObject { ["id"] = oid, ["look"] = look });
+            }
+            else
+            {
+                var body = Base(); foreach (var kv in b) body[kv.Key] = kv.Value?.DeepClone();
+                var r = await Call("/api/track_object", body);
+                if (!B(r["ok"]) && Str(r["error"]) is string e) _statusLine.Text = e;
+            }
+            _propKey = null; _sceneDirty = true; await PollStatus();
+        }
+        Divider();
+        var rm = RemoveBtn("Remove the Look At component", () => Post(simGimbal ? new JsonObject { ["added"] = false, ["on"] = false } : new JsonObject { ["remove"] = true }));
+        _propsBody.Children.Add(Sec("Look At", rm));
+        _propsBody.Children.Add(Check("Aim at the target", B(rec["on"]), on => _ = Post(new JsonObject { ["on"] = on })));
+
+        string tkey = simGimbal ? "target" : "name";
+        var targets = TargetObjects(simGimbal ? oid?.Split('#')[0] : null);
+        var names = new List<string> { "(none)" }; names.AddRange(targets.Select(t => t.name));
+        var cur = Str(rec[tkey]) ?? "";
+        int sel = targets.FindIndex(t => t.id == cur || t.name == cur);
+        var combo = new ComboBox { ItemsSource = names, SelectedIndex = sel + 1, HorizontalAlignment = HorizontalAlignment.Stretch };
+        combo.SelectionChanged += (_, _) =>
+        {
+            if (_syncing) return;
+            int i = combo.SelectedIndex - 1;
+            _ = Post(new JsonObject { [tkey] = i >= 0 ? targets[i].id : "" });
+        };
+        _propsBody.Children.Add(Labelled("Target", combo));
+        if (simGimbal)
+        {
+            _propsBody.Children.Add(Note("Aiming the gimbal at its target is not in the C# edition yet: the target is saved with the scene."));
+            return;
+        }
+        if (B(rec["error"])) _propsBody.Children.Add(Note("The target is gone: pick another one.", "#e05555"));
+
+        void CommitOffsets()
+        {
+            var r = Read("lrx", "lry", "lrz").Select(d => d * MathX.Deg).ToArray();
+            var p = Read("lpx", "lpy", "lpz");
+            _ = Post(new JsonObject { ["offset"] = new JsonArray(r.Select(v => (JsonNode)v).ToArray()), ["pos_offset"] = new JsonArray(p.Select(v => (JsonNode)v).ToArray()) });
+        }
+        _propsBody.Children.Add(Sec("Rot offset (°)"));
+        _propsBody.Children.Add(Triple(new[] { "rx", "ry", "rz" }, new[] { "lrx", "lry", "lrz" }, true, CommitOffsets));
+        _propsBody.Children.Add(Sec("Pos offset (m)"));
+        _propsBody.Children.Add(Triple(new[] { "x", "y", "z" }, new[] { "lpx", "lpy", "lpz" }, true, CommitOffsets));
+        var off = Arr(rec["offset"]) ?? new double[3]; var po = Arr(rec["pos_offset"]) ?? new double[3];
+        string[] rk = { "lrx", "lry", "lrz" }, pk = { "lpx", "lpy", "lpz" };
+        for (int i = 0; i < 3; i++)
+        {
+            SetFieldNow(_fields[rk[i]], F2((i < off.Length ? off[i] : 0) / MathX.Deg));
+            SetFieldNow(_fields[pk[i]], F4(i < po.Length ? po[i] : 0));
+        }
+        if (kind == "waypoint") _propsBody.Children.Add(Note("The waypoint turns to face its target now and before every bake."));
+    }
+
+    Control Note(string text, string colour = null) => new TextBlock { Text = text, FontSize = 11, Foreground = colour != null ? Br(colour) : MutedB, Margin = new Thickness(10, 4), TextWrapping = TextWrapping.Wrap };
+
+    // ------------------------------------------------------------ Collider
+    void AddColliderSection(JsonObject obj, string kind, bool simGimbal)
+    {
+        string id = kind == "bot" ? "sim_bot" : Str(obj["id"])?.Split('#')[0];
+        var rec = obj["collider"] as JsonObject ?? new JsonObject();
+        async Task Post(JsonObject b)
+        {
+            b["id"] = id; if (kind == "bot") b["kind"] = "bot";
+            var r = await Call("/api/collider", b);
+            if (!B(r["ok"]) && Str(r["error"]) is string e) _statusLine.Text = e;
+            _propKey = null; _sceneDirty = true; await PollStatus();
+        }
+        Divider();
+        _propsBody.Children.Add(Sec("Collider", RemoveBtn("Remove the Collider component", () => Post(new JsonObject { ["act"] = "remove" }))));
+        _propsBody.Children.Add(Check("Enabled", B(rec["enabled"]), on => _ = Post(new JsonObject { ["enabled"] = on })));
+        _propsBody.Children.Add(Check("Stop simulation if collide", B(rec["stop"]), on => _ = Post(new JsonObject { ["stop"] = on })));
+        if (B(obj["collision"])) _propsBody.Children.Add(Note("Touching the arm", "#e05555"));
+        if (kind == "bot" || simGimbal || rec["items"] is not JsonArray items || items.Count == 0 || items[0] is not JsonObject it)
+        {
+            var m = Field("cmargin", true, () => _ = Post(new JsonObject { ["margin"] = Parse(_fields["cmargin"].Text) ?? 0 }));
+            SetFieldNow(m, F4(D(rec["margin"])));
+            _propsBody.Children.Add(Labelled("Margin (m)", m));
+            _propsBody.Children.Add(Note(kind == "bot" ? "The arm's links, grown by the margin. Checked against object colliders while Simulate runs."
+                : "The gimbal's body, grown by the margin."));
+            return;
+        }
+        var shape = new ComboBox { ItemsSource = new[] { "cube", "sphere" }, SelectedItem = Str(it["shape"]) == "sphere" ? "sphere" : "cube", HorizontalAlignment = HorizontalAlignment.Stretch };
+        shape.SelectionChanged += (_, _) => { if (!_syncing) _ = Post(new JsonObject { ["index"] = 0, ["shape"] = shape.SelectedItem?.ToString() }); };
+        _propsBody.Children.Add(Labelled("Shape", shape));
+        void CommitItem() => _ = Post(new JsonObject
+        {
+            ["index"] = 0,
+            ["pos"] = new JsonArray(Read("cpx", "cpy", "cpz").Select(v => (JsonNode)v).ToArray()),
+            ["scale"] = new JsonArray(Read("csx", "csy", "csz").Select(v => (JsonNode)Math.Max(1e-3, Math.Abs(v))).ToArray()),
+        });
+        _propsBody.Children.Add(Sec("Centre (m)"));
+        _propsBody.Children.Add(Triple(new[] { "x", "y", "z" }, new[] { "cpx", "cpy", "cpz" }, true, CommitItem));
+        _propsBody.Children.Add(Sec("Size (m)"));
+        _propsBody.Children.Add(Triple(new[] { "x", "y", "z" }, new[] { "csx", "csy", "csz" }, true, CommitItem));
+        var p = Arr(it["pos"]) ?? new double[3]; var sc = Arr(it["scale"]) ?? new[] { 0.1, 0.1, 0.1 };
+        string[] pk = { "cpx", "cpy", "cpz" }, sk = { "csx", "csy", "csz" };
+        for (int i = 0; i < 3; i++) { SetFieldNow(_fields[pk[i]], F4(p[i])); SetFieldNow(_fields[sk[i]], F4(sc[i])); }
+        _propsBody.Children.Add(Note("Outlined in green while selected; red while Simulate has the arm touching it. Needs a Collider on the Aubo Arm too."));
+    }
+
+    // ------------------------------------------------------------ Animate
+    void AddAnimSection(JsonObject obj)
+    {
+        string id = Str(obj["id"]);
+        var anim = obj["anim"] as JsonObject;
+        async Task Post(JsonObject b)
+        {
+            b["id"] = id;
+            var r = await Call("/api/anim", b);
+            if (!B(r["ok"]) && Str(r["error"]) is string e) _statusLine.Text = e;
+            _propKey = null; _sceneDirty = true; await PollStatus();
+        }
+        Divider();
+        _propsBody.Children.Add(Sec("Animate", RemoveBtn("Remove the Animate component", () => Post(new JsonObject { ["action"] = "remove" }))));
+        var ins = Btn("Insert key at playhead", "act outline"); ins.Height = 30; ins.Margin = new Thickness(10, 6); ins.HorizontalAlignment = HorizontalAlignment.Stretch;
+        ins.Click += async (_, _) => await Post(new JsonObject { ["action"] = "insert_key" });
+        _propsBody.Children.Add(ins);
+        var keys = (anim?["keys"] as JsonArray ?? new()).OfType<JsonObject>().ToList();
+        if (keys.Count == 0) _propsBody.Children.Add(Note("No keys yet: move the playhead, place the object, then insert a key."));
+        for (int i = 0; i < keys.Count; i++)
+        {
+            int k = i;
+            var t = Field("akt" + k, true, () => _ = Post(new JsonObject { ["action"] = "edit_key", ["index"] = k, ["t"] = Parse(_fields["akt" + k].Text) ?? 0 }));
+            t.Width = 70; SetFieldNow(t, F2(D(keys[k]["t"])));
+            var del = Btn("✕", "tiny"); ToolTip.SetTip(del, "Delete this key");
+            del.Click += async (_, _) => await Post(new JsonObject { ["action"] = "delete_keys", ["indices"] = new JsonArray(k) });
+            var go = Btn("Go", "tiny"); ToolTip.SetTip(go, "Move the playhead to this key");
+            double kt = D(keys[k]["t"]);
+            go.Click += async (_, _) => { await Call("/api/playhead", new JsonObject { ["t"] = kt }); _sceneDirty = true; await PollStatus(); };
+            var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Margin = new Thickness(10, 2), Children = { T($"Key {k}", 12, MutedB), t, T("s", 12, MutedB), go, del } };
+            _propsBody.Children.Add(row);
+        }
+        if (keys.Count > 0) _propsBody.Children.Add(Note("The object follows its keys as the playhead moves and while Simulate runs."));
+    }
+}

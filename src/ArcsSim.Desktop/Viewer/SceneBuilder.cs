@@ -160,6 +160,9 @@ public static class SceneBuilder
         // measure line, tracked points
         if (f["measure"] is JsonObject me && me["a"] != null)
             s.Lines.Add(new LineBatch { Pts = Seg(V3(me["a"]), V3(me["b"])), Color = Hex(0xffd34d) });
+        // collider outlines: the selected owner's in green, those the arm touches in red
+        foreach (var c in (f["colliders"] as JsonArray ?? new()).OfType<JsonObject>())
+            s.Lines.Add(new LineBatch { Pts = ColliderWire(c), Color = Hex(c["hit"] is JsonNode hn && (bool)hn ? 0xe62828 : 0x3cdc5a) });
         foreach (var t in (f["tracked"] as JsonArray ?? new()).OfType<JsonObject>())
         {
             bool prim = t["primary"] is JsonNode pn && (bool)pn;
@@ -263,6 +266,33 @@ public static class SceneBuilder
         if (d < -0.9999f) return Matrix4x4.CreateRotationX(MathF.PI);
         var ax = Vector3.Normalize(Vector3.Cross(Vector3.UnitZ, axis));
         return Matrix4x4.CreateFromAxisAngle(ax, MathF.Acos(d));
+    }
+
+    static float[] ColliderWire(JsonObject c)
+    {
+        var p = V3(c["p"]); var h = V3(c["half"]);
+        var qa = c["q"] as JsonArray;
+        var q = qa != null && qa.Count >= 4 ? new Quaternion((float)N(qa[1]), (float)N(qa[2]), (float)N(qa[3]), (float)N(qa[0])) : Quaternion.Identity;
+        var m = Matrix4x4.CreateFromQuaternion(q) * Matrix4x4.CreateTranslation(p);
+        var pts = new List<float>();
+        void L(Vector3 a, Vector3 b) { a = Vector3.Transform(a, m); b = Vector3.Transform(b, m); pts.AddRange(new[] { a.X, a.Y, a.Z, b.X, b.Y, b.Z }); }
+        if (c["shape"]?.ToString() == "sphere")
+        {
+            float r = Math.Max(h.X, Math.Max(h.Y, h.Z));
+            for (int ax = 0; ax < 3; ax++)
+                for (int i = 0; i < 32; i++)
+                {
+                    Vector3 P(int k) { double a = k * Math.PI / 16; float u = (float)(r * Math.Cos(a)), v = (float)(r * Math.Sin(a)); return ax == 0 ? new(0, u, v) : ax == 1 ? new(u, 0, v) : new(u, v, 0); }
+                    L(P(i), P(i + 1));
+                }
+        }
+        else
+        {
+            var cs = new List<Vector3>();
+            for (int i = 0; i < 8; i++) cs.Add(new Vector3((i & 1) == 0 ? -h.X : h.X, (i & 2) == 0 ? -h.Y : h.Y, (i & 4) == 0 ? -h.Z : h.Z));
+            for (int i = 0; i < 8; i++) foreach (var bit in new[] { 1, 2, 4 }) if ((i & bit) == 0) L(cs[i], cs[i | bit]);
+        }
+        return pts.ToArray();
     }
 
     public static float[] Seg(Vector3 a, Vector3 b) => new[] { a.X, a.Y, a.Z, b.X, b.Y, b.Z };

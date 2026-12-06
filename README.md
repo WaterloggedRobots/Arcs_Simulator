@@ -102,20 +102,51 @@ passwords are encoded once through `python/aubo_login_blob.py` (needs
 `pyaubo-sdk` in the Python used). Checked against a fake controller only
 (connect, read, path-buffer upload and run), not yet on a real arm.
 
+## Components
+
+The "+" under Object Properties adds components, with the same rules as the
+Python page:
+
+| Selected | Components |
+| --- | --- |
+| Sim Arm Cursor | Look At, Camera |
+| Waypoint | Look At, Camera |
+| Aubo Arm | Collider (the arm's links, grown by a margin) |
+| Scene object (empty, sphere, cube, camera, import, gimbal) | Camera, Collider, Animate |
+| Cylinder | Camera, Collider |
+| Sim gimbal part | Look At, Collider |
+
+Components already on the object are greyed out in the menu; each section's ✕
+removes it.
+
+- **Look At**: the cursor (or waypoint) turns its tool axis (+z) at the target
+  object, turned by the rot offset, from the pos offset. The cursor follows a
+  moving target; Look At waypoints re-aim now and before every bake. A
+  waypoint added from the cursor keeps the cursor's Look At.
+- **Collider**: objects carry a cube or sphere (centre and size); the Aubo Arm
+  carries its link chain plus a margin. While Simulate runs, objects the arm
+  touches outline red, and a new contact pauses Simulate when either side has
+  "Stop simulation if collide" ticked. The selected object's collider is
+  outlined green.
+- **Animate**: keys of position, rotation and scale at timeline times; the
+  object eases between keys as the playhead moves and while Simulate runs.
+
 ## Not ported yet
 
-Multiple arms; Look At (cursor and waypoints) and Live aim / streaming
-(`live_aim`, `stream_run`); Real Time Motion tuning; colliders; the Animate
-component; gimbal frames, run drive, model files, Look At and calibration
-(reading and plain moves work); keyframe Smooth, transitions other than
-linear, dense IK, CineRobo import, Preview upload; saved
-path GIF previews; Sony live view; FBX import; game controller; the Steam Deck
-edition. The page shows these controls but the server answers "not ported".
+Multiple arms; Live aim / streaming (`live_aim`, `stream_run`); Real Time
+Motion tuning; Look At tools, live Look At and the gimbal aiming at its Look
+At target (the target is saved); Bezier curves, speed limits and timeline rows
+for Animate keys; more than one box per collider, mesh-shaped colliders;
+gimbal frames, run drive, model files and calibration (reading and plain
+moves work); keyframe Smooth, transitions other than linear, dense IK,
+CineRobo import, Preview upload; saved path GIF previews; Sony live view; FBX
+import; game controller; the Steam Deck edition. The page shows these
+controls but the server answers "not ported".
 
 Native window, not yet: camera panes with the live image, Path Window,
-gimbal frame editing on the timeline, Look At panel, Real Time Motion and
-Controller / Language preferences, clip bars and saved-path hover previews,
-the measure tool's drag. The rest of the window matches the page.
+gimbal frame editing on the timeline, Real Time Motion and Controller /
+Language preferences, clip bars and saved-path hover previews, the measure
+tool's drag. The rest of the window matches the page.
 
 Native window controls: left drag orbits the 3D view, right / middle drag pans,
 the wheel zooms. Over the timeline the wheel scrolls sideways and Alt+wheel

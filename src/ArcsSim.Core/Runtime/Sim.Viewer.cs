@@ -135,7 +135,7 @@ public sealed partial class Sim
             ["waypoints"] = wps, ["paths"] = paths, ["dots"] = dots, ["ctrls"] = ctrls, ["objects"] = objs,
             ["poses"] = ShowPoseMarkers ? new JsonArray(SimPoses.Where(p => p["pos"] != null).Select(p => (JsonNode)new JsonObject
                 { ["id"] = p["id"]?.DeepClone(), ["name"] = p["name"]?.DeepClone(), ["p"] = p["pos"]?.DeepClone(), ["sel"] = SelectedPoseIds.Contains(p["id"]?.ToString()) }).ToArray()) : new JsonArray(),
-            ["gizmo"] = gizmo, ["measure"] = Measure(), ["tracked"] = TrackedPoints(),
+            ["gizmo"] = gizmo, ["measure"] = Measure(), ["colliders"] = ColliderFrame(), ["tracked"] = TrackedPoints(),
             ["cam_view"] = new JsonObject { ["view"] = CamView, ["seq"] = CamViewSeq },
             ["base"] = P(ArmBase),
         };

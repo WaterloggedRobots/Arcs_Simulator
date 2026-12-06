@@ -129,6 +129,7 @@ public sealed partial class Sim
     public JsonObject RunBake(double? spacing = null)
     {
         if (spacing is double sp && sp > 0.001 && Math.Abs(sp - Spacing) > 1e-9) { Spacing = sp; InvalidateFrom(0); }
+        AimWaypoints();
         SyncSegmentCount();
         Baking = true;
         int baked = 0, failedAt = -1;

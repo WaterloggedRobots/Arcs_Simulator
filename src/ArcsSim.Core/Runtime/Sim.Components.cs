@@ -1,0 +1,362 @@
+using System.Text.Json.Nodes;
+using ArcsSim.MathUtil;
+
+namespace ArcsSim.Runtime;
+
+/// <summary>Components beyond Camera: Look At (sim cursor and waypoints), Collider (scene objects, the
+/// Aubo Arm, the Sim gimbal) and Animate (scene objects). Which object takes which follows the page's
+/// "+" menu (index.html compMenu).</summary>
+public sealed partial class Sim
+{
+    public static readonly string[] AnimKinds = { "empty", "sphere", "cube", "camera", "mesh", "import", "gimbal" };
+
+    /// <summary>The component types the "+" menu offers for the selected thing, in menu order.</summary>
+    public static List<string> ComponentsFor(string kind, string gimbalPart)
+    {
+        if (kind == "gimbal" && gimbalPart == "sim") return new() { "track", "collider" };
+        var o = new List<string>();
+        if (kind is "sim" or "waypoint") o.Add("track");
+        if (kind != "bot") o.Add("camera");
+        if (kind is not ("waypoint" or "sim")) o.Add("collider");
+        if (AnimKinds.Contains(kind) && gimbalPart == null) o.Add("anim");
+        if (kind == "bot") return new() { "collider" };
+        return o;
+    }
+
+    // ------------------------------------------------------------ Look At
+    public JsonObject SimTrack = NewTrack();
+    static JsonObject NewTrack() => new() { ["added"] = false, ["on"] = false, ["name"] = "", ["offset"] = new JsonArray(0.0, 0.0, 0.0), ["pos_offset"] = new JsonArray(0.0, 0.0, 0.0) };
+
+    /// <summary>Look At target by object id (or name, as Python files store it): its world position.</summary>
+    public Vec3? TrackTargetPos(string name)
+    {
+        if (string.IsNullOrEmpty(name)) return null;
+        var o = FindObject(name) ?? Objects.FirstOrDefault(x => x["name"]?.ToString() == name);
+        return o == null ? null : V(o["pos"]);
+    }
+
+    /// <summary>Cursor heading that looks at tgt from pos (robot_runtime._aim_wxyz): +z at the target, turned by the rx/ry/rz offset.</summary>
+    public Quat AimWxyz(Vec3 pos, Vec3 tgt, double[] off, double[] posOff)
+    {
+        var rOff = Quat.FromRpy(off?.ElementAtOrDefault(0) ?? 0, off?.ElementAtOrDefault(1) ?? 0, off?.ElementAtOrDefault(2) ?? 0);
+        var lp = new Vec3(posOff?.ElementAtOrDefault(0) ?? 0, posOff?.ElementAtOrDefault(1) ?? 0, posOff?.ElementAtOrDefault(2) ?? 0);
+        var eye = pos; Quat r = SimCursorWxyz;
+        for (int i = 0; i < (lp.Length > 1e-9 ? 6 : 1); i++)
+        {
+            if ((tgt - eye).Length < 1e-8) return r;
+            r = (Quat.LookAt(eye, tgt, Vec3.UnitZ) * rOff).Normalized();
+            eye = pos + r.Rotate(lp);
+        }
+        return r;
+    }
+
+    JsonObject TrackStatus(JsonObject rec)
+    {
+        var o = (rec ?? NewTrack()).DeepClone() as JsonObject;
+        foreach (var kv in NewTrack()) if (o[kv.Key] == null) o[kv.Key] = kv.Value?.DeepClone();
+        var tgt = TrackTargetPos(o["name"]?.ToString());
+        o["valid"] = tgt != null;
+        o["pos"] = tgt?.ToJson();
+        o["error"] = Truthy(o["on"]) && !string.IsNullOrEmpty(o["name"]?.ToString()) && tgt == null;
+        return o;
+    }
+
+    static bool Truthy(JsonNode n) => n is JsonValue v && (v.TryGetValue<bool>(out var b) ? b : (Num(v) ?? 0) != 0);
+
+    /// <summary>/api/track_object: Look At on the sim cursor, or on waypoint `index`.</summary>
+    public JsonObject SetTrack(JsonObject b)
+    {
+        int? idx = b["index"] is JsonNode ix && Num(ix) is double d ? (int)d : null;
+        JsonObject rec;
+        if (idx is int i)
+        {
+            if (i < 0 || i >= Waypoints.Count) return new JsonObject { ["ok"] = false, ["error"] = "no such waypoint" };
+            PushHistory();
+            rec = Waypoints[i].TrackObject ??= NewTrack();
+        }
+        else rec = SimTrack;
+        foreach (var key in new[] { "added", "on", "name", "offset", "pos_offset" })
+            if (b[key] != null) rec[key] = b[key].DeepClone();
+        if (b["remove"] is JsonNode rm && Truthy(rm)) { foreach (var kv in NewTrack()) rec[kv.Key] = kv.Value?.DeepClone(); }
+        if (idx is int wi) AimWaypoint(wi);
+        else TickTrack();
+        Version++;
+        return new JsonObject { ["ok"] = true, ["track"] = TrackStatus(rec) };
+    }
+
+    /// <summary>Waypoint i with Look At on: turn it to face its target (the bake reads the waypoint pose).</summary>
+    bool AimWaypoint(int i)
+    {
+        var w = Waypoints[i]; var rec = w.TrackObject;
+        if (rec == null || !Truthy(rec["on"]) || TrackTargetPos(rec["name"]?.ToString()) is not Vec3 tgt) return false;
+        var q = AimWxyz(w.Pos, tgt, Arr(rec["offset"]), Arr(rec["pos_offset"]));
+        if (q.AngleTo(w.Wxyz) < 1e-5) return false;
+        MoveWaypoint(i, w.Pos, q);
+        return true;
+    }
+
+    /// <summary>Re-aim every Look At waypoint (targets may have moved); before a bake.</summary>
+    public void AimWaypoints()
+    {
+        if (EditsLocked) return;
+        for (int i = 0; i < Waypoints.Count; i++) AimWaypoint(i);
+    }
+
+    /// <summary>Viewer tick: the sim cursor keeps facing its Look At target.</summary>
+    void TickTrack()
+    {
+        if (Pb.Active || Rp.Active || !Truthy(SimTrack["added"]) || !Truthy(SimTrack["on"])) return;
+        if (TrackTargetPos(SimTrack["name"]?.ToString()) is not Vec3 tgt) return;
+        var q = AimWxyz(SimCursorPos, tgt, Arr(SimTrack["offset"]), Arr(SimTrack["pos_offset"]));
+        if (q.AngleTo(SimCursorWxyz) > 1e-4) SetSimCursor(SimCursorPos, q);
+    }
+
+    /// <summary>The Look At record a waypoint added from the sim cursor keeps (robot_runtime.waypoint_track_record).</summary>
+    JsonObject WaypointTrackRecord() => Truthy(SimTrack["added"]) && Truthy(SimTrack["on"]) && !string.IsNullOrEmpty(SimTrack["name"]?.ToString())
+        ? (JsonObject)SimTrack.DeepClone() : null;
+
+    // ------------------------------------------------------------ Collider
+    public JsonObject BotCollider;     // the Aubo Arm's robot-shaped collider {enabled, stop, margin}
+    public readonly HashSet<string> CollisionHits = new();
+
+    JsonObject DefaultColliderItem(JsonObject o)
+    {
+        var sc = Arr(o["scale"]) ?? new[] { 1.0, 1.0, 1.0 };
+        sc = sc.Select(Math.Abs).ToArray();
+        switch (o["kind"]?.ToString())
+        {
+            case "sphere": case "empty":
+                double dd = 2.0 * (o["kind"]?.ToString() == "empty" ? 0.02 : 0.05) * Math.Max(1e-4, sc.Average());
+                return new() { ["shape"] = "sphere", ["pos"] = new JsonArray(0.0, 0.0, 0.0), ["wxyz"] = new JsonArray(1.0, 0.0, 0.0, 0.0), ["scale"] = new JsonArray(dd, dd, dd) };
+            case "mesh":
+                return new() { ["shape"] = "cube", ["pos"] = new JsonArray(0.0, 0.0, 0.0), ["wxyz"] = new JsonArray(1.0, 0.0, 0.0, 0.0), ["scale"] = new JsonArray(0.25 * sc[0], 0.25 * sc[1], 0.25 * sc[2]) };
+            default:
+                return new() { ["shape"] = "cube", ["pos"] = new JsonArray(0.0, 0.0, 0.0), ["wxyz"] = new JsonArray(1.0, 0.0, 0.0, 0.0), ["scale"] = new JsonArray(0.1 * sc[0], 0.1 * sc[1], 0.1 * sc[2]) };
+        }
+    }
+
+    JsonObject ColliderRec(string owner) => owner == "sim_bot" ? BotCollider : FindObject(owner)?["collider"] as JsonObject;
+
+    /// <summary>/api/collider: add / update / remove (colliders.py).</summary>
+    public JsonObject ColliderAct(string owner, JsonObject b)
+    {
+        if (owner == "sim") return new JsonObject { ["ok"] = false, ["error"] = "the Collider component is on the Aubo Arm, not the sim cursor" };
+        owner = owner?.Split('#')[0];
+        var o = owner == "sim_bot" ? null : FindObject(owner);
+        if (owner != "sim_bot" && o == null) return new JsonObject { ["ok"] = false, ["error"] = "no owner" };
+        var act = (b["act"]?.ToString() ?? "update").ToLowerInvariant();
+        var rec = ColliderRec(owner);
+        PushHistory();
+        if (act == "add")
+        {
+            if (rec == null)
+            {
+                bool shaped = owner == "sim_bot" || o?["kind"]?.ToString() == "gimbal";
+                rec = shaped ? new JsonObject { ["added"] = true, ["enabled"] = true, ["stop"] = false, ["margin"] = 0.0 }
+                    : new JsonObject { ["added"] = true, ["enabled"] = true, ["stop"] = false, ["items"] = new JsonArray(DefaultColliderItem(o)) };
+                if (owner == "sim_bot") BotCollider = rec; else o["collider"] = rec;
+            }
+        }
+        else if (rec == null) return new JsonObject { ["ok"] = false, ["error"] = "no collider" };
+        else if (act == "remove") { if (owner == "sim_bot") BotCollider = null; else o["collider"] = null; rec = null; CollisionHits.Remove(owner); }
+        else
+        {
+            if (b["enabled"] != null) rec["enabled"] = Truthy(b["enabled"]);
+            if (b["stop"] != null) rec["stop"] = Truthy(b["stop"]);
+            if (Num(b["margin"]) is double m) rec["margin"] = Math.Max(0, m);
+            if (rec["items"] is JsonArray items && (Num(b["index"]) is double di ? (int)di : 0) is int k && k >= 0 && k < items.Count && items[k] is JsonObject it)
+            {
+                if (b["shape"]?.ToString() is "cube" or "sphere") it["shape"] = b["shape"].ToString();
+                foreach (var key in new[] { "pos", "wxyz", "scale" }) if (b[key] is JsonArray a) it[key] = a.DeepClone();
+            }
+        }
+        Version++;
+        return new JsonObject { ["ok"] = true, ["collider"] = rec?.DeepClone() ?? new JsonObject() };
+    }
+
+    /// <summary>World shapes of an object's collider: (shape, centre, rotation, half extents).</summary>
+    IEnumerable<(string shape, Vec3 c, Quat q, Vec3 half)> ColliderShapes(JsonObject o)
+    {
+        if (o["collider"] is not JsonObject rec) yield break;
+        var w = ObjWorld(o);
+        double margin = Num(rec["margin"]) ?? 0;
+        if (o["kind"]?.ToString() == "gimbal") { var r = 0.08 + margin; yield return ("sphere", w.P, w.Q, new Vec3(r, r, r)); yield break; }
+        foreach (var it in (rec["items"] as JsonArray ?? new JsonArray()).OfType<JsonObject>())
+        {
+            var p = w.Apply(V(it["pos"])); var q = (w.Q * Q(it["wxyz"])).Normalized();
+            var s = V(it["scale"], new Vec3(0.1, 0.1, 0.1)) / 2.0;
+            yield return (it["shape"]?.ToString() == "sphere" ? "sphere" : "cube", p, q, s);
+        }
+    }
+
+    /// <summary>Points along the sim arm (link origins and between), for the robot collider.</summary>
+    List<Vec3> ArmPoints(double[] q)
+    {
+        var lp = Kin.LinkPoses(q);
+        var chain = new List<Vec3> { Kin.Base.P };
+        foreach (var j in Kin.Chain) if (lp.TryGetValue(j.Child, out var p)) chain.Add(p.P);
+        var pts = new List<Vec3>();
+        for (int i = 1; i < chain.Count; i++)
+        {
+            var a = chain[i - 1]; var b = chain[i]; int n = Math.Max(1, (int)Math.Ceiling((b - a).Length / 0.04));
+            for (int k = 0; k <= n; k++) pts.Add(Vec3.Lerp(a, b, k / (double)n));
+        }
+        return pts;
+    }
+
+    const double ArmRadius = 0.055;
+
+    static bool Hits((string shape, Vec3 c, Quat q, Vec3 half) s, Vec3 p, double r)
+    {
+        var l = s.q.Inverse().Rotate(p - s.c);
+        if (s.shape == "sphere") return l.Length <= Math.Max(s.half.X, Math.Max(s.half.Y, s.half.Z)) + r;
+        var d = new Vec3(Math.Max(0, Math.Abs(l.X) - s.half.X), Math.Max(0, Math.Abs(l.Y) - s.half.Y), Math.Max(0, Math.Abs(l.Z) - s.half.Z));
+        return d.Length <= r;
+    }
+
+    /// <summary>During Simulate: owners whose colliders touch the arm's turn red; a new contact pauses when either side ticks Stop.</summary>
+    void TickCollisions()
+    {
+        if (!Pb.Active || BotCollider == null || !Truthy(BotCollider["enabled"]))
+        {
+            if (CollisionHits.Count > 0) { CollisionHits.Clear(); Version++; }
+            return;
+        }
+        double r = ArmRadius + (Num(BotCollider["margin"]) ?? 0);
+        var pts = ArmPoints(SimQ);
+        var now = new HashSet<string>();
+        foreach (var o in Objects)
+        {
+            if (o["collider"] is not JsonObject rec || !Truthy(rec["enabled"])) continue;
+            if (ColliderShapes(o).Any(s => pts.Any(p => Hits(s, p, r)))) now.Add(o["id"].ToString());
+        }
+        var fresh = now.Except(CollisionHits).ToList();
+        if (now.Count > 0) now.Add("sim_bot");
+        if (!now.SetEquals(CollisionHits)) { CollisionHits.Clear(); CollisionHits.UnionWith(now); Version++; }
+        if (fresh.Count > 0 && !Pb.Paused && (Truthy(BotCollider["stop"]) || fresh.Any(id => Truthy(ColliderRec(id)?["stop"]))))
+        {
+            ToggleSimPause();
+            Log.Info("simulation paused: the arm hit " + string.Join(", ", fresh.Select(id => FindObject(id)?["name"]?.ToString() ?? id)));
+        }
+    }
+
+    /// <summary>Collider outlines for the 3D view: the selected owner's (green) and those hit (red).</summary>
+    JsonArray ColliderFrame()
+    {
+        var o = new JsonArray();
+        foreach (var obj in Objects)
+        {
+            var id = obj["id"].ToString();
+            bool hit = CollisionHits.Contains(id), sel = SelKind == "object" && SelectedObjIds.Contains(id);
+            if (!(hit || sel) || obj["collider"] is not JsonObject rec || !Truthy(rec["enabled"])) continue;
+            foreach (var s in ColliderShapes(obj))
+                o.Add(new JsonObject { ["shape"] = s.shape, ["p"] = s.c.ToJson(), ["q"] = s.q.ToJson(), ["half"] = s.half.ToJson(), ["hit"] = hit });
+        }
+        return o;
+    }
+
+    // ------------------------------------------------------------ Animate
+    static double KeyT(JsonNode k) => Num(k?["t"]) ?? 0;
+
+    /// <summary>/api/anim: add / remove, insert / delete / edit keys (animate.py, keys only: linear moves, slerped turns).</summary>
+    public JsonObject AnimAct(string oid, JsonObject b)
+    {
+        var o = FindObject(oid?.Split('#')[0]);
+        var act = b["action"]?.ToString() ?? "";
+        if (o == null) return new JsonObject { ["ok"] = false, ["error"] = "no object" };
+        if (EditsLocked && act != "select") return new JsonObject { ["ok"] = false, ["error"] = "edits are locked while the robot runs" };
+        var kind = o["kind"]?.ToString();
+        if (act == "add" && !AnimKinds.Contains(kind)) return new JsonObject { ["ok"] = false, ["error"] = "this object cannot be animated" };
+        PushHistory();
+        var anim = o["anim"] as JsonObject;
+        switch (act)
+        {
+            case "add":
+                if (anim == null || !Truthy(anim["added"])) o["anim"] = anim = new JsonObject { ["added"] = true, ["max_speed"] = 0.5, ["max_acc"] = 1.0, ["keys"] = new JsonArray() };
+                break;
+            case "remove": o["anim"] = null; anim = null; break;
+            case "insert_key":
+            {
+                if (anim == null) return new JsonObject { ["ok"] = false, ["error"] = "no Animate component" };
+                double t = SnapT(Num(b["t"]) ?? Playhead);
+                var keys = anim["keys"] as JsonArray ?? new JsonArray();
+                var key = new JsonObject
+                {
+                    ["id"] = Guid.NewGuid().ToString("N")[..8], ["t"] = Math.Round(t, 4),
+                    ["pos"] = (o["space"]?.ToString() == "local" || o["parent_id"] != null ? o["local_pos"] : o["pos"])?.DeepClone() ?? new JsonArray(0.0, 0.0, 0.0),
+                    ["wxyz"] = (o["space"]?.ToString() == "local" || o["parent_id"] != null ? o["local_wxyz"] : o["wxyz"])?.DeepClone() ?? new JsonArray(1.0, 0.0, 0.0, 0.0),
+                    ["scale"] = o["scale"]?.DeepClone() ?? new JsonArray(1.0, 1.0, 1.0), ["out"] = null, ["in"] = null,
+                };
+                var same = keys.FirstOrDefault(k => Math.Abs(KeyT(k) - t) < 1e-3);
+                if (same != null) keys.Remove(same);
+                keys.Add(key);
+                anim["keys"] = new JsonArray(keys.OrderBy(KeyT).Select(k => k.DeepClone()).ToArray());
+                break;
+            }
+            case "delete_keys":
+            {
+                if (anim?["keys"] is not JsonArray keys) break;
+                var idx = (b["indices"] as JsonArray)?.Select(n => (int)(Num(n) ?? -1)).ToHashSet() ?? new HashSet<int>();
+                anim["keys"] = new JsonArray(keys.Where((k, i) => !idx.Contains(i)).Select(k => k.DeepClone()).ToArray());
+                break;
+            }
+            case "edit_key":
+            {
+                if (anim?["keys"] is not JsonArray keys || Num(b["index"]) is not double di || di < 0 || di >= keys.Count) break;
+                var k = (JsonObject)keys[(int)di];
+                if (Num(b["t"]) is double nt) k["t"] = Math.Round(SnapT(Math.Max(0, nt)), 4);
+                foreach (var key in new[] { "pos", "wxyz", "scale" }) if (b[key] is JsonArray a) k[key] = a.DeepClone();
+                anim["keys"] = new JsonArray(keys.OrderBy(KeyT).Select(x => x.DeepClone()).ToArray());
+                break;
+            }
+            case "limits":
+                if (anim == null) break;
+                if (Num(b["max_speed"]) is double ms) anim["max_speed"] = Math.Max(1e-3, ms);
+                if (Num(b["max_acc"]) is double ma) anim["max_acc"] = Math.Max(1e-3, ma);
+                break;
+            default: return new JsonObject { ["ok"] = false, ["error"] = $"anim {act} is not in the C# edition yet" };
+        }
+        ApplyAnims(PlayheadNow() ?? Playhead);
+        Version++;
+        return new JsonObject { ["ok"] = true, ["anim"] = o["anim"]?.DeepClone() ?? new JsonObject { ["added"] = false } };
+    }
+
+    /// <summary>Animated objects take their pose at timeline time t (animate.tick).</summary>
+    void ApplyAnims(double t)
+    {
+        foreach (var o in Objects.ToList())
+        {
+            if (o["anim"] is not JsonObject anim || anim["keys"] is not JsonArray keys || keys.Count == 0) continue;
+            JsonNode a = keys[0], b = keys[0]; double u = 0;
+            if (t >= KeyT(keys[^1])) a = b = keys[^1];
+            else if (t > KeyT(keys[0]))
+                for (int i = 0; i + 1 < keys.Count; i++)
+                    if (t < KeyT(keys[i + 1])) { a = keys[i]; b = keys[i + 1]; u = MathX.Smoothstep((t - KeyT(a)) / Math.Max(1e-9, KeyT(b) - KeyT(a))); break; }
+            var pos = Vec3.Lerp(V(a["pos"]), V(b["pos"]), u);
+            var q = Quat.Slerp(Q(a["wxyz"]), Q(b["wxyz"]), u);
+            var sc = Vec3.Lerp(V(a["scale"], new Vec3(1, 1, 1)), V(b["scale"], new Vec3(1, 1, 1)), u);
+            bool local = o["space"]?.ToString() == "local" || o["parent_id"] != null;
+            if (local) { o["local_pos"] = pos.ToJson(); o["local_wxyz"] = q.ToJson(); SetWorldFromLocal(o); }
+            else { o["pos"] = pos.ToJson(); o["wxyz"] = q.ToJson(); SetLocalFromWorld(o); }
+            o["scale"] = sc.ToJson();
+            Propagate(o["id"].ToString());
+        }
+    }
+
+    double _animT = double.NaN;
+    void TickAnims()
+    {
+        double t = PlayheadNow() ?? Playhead;
+        if (t == _animT || !Objects.Any(o => o["anim"] is JsonObject a && a["keys"] is JsonArray k && k.Count > 0)) { _animT = t; return; }
+        _animT = t;
+        ApplyAnims(t);
+    }
+
+    /// <summary>The viewer loop's component work each tick.</summary>
+    void TickComponents()
+    {
+        TickAnims();
+        TickTrack();
+        TickCollisions();
+    }
+}

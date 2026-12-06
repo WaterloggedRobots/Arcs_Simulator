@@ -37,9 +37,9 @@ public static class Gimbals
             ["script"] = src["script"]?.ToString() ?? "",
             ["model"] = src["model"]?.ToString() ?? "",
             ["interface"] = src["interface"]?.ToString() ?? "canalystii",
-            ["channel"] = src["channel"] is JsonNode c ? (int)(double)c : 0,
-            ["bitrate"] = src["bitrate"] is JsonNode b ? (int)(double)b : 1000000,
-            ["move_s"] = Math.Clamp(src["move_s"] is JsonNode m ? (double)m : 2.0, 0.1, 30),
+            ["channel"] = (int)(ArcsSim.Runtime.Sim.Num(src["channel"]) ?? 0),
+            ["bitrate"] = (int)(ArcsSim.Runtime.Sim.Num(src["bitrate"]) ?? 1000000),
+            ["move_s"] = Math.Clamp(ArcsSim.Runtime.Sim.Num(src["move_s"]) ?? 2.0, 0.1, 30),
         };
         var t = Sim.Arr((rec as JsonObject)?["target"]) ?? new double[3];
         var tgt = new JsonArray(Enumerable.Range(0, 3).Select(i => (JsonNode)Math.Clamp(i < t.Length ? t[i] : 0, -LimitsDeg[i], LimitsDeg[i])).ToArray());
@@ -119,7 +119,7 @@ public static class Gimbals
             if (!(cfg["drive"] is JsonNode d && (bool)d)) { rt.CmdErr = "Drive is off"; continue; }
             try
             {
-                double moveS = cfg["move_s"] is JsonNode m ? (double)m : 2.0;
+                double moveS = ArcsSim.Runtime.Sim.Num(cfg["move_s"]) ?? 2.0;
                 rt.Driver.Call("move_to", new JsonArray(Wrap(tgt[0]), Wrap(tgt[1]), Wrap(tgt[2]), moveS), timeoutMs: 5000);
                 rt.CmdErr = "";
             }

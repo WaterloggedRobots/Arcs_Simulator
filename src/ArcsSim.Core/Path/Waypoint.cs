@@ -57,7 +57,7 @@ public sealed class Waypoint
         ["trans_c1"] = TransC1?.DeepClone(), ["trans_c2"] = TransC2?.DeepClone(),
     };
 
-    static double[] D(JsonNode n) => n is JsonArray a ? a.Select(x => x == null ? 0.0 : (double)x).ToArray() : null;
+    static double[] D(JsonNode n) => n is JsonArray a ? a.Select(x => ArcsSim.Runtime.Sim.Num(x) ?? 0.0).ToArray() : null;
     static string S(JsonNode n) => n?.ToString();
 
     public static Waypoint FromJson(JsonObject o)
@@ -66,10 +66,10 @@ public sealed class Waypoint
         {
             Pos = Vec3.From(D(o["pos"])),
             Wxyz = Quat.From(D(o["wxyz"])),
-            T = o["t"] is JsonNode t ? (double)t : null,
+            T = ArcsSim.Runtime.Sim.Num(o["t"]),
             Q = D(o["joints"] ?? o["q"]),
             Name = S(o["name"]) ?? "",
-            AddedAt = o["added_at"] is JsonNode a ? (double)a : 0,
+            AddedAt = ArcsSim.Runtime.Sim.Num(o["added_at"]) ?? 0,
             ForceFk = o["force_fk"] is JsonNode f && (bool)f,
             QDirty = o["q_dirty"] is JsonNode qd && (bool)qd,
             AddedFrom = S(o["added_from"]),

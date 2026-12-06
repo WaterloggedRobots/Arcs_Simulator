@@ -198,7 +198,8 @@ public sealed partial class Sim
         var o0 = new JsonObject { ["kind"] = null, ["name"] = "", ["index"] = null, ["ik"] = new JsonArray(0.0, 0.0, 0.0, 0.0, 0.0, 0.0), ["q"] = new JsonArray(0.0, 0.0, 0.0, 0.0, 0.0, 0.0) };
         JsonArray A(double[] v) => new(v.Select(x => (JsonNode)x).ToArray());
         if (SelKind == "bot")
-            return new JsonObject { ["kind"] = "bot", ["id"] = "sim_bot", ["name"] = "Aubo Arm", ["editable"] = true, ["pos"] = ArmBase.P.ToJson(), ["wxyz"] = ArmBase.Q.ToJson(), ["robot_model"] = ModelId };
+            return new JsonObject { ["kind"] = "bot", ["id"] = "sim_bot", ["name"] = "Aubo Arm", ["editable"] = true, ["pos"] = ArmBase.P.ToJson(), ["wxyz"] = ArmBase.Q.ToJson(), ["robot_model"] = ModelId,
+                ["collider"] = BotCollider?.DeepClone() ?? new JsonObject { ["added"] = false }, ["components"] = Comps("bot", null) };
         if (SelKind == "object" && FindObject(SelectedObjId) is JsonObject o)
         {
             bool local = o["space"]?.ToString() == "local";
@@ -210,10 +211,11 @@ public sealed partial class Sim
                 ["scale"] = o["scale"]?.DeepClone(), ["parent_id"] = o["parent_id"]?.DeepClone(), ["space"] = o["space"]?.DeepClone() ?? "world",
                 ["local_pos"] = o["local_pos"]?.DeepClone(), ["local_wxyz"] = o["local_wxyz"]?.DeepClone(),
                 ["camera"] = o["camera"]?.DeepClone(), ["offset"] = new JsonObject { ["added"] = false },
-                ["collider"] = new JsonObject { ["added"] = false }, ["parent_offset"] = false,
+                ["collider"] = o["collider"]?.DeepClone() ?? new JsonObject { ["added"] = false }, ["parent_offset"] = false,
                 ["comp_order"] = o["comp_order"]?.DeepClone() ?? new JsonArray(),
                 ["gimbal"] = o["kind"]?.ToString() == "gimbal" ? Gimbals.Status(o["id"].ToString()) : null,
-                ["anim"] = new JsonObject { ["added"] = false },
+                ["anim"] = o["anim"]?.DeepClone() ?? new JsonObject { ["added"] = false },
+                ["components"] = Comps(o["kind"]?.ToString(), GimbalPart), ["collision"] = CollisionHits.Contains(o["id"]?.ToString() ?? ""),
             };
         }
         if (SelKind == "waypoint" && SelectedIdx is int i && i < Waypoints.Count)
@@ -221,7 +223,8 @@ public sealed partial class Sim
             var w = Waypoints[i];
             o0["kind"] = "waypoint"; o0["name"] = $"Waypoint #{i}"; o0["editable"] = true; o0["index"] = i;
             o0["ik"] = A(AuboPose(EeFromCursor(w.Pos, w.Wxyz))); o0["q"] = A(w.Q ?? SimQ);
-            o0["track"] = w.TrackObject?.DeepClone() ?? new JsonObject();
+            o0["track"] = TrackStatus(w.TrackObject);
+            o0["components"] = Comps("waypoint", null);
             return o0;
         }
         if (SelKind == "sample" && SelectedSample is (int s, int k) && s < Segments.Count && k < Segments[s].Samples.Count)
@@ -236,7 +239,8 @@ public sealed partial class Sim
             o0["kind"] = "sim"; o0["id"] = "sim"; o0["name"] = "Sim Arm Cursor"; o0["editable"] = true;
             o0["ik"] = A(AuboPose(EeFromCursor(SimCursorPos, SimCursorWxyz))); o0["q"] = A(SimQ);
             o0["lin_mps"] = LinSim; o0["qdot"] = A(new double[6]);
-            o0["track"] = new JsonObject { ["on"] = false, ["added"] = false };
+            o0["track"] = TrackStatus(SimTrack);
+            o0["components"] = Comps("sim", null);
             o0["camera"] = SimCamera?.DeepClone(); o0["offset"] = new JsonObject { ["added"] = false }; o0["comp_order"] = new JsonArray();
             return o0;
         }
@@ -246,6 +250,8 @@ public sealed partial class Sim
         o0["lin_mps"] = LinReal; o0["qdot"] = A(new double[6]);
         return o0;
     }
+
+    static JsonArray Comps(string kind, string part) => new(ComponentsFor(kind, part).Select(c => (JsonNode)c).ToArray());
 
     public JsonArray SceneObjectsPayload() => new(Objects.Select(o => (JsonNode)new JsonObject
     {

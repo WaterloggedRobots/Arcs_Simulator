@@ -316,6 +316,7 @@ public sealed partial class Sim
         {
             Pos = pos, Wxyz = wxyz.Normalized(), T = SnapT(t.Value), Q = MathX.Copy(q ?? SimQ),
             Name = $"Waypoint {++_wpLabel}", AddedAt = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() / 1000.0, AddedFrom = from,
+            TrackObject = from == "sim" ? WaypointTrackRecord() : null,
         };
         // keep time order
         int idx = Waypoints.FindIndex(x => (x.T ?? 0) > w.T);
@@ -433,6 +434,7 @@ public sealed partial class Sim
         ["objects"] = new JsonArray(Objects.Select(o => (JsonNode)o.DeepClone()).ToArray()),
         ["tracks"] = Tracks.DeepClone(),
         ["arm_base"] = new JsonObject { ["pos"] = ArmBase.P.ToJson(), ["wxyz"] = ArmBase.Q.ToJson() },
+        ["sim_track"] = SimTrack.DeepClone(), ["bot_collider"] = BotCollider?.DeepClone(),
     };
 
     void Restore(JsonObject s)
@@ -442,6 +444,8 @@ public sealed partial class Sim
         Tracks = (JsonArray)s["tracks"].DeepClone();
         var ab = s["arm_base"] as JsonObject;
         ArmBase = new Pose(Vec3.From(Arr(ab?["pos"])), Quat.From(Arr(ab?["wxyz"]))); Kin.Base = ArmBase;
+        if (s["sim_track"] is JsonObject st) SimTrack = (JsonObject)st.DeepClone();
+        BotCollider = s["bot_collider"]?.DeepClone() as JsonObject;
         DeselectAll();
         InvalidateFrom(0);
         Version++;

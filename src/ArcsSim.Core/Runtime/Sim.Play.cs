@@ -316,5 +316,6 @@ public sealed partial class Sim
         TickSimulation();
         TickRealPath();
         TickCameras();
+        TickComponents();
     }
 }

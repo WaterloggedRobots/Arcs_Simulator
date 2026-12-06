@@ -93,7 +93,7 @@ public sealed partial class MainWindow
         // the name sits in the Name field (or the panel's own heading): only say when nothing is selected
         _propName.Text = "Nothing selected"; _propName.IsVisible = kind == null;
         bool camera = obj?["camera"] is JsonObject;
-        string key = $"{kind}|{Str(obj?["id"])}|{Str(obj?["index"])}|{Str(obj?["seg"])}|{camera}|{Str(obj?["space"])}|{_deg}";
+        string key = $"{kind}|{Str(obj?["id"])}|{Str(obj?["index"])}|{Str(obj?["seg"])}|{camera}|{Str(obj?["space"])}|{_deg}|{CompSig(obj)}";
         if (key != _propKey)
         {
             _propKey = key;
@@ -131,17 +131,7 @@ public sealed partial class MainWindow
             g.Children.Add(l); g.Children.Add(f); g.Children.Add(u); g.Children.Add(spd);
             _propsBody.Children.Add(g);
         }
-        if (kind == "sim")
-        {
-            if (obj["camera"] is JsonObject cam) AddCameraSection(cam, "sim");
-            else
-            {
-                var add = Btn("+", "tiny"); add.Margin = new Thickness(0, 16, 0, 0); add.HorizontalAlignment = HorizontalAlignment.Center;
-                ToolTip.SetTip(add, "Add a Camera component");
-                add.Click += async (_, _) => { await Call("/api/add_camera_component", new JsonObject { ["kind"] = "sim" }); _propKey = null; await PollStatus(); };
-                _propsBody.Children.Add(add);
-            }
-        }
+        if (kind is "sim" or "waypoint") AddComponents(obj, kind);
     }
 
     void BuildPoseProps(JsonObject obj, bool isObject, bool isBot)
@@ -174,19 +164,12 @@ public sealed partial class MainWindow
             _propsBody.Children.Add(Triple(new[] { "x", "y", "z" }, new[] { "sx", "sy", "sz" }, true,
                 () => _ = PostProps(new JsonObject { ["id"] = id, ["scale"] = new JsonArray(Read("sx", "sy", "sz").Select(v => (JsonNode)v).ToArray()) })));
             if (Str(obj["kind"]) == "gimbal" && obj["gimbal"] is JsonObject gim) AddGimbalSection(gim, id);
-            if (obj["camera"] is JsonObject cam) AddCameraSection(cam, id);
-            else
-            {
-                var add = Btn("+", "tiny"); add.Margin = new Thickness(0, 16, 0, 0); add.HorizontalAlignment = HorizontalAlignment.Center;
-                ToolTip.SetTip(add, "Add a Camera component");
-                add.Click += async (_, _) => { await Call("/api/add_camera_component", new JsonObject { ["id"] = id }); _propKey = null; await PollStatus(); };
-                _propsBody.Children.Add(add);
-            }
         }
         if (isBot)
         {
             _propsBody.Children.Add(new TextBlock { Text = "Robot type: " + Str(obj["robot_model"])?.Replace('_', ' ') + "  (Edit > Preferences)", FontSize = 11, Foreground = MutedB, Margin = new Thickness(10, 12, 10, 0) });
         }
+        AddComponents(obj, isBot ? "bot" : Str(obj["kind"]));
     }
 
     void AddCameraSection(JsonObject cam, string oid)
