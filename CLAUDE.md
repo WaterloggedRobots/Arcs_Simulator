@@ -10,6 +10,10 @@ Notes for working on this repo. The README is the user manual (features, control
 - `python backend/deck_webui.py`: Steam Deck edition, same backend, `templates/deck.html`. Never run both at once (same ports).
 - `python backend/deck_app.py`: Deck edition as a desktop app (preloader + pywebview window); the entry point of ArcsDeck.exe.
 
+## C# edition (branch C-Sharp)
+
+- `csharp/` holds a .NET 8 rewrite (Core / Server / WebView2 App, `build.bat`), ported from `is7-cursor-accel-fixes`; it reuses `backend/templates/index.html` (copied into `csharp/src/ArcsSim.Server/wwwroot/`) with a three.js view in place of Viser. See `csharp/README.md` for layout, threads, the ARCS RPC wire format and what is not ported yet. Cross-build on Linux with `EnableWindowsTargeting` (needs the WindowsDesktop SDK folder in the dotnet SDK).
+
 ## Layout and paths
 
 - Every file the app reads or writes resolves through `backend/app_paths.py`. `ARCS_USER_DIR` / `ARCS_STATE_DIR` relocate `user_files/` and `backend/state/` (the .exe points them into its unpack folder).

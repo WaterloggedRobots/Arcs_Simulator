@@ -21,7 +21,9 @@ public static class AppPaths
     public static string GimbalModelsDir => System.IO.Path.Combine(UserDir, "gimbal_models");
     public static string AutosavePath => System.IO.Path.Combine(StateDir, "autosave.arcspath");
     /// <summary>The robot descriptions (URDF + meshes), shared with the Python app.</summary>
-    public static string RobotDescriptionDir => Env("ARCS_ROBOT_DIR", System.IO.Path.Combine(Repo, "backend", "robot_sim", "aubo-i5-full-master"));
+    public static string RobotDescriptionDir => Env("ARCS_ROBOT_DIR", First(
+        System.IO.Path.Combine(AppContext.BaseDirectory, "robot"),
+        System.IO.Path.Combine(Repo, "backend", "robot_sim", "aubo-i5-full-master")));
     public static string UrdfDir => System.IO.Path.Combine(RobotDescriptionDir, "aubo_description", "urdf");
     public static string I18nDir => System.IO.Path.Combine(Repo, "backend", "i18n");
     /// <summary>Python helpers of the C# edition (camera / gimbal script hosts).</summary>
