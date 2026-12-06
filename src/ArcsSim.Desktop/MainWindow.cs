@@ -38,7 +38,7 @@ public sealed partial class MainWindow : Window
 
     public MainWindow()
     {
-        Title = "AUBO ARCS Simulator";
+        Title = "AUBO ARCS Simulator"; Icon = App.Icon;
         Width = 1600; Height = 900; MinWidth = 1100; MinHeight = 700;
         WindowState = WindowState.Maximized;
         Content = BuildLayout();

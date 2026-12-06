@@ -12,7 +12,7 @@ public static class Dialogs
     {
         var w = new Window
         {
-            Title = title, SizeToContent = SizeToContent.WidthAndHeight, CanResize = false, WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            Title = title, Icon = App.Icon, SizeToContent = SizeToContent.WidthAndHeight, CanResize = false, WindowStartupLocation = WindowStartupLocation.CenterOwner,
             ShowInTaskbar = false, Background = new SolidColorBrush(Color.Parse("#2a2b31")), MinWidth = 320,
         };
         var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 14, 0, 0) };

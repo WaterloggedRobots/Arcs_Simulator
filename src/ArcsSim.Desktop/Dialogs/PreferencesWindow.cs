@@ -19,7 +19,7 @@ public sealed class PreferencesWindow : Window
 
     public PreferencesWindow()
     {
-        Title = "Preferences";
+        Title = "Preferences"; Icon = App.Icon;
         Width = 640; Height = 600; CanResize = false;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         Background = Br("#2a2b31");
@@ -199,7 +199,7 @@ public sealed class ConsoleWindow : Window
     public static void ShowFor(Window owner)
     {
         if (_open != null) { _open.Activate(); return; }
-        _open = new ConsoleWindow();
+        _open = new ConsoleWindow { Icon = App.Icon };
         _open.Closed += (_, _) => _open = null;
         _open.Show(owner);
     }
