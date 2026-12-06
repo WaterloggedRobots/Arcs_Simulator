@@ -200,7 +200,7 @@ public sealed partial class MainWindow : Window
         var gizmoTip = new TextBlock { Text = "W move · E rotate · left drag orbit · right drag pan", FontSize = 10.5, Foreground = Br("#6a6b72"), Margin = new Thickness(10, 0, 0, 6), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Bottom, IsHitTestVisible = false };
         stage.Children.Add(gizmoTip);
         centre.Children.Add(stage);
-        g.Children.Add(centre);
+        g.Children.Add(WrapWithCameraPane(centre));
 
         var props = BuildProps();
         Grid.SetColumn(props, 1);
@@ -268,7 +268,7 @@ public sealed partial class MainWindow : Window
             if (s.Version != _sceneVer || _sceneDirty || desc != null) { frame = s.SceneFrame(); _sceneVer = s.Version; _sceneDirty = false; }
         });
         if (desc != null) _robot = SceneBuilder.LoadRobot(desc, () => Dispatcher.UIThread.Post(() => _sceneDirty = true));
-        if (frame != null) _view.Scene = SceneBuilder.Build(frame, _robot, path => UserMesh(path));
+        if (frame != null) { _view.Scene = SceneBuilder.Build(frame, _robot, path => UserMesh(path)); UpdateCameraPoses(frame); }
     }
 
     MeshData UserMesh(string path)

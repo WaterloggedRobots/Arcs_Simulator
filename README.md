@@ -143,7 +143,14 @@ CineRobo import, Preview upload; saved path GIF previews; Sony live view; FBX
 import; game controller; the Steam Deck edition. The page shows these
 controls but the server answers "not ported".
 
-Native window, not yet: camera panes with the live image, Path Window,
+Camera views: while any Camera component is enabled, a pane left of the world
+view shows it (drag the bar between them to resize). Tabs pick All (every
+camera stacked) or one camera. Sim cameras render the scene from the camera
+(camera objects look along their -z with y up, the Sim Arm Cursor's camera
+along the tool's +z); webcam / OpenCV / Sony cameras show their latest frame,
+or their error.
+
+Native window, not yet: Path Window,
 gimbal frame editing on the timeline, Real Time Motion and Controller /
 Language preferences, clip bars and saved-path hover previews, the measure
 tool's drag. The rest of the window matches the page.

@@ -120,6 +120,7 @@ public sealed partial class MainWindow
         {
             RenderHierarchy(st);
             RenderProps(st["object"] as JsonObject);
+            SyncCameraPane(st);
             SyncPlayButtons(st);
             UpdateBakeHint(st);
             var real = st["real"] as JsonObject ?? new();

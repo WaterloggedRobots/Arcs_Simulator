@@ -22,7 +22,12 @@ public sealed class Viewport3D : OpenGlControlBase, Avalonia.Rendering.ICustomHi
     public bool HitTest(Point p) => new Rect(Bounds.Size).Contains(p);
     public readonly OrbitCamera Camera = new();
     volatile RenderScene _scene;
-    public RenderScene Scene { get => _scene; set { _scene = value; SyncGizmo(); RequestNextFrameRendering(); } }
+    public RenderScene Scene { get => _scene; set { _scene = value; if (Pov == null) SyncGizmo(); RequestNextFrameRendering(); } }
+
+    /// <summary>Camera view mode: render from this (eye, forward, up, vertical fov in degrees) instead of the orbit
+    /// camera, with no gizmo, and leave out the things picked as <see cref="HidePick"/> (the camera's own body).</summary>
+    public Func<(Vector3 eye, Vector3 fwd, Vector3 up, float vfov)?> Pov;
+    public string HidePick;
 
     public event Action<string, string> Picked;                       // target ("" = empty space), mode (replace / add / range)
     public event Action<string, Vector3, Quaternion, bool> GizmoDragged; // target, pos, wxyz, start of drag
@@ -190,6 +195,9 @@ void main() {
         _gl.UseProgram(_prog);
         Camera.Aspect = (float)w / h;
         var vp = Camera.View() * Camera.Proj();
+        var pov = Pov?.Invoke();
+        if (pov is { } pv)
+            vp = Matrix4x4.CreateLookAt(pv.eye, pv.eye + pv.fwd, pv.up) * Matrix4x4.CreatePerspectiveFieldOfView(Math.Clamp(pv.vfov, 5f, 170f) * MathF.PI / 180, (float)w / h, 0.01f, 100f);
         SetMat(_uVp, vp);
 
         // floor, grid, world axes
@@ -202,19 +210,21 @@ void main() {
         var s = _scene;
         if (s != null)
         {
-            foreach (var it in s.Opaque) Draw(it);
-            foreach (var l in s.Lines) DrawLines(l.Pts, l.Color);
+            var hide = Pov != null ? HidePick : null;
+            foreach (var it in s.Opaque) if (hide == null || it.Pick != hide) Draw(it);
+            foreach (var l in s.Lines) if (hide == null || l.Owner != hide) DrawLines(l.Pts, l.Color);
             // see-through things last, back to front
-            var eye = Camera.Eye;
+            var eye = pov is { } pv2 ? pv2.eye : Camera.Eye;
             foreach (var it in s.Transparent.OrderByDescending(i => Vector3.DistanceSquared(i.Model.Translation, eye)))
             {
+                if (hide != null && it.Pick == hide) continue;
                 if (it.NoDepthWrite) _gl.DepthMask(false);
                 Draw(it);
                 _gl.DepthMask(true);
             }
         }
         // gizmo on top
-        var gz = GizmoItems();
+        var gz = Pov == null ? GizmoItems() : new List<DrawItem>();
         if (gz.Count > 0)
         {
             _gl.Clear((uint)ClearBufferMask.DepthBufferBit);

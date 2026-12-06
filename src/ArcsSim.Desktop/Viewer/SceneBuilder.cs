@@ -17,6 +17,7 @@ public sealed class LineBatch
 {
     public float[] Pts;          // x y z per vertex, GL_LINES pairs
     public Vector4 Color;
+    public string Owner;         // pick id of the thing it belongs to (a camera view hides its own frustum)
 }
 
 /// <summary>What the 3D view draws: built from a scene frame (Sim.SceneFrame) on the UI thread, read by the render thread.</summary>
@@ -225,7 +226,7 @@ public static class SceneBuilder
             // a camera looks along its -z, y up; the frustum is drawn 7x the old 8 cm (too small to see)
             Vector3[] f = { new(0, 0, 0), new(-0.04f, -0.03f, -0.08f), new(0, 0, 0), new(0.04f, -0.03f, -0.08f), new(0, 0, 0), new(0.04f, 0.03f, -0.08f), new(0, 0, 0), new(-0.04f, 0.03f, -0.08f),
                 new(-0.04f, -0.03f, -0.08f), new(0.04f, -0.03f, -0.08f), new(0.04f, -0.03f, -0.08f), new(0.04f, 0.03f, -0.08f), new(0.04f, 0.03f, -0.08f), new(-0.04f, 0.03f, -0.08f), new(-0.04f, 0.03f, -0.08f), new(-0.04f, -0.03f, -0.08f) };
-            s.Lines.Add(new LineBatch { Pts = f.SelectMany(p => { var w = Vector3.Transform(p * 7f, world); return new[] { w.X, w.Y, w.Z }; }).ToArray(), Color = Hex(0x66d9ef) });
+            s.Lines.Add(new LineBatch { Pts = f.SelectMany(p => { var w = Vector3.Transform(p * 7f, world); return new[] { w.X, w.Y, w.Z }; }).ToArray(), Color = Hex(0x66d9ef), Owner = id });
         }
     }
 
