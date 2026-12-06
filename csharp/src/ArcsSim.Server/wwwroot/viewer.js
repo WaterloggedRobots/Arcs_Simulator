@@ -321,6 +321,7 @@ function connect() {
     if (m.cam_view && m.cam_view.seq !== lastViewSeq) { if (lastViewSeq >= 0 || m.cam_view.seq > 0) setView(m.cam_view.view); lastViewSeq = m.cam_view.seq; }
     window.__lastFrame = m;
   };
+  ws.onopen = () => { lastViewSent = ""; };
   ws.onclose = () => setTimeout(connect, 800);
 }
 connect();
@@ -350,8 +351,22 @@ addEventListener("resize", fitCanvas);
 function loop() {
   requestAnimationFrame(loop);
   fitCanvas();   // the page resizes the iframe without always firing resize (panels, camera panes)
-  if (ROLE === "camera") cameraPaneView(); else orbit.update();
+  if (ROLE === "camera") cameraPaneView(); else { orbit.update(); reportView(); }
   renderer.render(scene, camera);
+}
+// The page's view cube polls /api/camera_state for the world view's yaw / pitch
+// about the look-at point (as robot_runtime.camera_view_angles does for Viser).
+let lastViewSent = "", lastViewAt = 0;
+function reportView() {
+  const now = performance.now();
+  if (now - lastViewAt < 40) return;
+  const d = camera.position.clone().sub(orbit.target);
+  const yaw = Math.atan2(d.y, d.x) * 180 / Math.PI;
+  const pitch = Math.atan2(d.z, Math.hypot(d.x, d.y) + 1e-9) * 180 / Math.PI;
+  const key = yaw.toFixed(2) + "," + pitch.toFixed(2);
+  if (key === lastViewSent || !ws || ws.readyState !== 1) return;
+  lastViewSent = key; lastViewAt = now;
+  send({ type: "view", yaw, pitch });
 }
 loop();
 window.__viewer = { scene, camera, frames: () => frameCount };

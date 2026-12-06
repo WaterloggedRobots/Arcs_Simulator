@@ -141,6 +141,13 @@ public sealed partial class Sim
         var type = m["type"]?.ToString();
         var target = m["target"]?.ToString() ?? "";
         string mode = m["mode"]?.ToString() ?? "replace";
+        if (type == "view")
+        {
+            // world view's orbit angles, for the page's view cube (/api/camera_state)
+            CamYaw = (double?)m["yaw"] ?? CamYaw;
+            CamPitch = (double?)m["pitch"] ?? CamPitch;
+            return;
+        }
         if (type == "pick")
         {
             if (target == "") { if (!m.ContainsKey("keep")) DeselectAll(); return; }

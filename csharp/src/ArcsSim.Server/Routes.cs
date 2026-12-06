@@ -229,7 +229,7 @@ public static class Routes
             if (b["view"] != null) { S.CamView = Str(b["view"]); S.CamViewSeq++; S.Version++; return Ok(); }
             return Ok();
         });
-        Get(app, "/api/camera_state", _ => new JsonObject { ["ok"] = true, ["active"] = false, ["view"] = S.CamView });
+        Get(app, "/api/camera_state", _ => new JsonObject { ["ok"] = true, ["active"] = false, ["view"] = S.CamView, ["yaw"] = S.CamYaw, ["pitch"] = S.CamPitch });
         Post(app, "/api/cam_click", b =>
         {
             var box = Arr(b["box"]);

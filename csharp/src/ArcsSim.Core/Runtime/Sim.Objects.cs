@@ -17,6 +17,7 @@ public sealed partial class Sim
     public JsonObject ItemVis = new(), ListVis = new();
     int _objSeq, _poseSeq;
     public string CamView = "front";
+    public double CamYaw = -32, CamPitch = 28;   // world view orbit angles (deg), reported by the 3D view
     public long CamViewSeq;             // bumped when the page asks for a preset view (F / view cube)
     public string PreviewCamId;
 
