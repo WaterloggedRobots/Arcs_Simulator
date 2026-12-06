@@ -16,6 +16,7 @@ public sealed class UrdfLink
 {
     public string Name;
     public List<UrdfVisual> Visuals = new();
+    public List<UrdfVisual> Collisions = new();   // <collision> meshes (the robot collider's hulls)
 }
 
 public sealed class UrdfJoint
@@ -79,6 +80,14 @@ public sealed class Urdf
                 if (col != null) v.Rgba = Arr((string)col.Attribute("rgba"), 4, 1);
                 else if (mat != null && materials.TryGetValue((string)mat.Attribute("name") ?? "", out var rgba)) v.Rgba = rgba;
                 link.Visuals.Add(v);
+            }
+            foreach (var ce in le.Elements("collision"))
+            {
+                var mesh = ce.Element("geometry")?.Element("mesh");
+                if (mesh == null) continue;
+                var v = new UrdfVisual { Mesh = (string)mesh.Attribute("filename"), Origin = Origin(ce.Element("origin")) };
+                if (mesh.Attribute("scale") != null) v.Scale = Arr((string)mesh.Attribute("scale"), 3, 1);
+                link.Collisions.Add(v);
             }
             u.Links[link.Name] = link;
         }

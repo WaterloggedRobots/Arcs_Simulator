@@ -214,16 +214,23 @@ public sealed partial class MainWindow
         var sig = string.Join("|", selKind, string.Join(",", selObjs), string.Join(",", selWps), string.Join(",", selPoses), connected, Str(st["selected_path_id"]),
             string.Join(",", objs.Select(o => $"{o["id"]}:{o["name"]}:{o["parent_id"]}:{o["kind"]}")), string.Join(",", kfs.Select(k => $"{k["t"]}:{k["status"]}")),
             string.Join(",", poses.Select(p => $"{p["id"]}:{p["name"]}")), string.Join(",", paths.Select(p => $"{p["id"]}:{p["name"]}")), tracked.Count, itemVis.ToJsonString());
-        if (sig == _hierSig) return;
+        if (sig == _hierSig || _dragId != null) return;
         _hierSig = sig;
 
-        // ---- objects: the arm, its cursors, then scene objects as a tree
-        _objList.Children.Clear();
-        _objList.Children.Add(Row("Aubo Arm", selKind == "bot", _ => Select("sim_bot"), right: null));
-        _objList.Children.Add(Row("Sim Arm Cursor", selKind == "sim", _ => Select("sim"), dot: Br("#3aadc4")));
-        AddChildren(objs, "sim", 1, selObjs, itemVis);
-        if (connected) _objList.Children.Add(Row("Real Arm Cursor", selKind == "real", _ => Select("real"), dot: Br("#e39a3c")));
-        AddChildren(objs, null, 0, selObjs, itemVis);
+        // ---- objects (index.html hierarchy): Aubo Arm, with its Sim / Real Arm Cursors and what rides on them,
+        // then scene objects as a tree; a gimbal lists its Sim (and, while reading, Real) Gimbal Cursor
+        _objList.Children.Clear(); _dropIds.Clear();
+        string part = Str(obj?["gimbal_part"]);
+        AddRow(Row("Aubo Arm", selKind == "bot", _ => Select("sim_bot")), "sim_bot", null);
+        AddRow(Row("Sim Arm Cursor", selKind == "sim", _ => Select("sim"), 1, dot: Br("#3aadc4")), "sim", null);
+        AddChildren(objs, "sim", 2, selObjs, itemVis, part);
+        if (connected)
+        {
+            AddRow(Row("Real Arm Cursor", selKind == "real", _ => Select("real"), 1, dot: Br("#e39a3c")), "real", null);
+            AddChildren(objs, "real", 2, selObjs, itemVis, part);
+        }
+        AddChildren(objs, "sim_bot", 1, selObjs, itemVis, part);
+        AddChildren(objs, null, 0, selObjs, itemVis, part);
         Stripe(_objList);
         _objCount.Text = $"({objs.Count})";
 
@@ -277,22 +284,93 @@ public sealed partial class MainWindow
         _trackCount.Text = $"({tracked.Count})";
     }
 
-    void AddChildren(List<JsonObject> objs, string parent, int indent, HashSet<string> sel, JsonObject itemVis)
+    static readonly string[] BuiltInParents = { "sim", "sim_cursor", "real", "real_cursor", "sim_bot" };
+
+    void AddChildren(List<JsonObject> objs, string parent, int indent, HashSet<string> sel, JsonObject itemVis, string part)
     {
         foreach (var o in objs.Where(o =>
         {
             var p = Str(o["parent_id"]);
-            if (parent == null) return string.IsNullOrEmpty(p) || (p != "sim" && p != "sim_cursor" && !objs.Any(x => Str(x["id"]) == p.Split('#')[0]));
-            return p == parent || (parent == "sim" && p == "sim_cursor") || p?.Split('#')[0] == parent;
+            if (parent == null) return string.IsNullOrEmpty(p) || (!BuiltInParents.Contains(p) && !objs.Any(x => Str(x["id"]) == p.Split('#')[0]));
+            if (parent == "sim") return p is "sim" or "sim_cursor";
+            if (parent == "real") return p is "real" or "real_cursor";
+            return p == parent || p?.Split('#')[0] == parent;
         }))
         {
             var id = Str(o["id"]);
             bool vis = itemVis[$"obj:{id}"] is not JsonNode v || v.GetValueKind() != System.Text.Json.JsonValueKind.False;
-            var label = (indent > 0 ? "↳ " : "") + (Str(o["name"]) ?? id) + (o["camera"] != null && Str(o["kind"]) != "gimbal" ? "  📷" : "");
-            _objList.Children.Add(Row(label, sel.Contains(id), m => Select(id, Mode(m)), indent, right: RowEye("obj", id, vis),
-                rightClick: () => ObjectMenu(o, objs), dbl: async () => await RenameObject(o)));
-            if (indent < 6) AddChildren(objs, id, indent + 1, sel, itemVis);
+            bool gimbal = Str(o["kind"]) == "gimbal";
+            var label = (indent > 0 ? "↳ " : "") + (Str(o["name"]) ?? id) + (o["camera"] != null && !gimbal ? "  📷" : "");
+            AddRow(Row(label, sel.Contains(id) && (!gimbal || part == null), m => Select(id, Mode(m)), indent, right: RowEye("obj", id, vis),
+                rightClick: () => ObjectMenu(o, objs), dbl: async () => await RenameObject(o)), id, id);
+            if (gimbal)
+            {
+                AddRow(Row("↳ Sim Gimbal Cursor", sel.Contains(id) && part == "sim", _ => Select(id + "#sim"), indent + 1, dot: Br("#3aadc4")), id + "#sim", null);
+                if (o["gimbal_real"] is JsonNode gr && gr.GetValueKind() == System.Text.Json.JsonValueKind.True)
+                    AddRow(Row("↳ Real Gimbal Cursor", sel.Contains(id) && part == "real", _ => Select(id + "#real"), indent + 1, dot: Br("#e39a3c")), id + "#real", null);
+            }
+            if (indent < 8) AddChildren(objs, id, indent + 1, sel, itemVis, part);
         }
+    }
+
+    // ------------------------------------------------------------------ drag a row onto another to parent it
+    // (index.html setupObjDrag): onto a row = child of it, below the rows = no parent; built-ins only take drops
+    readonly Dictionary<Border, (string drop, string drag)> _dropIds = new();
+    string _dragId; Point _dragStart; bool _dragging; Border _dragOver;
+
+    void AddRow(Border row, string dropId, string dragId)
+    {
+        _dropIds[row] = (dropId, dragId);
+        _objList.Children.Add(row);
+        if (dragId == null) return;
+        row.PointerPressed += (_, e) =>
+        {
+            if (!e.GetCurrentPoint(row).Properties.IsLeftButtonPressed || e.ClickCount > 1) return;
+            _dragId = dragId; _dragStart = e.GetPosition(_objList); _dragging = false;
+            e.Pointer.Capture(row);
+        };
+        row.PointerMoved += (_, e) =>
+        {
+            if (_dragId == null) return;
+            var p = e.GetPosition(_objList);
+            if (!_dragging && Math.Abs(p.Y - _dragStart.Y) + Math.Abs(p.X - _dragStart.X) < 6) return;
+            _dragging = true;
+            var over = RowAt(p);
+            if (over == _dragOver) return;
+            Stripe(_objList);
+            _dragOver = over;
+            if (over != null && _dropIds[over].drop != _dragId) over.Background = Br("#33507a");
+        };
+        row.PointerReleased += async (_, e) =>
+        {
+            if (_dragId == null) return;
+            e.Pointer.Capture(null);
+            var id = _dragId; bool moved = _dragging;
+            _dragId = null; _dragging = false; _dragOver = null;
+            if (!moved) return;
+            var p = e.GetPosition(_objList);
+            var target = RowAt(p);
+            bool inList = p.X >= 0 && p.X <= _objList.Bounds.Width && p.Y >= 0;
+            string pid = target != null ? _dropIds[target].drop : inList ? "" : null;
+            _hierSig = null;
+            if (pid != null && pid != id && pid.Split('#')[0] != id)
+            {
+                var r = await Call("/api/reparent", new JsonObject { ["id"] = id, ["parent_id"] = pid });
+                if (!B(r["ok"])) SetNote("Can't parent there (it would loop)");
+                _sceneDirty = true;
+            }
+            await PollStatus();
+        };
+    }
+
+    Border RowAt(Point p)
+    {
+        foreach (var (row, _) in _dropIds)
+        {
+            var tl = row.TranslatePoint(new Point(0, 0), _objList);
+            if (tl is Point t && new Rect(t, row.Bounds.Size).Contains(p)) return row;
+        }
+        return null;
     }
 
     async void Select(string id, string mode = "replace")

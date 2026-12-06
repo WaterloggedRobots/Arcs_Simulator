@@ -146,6 +146,11 @@ public sealed partial class Sim
         if (owner != "sim_bot" && o == null) return new JsonObject { ["ok"] = false, ["error"] = "no owner" };
         var act = (b["act"]?.ToString() ?? "update").ToLowerInvariant();
         var rec = ColliderRec(owner);
+        if (act == "edit")
+        {
+            ColliderFocus = rec != null ? owner : null; Version++;
+            return new JsonObject { ["ok"] = rec != null, ["collider"] = rec?.DeepClone() ?? new JsonObject() };
+        }
         PushHistory();
         if (act == "add")
         {
@@ -156,9 +161,10 @@ public sealed partial class Sim
                     : new JsonObject { ["added"] = true, ["enabled"] = true, ["stop"] = false, ["items"] = new JsonArray(DefaultColliderItem(o)) };
                 if (owner == "sim_bot") BotCollider = rec; else o["collider"] = rec;
             }
+            ColliderFocus = owner;
         }
         else if (rec == null) return new JsonObject { ["ok"] = false, ["error"] = "no collider" };
-        else if (act == "remove") { if (owner == "sim_bot") BotCollider = null; else o["collider"] = null; rec = null; CollisionHits.Remove(owner); }
+        else if (act == "remove") { if (owner == "sim_bot") BotCollider = null; else o["collider"] = null; rec = null; CollisionHits.Remove(owner); if (ColliderFocus == owner) ColliderFocus = null; }
         else
         {
             if (b["enabled"] != null) rec["enabled"] = Truthy(b["enabled"]);
@@ -174,84 +180,219 @@ public sealed partial class Sim
         return new JsonObject { ["ok"] = true, ["collider"] = rec?.DeepClone() ?? new JsonObject() };
     }
 
-    /// <summary>World shapes of an object's collider: (shape, centre, rotation, half extents).</summary>
-    IEnumerable<(string shape, Vec3 c, Quat q, Vec3 half)> ColliderShapes(JsonObject o)
+    // ---- shapes (colliders.py): object items are cubes / spheres, the Aubo Arm one convex hull per link
+    public sealed class CShape
     {
-        if (o["collider"] is not JsonObject rec) yield break;
-        var w = ObjWorld(o);
+        public string T;            // cube | sphere | hull
+        public Vec3 C; public Quat Q = Quat.Identity; public Vec3 Half;   // cube / sphere (sphere radius = Half.X)
+        public Vec3[] V; public Vec3[] N; public double[] D;               // hull (world)
+        public double Br;           // bounding radius about C
+    }
+
+    /// <summary>Owner whose collider outlines show: set by a click on its Collider panel (or adding one), cleared by any selection change.</summary>
+    public string ColliderFocus;
+
+    List<(string link, Hull hull)> _hulls; string _hullsFor;
+    /// <summary>Convex hull per robot link from its URDF collision meshes (link frame), built once per model.</summary>
+    List<(string link, Hull hull)> RobotHulls()
+    {
+        if (_hullsFor == Urdf.Path && _hulls != null) return _hulls;
+        var o = new List<(string, Hull)>();
+        foreach (var link in Urdf.Links.Values)
+        {
+            var pts = new List<Vec3>();
+            var meshes = link.Collisions.Count > 0 ? link.Collisions : link.Visuals;
+            foreach (var m in meshes)
+            {
+                var file = ResolveMeshFile(m.Mesh);
+                if (file == null || !file.EndsWith(".stl", StringComparison.OrdinalIgnoreCase) || !File.Exists(file)) continue;
+                try
+                {
+                    foreach (var v in Stl.Load(file))
+                        pts.Add(m.Origin.Apply(new Vec3(v.X * m.Scale[0], v.Y * m.Scale[1], v.Z * m.Scale[2])));
+                }
+                catch (Exception e) { Log.Error("collider mesh " + file, e); }
+            }
+            if (pts.Count < 4) continue;
+            try { var h = Hull.Build(pts); if (h != null) o.Add((link.Name, h)); }
+            catch (Exception e) { Log.Error("collider hull " + link.Name, e); }
+        }
+        Log.Info($"robot collider: {o.Count} link hulls");
+        _hulls = o; _hullsFor = Urdf.Path;
+        return o;
+    }
+
+    static string ResolveMeshFile(string mesh)
+    {
+        if (string.IsNullOrEmpty(mesh)) return null;
+        const string pkg = "package://";
+        var rel = mesh.StartsWith(pkg) ? mesh[pkg.Length..] : "aubo_description/" + mesh.TrimStart('/');
+        return System.IO.Path.Combine(AppPaths.RobotDescriptionDir, rel.Replace('/', System.IO.Path.DirectorySeparatorChar));
+    }
+
+    List<CShape> RobotShapes(double margin)
+    {
+        var lp = Kin.LinkPoses(SimQ);
+        var o = new List<CShape>();
+        foreach (var (link, h) in RobotHulls())
+        {
+            if (!lp.TryGetValue(link, out var pose)) continue;
+            var (v, n, d) = h.World(pose, margin);
+            var c = v.Aggregate(Vec3.Zero, (acc, x) => acc + x) / v.Length;
+            o.Add(new CShape { T = "hull", V = v, N = n, D = d, C = c, Br = v.Max(x => (x - c).Length) + margin });
+        }
+        return o;
+    }
+
+    List<CShape> OwnerShapes(string owner)
+    {
+        var o = new List<CShape>();
+        if (owner == "sim_bot")
+        {
+            if (BotCollider != null && Truthy(BotCollider["enabled"])) o.AddRange(RobotShapes(Num(BotCollider["margin"]) ?? 0));
+            return o;
+        }
+        var obj = FindObject(owner);
+        if (obj?["collider"] is not JsonObject rec || !Truthy(rec["enabled"])) return o;
+        var w = ObjWorld(obj);
         double margin = Num(rec["margin"]) ?? 0;
-        if (o["kind"]?.ToString() == "gimbal") { var r = 0.08 + margin; yield return ("sphere", w.P, w.Q, new Vec3(r, r, r)); yield break; }
+        if (obj["kind"]?.ToString() == "gimbal")
+        {
+            // the Sim gimbal's body: its column and head (SceneBuilder's gimbal boxes), grown by the margin
+            var col = new Pose(w.Apply(new Vec3(0, 0, 0.08)), w.Q); var head = new Pose(w.Apply(new Vec3(0.03, 0, 0.19)), w.Q);
+            o.Add(Box(col.P, col.Q, new Vec3(0.0175 + margin, 0.0175 + margin, 0.08 + margin)));
+            o.Add(Box(head.P, head.Q, new Vec3(0.035 + margin, 0.025 + margin, 0.025 + margin)));
+            return o;
+        }
         foreach (var it in (rec["items"] as JsonArray ?? new JsonArray()).OfType<JsonObject>())
         {
             var p = w.Apply(V(it["pos"])); var q = (w.Q * Q(it["wxyz"])).Normalized();
-            var s = V(it["scale"], new Vec3(0.1, 0.1, 0.1)) / 2.0;
-            yield return (it["shape"]?.ToString() == "sphere" ? "sphere" : "cube", p, q, s);
+            var half = V(it["scale"], new Vec3(0.1, 0.1, 0.1)) / 2.0;
+            if (it["shape"]?.ToString() == "sphere") { var r = Math.Max(half.X, Math.Max(half.Y, half.Z)); o.Add(new CShape { T = "sphere", C = p, Q = q, Half = new Vec3(r, r, r), Br = r }); }
+            else o.Add(Box(p, q, half));
         }
+        return o;
     }
 
-    /// <summary>Points along the sim arm (link origins and between), for the robot collider.</summary>
-    List<Vec3> ArmPoints(double[] q)
+    static CShape Box(Vec3 c, Quat q, Vec3 h) => new() { T = "cube", C = c, Q = q, Half = h, Br = h.Length };
+
+    static Vec3[] Axes(Quat q) => new[] { q.Rotate(Vec3.UnitX), q.Rotate(Vec3.UnitY), q.Rotate(Vec3.UnitZ) };
+    static Vec3[] Corners(CShape b)
     {
-        var lp = Kin.LinkPoses(q);
-        var chain = new List<Vec3> { Kin.Base.P };
-        foreach (var j in Kin.Chain) if (lp.TryGetValue(j.Child, out var p)) chain.Add(p.P);
-        var pts = new List<Vec3>();
-        for (int i = 1; i < chain.Count; i++)
+        var ax = Axes(b.Q); var o = new Vec3[8];
+        for (int i = 0; i < 8; i++)
+            o[i] = b.C + ax[0] * ((i & 1) == 0 ? -b.Half.X : b.Half.X) + ax[1] * ((i & 2) == 0 ? -b.Half.Y : b.Half.Y) + ax[2] * ((i & 4) == 0 ? -b.Half.Z : b.Half.Z);
+        return o;
+    }
+
+    static bool Separated(Vec3 axis, IEnumerable<Vec3> a, IEnumerable<Vec3> b)
+    {
+        if (axis.Length < 1e-9) return false;
+        double amin = double.MaxValue, amax = double.MinValue, bmin = double.MaxValue, bmax = double.MinValue;
+        foreach (var p in a) { var d = axis.Dot(p); amin = Math.Min(amin, d); amax = Math.Max(amax, d); }
+        foreach (var p in b) { var d = axis.Dot(p); bmin = Math.Min(bmin, d); bmax = Math.Max(bmax, d); }
+        return amax < bmin || bmax < amin;
+    }
+
+    /// <summary>Do two collider shapes overlap (colliders.shapes_touch)?</summary>
+    static bool Touch(CShape a, CShape b)
+    {
+        if ((a.C - b.C).Length > a.Br + b.Br) return false;
+        if (a.T == "sphere" && b.T == "sphere") return (a.C - b.C).Length <= a.Half.X + b.Half.X;
+        if (a.T != "sphere" && b.T == "sphere") (a, b) = (b, a);
+        if (a.T == "sphere")
         {
-            var a = chain[i - 1]; var b = chain[i]; int n = Math.Max(1, (int)Math.Ceiling((b - a).Length / 0.04));
-            for (int k = 0; k <= n; k++) pts.Add(Vec3.Lerp(a, b, k / (double)n));
+            if (b.T == "cube")
+            {
+                var l = b.Q.Inverse().Rotate(a.C - b.C);
+                var d = new Vec3(Math.Max(0, Math.Abs(l.X) - b.Half.X), Math.Max(0, Math.Abs(l.Y) - b.Half.Y), Math.Max(0, Math.Abs(l.Z) - b.Half.Z));
+                return d.Length <= a.Half.X;
+            }
+            // hull: every face plane within the radius
+            for (int i = 0; i < b.N.Length; i++) if (b.N[i].Dot(a.C) - b.D[i] > a.Half.X) return false;
+            return true;
         }
-        return pts;
+        var pa = a.T == "hull" ? a.V : Corners(a); var pb = b.T == "hull" ? b.V : Corners(b);
+        var axes = new List<Vec3>();
+        if (a.T == "cube") axes.AddRange(Axes(a.Q)); else axes.AddRange(a.N);
+        if (b.T == "cube") axes.AddRange(Axes(b.Q)); else axes.AddRange(b.N);
+        if (a.T == "cube" && b.T == "cube") foreach (var x in Axes(a.Q)) foreach (var y in Axes(b.Q)) axes.Add(x.Cross(y));
+        foreach (var ax in axes) if (Separated(ax, pa, pb)) return false;
+        return true;
     }
 
-    const double ArmRadius = 0.055;
-
-    static bool Hits((string shape, Vec3 c, Quat q, Vec3 half) s, Vec3 p, double r)
+    /// <summary>Owners whose colliders the other one should not be tested against (parent / child: they ride together).</summary>
+    bool Related(string a, string b)
     {
-        var l = s.q.Inverse().Rotate(p - s.c);
-        if (s.shape == "sphere") return l.Length <= Math.Max(s.half.X, Math.Max(s.half.Y, s.half.Z)) + r;
-        var d = new Vec3(Math.Max(0, Math.Abs(l.X) - s.half.X), Math.Max(0, Math.Abs(l.Y) - s.half.Y), Math.Max(0, Math.Abs(l.Z) - s.half.Z));
-        return d.Length <= r;
+        string P(string id) => id == "sim_bot" ? null : FindObject(id)?["parent_id"]?.ToString()?.Split('#')[0];
+        static bool OnArm(string p) => p is "sim" or "sim_cursor" or "sim_bot";
+        var pa = P(a); var pb = P(b);
+        if (pa == b || pb == a) return true;
+        if (a == "sim_bot" && OnArm(pb)) return true;
+        if (b == "sim_bot" && OnArm(pa)) return true;
+        return false;
     }
 
-    /// <summary>During Simulate: owners whose colliders touch the arm's turn red; a new contact pauses when either side ticks Stop.</summary>
+    /// <summary>While Simulate runs or is paused: owners whose colliders touch another owner's are tinted red, and a new contact
+    /// pauses Simulate when either side has "Stop simulation if collide" ticked (colliders.tick_collisions).</summary>
     void TickCollisions()
     {
-        if (!Pb.Active || BotCollider == null || !Truthy(BotCollider["enabled"]))
+        if (!Pb.Active)
         {
-            if (CollisionHits.Count > 0) { CollisionHits.Clear(); Version++; }
+            if (CollisionHits.Count > 0) { CollisionHits.Clear(); _contacts.Clear(); Version++; }
             return;
         }
-        double r = ArmRadius + (Num(BotCollider["margin"]) ?? 0);
-        var pts = ArmPoints(SimQ);
-        var now = new HashSet<string>();
-        foreach (var o in Objects)
-        {
-            if (o["collider"] is not JsonObject rec || !Truthy(rec["enabled"])) continue;
-            if (ColliderShapes(o).Any(s => pts.Any(p => Hits(s, p, r)))) now.Add(o["id"].ToString());
-        }
-        var fresh = now.Except(CollisionHits).ToList();
-        if (now.Count > 0) now.Add("sim_bot");
+        var owners = new List<string>();
+        if (BotCollider != null && Truthy(BotCollider["enabled"])) owners.Add("sim_bot");
+        owners.AddRange(Objects.Where(o => o["collider"] is JsonObject r && Truthy(r["enabled"])).Select(o => o["id"].ToString()));
+        if (owners.Count < 2) { if (CollisionHits.Count > 0) { CollisionHits.Clear(); _contacts.Clear(); Version++; } return; }
+        var shapes = owners.ToDictionary(o => o, OwnerShapes);
+        var contacts = new HashSet<(string, string)>();
+        for (int i = 0; i < owners.Count; i++)
+            for (int j = i + 1; j < owners.Count; j++)
+            {
+                if (Related(owners[i], owners[j])) continue;
+                if (shapes[owners[i]].Any(x => shapes[owners[j]].Any(y => Touch(x, y)))) contacts.Add((owners[i], owners[j]));
+            }
+        var fresh = contacts.Except(_contacts).ToList();
+        _contacts = contacts;
+        var now = contacts.SelectMany(c => new[] { c.Item1, c.Item2 }).ToHashSet();
         if (!now.SetEquals(CollisionHits)) { CollisionHits.Clear(); CollisionHits.UnionWith(now); Version++; }
-        if (fresh.Count > 0 && !Pb.Paused && (Truthy(BotCollider["stop"]) || fresh.Any(id => Truthy(ColliderRec(id)?["stop"]))))
+        if (fresh.Count > 0 && !Pb.Paused && fresh.Any(c => Truthy(ColliderRec(c.Item1)?["stop"]) || Truthy(ColliderRec(c.Item2)?["stop"])))
         {
             ToggleSimPause();
-            Log.Info("simulation paused: the arm hit " + string.Join(", ", fresh.Select(id => FindObject(id)?["name"]?.ToString() ?? id)));
+            string Name(string id) => id == "sim_bot" ? "Aubo Arm" : FindObject(id)?["name"]?.ToString() ?? id;
+            Log.Info("simulation paused: " + string.Join(", ", fresh.Select(c => Name(c.Item1) + " hit " + Name(c.Item2))));
         }
     }
+    HashSet<(string, string)> _contacts = new();
 
-    /// <summary>Collider outlines for the 3D view: the selected owner's (green) and those hit (red).</summary>
+    /// <summary>Green collider outlines of the focused owner (colliders._make_viz): hull edges for the arm, box / sphere wires for objects.</summary>
     JsonArray ColliderFrame()
     {
         var o = new JsonArray();
-        foreach (var obj in Objects)
+        var owner = ColliderFocus;
+        if (owner == null) return o;
+        if (owner == "sim_bot")
         {
-            var id = obj["id"].ToString();
-            bool hit = CollisionHits.Contains(id), sel = SelKind == "object" && SelectedObjIds.Contains(id);
-            if (!(hit || sel) || obj["collider"] is not JsonObject rec || !Truthy(rec["enabled"])) continue;
-            foreach (var s in ColliderShapes(obj))
-                o.Add(new JsonObject { ["shape"] = s.shape, ["p"] = s.c.ToJson(), ["q"] = s.q.ToJson(), ["half"] = s.half.ToJson(), ["hit"] = hit });
+            if (BotCollider == null || !Truthy(BotCollider["enabled"])) return o;
+            double m = Num(BotCollider["margin"]) ?? 0;
+            var lp = Kin.LinkPoses(SimQ);
+            var pts = new JsonArray();
+            foreach (var (link, h) in RobotHulls())
+            {
+                if (!lp.TryGetValue(link, out var pose)) continue;
+                foreach (var (a, b) in h.Edges)
+                {
+                    var pa = pose.Apply(h.V[a] + h.VN[a] * m); var pb = pose.Apply(h.V[b] + h.VN[b] * m);
+                    pts.Add(pa.X); pts.Add(pa.Y); pts.Add(pa.Z); pts.Add(pb.X); pts.Add(pb.Y); pts.Add(pb.Z);
+                }
+            }
+            o.Add(new JsonObject { ["shape"] = "segs", ["pts"] = pts });
+            return o;
         }
+        foreach (var s in OwnerShapes(owner))
+            o.Add(new JsonObject { ["shape"] = s.T, ["p"] = s.C.ToJson(), ["q"] = s.Q.ToJson(), ["half"] = s.Half.ToJson() });
         return o;
     }
 

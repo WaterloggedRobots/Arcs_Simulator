@@ -124,10 +124,12 @@ removes it.
   moving target; Look At waypoints re-aim now and before every bake. A
   waypoint added from the cursor keeps the cursor's Look At.
 - **Collider**: objects carry a cube or sphere (centre and size); the Aubo Arm
-  carries its link chain plus a margin. While Simulate runs, objects the arm
-  touches outline red, and a new contact pauses Simulate when either side has
-  "Stop simulation if collide" ticked. The selected object's collider is
-  outlined green.
+  carries one convex hull per link, built from the URDF collision meshes and
+  grown by the margin. Clicking a Collider panel (or adding one) outlines that
+  collider in green until the selection changes. While Simulate runs, any two
+  colliders that touch (parent and child excepted) turn their owners red, and
+  a new contact pauses Simulate when either side has "Stop simulation if
+  collide" ticked.
 - **Animate**: keys of position, rotation and scale at timeline times; the
   object eases between keys as the playhead moves and while Simulate runs.
 
@@ -156,7 +158,11 @@ Language preferences, clip bars and saved-path hover previews, the measure
 tool's drag. The rest of the window matches the page.
 
 Native window controls: left drag orbits the 3D view, right / middle drag pans,
-the wheel zooms. Over the timeline the wheel scrolls sideways and Alt+wheel
+the wheel zooms. The move gizmo has a small square between each pair of
+arrows to drag on that plane. In Objects, the Aubo Arm lists its Sim / Real
+Arm Cursors and what rides on them, a gimbal lists its Sim (and, while
+reading, Real) Gimbal Cursor, and dragging a row onto another parents it to
+that row (onto empty space: no parent). Over the timeline the wheel scrolls sideways and Alt+wheel
 zooms; the bar under the lanes scrolls too. The bars above the timeline and the
 speed graph resize the panel below them. Timeline Mirror (⇋ in the timeline
 header) appends the path, or the selected keyframes, played back from the

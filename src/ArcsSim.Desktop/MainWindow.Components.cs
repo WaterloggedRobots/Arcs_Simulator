@@ -181,7 +181,25 @@ public sealed partial class MainWindow
     Control Note(string text, string colour = null) => new TextBlock { Text = text, FontSize = 11, Foreground = colour != null ? Br(colour) : MutedB, Margin = new Thickness(10, 4), TextWrapping = TextWrapping.Wrap };
 
     // ------------------------------------------------------------ Collider
+    /// <summary>The Collider section; a click anywhere on it shows the green outlines (colliders.begin_collider_edit).</summary>
     void AddColliderSection(JsonObject obj, string kind, bool simGimbal)
+    {
+        int start = _propsBody.Children.Count;
+        AddColliderControls(obj, kind, simGimbal);
+        var moved = _propsBody.Children.Skip(start).ToList();
+        foreach (var c in moved) _propsBody.Children.Remove(c);
+        var box = new StackPanel();
+        foreach (var c in moved) box.Children.Add(c);
+        var wrap = new Border { Background = Brushes.Transparent, Child = box };
+        string id = kind == "bot" ? "sim_bot" : Str(obj["id"])?.Split('#')[0];
+        wrap.AddHandler(PointerPressedEvent, (_, _) =>
+        {
+            _ = Call("/api/collider", new JsonObject { ["id"] = id, ["kind"] = kind == "bot" ? "bot" : null, ["act"] = "edit" }).ContinueWith(_ => _sceneDirty = true);
+        }, Avalonia.Interactivity.RoutingStrategies.Tunnel);
+        _propsBody.Children.Add(wrap);
+    }
+
+    void AddColliderControls(JsonObject obj, string kind, bool simGimbal)
     {
         string id = kind == "bot" ? "sim_bot" : Str(obj["id"])?.Split('#')[0];
         var rec = obj["collider"] as JsonObject ?? new JsonObject();
@@ -196,14 +214,14 @@ public sealed partial class MainWindow
         _propsBody.Children.Add(Sec("Collider", RemoveBtn("Remove the Collider component", () => Post(new JsonObject { ["act"] = "remove" }))));
         _propsBody.Children.Add(Check("Enabled", B(rec["enabled"]), on => _ = Post(new JsonObject { ["enabled"] = on })));
         _propsBody.Children.Add(Check("Stop simulation if collide", B(rec["stop"]), on => _ = Post(new JsonObject { ["stop"] = on })));
-        if (B(obj["collision"])) _propsBody.Children.Add(Note("Touching the arm", "#e05555"));
+        if (B(obj["collision"])) _propsBody.Children.Add(Note("Touching another collider", "#e05555"));
         if (kind == "bot" || simGimbal || rec["items"] is not JsonArray items || items.Count == 0 || items[0] is not JsonObject it)
         {
             var m = Field("cmargin", true, () => _ = Post(new JsonObject { ["margin"] = Parse(_fields["cmargin"].Text) ?? 0 }));
             SetFieldNow(m, F4(D(rec["margin"])));
             _propsBody.Children.Add(Labelled("Margin (m)", m));
-            _propsBody.Children.Add(Note(kind == "bot" ? "The arm's links, grown by the margin. Checked against object colliders while Simulate runs."
-                : "The gimbal's body, grown by the margin."));
+            _propsBody.Children.Add(Note(kind == "bot" ? "One hull per link of the arm, grown by the margin. Click this panel to see the outlines; checked against object colliders while Simulate runs."
+                : "The gimbal's body, grown by the margin. Click this panel to see the outlines."));
             return;
         }
         var shape = new ComboBox { ItemsSource = new[] { "cube", "sphere" }, SelectedItem = Str(it["shape"]) == "sphere" ? "sphere" : "cube", HorizontalAlignment = HorizontalAlignment.Stretch };
@@ -222,7 +240,7 @@ public sealed partial class MainWindow
         var p = Arr(it["pos"]) ?? new double[3]; var sc = Arr(it["scale"]) ?? new[] { 0.1, 0.1, 0.1 };
         string[] pk = { "cpx", "cpy", "cpz" }, sk = { "csx", "csy", "csz" };
         for (int i = 0; i < 3; i++) { SetFieldNow(_fields[pk[i]], F4(p[i])); SetFieldNow(_fields[sk[i]], F4(sc[i])); }
-        _propsBody.Children.Add(Note("Outlined in green while selected; red while Simulate has the arm touching it. Needs a Collider on the Aubo Arm too."));
+        _propsBody.Children.Add(Note("Click this panel to see the outline in green. While Simulate runs, colliders that touch turn red."));
     }
 
     // ------------------------------------------------------------ Animate

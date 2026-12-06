@@ -225,6 +225,7 @@ public sealed partial class Sim
     {
         SelKind = null; SelectedIdx = null; SelectedWpIdxs.Clear(); SelectedObjIds.Clear();
         SelectedSample = null; SelectedCtrl = null; SelectedPoseIds.Clear(); SimGizmo = false;
+        ColliderFocus = null;
         Version++;
     }
 

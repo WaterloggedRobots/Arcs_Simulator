@@ -236,7 +236,7 @@ void main() {
     // ================================================================== gizmo
     string _gTarget; Vector3 _gPos; Quaternion _gRot = Quaternion.Identity; bool _gWorld, _gTranslateOnly;
     public string GizmoMode = "translate";       // translate | rotate (W / E)
-    string _gHot;                                // hovered / dragged handle: "tx" "ty" "tz" "rx" "ry" "rz"
+    string _gHot;                                // hovered / dragged handle: "tx" "ty" "tz" "rx" "ry" "rz", planes "pxy" "pyz" "pzx"
     bool _gDragging;
     Vector3 _dStartPos, _dAxis, _dPlaneHit; Quaternion _dStartRot; float _dStartAxisT, _dStartAngle;
     bool _dSentStart;
@@ -279,8 +279,24 @@ void main() {
             bool hot = _gHot == "t" + c;
             l.AddRange(SceneBuilder.ArrowItems(at, GAxis(c), sz, SceneBuilder.Hex(hot ? 0xffe040 : baseCol), null, false, sz * 0.02f));
         }
+        // plane handles: a small square between each pair of arrows drags on that plane (coloured like the axis it holds still)
+        foreach (var pl in Planes)
+        {
+            bool hot = _gHot == pl;
+            l.Add(new DrawItem { Mesh = SceneBuilder.Box, Model = PlaneSquare(pl, sz), Color = SceneBuilder.Hex(hot ? 0xffe040 : PlaneColour(pl), hot ? 0.9f : 0.55f), Lit = false });
+        }
         l.Add(new DrawItem { Mesh = SceneBuilder.SmallSphere, Model = Matrix4x4.CreateScale(sz * 0.06f) * at, Color = SceneBuilder.Hex(0xffffff), Lit = false });
         return l;
+    }
+
+    static readonly string[] Planes = { "pxy", "pyz", "pzx" };
+    const float PlaneOff = 0.32f, PlaneHalf = 0.09f;
+    static uint PlaneColour(string pl) => pl == "pyz" ? 0xff3352u : pl == "pzx" ? 0x8bdc00u : 0x2c8fffu;
+    Vector3 PlaneCentre(string pl, float sz) => _gPos + (GAxis(pl[1]) + GAxis(pl[2])) * sz * PlaneOff;
+    Matrix4x4 PlaneSquare(string pl, float sz)
+    {
+        Vector3 a = GAxis(pl[1]) * (sz * PlaneHalf * 2), b = GAxis(pl[2]) * (sz * PlaneHalf * 2), n = Vector3.Cross(GAxis(pl[1]), GAxis(pl[2])) * (sz * 0.004f), c = PlaneCentre(pl, sz);
+        return new Matrix4x4(a.X, a.Y, a.Z, 0, b.X, b.Y, b.Z, 0, n.X, n.Y, n.Z, 0, c.X, c.Y, c.Z, 1);
     }
 
     /// <summary>The gizmo handle under a pixel (screen-space distance), or null.</summary>
@@ -314,7 +330,28 @@ void main() {
                 if (a is Vector2 sa && b is Vector2 sb) { var d = SegDist(mouse, sa, sb) - (GizmoMode == "translate" ? 2 : 0); if (d < bestD) { bestD = d; best = "t" + c; } }
             }
         }
+        // a plane square under the pointer wins
+        foreach (var pl in Planes)
+        {
+            var c = PlaneCentre(pl, sz); Vector3 a = GAxis(pl[1]) * sz * PlaneHalf, b = GAxis(pl[2]) * sz * PlaneHalf;
+            var q = new[] { c - a - b, c + a - b, c + a + b, c - a + b }.Select(x => Camera.Project(x, w, h)).ToArray();
+            if (q.All(x => x != null) && InQuad(mouse, q.Select(x => x.Value).ToArray())) return pl;
+        }
         return best;
+    }
+
+    static bool InQuad(Vector2 p, Vector2[] q)
+    {
+        int sign = 0;
+        for (int i = 0; i < 4; i++)
+        {
+            var a = q[i]; var b = q[(i + 1) % 4];
+            float cr = (b.X - a.X) * (p.Y - a.Y) - (b.Y - a.Y) * (p.X - a.X);
+            int sg = Math.Sign(cr);
+            if (sg == 0) continue;
+            if (sign == 0) sign = sg; else if (sg != sign) return false;
+        }
+        return true;
     }
 
     static double SegDist(Vector2 p, Vector2 a, Vector2 b)
@@ -363,9 +400,11 @@ void main() {
             if (hit != null)
             {
                 _gHot = hit; _gDragging = true; _dSentStart = false;
-                _dStartPos = _gPos; _dStartRot = _gRot; _dAxis = GAxis(hit[1]);
+                _dStartPos = _gPos; _dStartRot = _gRot;
+                _dAxis = hit[0] == 'p' ? Vector3.Normalize(Vector3.Cross(GAxis(hit[1]), GAxis(hit[2]))) : GAxis(hit[1]);
                 var (ro, rd) = Camera.Ray(pt.Position.X, pt.Position.Y, Bounds.Width, Bounds.Height);
                 if (hit[0] == 't') _dStartAxisT = ClosestOnLine(_dStartPos, _dAxis, ro, rd);
+                else if (hit[0] == 'p') _dPlaneHit = RayPlane(ro, rd, _dStartPos, _dAxis) ?? _dStartPos;
                 else { _dPlaneHit = RayPlane(ro, rd, _dStartPos, _dAxis) ?? _dStartPos; _dStartAngle = RingAngle(_dPlaneHit); }
             }
             else _orbiting = true;
@@ -375,8 +414,29 @@ void main() {
         e.Handled = true;
     }
 
+    /// <summary>Drop any drag whose button is no longer down: a release that went elsewhere (a menu or dialog took the
+    /// pointer, the window lost focus) used to leave the view orbiting on plain mouse moves.</summary>
+    void EndStaleDrag(PointerPointProperties pp)
+    {
+        bool left = pp.IsLeftButtonPressed, other = pp.IsRightButtonPressed || pp.IsMiddleButtonPressed;
+        if ((_orbiting && !left) || (_panning && !other)) { _orbiting = _panning = false; }
+        if (_gDragging && !left)
+        {
+            _gDragging = false;
+            if (_dSentStart) GizmoDragged?.Invoke(_gTarget, _gPos, _gRot, false);
+        }
+    }
+
+    protected override void OnPointerCaptureLost(PointerCaptureLostEventArgs e)
+    {
+        base.OnPointerCaptureLost(e);
+        _orbiting = _panning = false;
+        if (_gDragging) { _gDragging = false; if (_dSentStart) GizmoDragged?.Invoke(_gTarget, _gPos, _gRot, false); }
+    }
+
     protected override void OnPointerMoved(PointerEventArgs e)
     {
+        EndStaleDrag(e.GetCurrentPoint(this).Properties);
         var p = e.GetPosition(this);
         var d = p - _last; _last = p;
         if (Math.Abs(p.X - _down.X) + Math.Abs(p.Y - _down.Y) > 4) _moved = true;
@@ -387,6 +447,10 @@ void main() {
             {
                 float t = ClosestOnLine(_dStartPos, _dAxis, ro, rd);
                 _gPos = _dStartPos + _dAxis * (t - _dStartAxisT);
+            }
+            else if (_gHot[0] == 'p')
+            {
+                if (RayPlane(ro, rd, _dStartPos, _dAxis) is Vector3 ph) _gPos = _dStartPos + (ph - _dPlaneHit);
             }
             else if (RayPlane(ro, rd, _dStartPos, _dAxis) is Vector3 hit)
             {
