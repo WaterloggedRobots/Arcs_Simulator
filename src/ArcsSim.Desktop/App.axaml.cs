@@ -9,9 +9,9 @@ public partial class App : Application
     public override void Initialize() => AvaloniaXamlLoader.Load(this);
 
     static Avalonia.Controls.WindowIcon _icon;
-    /// <summary>The app icon (Assets/arcs_sim_icon.png) for every window's title bar / taskbar; the exe's own icon is Assets/app.ico.</summary>
+    /// <summary>The app icon (Assets/arc_sim_icon.png) for every window's title bar / taskbar; the exe's own icon is Assets/app.ico.</summary>
     public static Avalonia.Controls.WindowIcon Icon =>
-        _icon ??= new Avalonia.Controls.WindowIcon(Avalonia.Platform.AssetLoader.Open(new Uri("avares://ArcsSimulator/Assets/arcs_sim_icon.png")));
+        _icon ??= new Avalonia.Controls.WindowIcon(Avalonia.Platform.AssetLoader.Open(new Uri("avares://ArcsSimulator/Assets/arc_sim_icon.png")));
 
     public override void OnFrameworkInitializationCompleted()
     {
