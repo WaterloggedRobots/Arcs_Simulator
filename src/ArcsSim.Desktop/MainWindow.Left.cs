@@ -229,8 +229,8 @@ public sealed partial class MainWindow
         // then scene objects as a tree; a gimbal lists its Sim (and, while reading, Real) Gimbal Cursor
         _objList.Children.Clear(); _dropIds.Clear();
         string part = Str(obj?["gimbal_part"]);
-        AddRow(Row("Aubo Arm", selKind == "bot", _ => Select("sim_bot")), "sim_bot", null);
-        AddRow(Row("↳ Sim Arm Cursor", selKind == "sim", _ => Select("sim"), 1, dot: Br("#3aadc4")), "sim", null);
+        AddRow(Row("Aubo Arm", selKind == "bot", m => Select("sim_bot", Mode(m))), "sim_bot", null);
+        AddRow(Row("↳ Sim Arm Cursor", selKind == "sim", m => Select("sim", Mode(m)), 1, dot: Br("#3aadc4")), "sim", null);
         AddChildren(objs, "sim", 2, selObjs, itemVis, part);
         if (connected)
         {
@@ -276,8 +276,10 @@ public sealed partial class MainWindow
             var id = Str(p["id"]);
             var place = Btn("Place", "tiny sim"); place.Width = 46; ToolTip.SetTip(place, "Place this path on the timeline at the playhead");
             place.Click += async (_, _) => await PlacePath(id);
-            _pathList.Children.Add(Row(Str(p["name"]) ?? id, Str(st["selected_path_id"]) == id,
-                m => { _ = Call("/api/saved_paths", new JsonObject { ["act"] = "select", ["id"] = id }); }, right: place, rightClick: () => PathMenu(p)));
+            var prow = Row(Str(p["name"]) ?? id, Str(st["selected_path_id"]) == id,
+                m => { _ = Call("/api/saved_paths", new JsonObject { ["act"] = "select", ["id"] = id }); }, right: place, rightClick: () => PathMenu(p));
+            AttachPathPreview(prow, id, Str(p["name"]) ?? id);
+            _pathList.Children.Add(prow);
         }
         Stripe(_pathList);
         _pathCount.Text = $"({paths.Count})";

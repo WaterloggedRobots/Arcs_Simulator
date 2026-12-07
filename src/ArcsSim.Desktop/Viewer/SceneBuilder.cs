@@ -197,7 +197,17 @@ public static class SceneBuilder
         }
         // measure line, tracked points
         if (f["measure"] is JsonObject me && me["a"] != null)
-            s.Lines.Add(new LineBatch { Pts = Seg(V3(me["a"]), V3(me["b"])), Color = Hex(0xffd34d) });
+        {
+            // dotted, 16 dashes (waypoints._dotted_points)
+            Vector3 a = V3(me["a"]), b = V3(me["b"]);
+            var pts = new List<float>();
+            for (int k = 0; k < 16; k++)
+            {
+                var p0 = Vector3.Lerp(a, b, k / 16f); var p1 = Vector3.Lerp(a, b, (k + 0.55f) / 16f);
+                pts.AddRange(new[] { p0.X, p0.Y, p0.Z, p1.X, p1.Y, p1.Z });
+            }
+            s.Lines.Add(new LineBatch { Pts = pts.ToArray(), Color = Hex(0xffdc28) });
+        }
         // collider outlines of the owner whose Collider panel was clicked (colliders.py OUTLINE_RGB)
         foreach (var c in (f["colliders"] as JsonArray ?? new()).OfType<JsonObject>())
             s.Lines.Add(new LineBatch { Pts = c["shape"]?.ToString() == "segs" ? (c["pts"] as JsonArray ?? new()).Select(x => (float)N(x)).ToArray() : ColliderWire(c), Color = Hex(0x3cdc5a) });

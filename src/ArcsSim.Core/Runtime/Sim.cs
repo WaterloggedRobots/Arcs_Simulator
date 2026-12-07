@@ -236,8 +236,18 @@ public sealed partial class Sim
     {
         SelKind = null; SelectedIdx = null; SelectedWpIdxs.Clear(); SelectedObjIds.Clear();
         SelectedSample = null; SelectedCtrl = null; SelectedPoseIds.Clear(); SimGizmo = false;
-        ColliderFocus = null;
+        ColliderFocus = null; MeasurePick.Clear();
         Version++;
+    }
+
+    /// <summary>What the measure tool measures between (simulatorview.measure_selected_objects): the items picked
+    /// in order, any kind (sim, bot, obj, wp, pose); Ctrl+click adds one of another kind.</summary>
+    public readonly List<(string kind, string key)> MeasurePick = new();
+
+    public void NoteMeasurePick(string kind, string key, bool add)
+    {
+        if (!add) { MeasurePick.Clear(); MeasurePick.Add((kind, key)); return; }
+        if (!MeasurePick.Remove((kind, key))) MeasurePick.Add((kind, key));
     }
 
     public void SelectWaypoint(int idx, string mode = "replace")
@@ -250,6 +260,7 @@ public sealed partial class Sim
         {
             for (int i = Math.Min(a, idx); i <= Math.Max(a, idx); i++) if (!SelectedWpIdxs.Contains(i)) SelectedWpIdxs.Add(i);
         }
+        if (mode != "range") NoteMeasurePick("wp", idx.ToString(), mode == "add");
         SelKind = "waypoint"; SelectedIdx = idx; SelectedSample = null; SelectedCtrl = null; SimGizmo = false;
         Version++;
     }
@@ -261,20 +272,32 @@ public sealed partial class Sim
         return mode ?? "replace";
     }
 
-    public void SelectSim() { DeselectAll(); SelKind = "sim"; SimGizmo = true; Version++; }
+    public void SelectSim(bool add = false) { var keep = MeasurePick.ToList(); DeselectAll(); if (add) MeasurePick.AddRange(keep); NoteMeasurePick("sim", "", add); SelKind = "sim"; SimGizmo = true; Version++; }
     public void SelectReal() { DeselectAll(); SelKind = "real"; Version++; }
-    public void SelectBot() { DeselectAll(); SelKind = "bot"; Version++; }
+    public void SelectBot(bool add = false) { var keep = MeasurePick.ToList(); DeselectAll(); if (add) MeasurePick.AddRange(keep); NoteMeasurePick("bot", "", add); SelKind = "bot"; Version++; }
+
+    /// <summary>A saved point picked in the list or the 3D view (Ctrl / "add" toggles it).</summary>
+    public void SelectPose(string id, bool add)
+    {
+        if (id == null) { SelectedPoseIds.Clear(); Version++; return; }
+        if (add) { if (!SelectedPoseIds.Remove(id)) SelectedPoseIds.Add(id); }
+        else SelectedPoseIds = new List<string> { id };
+        NoteMeasurePick("pose", id, add);
+        Version++;
+    }
 
     public void SelectObject(string oid, string mode = "replace")
     {
-        if (oid == "sim" || oid == "sim_cursor") { SelectSim(); return; }
+        bool add = ModeFrom(mode) == "add";
+        if (oid == "sim" || oid == "sim_cursor") { SelectSim(add); return; }
         if (oid == "real" || oid == "real_cursor") { SelectReal(); return; }
-        if (oid == "sim_bot") { SelectBot(); return; }
+        if (oid == "sim_bot") { SelectBot(add); return; }
         var baseId = oid?.Split('#')[0];
         if (FindObject(baseId) == null) return;
         mode = ModeFrom(mode);
         if (mode == "replace") { DeselectAll(); SelectedObjIds.Add(baseId); }
         else if (!SelectedObjIds.Remove(baseId)) SelectedObjIds.Add(baseId);
+        NoteMeasurePick("obj", baseId, mode != "replace");
         SelKind = "object"; GimbalPart = oid.Contains('#') ? oid.Split('#')[1] : null;
         Version++;
     }

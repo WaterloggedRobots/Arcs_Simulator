@@ -214,11 +214,7 @@ public static class Routes
         Post(app, "/api/select_sample", b => { if (I(b["seg"]) is int s && I(b["index"]) is int k) S.SelectSample(s, k); return Ok(); });
         Post(app, "/api/select_pose", b =>
         {
-            var id = Str(b["id"]);
-            if (id == null) S.SelectedPoseIds.Clear();
-            else if (Str(b["mode"]) == "add") { if (!S.SelectedPoseIds.Remove(id)) S.SelectedPoseIds.Add(id); }
-            else S.SelectedPoseIds = new List<string> { id };
-            S.Version++;
+            S.SelectPose(Str(b["id"]), Str(b["mode"]) == "add");
             return Ok();
         });
         Post(app, "/api/select_mods", b => { S.SelCtrl = B(b["ctrl"]); S.SelShift = B(b["shift"]); return Ok(); });
@@ -565,8 +561,9 @@ public static class Routes
                     ["waypoints"] = new JsonArray(S.Waypoints.Select((w, i) => (JsonNode)w.ToJson(i, S.Waypoints.Count, null, null)).ToArray()),
                 };
                 S.SavedPaths.Add(rec);
+                S.StartPreview(Str(rec["id"]));   // its video hint (path_preview.record); none when the path isn't baked
             }
-            else if (post && act is "delete" or "remove") S.SavedPaths.RemoveAll(p => Str(p["id"]) == Str(b["id"]));
+            else if (post && act is "delete" or "remove") { if (S.SavedPaths.RemoveAll(p => Str(p["id"]) == Str(b["id"])) > 0) S.DeletePreview(Str(b["id"])); }
             else if (post && act == "rename") { rec = S.SavedPaths.FirstOrDefault(p => Str(p["id"]) == Str(b["id"])); if (rec != null) rec["name"] = Str(b["name"]); }
             else if (post && act == "select") S.SelectedPathId = Str(b["id"]);
             else if (post && act == "unwrap") return new JsonObject { ["ok"] = true, ["n"] = S.UnwrapClip(Str(b["clip_id"])) };
@@ -596,7 +593,11 @@ public static class Routes
             return new JsonObject { ["ok"] = true, ["path"] = rec?.DeepClone(), ["paths"] = Paths(), ["selected"] = S.SelectedPathId };
         });
         app.MapGet("/api/path_preview", (string id, string status) =>
-            status != null ? Json(new JsonObject { ["ok"] = true, ["exists"] = false, ["recording"] = false }) : Results.NotFound());
+        {
+            if (status != null) { lock (S.Lock) return Json(S.PreviewStatus(id)); }
+            var f = Sim.PreviewFile(id);
+            return File.Exists(f) ? Results.File(File.ReadAllBytes(f), "image/gif") : Results.Json(new { ok = false, error = "no preview" }, statusCode: 404);
+        });
 
         // ---------------- files
         Post(app, "/api/file/new", b =>

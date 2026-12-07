@@ -196,7 +196,9 @@ public sealed partial class MainWindow : Window
         _cube.CornerPicked += c => { _view.Camera.SetDirection(c); _view.RequestNextFrameRendering(); };
         stage.Children.Add(_cube);
 
-        _measure = new TextBlock { FontSize = 12, Foreground = Br("#ffd34d"), Margin = new Thickness(10, 8), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top, IsVisible = false };
+        // the page's #measureHud: bottom left of the 3D view, monospace, white
+        _measure = new TextBlock { FontSize = 12, LineHeight = 17, FontFamily = new FontFamily("Consolas, Menlo, DejaVu Sans Mono, monospace"), Foreground = Brushes.White,
+            Margin = new Thickness(12, 10, 12, 28), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Bottom, IsVisible = false, IsHitTestVisible = false };
         stage.Children.Add(_measure);
         _hover.Child = _hoverText;
         _hover.HorizontalAlignment = HorizontalAlignment.Left; _hover.VerticalAlignment = VerticalAlignment.Top;
@@ -273,6 +275,7 @@ public sealed partial class MainWindow : Window
         });
         if (desc != null) _robot = SceneBuilder.LoadRobot(desc, () => Dispatcher.UIThread.Post(() => _sceneDirty = true));
         if (frame != null) { _view.Scene = SceneBuilder.Build(frame, _robot, path => UserMesh(path)); UpdateCameraPoses(frame); }
+        PumpPreviews();
     }
 
     MeshData UserMesh(string path)

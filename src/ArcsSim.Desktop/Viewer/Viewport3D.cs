@@ -183,11 +183,88 @@ void main() {
         _gl.DrawArrays(PrimitiveType.Lines, 0, (uint)(pts.Length / 3));
     }
 
+    // ================================================================== offscreen captures (saved path previews)
+    /// <summary>Scenes rendered offscreen from the world view's camera, read back as RGB (top row first).</summary>
+    public sealed class CaptureJob
+    {
+        public List<RenderScene> Scenes; public int W, H;
+        public List<byte[]> Frames = new();
+        public Action<CaptureJob, string> Done;   // error or null, on the UI thread
+    }
+    readonly Queue<CaptureJob> _captures = new();
+    uint _capFbo, _capColor, _capDepth; int _capW, _capH;
+
+    public void Capture(CaptureJob job) { _captures.Enqueue(job); RequestNextFrameRendering(); }
+
+    unsafe void RunCaptures(int fb)
+    {
+        var job = _captures.Peek();
+        string err = null;
+        try
+        {
+            if (_capFbo == 0 || _capW != job.W || _capH != job.H)
+            {
+                if (_capFbo != 0) { _gl.DeleteFramebuffer(_capFbo); _gl.DeleteRenderbuffer(_capColor); _gl.DeleteRenderbuffer(_capDepth); }
+                _capFbo = _gl.GenFramebuffer(); _capColor = _gl.GenRenderbuffer(); _capDepth = _gl.GenRenderbuffer();
+                _gl.BindRenderbuffer(RenderbufferTarget.Renderbuffer, _capColor);
+                _gl.RenderbufferStorage(RenderbufferTarget.Renderbuffer, InternalFormat.Rgba8, (uint)job.W, (uint)job.H);
+                _gl.BindRenderbuffer(RenderbufferTarget.Renderbuffer, _capDepth);
+                _gl.RenderbufferStorage(RenderbufferTarget.Renderbuffer, InternalFormat.DepthComponent24, (uint)job.W, (uint)job.H);
+                _gl.BindFramebuffer(FramebufferTarget.Framebuffer, _capFbo);
+                _gl.FramebufferRenderbuffer(FramebufferTarget.Framebuffer, FramebufferAttachment.ColorAttachment0, RenderbufferTarget.Renderbuffer, _capColor);
+                _gl.FramebufferRenderbuffer(FramebufferTarget.Framebuffer, FramebufferAttachment.DepthAttachment, RenderbufferTarget.Renderbuffer, _capDepth);
+                _capW = job.W; _capH = job.H;
+            }
+            _gl.BindFramebuffer(FramebufferTarget.Framebuffer, _capFbo);
+            if (_gl.CheckFramebufferStatus(FramebufferTarget.Framebuffer) != GLEnum.FramebufferComplete) throw new InvalidOperationException("no offscreen buffer");
+            var px = new byte[job.W * job.H * 4];
+            // a few frames per paint, so the window stays responsive
+            for (int n = 0; n < 6 && job.Frames.Count < job.Scenes.Count; n++)
+            {
+                float aspect = Camera.Aspect;
+                Camera.Aspect = (float)job.W / job.H;
+                var vp = Camera.View() * Camera.Proj();
+                Camera.Aspect = aspect;
+                RenderAll(job.Scenes[job.Frames.Count], job.W, job.H, vp, Camera.Eye, false, false);
+                _gl.Finish();
+                fixed (byte* p = px) _gl.ReadPixels(0, 0, (uint)job.W, (uint)job.H, PixelFormat.Rgba, PixelType.UnsignedByte, p);
+                var rgb = new byte[job.W * job.H * 3];
+                for (int y = 0; y < job.H; y++)
+                    for (int x = 0; x < job.W; x++)
+                    {
+                        int si = ((job.H - 1 - y) * job.W + x) * 4, di = (y * job.W + x) * 3;
+                        rgb[di] = px[si]; rgb[di + 1] = px[si + 1]; rgb[di + 2] = px[si + 2];
+                    }
+                job.Frames.Add(rgb);
+            }
+        }
+        catch (Exception e) { err = "render failed: " + e.Message; }
+        _gl.BindFramebuffer(FramebufferTarget.Framebuffer, (uint)fb);
+        if (err != null || job.Frames.Count >= job.Scenes.Count)
+        {
+            _captures.Dequeue();
+            var done = job.Done;
+            Avalonia.Threading.Dispatcher.UIThread.Post(() => done?.Invoke(job, err));
+        }
+        RequestNextFrameRendering();
+    }
+
     protected override void OnOpenGlRender(GlInterface gi, int fb)
     {
         if (_gl == null) return;
+        if (_captures.Count > 0) RunCaptures(fb);
         double scale = VisualRoot?.RenderScaling ?? 1;
         int w = Math.Max(1, (int)(Bounds.Width * scale)), h = Math.Max(1, (int)(Bounds.Height * scale));
+        Camera.Aspect = (float)w / h;
+        var vp = Camera.View() * Camera.Proj();
+        var pov = Pov?.Invoke();
+        if (pov is { } pv)
+            vp = Matrix4x4.CreateLookAt(pv.eye, pv.eye + pv.fwd, pv.up) * Matrix4x4.CreatePerspectiveFieldOfView(Math.Clamp(pv.vfov, 5f, 170f) * MathF.PI / 180, (float)w / h, 0.01f, 100f);
+        RenderAll(_scene, w, h, vp, pov is { } pv2 ? pv2.eye : Camera.Eye, Pov != null, Pov == null);
+    }
+
+    void RenderAll(RenderScene s, int w, int h, Matrix4x4 vp, Vector3 eye, bool povMode, bool gizmo)
+    {
         _gl.Viewport(0, 0, (uint)w, (uint)h);
         _gl.ClearColor(0x21 / 255f, 0x22 / 255f, 0x24 / 255f, 1);
         _gl.ClearDepth(1);
@@ -198,11 +275,6 @@ void main() {
         _gl.Enable(EnableCap.Blend);
         _gl.BlendFunc(BlendingFactor.SrcAlpha, BlendingFactor.OneMinusSrcAlpha);
         _gl.UseProgram(_prog);
-        Camera.Aspect = (float)w / h;
-        var vp = Camera.View() * Camera.Proj();
-        var pov = Pov?.Invoke();
-        if (pov is { } pv)
-            vp = Matrix4x4.CreateLookAt(pv.eye, pv.eye + pv.fwd, pv.up) * Matrix4x4.CreatePerspectiveFieldOfView(Math.Clamp(pv.vfov, 5f, 170f) * MathF.PI / 180, (float)w / h, 0.01f, 100f);
         SetMat(_uVp, vp);
 
         // floor, grid, world axes
@@ -212,14 +284,11 @@ void main() {
         DrawLines(SceneBuilder.Seg(new(0, 0, 0.002f), new(0, 0.15f, 0.002f)), SceneBuilder.Hex(0x30e030));
         DrawLines(SceneBuilder.Seg(new(0, 0, 0.002f), new(0, 0, 0.15f)), SceneBuilder.Hex(0x3070ff));
 
-        var s = _scene;
         if (s != null)
         {
-            var hide = Pov != null ? HidePick : null;
-            foreach (var it in s.Opaque) if (!Hidden(it.Pick) && !(Pov != null && it.NoPov)) Draw(it);
+            foreach (var it in s.Opaque) if (!Hidden(it.Pick) && !(povMode && it.NoPov)) Draw(it);
             foreach (var l in s.Lines) if (!Hidden(l.Owner)) DrawLines(l.Pts, l.Color);
             // see-through things last, back to front
-            var eye = pov is { } pv2 ? pv2.eye : Camera.Eye;
             foreach (var it in s.Transparent.OrderByDescending(i => Vector3.DistanceSquared(i.Model.Translation, eye)))
             {
                 if (Hidden(it.Pick)) continue;
@@ -229,7 +298,7 @@ void main() {
             }
         }
         // gizmo on top
-        var gz = Pov == null ? GizmoItems() : new List<DrawItem>();
+        var gz = gizmo ? GizmoItems() : new List<DrawItem>();
         if (gz.Count > 0)
         {
             _gl.Clear((uint)ClearBufferMask.DepthBufferBit);

@@ -140,7 +140,7 @@ public static class Gimbals
     static double[] Target(JsonObject obj) => ClampAngles(Sim.Arr(G(obj)["target"]));
     static void SetTarget(JsonObject obj, double[] a) => G(obj)["target"] = J(ClampAngles(a));
 
-    static IEnumerable<JsonObject> GimbalObjects() => _sim.Objects.Where(o => o["kind"]?.ToString() == "gimbal");
+    static IEnumerable<JsonObject> GimbalObjects() => ((_sim ??= Sim.I)?.Objects ?? new List<JsonObject>()).Where(o => o["kind"]?.ToString() == "gimbal");
     static JsonObject Find(string oid) => GimbalObjects().FirstOrDefault(o => o["id"]?.ToString() == oid);
 
     public static (GimbalModel model, string err) ModelOf(JsonObject obj)

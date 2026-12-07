@@ -154,13 +154,39 @@ public sealed partial class Sim
         };
     }
 
+    /// <summary>Position of a measured item (simulatorview._item_pos).</summary>
+    Vec3? MeasurePos((string kind, string key) it)
+    {
+        switch (it.kind)
+        {
+            case "sim": return SimCursorPos;
+            case "bot": return ArmBase.P;
+            case "obj": return FindObject(it.key) is JsonObject o ? ObjWorld(o).P : null;
+            case "wp": return int.TryParse(it.key, out var i) && i >= 0 && i < Waypoints.Count ? Waypoints[i].Pos : null;
+            case "pose":
+                var rec = ListSimPoses().OfType<JsonObject>().FirstOrDefault(p => p["id"]?.ToString() == it.key);
+                return Arr(rec?["q"]) is double[] q && q.Length >= Kin.Dof ? CursorFromEe(Kin.Fk(q)).P : null;
+        }
+        return null;
+    }
+
+    /// <summary>The measure tool: two items selected (Ctrl+click, any kinds) give their offset and distance;
+    /// it follows them live while they are dragged.</summary>
     JsonNode Measure()
     {
-        var pts = new List<Vec3>();
-        if (SelectedObjIds.Count == 2) pts = SelectedObjIds.Select(id => ObjWorld(FindObject(id)).P).ToList();
+        var items = MeasurePick;
+        List<Vec3> pts;
+        if (items.Count == 2) pts = items.Select(MeasurePos).Where(p => p != null).Select(p => p.Value).ToList();
+        else if (SelectedObjIds.Count == 2) pts = SelectedObjIds.Select(id => ObjWorld(FindObject(id)).P).ToList();
         else if (SelectedWpIdxs.Count == 2) pts = SelectedWpIdxs.Where(i => i < Waypoints.Count).Select(i => Waypoints[i].Pos).ToList();
+        else pts = new();
         if (pts.Count != 2) return null;
-        return new JsonObject { ["dist"] = (pts[1] - pts[0]).Length, ["a"] = pts[0].ToJson(), ["b"] = pts[1].ToJson() };
+        var d = pts[1] - pts[0];
+        return new JsonObject
+        {
+            ["dist"] = d.Length, ["a"] = pts[0].ToJson(), ["b"] = pts[1].ToJson(),
+            ["x"] = Math.Round(d.X, 2), ["y"] = Math.Round(d.Y, 2), ["z"] = Math.Round(d.Z, 2), ["d"] = Math.Round(d.Length, 2),
+        };
     }
 
     JsonArray TrackedPoints()

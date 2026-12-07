@@ -215,8 +215,14 @@ sample dots or Bezier handles
 along the tool's +z); webcam / OpenCV / Sony cameras show their latest frame,
 or their error.
 
-Native window, not yet: saved-path hover
-previews, the measure tool's drag. The rest of the window matches the page.
+The window matches the page. Saved paths: storing a path (Bookmarks > Saved
+Paths +) records its baked motion from the world view's camera into
+`user_files/path_previews/<id>.gif` (160 x 100; none when the path isn't
+baked), shown while the pointer rests on the path's row; deleting the path
+deletes it. Measure: select two items with Ctrl+click (any kinds: Sim Arm
+Cursor, Aubo Arm, objects, waypoints, saved points) and the view's bottom left
+shows their x / y / z offset and distance over a dotted yellow line,
+following them while either is dragged.
 
 Preferences (Edit > Preferences) has the page's eight tabs: Robot Settings,
 Simulator, Path Bake, Controller, Timeline, Real Time Motion, Language and

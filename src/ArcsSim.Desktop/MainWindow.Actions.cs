@@ -142,7 +142,11 @@ public sealed partial class MainWindow
             _tl.RealOk = B(real["connected"]);
             _tl.ShowSamples = !st.ContainsKey("show_tl_samples") || B(st["show_tl_samples"]);
             _tl.InvalidateVisual(); SyncTlScroll();
-            if (st["measure"] is JsonObject me) { _measure.IsVisible = true; _measure.Text = $"Distance {D(me["dist"]) * 1000:0.0} mm"; }
+            if (st["measure"] is JsonObject me)
+            {
+                _measure.IsVisible = true;
+                _measure.Text = $"x: {D(me["x"]):0.00} m\ny: {D(me["y"]):0.00} m\nz: {D(me["z"]):0.00} m\nd: {D(me["d"]):0.00} m";
+            }
             else _measure.IsVisible = false;
         }
         finally { _syncing = false; }

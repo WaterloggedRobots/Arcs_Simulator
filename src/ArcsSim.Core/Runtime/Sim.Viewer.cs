@@ -208,10 +208,10 @@ public sealed partial class Sim
                 case "ctrl": SelectControl(int.Parse(parts[1]), parts[2]); break;
                 case "sample": SelectSample(int.Parse(parts[1]), int.Parse(parts[2])); break;
                 case "obj": SelectObject(parts[1], mode); break;
-                case "sim": SelectSim(); break;
+                case "sim": SelectSim(ModeFrom(mode) == "add"); break;
                 case "real": SelectReal(); break;
-                case "bot": SelectBot(); break;
-                case "pose": SelectedPoseIds = new List<string> { parts[1] }; Version++; break;
+                case "bot": SelectBot(ModeFrom(mode) == "add"); break;
+                case "pose": SelectPose(parts[1], ModeFrom(mode) == "add"); break;
                 case "akey": case "actrl":
                 {
                     // an Animate key or handle: the object stays selected, the gizmo moves to the key / handle
