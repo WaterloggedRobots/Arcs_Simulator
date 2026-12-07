@@ -31,6 +31,20 @@ public sealed partial class Sim
 
     public Pose ObjWorld(JsonObject o) => new(V(o["pos"]), Q(o["wxyz"]));
 
+    /// <summary>Children (any depth) of an object follow it now (a gimbal's target changed: its Camera turns with it).</summary>
+    public void PropagateFrom(string id) => Propagate(id);
+
+    /// <summary>A new gimbal's Camera, on its Sim gimbal at the camera frame (a Camera object looks along its -z with +y
+    /// up; the gimbal's camera frame along +z with y down: 180° about x).</summary>
+    public void AddGimbalCamera(JsonObject g)
+    {
+        var cam = AddObject("camera", null, (g["name"]?.ToString() ?? "Gimbal") + " camera");
+        if (cam == null) return;
+        cam["parent_id"] = g["id"] + "#sim"; cam["space"] = "local";
+        cam["local_pos"] = new JsonArray(0.0, 0.0, 0.0); cam["local_wxyz"] = new JsonArray(0.0, 1.0, 0.0, 0.0);
+        SetWorldFromLocal(cam);
+    }
+
     /// <summary>World pose of an object's parent: another object, or the Sim Arm Cursor ("sim").</summary>
     public Pose? ParentWorld(string pid)
     {
@@ -39,6 +53,7 @@ public sealed partial class Sim
         if (pid == "real" || pid.StartsWith("real_cursor")) return RealEe is Pose re ? CursorFromEe(re) : new Pose(SimCursorPos, SimCursorWxyz);
         if (pid == "sim_bot") return ArmBase;
         var p = FindObject(pid.Split('#')[0]);
+        if (p != null && p["kind"]?.ToString() == "gimbal" && pid.Contains('#')) return Gimbals.TwinCameraWorld(p, pid.Split('#')[1]);   // a gimbal's Sim / Real camera frame
         return p == null ? null : ObjWorld(p);
     }
 
@@ -106,7 +121,7 @@ public sealed partial class Sim
         Objects.Add(o);
         if (cam) o["camera"] = DefaultCamera();
         SelectObject(oid);
-        if (kind == "gimbal") Gimbals.Ensure(this, o);
+        if (kind == "gimbal") { Gimbals.Ensure(this, o); Gimbals.AddGimbalCamera(this, o); SelectObject(oid); }
         Log.Info($"added object {kind} {oid}");
         return o;
     }
@@ -190,6 +205,7 @@ public sealed partial class Sim
             DropCamera(id);
             Gimbals.Drop(id);
         }
+        Gimbals.SyncTracks(this);
         DeselectAll();
     }
 

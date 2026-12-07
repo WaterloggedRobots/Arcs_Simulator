@@ -216,7 +216,7 @@ void main() {
         if (s != null)
         {
             var hide = Pov != null ? HidePick : null;
-            foreach (var it in s.Opaque) if (!Hidden(it.Pick)) Draw(it);
+            foreach (var it in s.Opaque) if (!Hidden(it.Pick) && !(Pov != null && it.NoPov)) Draw(it);
             foreach (var l in s.Lines) if (!Hidden(l.Owner)) DrawLines(l.Pts, l.Color);
             // see-through things last, back to front
             var eye = pov is { } pv2 ? pv2.eye : Camera.Eye;
@@ -239,7 +239,7 @@ void main() {
     }
 
     // ================================================================== gizmo
-    string _gTarget; Vector3 _gPos; Quaternion _gRot = Quaternion.Identity; bool _gWorld, _gTranslateOnly;
+    string _gTarget; Vector3 _gPos; Quaternion _gRot = Quaternion.Identity; bool _gWorld, _gTranslateOnly, _gRotateOnly;
     public string GizmoMode = "translate";       // translate | rotate (W / E)
     string _gHot;                                // hovered / dragged handle: "tx" "ty" "tz" "rx" "ry" "rz", planes "pxy" "pyz" "pzx"
     bool _gDragging;
@@ -257,6 +257,7 @@ void main() {
         Matrix4x4.Decompose(m, out _, out _gRot, out _gPos);
         _gWorld = g["space"]?.ToString() == "world";
         _gTranslateOnly = g["translate_only"] is JsonNode tn && (bool)tn;
+        _gRotateOnly = g["rotate_only"] is JsonNode rn && (bool)rn;
     }
 
     // Arrows and rings together, like the viser gizmo (W / E only pick which wins where they overlap)
@@ -282,10 +283,10 @@ void main() {
                 l.Add(new DrawItem { Mesh = _torus, Model = m, Color = SceneBuilder.Hex(hotR ? 0xffe040 : baseCol), Lit = false });
             }
             bool hot = _gHot == "t" + c;
-            l.AddRange(SceneBuilder.ArrowItems(at, GAxis(c), sz, SceneBuilder.Hex(hot ? 0xffe040 : baseCol), null, false, sz * 0.02f));
+            if (!_gRotateOnly) l.AddRange(SceneBuilder.ArrowItems(at, GAxis(c), sz, SceneBuilder.Hex(hot ? 0xffe040 : baseCol), null, false, sz * 0.02f));
         }
         // plane handles: a small square between each pair of arrows drags on that plane (coloured like the axis it holds still)
-        foreach (var pl in Planes)
+        foreach (var pl in _gRotateOnly ? Array.Empty<string>() : Planes)
         {
             bool hot = _gHot == pl;
             l.Add(new DrawItem { Mesh = SceneBuilder.Box, Model = PlaneSquare(pl, sz), Color = SceneBuilder.Hex(hot ? 0xffe040 : PlaneColour(pl), hot ? 0.9f : 0.55f), Lit = false });
@@ -330,13 +331,14 @@ void main() {
                     prev = sp;
                 }
             }
+            if (!_gRotateOnly)
             {
                 var a = Camera.Project(_gPos + ax * sz * 0.15f, w, h); var b = Camera.Project(_gPos + ax * sz, w, h);
                 if (a is Vector2 sa && b is Vector2 sb) { var d = SegDist(mouse, sa, sb) - (GizmoMode == "translate" ? 2 : 0); if (d < bestD) { bestD = d; best = "t" + c; } }
             }
         }
         // a plane square under the pointer wins
-        foreach (var pl in Planes)
+        foreach (var pl in _gRotateOnly ? Array.Empty<string>() : Planes)
         {
             var c = PlaneCentre(pl, sz); Vector3 a = GAxis(pl[1]) * sz * PlaneHalf, b = GAxis(pl[2]) * sz * PlaneHalf;
             var q = new[] { c - a - b, c + a - b, c + a + b, c - a + b }.Select(x => Camera.Project(x, w, h)).ToArray();

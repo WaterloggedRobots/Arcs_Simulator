@@ -460,6 +460,7 @@ public sealed partial class Sim
         ArmBase = new Pose(Vec3.From(Arr(ab?["pos"])), Quat.From(Arr(ab?["wxyz"]))); Kin.Base = ArmBase;
         if (s["sim_track"] is JsonObject st) SimTrack = (JsonObject)st.DeepClone();
         BotCollider = s["bot_collider"]?.DeepClone() as JsonObject;
+        Gimbals.AfterRestore(this);
         DeselectAll();
         InvalidateFrom(0);
         Version++;

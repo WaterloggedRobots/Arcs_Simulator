@@ -109,6 +109,9 @@ public sealed partial class Sim
         _objSeq = Objects.Select(o => int.TryParse(o["id"]?.ToString()?.TrimStart('o'), out var n) ? n : 0).DefaultIfEmpty(0).Max();
         foreach (var o in Objects.Where(o => o["kind"]?.ToString() == "gimbal")) { o["gimbal"] = Gimbals.CleanGimbal(o["gimbal"]); Gimbals.Ensure(this, o); }
         Tracks = (doc["tracks"] as JsonArray)?.DeepClone() as JsonArray ?? new JsonArray();
+        foreach (var o in Objects.Where(o => o["kind"]?.ToString() == "gimbal" && o["collider"] == null && (o["gimbal"] as JsonObject)?["collider"] is JsonObject))
+            o["collider"] = (doc["objects"] as JsonArray).OfType<JsonObject>().First(x => x["id"]?.ToString() == o["id"]?.ToString())["gimbal"]?["collider"]?.DeepClone();   // Python keeps the Sim gimbal's collider in gimbal.collider
+        Gimbals.AfterRestore(this);
         SimPoses = ((doc["sim_poses"] as JsonArray) ?? new JsonArray()).OfType<JsonObject>().Where(p => !(p["builtin"] is JsonNode b && (bool)b)).Select(p => (JsonObject)p.DeepClone()).ToList();
         SavedPaths = ((doc["saved_paths"] as JsonArray) ?? new JsonArray()).OfType<JsonObject>().Select(p => (JsonObject)p.DeepClone()).ToList();
         SimCamera = doc["sim_camera"]?.DeepClone() as JsonObject;
@@ -200,7 +203,7 @@ public sealed partial class Sim
             ["title"] = d["title"]?.ToString() ?? "autosave", ["last_autosave_ts"] = auto, ["last_save_ts"] = man };
     }
 
-    /// <summary>Export: the timed joint path plus points (file_manage.write_export_json, without gimbals).</summary>
+    /// <summary>Export: the timed joint path plus points (file_manage.write_export_json), with each gimbal's frames and its pose every 0.1 s.</summary>
     public JsonObject Export(string title)
     {
         var ts = ExecSamples();
@@ -211,7 +214,7 @@ public sealed partial class Sim
                 ["pose"] = new JsonArray(AuboPose(EeFromCursor(pos, wxyz)).Select(v => (JsonNode)v).ToArray()) });
             prev = t;
         }
-        var doc = new JsonObject { ["format"] = "arcs_export", ["title"] = title ?? Session["title"]?.DeepClone(), ["robot_type"] = ModelId, ["points"] = pts, ["gimbals"] = new JsonObject() };
+        var doc = new JsonObject { ["format"] = "arcs_export", ["title"] = title ?? Session["title"]?.DeepClone(), ["robot_type"] = ModelId, ["points"] = pts, ["gimbals"] = Gimbals.ExportTracks() };
         var path = System.IO.Path.Combine(AppPaths.EnsureDir(AppPaths.ExportsDir), SafeName(title ?? Session["title"]?.ToString() ?? "export") + ".json");
         File.WriteAllText(path, doc.ToJsonString(Indented));
         return new JsonObject { ["ok"] = true, ["path"] = path, ["count"] = pts.Count, ["doc"] = doc, ["title"] = doc["title"]?.DeepClone() };

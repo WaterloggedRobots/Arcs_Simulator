@@ -22,6 +22,7 @@ public sealed class TimelineControl : Control
     public double ScrollX;                 // seconds at the left edge of the lanes
     public bool Snap = true;
     public double Grid = 0.01;
+    public double SnapPlayhead() => Snap && Grid > 0 ? Math.Round(Playhead / Grid) * Grid : Playhead;
 
     public JsonArray Keyframes = new(), Samples = new(), Spans = new();
     public HashSet<int> SelectedKeys = new();
@@ -51,7 +52,7 @@ public sealed class TimelineControl : Control
     static readonly Dictionary<string, Color> KfColor = new()
     {
         ["unbaked"] = C("#f2f2f2"), ["empty"] = C("#f2f2f2"), ["pending"] = C("#f2f2f2"), ["fail"] = C("#e25b5b"), ["out"] = C("#ff3b3b"),
-        ["uncalc"] = C("#8d8e96"), ["baked"] = C("#8d8e96"), ["too_fast"] = C("#f08a3a"), ["ok"] = C("#6ee08a"), ["fk"] = C("#4aa3ff"), ["force_fk"] = C("#4aa3ff"),
+        ["uncalc"] = C("#8d8e96"), ["baked"] = C("#8d8e96"), ["too_fast"] = C("#f08a3a"), ["ok"] = C("#6ee08a"), ["fk"] = C("#4aa3ff"), ["force_fk"] = C("#4aa3ff"), ["gimbal"] = C("#2ec4b6"),
     };
     static Color C(string s) => Color.Parse(s);
     static readonly Typeface Tf = new("Inter, Segoe UI", FontStyle.Normal, FontWeight.Normal);
@@ -69,6 +70,9 @@ public sealed class TimelineControl : Control
     double ArmCy => RowY(0) + TrackH / 2;
     Rect RealPlus => new(NamesW - 56, RowY(0) + 6, 16, 16);
     Rect SimPlus => new(NamesW - 34, RowY(0) + 6, 16, 16);
+    Rect RowPlus(int r, string which) => new(NamesW - (which == "real" ? 56 : 34), RowY(r + 1) + 6, 16, 16);
+    bool IsGimbalRow(int r) => r >= 0 && r < Rows.Count && Rows[r]["kind"]?.ToString() == "gimbal";
+    public event Action<string, string> RowPlusClicked;   // oid, "sim" / "real"
 
     public double MarkStep => TickStep();
     double TickStep() { var s = 10 / Pps; foreach (var c in new[] { 0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1, 2, 5, 10, 30, 60 }) if (c >= s) return c; return 60; }
@@ -223,7 +227,8 @@ public sealed class TimelineControl : Control
                     var geo = new StreamGeometry();
                     using (var g = geo.Open()) { g.BeginFigure(new Point(x, ry - 10), true); g.LineTo(new Point(x + 9, ry)); g.LineTo(new Point(x, ry + 10)); g.LineTo(new Point(x - 9, ry)); g.EndFigure(true); }
                     bool sel = SelRowOid == oid && SelRowKeys.Contains(idx);
-                    ctx.DrawGeometry(new SolidColorBrush(col), sel ? new Pen(new SolidColorBrush(C("#ffd84a")), 3) : null, geo);
+                    bool live = kf["live"] is JsonNode lv && lv.GetValueKind() == System.Text.Json.JsonValueKind.True;   // a "real pose at run" gimbal frame: hollow
+                    ctx.DrawGeometry(live ? new SolidColorBrush(C("#1d1e23")) : new SolidColorBrush(col), sel ? new Pen(new SolidColorBrush(C("#ffd84a")), 3) : live ? new Pen(new SolidColorBrush(col), 2) : null, geo);
                 }
             }
             // playhead
@@ -245,8 +250,12 @@ public sealed class TimelineControl : Control
             double y = RowY(r + 1);
             ctx.FillRectangle(new SolidColorBrush(C(r % 2 == 0 ? "#1d1e23" : "#202127")), new Rect(0, y, NamesW, TrackH));
             ctx.DrawLine(new Pen(Brushes.Black, 1), new Point(0, y + TrackH + 0.5), new Point(NamesW, y + TrackH + 0.5));
-            var rn = new FormattedText("◆ " + (Rows[r]["name"]?.ToString() ?? ""), CultureInfo.InvariantCulture, FlowDirection.LeftToRight, Tf, 11, new SolidColorBrush(C("#b9a3e8")));
-            using (ctx.PushClip(new Rect(0, y, NamesW - 8, TrackH))) ctx.DrawText(rn, new Point(10, y + TrackH / 2 - rn.Height / 2));
+            bool gim = IsGimbalRow(r);
+            var rn = new FormattedText((gim ? "◇ " : "◆ ") + (Rows[r]["name"]?.ToString() ?? ""), CultureInfo.InvariantCulture, FlowDirection.LeftToRight, Tf, 11, new SolidColorBrush(C(gim ? "#5fd6cb" : "#b9a3e8")));
+            using (ctx.PushClip(new Rect(0, y, NamesW - (gim ? 62 : 40), TrackH))) ctx.DrawText(rn, new Point(10, y + TrackH / 2 - rn.Height / 2));
+            bool rok = Rows[r]["real_ok"] is JsonNode ro && ro.GetValueKind() == System.Text.Json.JsonValueKind.True;
+            if (gim) PlusButton(ctx, RowPlus(r, "real"), C(rok && !Locked ? "#e39a3c" : "#5a4a36"));
+            PlusButton(ctx, RowPlus(r, "sim"), C(!Locked ? "#3d6ebd" : "#33405a"));
         }
         PlusButton(ctx, RealPlus, C(RealOk && !Locked ? "#e39a3c" : "#5a4a36"));
         PlusButton(ctx, SimPlus, C(!Locked ? "#3d6ebd" : "#33405a"));
@@ -389,6 +398,12 @@ public sealed class TimelineControl : Control
         {
             if (RealPlus.Inflate(3).Contains(p) && RealOk && !Locked) AddWaypoint?.Invoke("real");
             else if (SimPlus.Inflate(3).Contains(p) && !Locked) AddWaypoint?.Invoke("sim");
+            else if (!Locked)
+                for (int r = 0; r < Rows.Count; r++)
+                {
+                    if (IsGimbalRow(r) && RowPlus(r, "real").Inflate(3).Contains(p)) RowPlusClicked?.Invoke(Rows[r]["oid"]?.ToString(), "real");
+                    else if (RowPlus(r, "sim").Inflate(3).Contains(p)) RowPlusClicked?.Invoke(Rows[r]["oid"]?.ToString(), "sim");
+                }
             return;
         }
         if (RowAt(p) is int row && row >= 0)
@@ -398,7 +413,7 @@ public sealed class TimelineControl : Control
             if (pt.Properties.IsRightButtonPressed)
             {
                 if (rk is int rki && !(SelRowOid == oid && SelRowKeys.Contains(rki))) { SelRowOid = oid; SelRowKeys = new() { rki }; RowKeySelected?.Invoke(oid, rki, "replace"); }
-                ShowRowMenu(oid, XToTime(p.X), rk != null || (SelRowOid == oid && SelRowKeys.Count > 0));
+                ShowRowMenu(oid, XToTime(p.X), rk != null || (SelRowOid == oid && SelRowKeys.Count > 0), IsGimbalRow(row));
                 return;
             }
             if (rk is int ki2)
@@ -572,15 +587,26 @@ public sealed class TimelineControl : Control
         else if (x < LanesX) ScrollX = Math.Max(0, Playhead - LanesW * 0.1 / Pps);
     }
 
-    void ShowRowMenu(string oid, double t, bool hasSel)
+    void ShowRowMenu(string oid, double t, bool hasSel, bool gimbal = false)
     {
         var menu = new ContextMenu();
         MenuItem Item(string text, string act, bool on) { var m = new MenuItem { Header = text, IsEnabled = on && !Locked }; m.Click += (_, _) => RowAction?.Invoke(oid, act, t); return m; }
-        menu.Items.Add(Item("Insert key at playhead", "insert", true));
+        if (gimbal)
+        {
+            menu.Items.Add(Item("Edit…", "edit", SelRowOid == oid && SelRowKeys.Count == 1));
+            menu.Items.Add(new Separator());
+        }
+        else menu.Items.Add(Item("Insert key at playhead", "insert", true));
         menu.Items.Add(Item("Copy", "copy", hasSel));
         menu.Items.Add(Item("Cut", "cut", hasSel));
         menu.Items.Add(Item("Paste", "paste", true));
         menu.Items.Add(Item("Delete", "delete", hasSel));
+        if (gimbal)
+        {
+            var live = Item("Insert real-pose frame", "insert_live", true);
+            ToolTip.SetTip(live, "A frame that takes the real gimbal's pose when the run starts (Simulate: camera along +x)");
+            menu.Items.Add(live);
+        }
         menu.PlacementTarget = this; menu.Placement = PlacementMode.Pointer;
         menu.Open(this);
     }

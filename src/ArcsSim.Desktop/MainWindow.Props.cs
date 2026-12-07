@@ -101,9 +101,11 @@ public sealed partial class MainWindow
             _propsBody.Children.Clear();
             if (kind is "sim" or "waypoint" or "sample" or "real") BuildArmProps(obj, kind);
             else if (kind is "bot") BuildPoseProps(obj, false, true);
+            else if (kind == "gimbal" && Str(obj["gimbal_part"]) is string gpart && obj["gimbal"] is JsonObject gp) { BuildGimbalPart(gp, Str(obj["id"]), gpart); AddComponents(obj, kind); }
             else if (kind != null) BuildPoseProps(obj, true, false);
         }
         FillProps(obj, kind);
+        if (kind == "gimbal" && obj["gimbal"] is JsonObject gst) FillGimbal(gst, Str(obj["gimbal_part"]));
     }
 
     void BuildArmProps(JsonObject obj, string kind)
@@ -203,21 +205,127 @@ public sealed partial class MainWindow
             _propsBody.Children.Add(new TextBlock { Text = err, FontSize = 11, Foreground = Br("#e05555"), Margin = new Thickness(10, 4), TextWrapping = TextWrapping.Wrap });
     }
 
+    // ------------------------------------------------------------ gimbal (gimbal.py panels)
+    bool _gimWorld;
+    readonly string[] _gimDirs = { "short", "short", "short" };
+
+    async Task<JsonObject> GimbalPost(string oid, JsonObject b)
+    {
+        b["id"] = oid;
+        var r = await Call("/api/gimbal", b);
+        if (!B(r["ok"]) && Str(r["error"]) is string e) _statusLine.Text = e;
+        _sceneDirty = true; await PollStatus();
+        return r;
+    }
+
+    TextBlock GLabel(string key, IBrush fg = null)
+    {
+        var t = new TextBlock { FontSize = 12, Foreground = fg ?? TextB, Margin = new Thickness(10, 4), TextWrapping = TextWrapping.Wrap };
+        _labels[key] = t; return t;
+    }
+
+    /// <summary>The mount (the Gimbal object itself): drive, model file, recalibrate, connection.</summary>
     void AddGimbalSection(JsonObject gim, string oid)
     {
-        _propsBody.Children.Add(new Border { Height = 1, Background = Br("#2a2b31"), Margin = new Thickness(10, 14, 10, 0) });
-        _propsBody.Children.Add(Sec("Gimbal"));
-        var read = Arr(gim["read"]);
-        _propsBody.Children.Add(new TextBlock
+        var cfg = gim["cfg"] as JsonObject ?? new JsonObject();
+        Divider();
+        _propsBody.Children.Add(Sec("Gimbal", Switch("Off", "Drive", B(cfg["drive"]), on => _ = GimbalPost(oid, new JsonObject { ["cfg"] = new JsonObject { ["drive"] = on } }))));
+        _propsBody.Children.Add(GLabel("gstate"));
+        var models = (gim["models"] as JsonArray ?? new JsonArray()).Select(n => Str(n)).ToList();
+        var cur = Str((gim["model"] as JsonObject)?["file"]) ?? "dji_rs4.json";
+        if (!models.Contains(cur)) models.Insert(0, cur);
+        var model = new ComboBox { ItemsSource = models, SelectedItem = cur, HorizontalAlignment = HorizontalAlignment.Stretch };
+        ToolTip.SetTip(model, "Gimbal model file (user_files/gimbal_models): joint axes, offsets and shape");
+        model.SelectionChanged += (_, _) => { if (!_syncing && model.SelectedItem is string f && f != cur) _ = GimbalPost(oid, new JsonObject { ["cfg"] = new JsonObject { ["model"] = f } }); };
+        _propsBody.Children.Add(Labelled("Model", model));
+        if (Str((gim["model"] as JsonObject)?["error"]) is { Length: > 0 } merr) _propsBody.Children.Add(Note(merr, "#e05555"));
+        var cal = Btn("Recalibrate (home pose)", "act outline"); cal.Height = 30; cal.Margin = new Thickness(10, 6); cal.HorizontalAlignment = HorizontalAlignment.Stretch;
+        ToolTip.SetTip(cal, "Put the gimbal in its home pose (handle vertical, hand end up, camera looking at the front, +x, level, no roll), then press: the joint readings there become the model's zero pose (written to the model file; copies kept).");
+        cal.Click += async (_, _) => await GimbalPost(oid, new JsonObject { ["action"] = "calibrate" });
+        _propsBody.Children.Add(cal);
+        _propsBody.Children.Add(GLabel("gcalib", MutedB));
+        _propsBody.Children.Add(Sec("Connection"));
+        void Cfg(string key, JsonNode v) => _ = GimbalPost(oid, new JsonObject { ["cfg"] = new JsonObject { [key] = v } });
+        var script = Field("gscript", true, () => Cfg("script", _fields["gscript"].Text.Trim()));
+        script.Watermark = "rs4_can.py (bundled)";
+        _propsBody.Children.Add(Labelled("Script", script)); SetFieldNow(script, Str(cfg["script"]) ?? "");
+        var iface = Field("giface", true, () => Cfg("interface", _fields["giface"].Text.Trim()));
+        _propsBody.Children.Add(Labelled("Interface", iface)); SetFieldNow(iface, Str(cfg["interface"]) ?? "canalystii");
+        var ch = Field("gchan", true, () => Cfg("channel", (int)(Parse(_fields["gchan"].Text) ?? 0)));
+        _propsBody.Children.Add(Labelled("Channel", ch)); SetFieldNow(ch, Str(cfg["channel"]) ?? "0");
+        var br = Field("gbit", true, () => Cfg("bitrate", (int)(Parse(_fields["gbit"].Text) ?? 1000000)));
+        _propsBody.Children.Add(Labelled("Bitrate", br)); SetFieldNow(br, Str(cfg["bitrate"]) ?? "1000000");
+        var mv = Field("gmoves", true, () => Cfg("move_s", Parse(_fields["gmoves"].Text) ?? 2.0));
+        ToolTip.SetTip(mv, "Time for Move real to sim and for the move to the initial pose before a run");
+        _propsBody.Children.Add(Labelled("Move time (s)", mv)); SetFieldNow(mv, F2(D(cfg["move_s"])));
+    }
+
+    /// <summary>The Sim Gimbal Cursor (target, move, copy) or the Real Gimbal Cursor (angles read).</summary>
+    void BuildGimbalPart(JsonObject gim, string oid, string part)
+    {
+        var names = (gim["joint_names"] as JsonArray)?.Select(n => Str(n)).ToArray() ?? new[] { "J1", "J2", "J3" };
+        if (part == "real")
         {
-            Text = read != null ? $"Reading  J1 {read[0]:0.0}°  J2 {read[1]:0.0}°  J3 {read[2]:0.0}°" : (Str(gim["error"]) ?? "Not reading"),
-            FontSize = 12, Foreground = read != null ? TextB : MutedB, Margin = new Thickness(10, 4), TextWrapping = TextWrapping.Wrap,
-        });
-        var move = Btn("Move real to sim", "act real"); move.Height = 30; move.Margin = new Thickness(10, 6);
-        move.Click += async (_, _) => await Call("/api/gimbal", new JsonObject { ["id"] = oid, ["action"] = "move" });
-        var use = Btn("Use reading", "act outline"); use.Height = 30; use.Margin = new Thickness(10, 0);
-        use.Click += async (_, _) => await Call("/api/gimbal", new JsonObject { ["id"] = oid, ["action"] = "use_read" });
-        _propsBody.Children.Add(move); _propsBody.Children.Add(use);
+            _propsBody.Children.Add(Sec("Real Gimbal Cursor"));
+            _propsBody.Children.Add(GLabel("greal"));
+            _propsBody.Children.Add(GLabel("grealw", MutedB));
+            var use = Btn("Use as target", "act outline"); use.Height = 30; use.Margin = new Thickness(10, 6); use.HorizontalAlignment = HorizontalAlignment.Stretch;
+            ToolTip.SetTip(use, "Copy these angles into the Sim gimbal's target");
+            use.Click += async (_, _) => await GimbalPost(oid, new JsonObject { ["action"] = "use_read" });
+            _propsBody.Children.Add(use);
+            return;
+        }
+        _propsBody.Children.Add(Sec("Sim Gimbal Cursor"));
+        _propsBody.Children.Add(Sec("Target (°)", Switch("Joints", "World", _gimWorld, on => { _gimWorld = on; _propKey = null; RenderProps(_status["object"] as JsonObject); })));
+        void Commit()
+        {
+            var v = Read("g0", "g1", "g2");
+            _ = GimbalPost(oid, _gimWorld ? new JsonObject { ["world_target"] = new JsonArray(v[0], v[1], v[2]) } : new JsonObject { ["target"] = new JsonArray(v[0], v[1], v[2]) });
+        }
+        _propsBody.Children.Add(Triple(_gimWorld ? new[] { "yaw", "pit", "roll" } : names, new[] { "g0", "g1", "g2" }, true, Commit));
+        _propsBody.Children.Add(GLabel("gik", MutedB));
+        var move = Btn("Move real to sim", "act real"); move.Height = 30; move.Margin = new Thickness(10, 6); move.HorizontalAlignment = HorizontalAlignment.Stretch;
+        _labels["gmovebtn"] = new TextBlock(); move.Tag = "gmove";
+        move.Click += async (_, _) => await GimbalPost(oid, new JsonObject { ["action"] = "move", ["direction"] = new JsonArray(_gimDirs.Select(d => (JsonNode)d).ToArray()) });
+        _propsBody.Children.Add(move);
+        var dirs = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, Margin = new Thickness(10, 0, 10, 4) };
+        ToolTip.SetTip(dirs, "Which way each joint turns to the Sim gimbal's angles: Shortest, or CW / CCW round (any amount), each seen as the model says for that joint.");
+        for (int i = 0; i < 3; i++)
+        {
+            int k = i;
+            var cb = new ComboBox { ItemsSource = new[] { "Shortest", "CW", "CCW" }, SelectedIndex = Array.IndexOf(new[] { "short", "cw", "ccw" }, _gimDirs[i]), Width = 92, FontSize = 11 };
+            cb.SelectionChanged += (_, _) => _gimDirs[k] = new[] { "short", "cw", "ccw" }[Math.Max(0, cb.SelectedIndex)];
+            dirs.Children.Add(T(names[i], 11, MutedB)); dirs.Children.Add(cb);
+        }
+        _propsBody.Children.Add(dirs);
+        _propsBody.Children.Add(GLabel("gvs", MutedB));
+        var use2 = Btn("Copy real pose to sim", "act outline"); use2.Height = 30; use2.Margin = new Thickness(10, 6); use2.HorizontalAlignment = HorizontalAlignment.Stretch;
+        use2.Click += async (_, _) => await GimbalPost(oid, new JsonObject { ["action"] = "use_read" });
+        _propsBody.Children.Add(use2);
+        _propsBody.Children.Add(GLabel("gerr", Br("#e05555")));
+    }
+
+    void FillGimbal(JsonObject g, string part)
+    {
+        var inv = CultureInfo.InvariantCulture;
+        var names = (g["joint_names"] as JsonArray)?.Select(n => Str(n)).ToArray() ?? new[] { "J1", "J2", "J3" };
+        var read = Arr(g["read"]); var tgt = Arr(g["target"]) ?? new double[3];
+        string Angles(double[] a) => string.Join("   ", a.Select((v, i) => $"{names[i]} {v.ToString("0.0", inv)}°"));
+        void L(string k, string text) { if (_labels.TryGetValue(k, out var t)) { t.Text = text; t.IsVisible = text.Length > 0; } }
+        string cmd = Str(g["cmd_err"]) ?? "";
+        L("gstate", (read != null ? "Reading  " + Angles(read) : Str(g["read_err"]) ?? "Not reading")
+            + (B(g["joint_drive"]) ? $"\nHandle {D(g["tilt"]):0}° from upright: J1 / J3 driven as joints, J2 held." : "") + (cmd.Length > 0 ? "\n" + cmd : ""));
+        L("gcalib", Str((g["calib"] as JsonObject)?["text"]) ?? "");
+        L("greal", read != null ? Angles(read) : Str(g["read_err"]) ?? "Not reading");
+        L("grealw", Arr(g["world_real"]) is double[] wr ? $"World: yaw {wr[0]:0.0}°, pitch {wr[1]:0.0}°, roll {wr[2]:0.0}°" : "");
+        var w = Arr(g["world"]) ?? new double[3];
+        var vals = _gimWorld ? w : tgt;
+        for (int i = 0; i < 3; i++) SetField("g" + i, vals[i].ToString("0.0#", inv));
+        bool aiming = B((g["look"] as JsonObject)?["added"]) && B((g["look"] as JsonObject)?["on"]);
+        L("gik", aiming ? "Look At is aiming the gimbal." + (Str(g["look_err"]) is { Length: > 0 } le ? " " + le : "")
+            : _gimWorld && D(g["ik_err"]) is double ie && ie > 0.5 ? $"Out of reach: {ie:0.0}° off" : _gimWorld ? "" : $"World: yaw {w[0]:0.0}°, pitch {w[1]:0.0}°, roll {w[2]:0.0}°");
+        L("gvs", read != null ? "Real: " + Angles(read) : "");
+        L("gerr", part == "sim" ? ((Str(g["read_err"]) ?? "") + (cmd.Length > 0 ? "  " + cmd : "")).Trim() : "");
     }
 
     static void SetFieldNow(TextBox tb, string text) => tb.Text = text;

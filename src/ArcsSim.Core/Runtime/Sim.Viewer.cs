@@ -132,6 +132,8 @@ public sealed partial class Sim
                 ["mesh"] = o["mesh_path"] is JsonNode mp ? "/user_mesh?path=" + Uri.EscapeDataString(mp.ToString()) : null, ["mesh_path"] = o["mesh_path"]?.DeepClone(),
                 ["camera"] = o["camera"] != null,
                 ["gimbal_read"] = o["kind"]?.ToString() == "gimbal" && Gimbals.Reading(id) is double[] r ? A(r) : null,
+                ["gimbal_scene"] = o["kind"]?.ToString() == "gimbal" ? Gimbals.SceneData(o) : null,
+                ["gimbal_part_sel"] = o["kind"]?.ToString() == "gimbal" && SelectedObjId == id ? GimbalPart : null,
             });
         }
         // gizmo: what the transform handle sits on
@@ -157,8 +159,11 @@ public sealed partial class Sim
             }
             else if (SelKind == "object" && SelectedObjIds.Count == 1 && FindObject(SelectedObjId) is JsonObject so && GimbalPart == null)
                 gizmo = new JsonObject { ["target"] = "obj:" + SelectedObjId, ["p"] = P(ObjWorld(so)) };
+            else if (SelKind == "object" && SelectedObjIds.Count == 1 && GimbalPart == "sim" && FindObject(SelectedObjId) is JsonObject go && go["kind"]?.ToString() == "gimbal"
+                     && !Truthy((go["gimbal"] as JsonObject)?["look"]?["on"]) | !Truthy((go["gimbal"] as JsonObject)?["look"]?["added"]))
+                gizmo = new JsonObject { ["target"] = "gtwin:" + SelectedObjId, ["p"] = P(Gimbals.TwinCameraWorld(go, "sim")), ["rotate_only"] = true, ["space"] = "local" };
             else if (SelKind == "bot") gizmo = new JsonObject { ["target"] = "bot", ["p"] = P(ArmBase) };
-            if (gizmo != null) gizmo["space"] = GizmoSpace;
+            if (gizmo != null && gizmo["space"] == null) gizmo["space"] = GizmoSpace;
         }
         var realEe = RealEe;
         return new JsonObject
@@ -227,7 +232,7 @@ public sealed partial class Sim
             var pos = new Vec3(p[0], p[1], p[2]); var q = new Quat(p[3], p[4], p[5], p[6]).Normalized();
             bool start = m["start"] is JsonNode s && (bool)s;
             var parts = target.Split(':');
-            if (start && parts[0] is "wp" or "ctrl" or "obj" or "bot" or "akey" or "actrl") PushHistory();
+            if (start && parts[0] is "wp" or "ctrl" or "obj" or "bot" or "akey" or "actrl" or "gtwin") PushHistory();
             switch (parts[0])
             {
                 case "sim": SetSimCursor(pos, q); break;
@@ -235,6 +240,7 @@ public sealed partial class Sim
                 case "ctrl": if (!EditsLocked) MoveControl(int.Parse(parts[1]), parts[2], pos); break;
                 case "obj": MoveObjectWorld(parts[1], pos, q); break;
                 case "bot": SetArmBase(pos, q); break;
+                case "gtwin": if (FindObject(parts[1]) is JsonObject g) Gimbals.SolveWorld(g, q); break;   // turning the Sim gimbal's camera frame turns the gimbal (J1-J3 solved)
                 case "akey": if (!EditsLocked) AnimDragKey(parts[1], int.Parse(parts[2]), pos, q); break;
                 case "actrl":
                     if (!EditsLocked && AnimOf(FindObject(parts[1])) is JsonObject an2) { AnimMoveCtrl(FindObject(parts[1]), an2, int.Parse(parts[2]), parts[3], new[] { pos.X, pos.Y, pos.Z }, true); _animDirty.Add(parts[1]); Version++; }

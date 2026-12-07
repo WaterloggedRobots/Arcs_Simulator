@@ -99,7 +99,7 @@ public sealed partial class Sim
         return o;
     }
 
-    static bool Truthy(JsonNode n) => n is JsonValue v && (v.TryGetValue<bool>(out var b) ? b : (Num(v) ?? 0) != 0);
+    public static bool Truthy(JsonNode n) => n is JsonValue v && (v.TryGetValue<bool>(out var b) ? b : v.TryGetValue<string>(out var s) ? s.ToLowerInvariant() is "1" or "true" or "on" or "yes" : (Num(v) ?? 0) != 0);
 
     /// <summary>/api/track_object: Look At on the sim cursor, or on waypoint `index`.</summary>
     public JsonObject SetTrack(JsonObject b)
@@ -412,10 +412,9 @@ public sealed partial class Sim
         double margin = Num(rec["margin"]) ?? 0;
         if (obj["kind"]?.ToString() == "gimbal")
         {
-            // the Sim gimbal's body: its column and head (SceneBuilder's gimbal boxes), grown by the margin
-            var col = new Pose(w.Apply(new Vec3(0, 0, 0.08)), w.Q); var head = new Pose(w.Apply(new Vec3(0.03, 0, 0.19)), w.Q);
-            o.Add(Box(col.P, col.Q, new Vec3(0.0175 + margin, 0.0175 + margin, 0.08 + margin)));
-            o.Add(Box(head.P, head.Q, new Vec3(0.035 + margin, 0.025 + margin, 0.025 + margin)));
+            // the Sim gimbal's moving parts in the shape of its model (not the handle, which sits on the arm), grown by the margin
+            foreach (var p in Gimbals.SimColliderShapes(obj, margin))
+                o.Add(p.Kind == "sphere" ? new CShape { T = "sphere", C = p.C, Q = p.Q, Half = new Vec3(p.R, p.R, p.R), Br = p.R } : Box(p.C, p.Q, p.Half));
             return o;
         }
         foreach (var it0 in (rec["items"] as JsonArray ?? new JsonArray()).OfType<JsonObject>())

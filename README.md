@@ -145,14 +145,46 @@ removes it.
   Insert key, Copy, Cut, Paste and Delete. Simulate plays animations, even
   with no arm path.
 
+## Gimbals
+
+Add > Gimbal adds the mount (grey handle), the Sim Gimbal Cursor (blue, the
+model at its target angles), the Real Gimbal Cursor (orange, while the driver
+reads) and a camera on the sim lens. The model comes from
+`user_files/gimbal_models/*.json` (picked on the mount's panel; edits to the
+file reload it), and the driver script is a Python process like the camera
+scripts.
+
+- **Target**: the Sim Gimbal Cursor's panel sets joint angles, or a world
+  aim (Joints / World switch; the gizmo turns it too, and the model's IK
+  solves the joints). "Move real to sim" moves the real gimbal, each joint by
+  the direction picked (shortest, clockwise, anticlockwise); "Copy real pose
+  to sim" takes the reading.
+- **Look At** on the Sim Gimbal Cursor turns only the model's aim joints so
+  the lens points at the target (an object, the Sim Arm Cursor or a camera
+  script's primary target), live; it overrides the frames. During a run the
+  real gimbal follows in short moves.
+- **Frames**: each gimbal gets a timeline row under the Arm row. The row's
+  sim + inserts a frame at the playhead from the target, the real + from the
+  reading. A frame can be live (hollow: aims at the Look At target at that
+  time). Drag frames, right click for Edit… (angles and turn direction per
+  joint), Copy, Cut, Paste, Delete. Bake checks each hop against the joint
+  speed limits (red hops are too fast) and the run is blocked until they pass.
+- **Runs**: Simulate plays the frames with the arm path (or alone, with no
+  arm path). A real run moves the gimbal to its first frame on Upload, then
+  drives it with the arm (or alone), as the Python app: tracked by joint
+  speed when the driver supports it (`track_begin` / `track_speed`, pitch
+  through `track_j3`), otherwise in absolute moves.
+- **Calibration**: with the real camera at the home pose (looking along
+  world +x, level, the mount turned as in the scene), "Recalibrate" on the
+  mount panel reads the gimbal and stores the home offsets in the model file (keeping `.orig`
+  and `.bak` copies).
+
 ## Not ported yet
 
-Multiple arms; the gimbal aiming at its Look
-At target (the target is saved); the Offset component (switched off in the
+Multiple arms; the Offset component (switched off in the
 Python app too, `OFFSETS_ENABLED = False`); the Live stream's separate Python process
 (here the stream gets its own connection inside the app instead);
-gimbal frames, run drive, model files and calibration (reading and plain
-moves work); CineRobo import; saved path GIF previews; Sony live view; the Steam Deck edition. The page shows these
+CineRobo import; saved path GIF previews; Sony live view; the Steam Deck edition. The page shows these
 controls but the server answers "not ported".
 
 Camera views: while any Camera component is enabled, a pane left of the world
@@ -163,8 +195,7 @@ sample dots or Bezier handles
 along the tool's +z); webcam / OpenCV / Sony cameras show their latest frame,
 or their error.
 
-Native window, not yet:
-gimbal frame editing on the timeline, saved-path hover
+Native window, not yet: saved-path hover
 previews, the measure tool's drag. The rest of the window matches the page.
 
 Preferences (Edit > Preferences) has the page's eight tabs: Robot Settings,

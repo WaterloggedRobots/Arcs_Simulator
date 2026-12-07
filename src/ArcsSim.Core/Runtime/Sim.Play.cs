@@ -41,17 +41,17 @@ public sealed partial class Sim
     public bool EnterSimulation(int loops, double delay)
     {
         var ts = new List<(double t, double[] q, Vec3 pos, Quat wxyz)>();
-        if (Waypoints.Count >= 2 || AnimTEnd() == null)
+        if (Waypoints.Count >= 2 || (AnimTEnd() == null && Gimbals.TEnd() == null))
         {
             if (!IsSimPlayable) { Log.Info("simulate: bake the path first (a span is unbaked)"); return false; }
             ts = ExecSamples();
             if (ts.Count < 2) return false;
         }
-        else if (!AnimTracksBaked) { Log.Info("simulate: bake first (an animation span is unbaked)"); return false; }
+        else if (!SoloPlayable) { Log.Info("simulate: bake first (an animation span or the gimbal frames changed since the bake)"); return false; }
         _playSamples = ts;
         Pb.SavedQ = MathX.Copy(SimQ);
         Pb.PlayheadRestore = Playhead;
-        Pb.T = 0; Pb.TEnd = Math.Max(ts.Count > 0 ? ts[^1].t : 0, AnimTEnd() ?? 0); Pb.Active = true; Pb.Paused = false;
+        Pb.T = 0; Pb.TEnd = Math.Max(Math.Max(ts.Count > 0 ? ts[^1].t : 0, AnimTEnd() ?? 0), Gimbals.TEnd() ?? 0); Pb.Active = true; Pb.Paused = false;
         Pb.LoopsLeft = loops; Pb.LoopDelay = Math.Max(0, delay);
         Pb.WallTicks = Stopwatch.GetTimestamp(); Pb.OriginT = 0;
         SimGizmo = false;
@@ -61,6 +61,9 @@ public sealed partial class Sim
         return true;
     }
     List<(double t, double[] q, Vec3 pos, Quat wxyz)> _playSamples;
+
+    /// <summary>No arm path, but animations or gimbal frames to play (baked since they changed).</summary>
+    public bool SoloPlayable => Waypoints.Count < 2 && (AnimTEnd() != null || Gimbals.TEnd() != null) && AnimTracksBaked && Gimbals.TracksBaked();
 
     public void ExitSimulation(bool restore = true)
     {
@@ -177,6 +180,7 @@ public sealed partial class Sim
 
     public bool SnapSimToReal()
     {
+        Gimbals.SnapToReal();
         if (RealQ == null || Pb.Active) return false;
         SimQ = (double[])RealQ.Clone(); SnapCursorToEe(); MoveCursorChildren();
         return true;
@@ -187,6 +191,14 @@ public sealed partial class Sim
     {
         double f = 0.6;
         return (VmaxRad.Min() * f, AmaxRad.Min() * f);
+    }
+
+    /// <summary>Go to the path start: the gimbals go to their first frame too (once the arm has stopped).</summary>
+    public bool GoToPathStart()
+    {
+        Gimbals.GoToInitialPose();
+        var q0 = FirstPathQ();
+        return q0 != null && StartHoldMove(q0, "fk");
     }
 
     public bool StartHoldMove(double[] q, string mode)
@@ -224,7 +236,7 @@ public sealed partial class Sim
     public bool RealAtStart()
     {
         var q0 = Rp.Samples?.FirstOrDefault().q ?? FirstPathQ();
-        return q0 != null && RealQ != null && MathX.MaxAbsDiff(q0, RealQ) < 2 * MathX.Deg;
+        return q0 != null && RealQ != null && MathX.MaxAbsDiff(q0, RealQ) < 2 * MathX.Deg && Gimbals.AtInitialPose().ok;
     }
 
     /// <summary>Preview runs: the baked tool path at a slow, even speed.</summary>
@@ -245,6 +257,14 @@ public sealed partial class Sim
 
     public bool UploadRealPath(int loops, double delay, bool preview)
     {
+        if (Waypoints.Count < 2 && !preview && Gimbals.TEnd() != null)
+        {
+            // gimbal-only timeline: "upload" sends the gimbals to their initial pose
+            if (!Gimbals.TracksOk()) { Rp.Phase = Gimbals.TracksBaked() ? Gimbals.SpeedSummary() : "bake first (the gimbal frames changed)"; return false; }
+            if (!Gimbals.SoloUpload(loops, delay)) { Rp.Phase = "the real gimbal is not reading"; return false; }
+            return true;
+        }
+        if (!preview && !Gimbals.TracksOk()) { Rp.Phase = Gimbals.TracksBaked() ? Gimbals.SpeedSummary() : "bake first (the gimbal frames changed)"; return false; }
         if (!Robot.HasConnected) { Rp.Phase = "robot offline"; return false; }
         if (!IsRunnable && !preview) { Rp.Phase = "bake first"; return false; }
         if (Rp.Uploading || Rp.Active) return false;
@@ -298,6 +318,7 @@ public sealed partial class Sim
 
     public string FireRealPath()
     {
+        if (!Rp.Uploaded && Gimbals.SoloRealStatus() is JsonObject solo) return Gimbals.SoloRealStart() ? null : Sim.Truthy(solo["uploading"]) ? "the gimbal is still moving to its initial pose" : "not uploaded";
         if (!Rp.Uploaded) return "not uploaded";
         if (!RealAtStart()) return "not at start pose";
         if (Rp.Live)
@@ -319,6 +340,7 @@ public sealed partial class Sim
 
     public void PauseRealPath()
     {
+        if (!Rp.Active && Gimbals.SoloPause() != null) return;
         if (!Rp.Active) return;
         if (Rp.Live) { StopRealPath(); return; }   // a stream cannot pause: stop it
         Robot.PauseMove(); Rp.Active = false; Rp.Paused = true; Rp.Phase = "paused";
@@ -326,6 +348,7 @@ public sealed partial class Sim
 
     public void StopRealPath()
     {
+        Gimbals.SoloStop();
         bool had = Rp.Active || Rp.Uploaded || Rp.Uploading;
         Rp.Active = false; Rp.Paused = false; Rp.Uploaded = false; Rp.Phase = had ? "stopped" : "";
         if (Rp.Live) { Rp.Uploading = false; LiveStreamStop(); return; }

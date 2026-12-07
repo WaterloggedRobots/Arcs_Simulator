@@ -140,7 +140,7 @@ public sealed partial class MainWindow
         _propsBody.Children.Add(Check("Aim at the target", B(rec["on"]), on => _ = Post(new JsonObject { ["on"] = on })));
 
         string tkey = simGimbal ? "target" : "name";
-        var targets = TargetObjects(simGimbal ? oid?.Split('#')[0] : null);
+        var targets = simGimbal ? ((obj["gimbal"] as JsonObject)?["look_targets"] as JsonArray ?? new()).Select(n => (id: Str(n), name: Str(n))).ToList() : TargetObjects(null);
         if (!simGimbal) targets.Insert(0, (Sim.PrimaryTargetName, Sim.PrimaryTargetName));   // the camera script's moving target
         var names = new List<string> { "(none)" }; names.AddRange(targets.Select(t => t.name));
         var cur = Str(rec[tkey]) ?? "";
@@ -155,7 +155,8 @@ public sealed partial class MainWindow
         _propsBody.Children.Add(Labelled("Target", combo));
         if (simGimbal)
         {
-            _propsBody.Children.Add(Note("Aiming the gimbal at its target is not in the C# edition yet: the target is saved with the scene."));
+            if (Str((obj["gimbal"] as JsonObject)?["look_err"]) is { Length: > 0 } le) _propsBody.Children.Add(Note(le, "#e05555"));
+            _propsBody.Children.Add(Note("Turns only the model's aim joints (others held at 0) so the lens points at the target, live; it overrides the gimbal frames. During a run the real gimbal follows in short moves."));
             return;
         }
         if (B(rec["error"])) _propsBody.Children.Add(Note("The target is gone: pick another one.", "#e05555"));

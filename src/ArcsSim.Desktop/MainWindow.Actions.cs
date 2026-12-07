@@ -133,7 +133,7 @@ public sealed partial class MainWindow
             _tl.Keyframes = st["keyframes"] as JsonArray ?? new();
             _tl.Samples = st["samples"] as JsonArray ?? new();
             _tl.Spans = st["spans"] as JsonArray ?? new();
-            _tl.Rows = (st["anim_tracks"] as JsonArray ?? new()).OfType<JsonObject>().ToList();
+            _tl.Rows = (st["anim_tracks"] as JsonArray ?? new()).OfType<JsonObject>().Concat((st["gimbal_tracks"] as JsonArray ?? new()).OfType<JsonObject>()).ToList();
             if (_tl.SelRowOid != null && !_tl.Rows.Any(r => Str(r["oid"]) == _tl.SelRowOid)) { _tl.SelRowOid = null; _tl.SelRowKeys.Clear(); }
             _tl.SelectedKeys = (st["selected_wp_idxs"] as JsonArray ?? new()).Select(n => (int)D(n)).ToHashSet();
             if (Str((st["object"] as JsonObject)?["kind"]) == "waypoint" && st["selected"] != null) _tl.SelectedKeys.Add((int)D(st["selected"]));
@@ -195,16 +195,64 @@ public sealed partial class MainWindow
         _tl.ContextAction += async (act, t) => await TlAction(act, t);
         // Animate rows (animate.py track rows)
         async Task Anim(JsonObject b) { var r = await Call("/api/anim", b); if (!B(r["ok"]) && Str(r["error"]) is string e && e != "") _statusLine.Text = e; _sceneDirty = true; _propKey = null; await PollStatus(); }
+        // gimbal rows (gimbal.py frames): the same events, posted to /api/gimbal
+        JsonObject GRow(string oid) => _tl.Rows.FirstOrDefault(r => Str(r["kind"]) == "gimbal" && Str(r["oid"]) == oid);
+        List<JsonObject> GKeys(string oid) => ((GRow(oid)?["anim"] as JsonObject)?["keys"] as JsonArray ?? new()).OfType<JsonObject>().ToList();
+        async Task Gim(JsonObject b) { var r = await Call("/api/gimbal", b); if (!B(r["ok"]) && Str(r["error"]) is string e && e != "") _statusLine.Text = e; _sceneDirty = true; _propKey = null; await PollStatus(); }
+        _tl.RowPlusClicked += async (oid, src) =>
+        {
+            if (GRow(oid) != null) await Gim(new JsonObject { ["id"] = oid, ["action"] = "insert_frame", ["t"] = _tl.SnapPlayhead(), ["source"] = src });
+            else await Anim(new JsonObject { ["id"] = oid, ["action"] = "insert_key", ["t"] = _tl.SnapPlayhead() });
+        };
         _tl.RowKeySelected += async (oid, i, mode) =>
         {
+            if (GRow(oid) != null) { await Call("/api/select_object", new JsonObject { ["id"] = oid + "#sim" }); _propKey = null; await PollStatus(); return; }
             await Call("/api/select_object", new JsonObject { ["id"] = oid });
             await Anim(new JsonObject { ["id"] = oid, ["action"] = "select", ["index"] = i });
         };
         _tl.RowKeysMoved += async (oid, moves) =>
+        {
+            if (GRow(oid) != null)
+            {
+                var keys = GKeys(oid);
+                await Gim(new JsonObject { ["id"] = oid, ["action"] = "move_frames", ["moves"] = new JsonArray(moves.Where(m => m.index < keys.Count).Select(m => (JsonNode)new JsonObject { ["t0"] = D(keys[m.index]["t"]), ["t"] = m.t }).ToArray()) });
+                _tl.SelRowKeys.Clear();
+                return;
+            }
             await Anim(new JsonObject { ["id"] = oid, ["action"] = "move_keys", ["moves"] = new JsonArray(moves.Select(m => (JsonNode)new JsonObject { ["index"] = m.index, ["t"] = m.t }).ToArray()) });
+        };
         _tl.RowSampleMoved += async (oid, seg, k, t) => await Anim(new JsonObject { ["id"] = oid, ["action"] = "move_sample", ["seg"] = seg, ["k"] = k, ["t"] = t });
         _tl.RowAction += async (oid, act, t) =>
         {
+            if (GRow(oid) is JsonObject grow)
+            {
+                var keys = GKeys(oid); var sel = _tl.SelRowKeys.Where(i => i < keys.Count).OrderBy(i => i).ToList();
+                switch (act)
+                {
+                    case "edit" when sel.Count == 1:
+                        var names = (grow["joints"] as JsonArray)?.Select(n => Str(n)).ToArray() ?? new[] { "J1", "J2", "J3" };
+                        if (await Dialogs.TimelineDialogs.GimbalFrame(this, oid, sel[0], keys[sel[0]], names)) { _sceneDirty = true; _propKey = null; await PollStatus(); }
+                        break;
+                    case "copy": case "cut":
+                        if (sel.Count == 0) break;
+                        double t0 = sel.Min(i => D(keys[i]["t"]));
+                        _gimClip = sel.Select(i => { var k = (JsonObject)keys[i].DeepClone(); k["t"] = D(k["t"]) - t0; return k; }).ToList();
+                        if (act == "cut") { await Gim(new JsonObject { ["id"] = oid, ["action"] = "delete_frame", ["ts"] = new JsonArray(sel.Select(i => (JsonNode)D(keys[i]["t"])).ToArray()) }); _tl.SelRowKeys.Clear(); }
+                        break;
+                    case "paste":
+                        if (_gimClip == null) break;
+                        double at = _tl.SnapPlayhead();
+                        await Gim(new JsonObject { ["id"] = oid, ["action"] = "paste_frames", ["frames"] = new JsonArray(_gimClip.Select(k => { var c = (JsonObject)k.DeepClone(); c["t"] = D(c["t"]) + at; return (JsonNode)c; }).ToArray()) });
+                        break;
+                    case "delete":
+                        await Gim(new JsonObject { ["id"] = oid, ["action"] = "delete_frame", ["ts"] = new JsonArray(sel.Select(i => (JsonNode)D(keys[i]["t"])).ToArray()) }); _tl.SelRowKeys.Clear();
+                        break;
+                    case "insert_live":
+                        await Gim(new JsonObject { ["id"] = oid, ["action"] = "insert_frame", ["t"] = _tl.SnapPlayhead(), ["live"] = true });
+                        break;
+                }
+                return;
+            }
             var idx = new JsonArray(_tl.SelRowKeys.OrderBy(i => i).Select(i => (JsonNode)i).ToArray());
             switch (act)
             {
@@ -340,6 +388,8 @@ public sealed partial class MainWindow
         _sceneDirty = true;
         await PollStatus();
     }
+
+    List<JsonObject> _gimClip;
 
     async Task AddObject(string kind)
     {

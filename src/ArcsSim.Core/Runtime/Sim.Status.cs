@@ -58,8 +58,8 @@ public sealed partial class Sim
         return new JsonObject
         {
             ["keyframes"] = kfs, ["samples"] = samples, ["spans"] = spans,
-            ["runnable"] = IsRunnable && !samples.Any(s => s?["status"]?.ToString() == "out"),
-            ["sim_runnable"] = IsSimPlayable || (Waypoints.Count < 2 && AnimTEnd() != null && AnimTracksBaked), ["ik_ok"] = Segments.Count > 0 && Segments.All(s => s.Status == "ok"),
+            ["runnable"] = IsRunnable && !samples.Any(s => s?["status"]?.ToString() == "out") && Gimbals.TracksOk(),
+            ["sim_runnable"] = IsSimPlayable || SoloPlayable, ["ik_ok"] = Segments.Count > 0 && Segments.All(s => s.Status == "ok"),
             ["path_distance"] = PathDistance(), ["t_end"] = PathEnd,
         };
     }
@@ -92,10 +92,20 @@ public sealed partial class Sim
         ["playhead_restore"] = Pb.Active ? Pb.PlayheadRestore : null, ["live"] = LiveSimStatus(),
     };
 
-    public JsonObject RealStatus() => new()
+    public JsonObject RealStatus()
+    {
+        if (!Rp.Active && !Rp.Uploaded && !Rp.Uploading && Gimbals.SoloRealStatus() is JsonObject solo)
+        {
+            solo["connected"] = RobotConnected; solo["locked"] = EditsLocked; solo["live"] = LiveStreamStatus(); solo["mode"] = "gimbal"; solo["preview"] = false;
+            return solo;
+        }
+        return RealStatusArm();
+    }
+
+    JsonObject RealStatusArm() => new()
     {
         ["active"] = Rp.Active, ["paused"] = Rp.Paused, ["armed"] = false, ["uploading"] = Rp.Uploading, ["uploaded"] = Rp.Uploaded,
-        ["phase"] = Rp.Phase ?? "", ["t"] = Rp.T, ["t_end"] = Rp.TEnd, ["at_start"] = RealAtStart(), ["gimbal_start"] = "",
+        ["phase"] = Rp.Phase ?? "", ["t"] = Rp.T, ["t_end"] = Rp.TEnd, ["at_start"] = RealAtStart(), ["gimbal_start"] = Gimbals.AtInitialPose().why,
         ["locked"] = EditsLocked, ["start_q"] = FirstPathQ() is double[] q ? A(q) : null, ["speed"] = HoldMoveLimits().jvel,
         ["connected"] = RobotConnected, ["ik_pref"] = IkPref, ["ik_ok"] = true, ["live"] = LiveStreamStatus(), ["mode"] = Rp.Uploaded || Rp.Active ? (Rp.Live ? "stream" : "buffer") : "",
         ["preview"] = Rp.Preview, ["preview_mps"] = PreviewMps,
@@ -120,9 +130,9 @@ public sealed partial class Sim
             ["keyframes"] = hasWp ? tl["keyframes"]?.DeepClone() : new JsonArray(),
             ["samples"] = hasWp ? tl["samples"]?.DeepClone() : new JsonArray(),
             ["spans"] = hasWp ? tl["spans"]?.DeepClone() : new JsonArray(),
-            ["runnable"] = tl["runnable"]?.DeepClone(), ["sim_runnable"] = tl["sim_runnable"]?.DeepClone(), ["gimbal_only_real"] = false,
+            ["runnable"] = Sim.Truthy(tl["runnable"]) || Gimbals.SoloRealPossible(), ["sim_runnable"] = tl["sim_runnable"]?.DeepClone(), ["gimbal_only_real"] = Gimbals.SoloRealPossible(),
             ["sim"] = SimStatus(), ["real"] = RealStatus(),
-            ["gimbal_speed"] = new JsonObject(), ["real_side"] = new JsonObject { ["rows"] = new JsonArray() }, ["gimbal_speed_note"] = "",
+            ["gimbal_speed"] = Gimbals.SpeedStatus(), ["real_side"] = new JsonObject { ["rows"] = new JsonArray() }, ["gimbal_speed_note"] = Gimbals.SpeedSummary(),
             ["out_of_span_note"] = BakeNote(),
             ["arms"] = ArmsListing(), ["active_arm"] = "a1", ["arm_rows"] = new JsonArray(new JsonObject { ["id"] = "a1", ["name"] = "Aubo Arm", ["active"] = true }),
             ["object"] = SelectedProps(), ["move"] = HoldMoveStatus(), ["clipboard"] = new JsonObject { ["can_paste"] = Clipboard.Count > 0 },
@@ -135,7 +145,7 @@ public sealed partial class Sim
             ["measure"] = Measure(),
             ["pose_markers"] = ListSimPoses(), ["sim_poses"] = ListSimPoses(),
             ["saved_paths"] = new JsonArray(SavedPaths.Select(p => (JsonNode)p.DeepClone()).ToArray()), ["selected_path_id"] = SelectedPathId,
-            ["show_pose_markers"] = ShowPoseMarkers, ["tracks"] = Tracks.DeepClone(), ["anim_tracks"] = AnimTracks(), ["snap_to_grid"] = SnapToGrid,
+            ["show_pose_markers"] = ShowPoseMarkers, ["tracks"] = Tracks.DeepClone(), ["anim_tracks"] = AnimTracks(), ["gimbal_tracks"] = Gimbals.TimelineRows(), ["snap_to_grid"] = SnapToGrid,
             ["item_vis"] = ItemVis.DeepClone(), ["list_vis"] = ListVis.DeepClone(), ["merged_points"] = new JsonArray(),
             ["arm_wps"] = new JsonObject { ["a1"] = Waypoints.Count },
             ["tracked_points"] = TrackedPoints(), ["arm_move_pending"] = false, ["gizmo_space"] = GizmoSpace,

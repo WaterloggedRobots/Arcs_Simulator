@@ -11,6 +11,7 @@ public sealed class DrawItem
     public bool Lit = true;
     public bool NoDepthWrite;
     public string Pick;
+    public bool NoPov;           // left out of camera views (a gimbal's lens arrows sit right in front of its camera)
 }
 
 public sealed class LineBatch
@@ -243,8 +244,7 @@ public static class SceneBuilder
             case "sphere": Add(s, Sphere, Matrix4x4.CreateScale(0.05f) * world, col, id); break;
             case "cylinder": Add(s, Cyl, Matrix4x4.CreateScale(0.05f, 0.05f, 0.1f) * Matrix4x4.CreateTranslation(0, 0, -0.05f) * world, col, id); break;
             case "gimbal":
-                Add(s, Box, Matrix4x4.CreateScale(0.035f, 0.035f, 0.16f) * Matrix4x4.CreateTranslation(0, 0, 0.08f) * world, Hex(hit ? 0xe62828 : sel ? 0xffd34d : 0x555a60), id);
-                Add(s, Box, Matrix4x4.CreateScale(0.07f, 0.05f, 0.05f) * Matrix4x4.CreateTranslation(0.03f, 0, 0.19f) * world, Hex(0x303438), id);
+                AddGimbal(s, o, id, hit, sel);
                 break;
             case "mesh":
                 var mesh = userMesh(o["mesh_path"]?.ToString());
@@ -263,6 +263,43 @@ public static class SceneBuilder
             Vector3[] f = { new(0, 0, 0), new(-0.04f, -0.03f, -0.08f), new(0, 0, 0), new(0.04f, -0.03f, -0.08f), new(0, 0, 0), new(0.04f, 0.03f, -0.08f), new(0, 0, 0), new(-0.04f, 0.03f, -0.08f),
                 new(-0.04f, -0.03f, -0.08f), new(0.04f, -0.03f, -0.08f), new(0.04f, -0.03f, -0.08f), new(0.04f, 0.03f, -0.08f), new(0.04f, 0.03f, -0.08f), new(-0.04f, 0.03f, -0.08f), new(-0.04f, 0.03f, -0.08f), new(-0.04f, -0.03f, -0.08f) };
             s.Lines.Add(new LineBatch { Pts = f.SelectMany(p => { var w = Vector3.Transform(p * 21f, world); return new[] { w.X, w.Y, w.Z }; }).ToArray(), Color = Hex(0x66d9ef), Owner = id });
+        }
+    }
+
+    /// <summary>A gimbal from its model file: the handle (grey, link 0) on the mount, the Sim gimbal's moving parts (blue)
+    /// with lens / right arrows on its camera frame, and the Real gimbal (orange) while it reads.</summary>
+    static void AddGimbal(RenderScene s, JsonObject o, string id, bool hit, bool sel)
+    {
+        var gs = o["gimbal_scene"] as JsonObject;
+        var world = PoseM(o["p"]);
+        if (gs == null) { Axes(s, world, 0.08f); return; }
+        string part = o["gimbal_part_sel"]?.ToString();
+        void Parts(JsonArray parts, Vector4 col, string pick)
+        {
+            foreach (var p in (parts ?? new JsonArray()).OfType<JsonObject>())
+            {
+                var h = p["half"] as JsonArray;
+                float hx = (float)N(h?[0]), hy = (float)N(h?[1]), hz = (float)N(h?[2]);
+                var m = PoseM(new JsonArray(p["p"][0].DeepClone(), p["p"][1].DeepClone(), p["p"][2].DeepClone(), p["q"][0].DeepClone(), p["q"][1].DeepClone(), p["q"][2].DeepClone(), p["q"][3].DeepClone()));
+                if (p["kind"]?.ToString() == "sphere") Add(s, Sphere, Matrix4x4.CreateScale(hx) * m, col, pick);
+                else Add(s, Box, Matrix4x4.CreateScale(2 * hx, 2 * hy, 2 * hz) * m, col, pick);
+            }
+        }
+        void CamArrows(JsonObject cam, long colour, string pick)
+        {
+            if (cam == null) return;
+            var m = PoseM(new JsonArray(cam["p"][0].DeepClone(), cam["p"][1].DeepClone(), cam["p"][2].DeepClone(), cam["q"][0].DeepClone(), cam["q"][1].DeepClone(), cam["q"][2].DeepClone(), cam["q"][3].DeepClone()));
+            foreach (var (ax, len) in new[] { (Vector3.UnitZ, 0.10f), (Vector3.UnitX, 0.04f) })
+                foreach (var it in ArrowItems(m, ax, len, Hex(colour), pick)) { it.NoPov = true; s.Opaque.Add(it); }
+        }
+        Parts(gs["handle"] as JsonArray, Hex(hit ? 0xe62828 : sel && part == null ? 0xffd34d : 0x96969e, 0.7f), id);
+        if (!(gs["handle"] is JsonArray ha && ha.Count > 0)) Add(s, Sphere, Matrix4x4.CreateScale(0.02f) * world, Hex(sel && part == null ? 0xffd34d : 0x96969e, 0.7f), id);
+        Parts(gs["sim"] as JsonArray, Hex(hit ? 0xe62828 : sel && part == "sim" ? 0xffd34d : 0x50c8ff, 0.55f), id + "#sim");
+        CamArrows(gs["sim_cam"] as JsonObject, sel && part == "sim" ? 0xffd34d : 0x50c8ff, id + "#sim");
+        if (gs["real"] is JsonArray ra)
+        {
+            Parts(ra, Hex(sel && part == "real" ? 0xffd34d : 0xffb450, 0.55f), id + "#real");
+            CamArrows(gs["real_cam"] as JsonObject, sel && part == "real" ? 0xffd34d : 0xffb450, id + "#real");
         }
     }
 

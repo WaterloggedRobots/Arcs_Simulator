@@ -363,21 +363,55 @@ public static class Routes
         });
         app.MapGet("/api/cam_stream", CamStream);
 
-        // ---------------- gimbal (first part)
+        // ---------------- gimbal (gimbal.py): update {cfg?, target?, look?, world_target?} | move {direction} | calibrate |
+        // use_read | insert_frame {t?, source?, live?} | delete_frame {t | index | ts} | move_frames {moves: [{t0, t}]} |
+        // frame_dir {index | t, dir} | edit_frame {index, t?, angles?, dir?, live?} | paste_frames {frames}
         Post(app, "/api/gimbal", b =>
         {
-            var oid = Str(b["id"]) ?? S.SelectedObjId ?? "";
+            var oid = (Str(b["id"]) ?? S.SelectedObjId ?? "").Split('#')[0];
             if (S.FindObject(oid)?["kind"]?.ToString() != "gimbal") return new JsonObject { ["ok"] = false, ["error"] = "no such gimbal" };
             var act = Str(b["action"]) ?? "update";
+            bool frameAct = act is "insert_frame" or "delete_frame" or "move_frames" or "frame_dir" or "edit_frame" or "paste_frames";
+            if (frameAct && S.EditsLocked) return new JsonObject { ["ok"] = false, ["error"] = "stop playback first" };
+            if ((new[] { "cfg", "target", "look", "world_target" }.Any(k => b[k] != null) || frameAct || act == "use_read") && !S.EditsLocked) S.PushHistory();
             bool ok = true;
-            if (b["cfg"] != null || b["target"] != null || b["look"] != null) { S.PushHistory(); ok = Gimbals.Update(S, oid, b); }
-            if (act == "move") ok = Gimbals.RequestMove(S, oid);
-            else if (act == "use_read")
+            if (b["cfg"] != null || b["target"] != null || b["look"] != null) ok = Gimbals.Update(S, oid, b);
+            if (b["world_target"] != null)
             {
-                var r = Gimbals.Reading(oid); ok = r != null;
-                if (ok) { S.PushHistory(); Gimbals.Update(S, oid, new JsonObject { ["target"] = new JsonArray(r.Select(v => (JsonNode)v).ToArray()) }); }
+                if (Gimbals.SetWorldTarget(oid, Arr(b["world_target"])) == null)
+                    return new JsonObject { ["ok"] = false, ["error"] = "Look At is aiming the gimbal", ["gimbal"] = Gimbals.Status(oid) };
             }
-            else if (act != "update") return new JsonObject { ["ok"] = false, ["error"] = $"gimbal {act} is not in the C# edition yet", ["gimbal"] = Gimbals.Status(oid) };
+            switch (act)
+            {
+                case "move": ok = Gimbals.RequestMove(S, oid, b["direction"]); break;
+                case "calibrate": ok = Gimbals.RequestCalibrate(oid); break;
+                case "use_read":
+                    var r = Gimbals.Reading(oid); ok = r != null;
+                    if (ok)
+                    {
+                        r[0] = Gimbals.UnwrapYaw(r[0], Arr(Gimbals.Status(oid)?["target"])?[0]);
+                        Gimbals.Update(S, oid, new JsonObject { ["target"] = new JsonArray(r.Select(v => (JsonNode)v).ToArray()) });
+                    }
+                    break;
+                case "insert_frame":
+                    double t = D(b["t"]) ?? S.Playhead;
+                    double[] angles = null;
+                    if (Str(b["source"]) == "real")
+                    {
+                        angles = Gimbals.Reading(oid);
+                        if (angles == null) return new JsonObject { ["ok"] = false, ["error"] = "the real gimbal is not reading", ["gimbal"] = Gimbals.Status(oid) };
+                    }
+                    ok = Gimbals.InsertFrame(oid, t, angles, angles != null, B(b["live"]));
+                    break;
+                case "delete_frame": ok = Gimbals.DeleteFrame(oid, b["t"], b["index"], b["ts"]); break;
+                case "move_frames": ok = Gimbals.MoveFrames(oid, b["moves"] as JsonArray); break;
+                case "frame_dir": ok = Gimbals.SetFrameDir(oid, b["dir"], b["index"], b["t"]); break;
+                case "edit_frame": ok = Gimbals.EditFrame(oid, b["index"], b["t"], b["angles"], b["dir"], b["live"]); break;
+                case "paste_frames": ok = Gimbals.PasteFrames(oid, b["frames"] as JsonArray); break;
+                case "update": break;
+                default: return new JsonObject { ["ok"] = false, ["error"] = "unknown gimbal action " + act };
+            }
+            S.Version++;
             return new JsonObject { ["ok"] = ok, ["gimbal"] = Gimbals.Status(oid), ["tracks"] = S.Tracks.DeepClone() };
         });
 
@@ -468,7 +502,7 @@ public static class Routes
         Post(app, "/api/move_hold", b =>
         {
             double[] q = Arr(b["q"]);
-            if (B(b["path_start"])) q = S.FirstPathQ();
+            if (B(b["path_start"])) return Ok(S.GoToPathStart());
             return Ok(S.StartHoldMove(q, Str(b["mode"]) ?? "fk"));
         });
         Post(app, "/api/move_release", b => { S.StopHoldMove(); return Ok(); });

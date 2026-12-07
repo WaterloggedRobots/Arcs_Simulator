@@ -135,4 +135,41 @@ public static class TimelineDialogs
         if (!B(a["ok"])) await Dialogs.Info(owner, "Smooth", Str(a["error"]) ?? "Smooth failed");
         return B(a["ok"]);
     }
+
+    /// <summary>The timeline's gimbal frame Edit window (#gimEditModal): time, type (fixed / real pose at run), and per
+    /// joint its angle and its direction from the frame before. Posts /api/gimbal edit_frame.</summary>
+    public static async Task<bool> GimbalFrame(Window owner, string oid, int index, JsonObject key, string[] names)
+    {
+        var inv = System.Globalization.CultureInfo.InvariantCulture;
+        TextBox Num(double v) => new() { Text = v.ToString("0.###", inv), Width = 90 };
+        var tBox = Num(D(key["t"]));
+        var type = new ComboBox { ItemsSource = new[] { "Fixed", "Real pose at run" }, SelectedIndex = B(key["live"]) ? 1 : 0, Width = 200 };
+        var dirKeys = new[] { "", "short", "cw", "ccw" }; var dirNames = new[] { "As set", "Shortest", "CW", "CCW" };
+        var cur = (key["dir"] as JsonArray)?.Select(n => Str(n) ?? "").ToArray() ?? new[] { "", "", "" };
+        var ang = new[] { "yaw", "roll", "pitch" }.Select(a => Num(D(key[a]))).ToArray();
+        var dirs = Enumerable.Range(0, 3).Select(i => new ComboBox { ItemsSource = dirNames, SelectedIndex = Math.Max(0, Array.IndexOf(dirKeys, i < cur.Length ? cur[i] : "")), Width = 110 }).ToArray();
+        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("80,100,120"), RowDefinitions = new RowDefinitions("Auto,Auto,Auto,Auto,Auto,Auto"), Margin = new Thickness(0, 4) };
+        void At(Control c, int r, int col, int span = 1) { Grid.SetRow(c, r); Grid.SetColumn(c, col); Grid.SetColumnSpan(c, span); c.Margin = new Thickness(0, 3, 6, 3); grid.Children.Add(c); }
+        TextBlock L(string t) => new() { Text = t, VerticalAlignment = VerticalAlignment.Center, FontSize = 12 };
+        At(L(""), 0, 0); At(new TextBlock { Text = "Angle (°)", FontSize = 11, Foreground = Brushes.Gray }, 0, 1); At(new TextBlock { Text = "Direction", FontSize = 11, Foreground = Brushes.Gray }, 0, 2);
+        At(L("Time (s)"), 1, 0); At(tBox, 1, 1);
+        At(L("Type"), 2, 0); At(type, 2, 1, 2);
+        for (int i = 0; i < 3; i++) { At(L(names[i]), 3 + i, 0); At(ang[i], 3 + i, 1); At(dirs[i], 3 + i, 2); }
+        var note = Dialogs.Note(index == 0
+            ? "The first frame's directions are for the move from the real gimbal's pose to this starting pose (Upload)."
+            : "Direction: how the joint gets here from the frame before (As set: straight between the stored values; Shortest; or CW / CCW round, as the model's view for that joint).");
+        void Live() { bool l = type.SelectedIndex == 1; foreach (var a in ang) a.IsEnabled = !l; }
+        type.SelectionChanged += (_, _) => Live(); Live();
+        var body = new StackPanel { Spacing = 6, Children = { grid, note } };
+        var r = await Dialogs.Card("Edit gimbal frame", body, ("Cancel", "stop", null), ("OK", "play", "ok")).ShowDialog<object>(owner);
+        if (r as string != "ok") return false;
+        double P(TextBox b, double def) => double.TryParse(b.Text, System.Globalization.NumberStyles.Float, inv, out var v) ? v : def;
+        await Call("/api/gimbal", new JsonObject
+        {
+            ["id"] = oid, ["action"] = "edit_frame", ["index"] = index, ["t"] = Math.Max(0, P(tBox, D(key["t"]))),
+            ["angles"] = new JsonArray(ang.Select((a, i) => (JsonNode)P(a, D(key[new[] { "yaw", "roll", "pitch" }[i]]))).ToArray()),
+            ["dir"] = new JsonArray(dirs.Select(d => (JsonNode)dirKeys[Math.Max(0, d.SelectedIndex)]).ToArray()), ["live"] = type.SelectedIndex == 1,
+        });
+        return true;
+    }
 }
