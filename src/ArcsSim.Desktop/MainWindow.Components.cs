@@ -159,6 +159,19 @@ public sealed partial class MainWindow
             return;
         }
         if (B(rec["error"])) _propsBody.Children.Add(Note("The target is gone: pick another one.", "#e05555"));
+        // Tool: aim from an object on the Sim Arm Cursor (its local transform fills the offsets and follows it)
+        var tools = (rec["tools"] as JsonArray ?? new()).OfType<JsonObject>().Select(t => (id: Str(t["id"]), name: Str(t["name"]))).ToList();
+        var toolNames = new List<string> { "(cursor)" }; toolNames.AddRange(tools.Select(t => t.name));
+        var curTool = Str(rec["tool"]) ?? "";
+        var toolCombo = new ComboBox { ItemsSource = toolNames, SelectedIndex = tools.FindIndex(t => t.id == curTool || t.name == curTool) + 1, HorizontalAlignment = HorizontalAlignment.Stretch, IsEnabled = tools.Count > 0 };
+        ToolTip.SetTip(toolCombo, "Aim from an object on the Sim Arm Cursor (a camera aims along its view): its transform fills the offsets below and they follow it when it moves.");
+        toolCombo.SelectionChanged += (_, _) =>
+        {
+            if (_syncing) return;
+            int i = toolCombo.SelectedIndex - 1;
+            _ = Post(new JsonObject { ["tool"] = i >= 0 ? tools[i].id : "" });
+        };
+        _propsBody.Children.Add(Labelled("Tool", toolCombo));
         if (Sim.IsPrimary(cur))
         {
             _propsBody.Children.Add(Check("Live: follow it as it moves", B(rec["live"]), on =>

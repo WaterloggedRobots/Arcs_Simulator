@@ -25,7 +25,41 @@ public sealed partial class Sim
 
     // ------------------------------------------------------------ Look At
     public JsonObject SimTrack = NewTrack();
-    static JsonObject NewTrack() => new() { ["added"] = false, ["on"] = false, ["name"] = "", ["offset"] = new JsonArray(0.0, 0.0, 0.0), ["pos_offset"] = new JsonArray(0.0, 0.0, 0.0) };
+    static JsonObject NewTrack() => new() { ["added"] = false, ["on"] = false, ["name"] = "", ["offset"] = new JsonArray(0.0, 0.0, 0.0), ["pos_offset"] = new JsonArray(0.0, 0.0, 0.0), ["tool"] = "" };
+
+    /// <summary>Objects parented straight to the Sim Arm Cursor: the swappable tools Look At can aim from.</summary>
+    public List<JsonObject> CursorChildren() => Objects.Where(o => o["parent_id"]?.ToString() is string p && (p == "sim" || p.StartsWith("sim_cursor"))).ToList();
+
+    JsonObject ToolByName(string key) => string.IsNullOrWhiteSpace(key) ? null
+        : CursorChildren().FirstOrDefault(o => o["id"]?.ToString() == key.Trim() || o["name"]?.ToString() == key.Trim());
+
+    /// <summary>Look At (pos offset, rx/ry/rz) from a cursor child's local transform (robot_runtime._tool_offsets):
+    /// the tool's +z at the target, or for a Camera object (it views along -z, y up) its -z.</summary>
+    (double[] pos, double[] rpy) ToolOffsets(JsonObject obj)
+    {
+        var lp = V(obj["local_pos"]); var lq = Q(obj["local_wxyz"]);
+        var r = lq.Inverse();
+        if (obj["camera"] is JsonObject) r = Quat.AxisAngle(Vec3.UnitY, Math.PI) * r;
+        var e = r.ToRpy();
+        return (new[] { lp.X, lp.Y, lp.Z }, new[] { e.X, e.Y, e.Z });
+    }
+
+    static JsonArray J3(double[] v) => new(v[0], v[1], v[2]);
+
+    /// <summary>Look At records with a tool follow its current local transform (robot_runtime.refresh_tool_offsets).</summary>
+    bool RefreshToolOffsets()
+    {
+        bool changed = false;
+        foreach (var rec in new[] { SimTrack }.Concat(Waypoints.Select(w => w.TrackObject)))
+        {
+            if (rec == null || string.IsNullOrEmpty(rec["tool"]?.ToString()) || ToolByName(rec["tool"]?.ToString()) is not JsonObject obj) continue;
+            var (lp, eu) = ToolOffsets(obj);
+            var op = Arr(rec["pos_offset"]) ?? new double[3]; var or = Arr(rec["offset"]) ?? new double[3];
+            if (Enumerable.Range(0, 3).All(i => Math.Abs(op.ElementAtOrDefault(i) - lp[i]) < 1e-6 && Math.Abs(or.ElementAtOrDefault(i) - eu[i]) < 1e-6)) continue;
+            rec["pos_offset"] = J3(lp); rec["offset"] = J3(eu); changed = true;
+        }
+        return changed;
+    }
 
     /// <summary>Look At target by object id (or name, as Python files store it): its world position.</summary>
     public Vec3? TrackTargetPos(string name)
@@ -60,6 +94,8 @@ public sealed partial class Sim
         o["pos"] = tgt?.ToJson();
         o["error"] = Truthy(o["on"]) && !string.IsNullOrEmpty(o["name"]?.ToString()) && tgt == null && !IsPrimary(o["name"]?.ToString());
         o["live"] = LiveEnabled;
+        o["tool"] = o["tool"]?.ToString() ?? "";
+        o["tools"] = new JsonArray(CursorChildren().Select(c => (JsonNode)new JsonObject { ["id"] = c["id"]?.ToString(), ["name"] = c["name"]?.ToString() ?? c["id"]?.ToString() }).ToArray());
         return o;
     }
 
@@ -77,8 +113,22 @@ public sealed partial class Sim
             rec = Waypoints[i].TrackObject ??= NewTrack();
         }
         else rec = SimTrack;
+        // hand edits that differ from the chosen tool's values drop the tool label
+        if (b["tool"] == null && !string.IsNullOrEmpty(rec["tool"]?.ToString()))
+            foreach (var key in new[] { "pos_offset", "offset" })
+                if (Arr(b[key]) is double[] nv && Arr(rec[key]) is double[] ov && Enumerable.Range(0, 3).Any(i => Math.Abs(nv.ElementAtOrDefault(i) - ov.ElementAtOrDefault(i)) > 1e-5)) rec["tool"] = "";
         foreach (var key in new[] { "added", "on", "name", "offset", "pos_offset" })
             if (b[key] != null) rec[key] = b[key].DeepClone();
+        if (b["tool"] != null)
+        {
+            var tk = b["tool"].ToString();
+            if (string.IsNullOrWhiteSpace(tk)) rec["tool"] = "";
+            else if (ToolByName(tk) is JsonObject tobj)
+            {
+                var (lp, eu) = ToolOffsets(tobj);
+                rec["pos_offset"] = J3(lp); rec["offset"] = J3(eu); rec["tool"] = tobj["name"]?.ToString() ?? tobj["id"]?.ToString();
+            }
+        }
         if (b["live"] != null) SimTrack["live"] = Truthy(b["live"]);   // Live is one switch for the whole path (robot_runtime _track["live"])
         if (b["remove"] is JsonNode rm && Truthy(rm)) { foreach (var kv in NewTrack()) rec[kv.Key] = kv.Value?.DeepClone(); }
         if (idx is int wi) AimWaypoint(wi);
@@ -102,13 +152,16 @@ public sealed partial class Sim
     public void AimWaypoints()
     {
         if (EditsLocked) return;
+        RefreshToolOffsets();
         for (int i = 0; i < Waypoints.Count; i++) AimWaypoint(i);
     }
 
     /// <summary>Viewer tick: the sim cursor keeps facing its Look At target.</summary>
     void TickTrack()
     {
-        if (Pb.Active || Rp.Active || !Truthy(SimTrack["added"]) || !Truthy(SimTrack["on"])) return;
+        if (Pb.Active || Rp.Active) return;
+        if (RefreshToolOffsets()) Version++;
+        if (!Truthy(SimTrack["added"]) || !Truthy(SimTrack["on"])) return;
         if (SmoothTarget("cursor", TrackTargetPos(SimTrack["name"]?.ToString())) is not Vec3 tgt) return;   // held in the deadband, low-passed (Real Time Motion)
         var q = AimWxyz(SimCursorPos, tgt, Arr(SimTrack["offset"]), Arr(SimTrack["pos_offset"]));
         if (q.AngleTo(SimCursorWxyz) > 1e-4) SetSimCursor(SimCursorPos, q);

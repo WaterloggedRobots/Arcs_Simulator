@@ -122,7 +122,9 @@ removes it.
 - **Look At**: the cursor (or waypoint) turns its tool axis (+z) at the target
   object, turned by the rot offset, from the pos offset. The cursor follows a
   moving target; Look At waypoints re-aim now and before every bake. A
-  waypoint added from the cursor keeps the cursor's Look At.
+  waypoint added from the cursor keeps the cursor's Look At. Tool: aim from an
+  object parented to the Sim Arm Cursor instead (a camera aims along its view);
+  its local transform fills the offsets and they follow it when it moves.
 - **Collider**: objects carry a cube or sphere (centre and size); the Aubo Arm
   carries one convex hull per link, built from the URDF collision meshes and
   grown by the margin. Clicking a Collider panel (or adding one) outlines that
@@ -135,8 +137,9 @@ removes it.
 
 ## Not ported yet
 
-Multiple arms; Look At tools and the gimbal aiming at its Look
-At target (the target is saved); the Live stream's separate Python process
+Multiple arms; the gimbal aiming at its Look
+At target (the target is saved); the Offset component (switched off in the
+Python app too, `OFFSETS_ENABLED = False`); the Live stream's separate Python process
 (here the stream gets its own connection inside the app instead); Bezier curves, speed limits and timeline rows
 for Animate keys; more than one box per collider, mesh-shaped colliders;
 gimbal frames, run drive, model files and calibration (reading and plain
