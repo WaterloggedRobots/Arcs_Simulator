@@ -141,8 +141,10 @@ removes it.
   them to bend it; click a key's sphere to move or turn it with the gizmo).
   Bake samples the curves into frames, checked against the Max speed / Max
   accel limits (red hops are too fast). Each animated object gets a row under
-  the Arm row on the timeline: drag keys or sample dots, right click for
-  Insert key, Copy, Cut, Paste and Delete. Simulate plays animations, even
+  the Arm row on the timeline: drag keys, right click for Insert key, Copy,
+  Cut, Paste and Delete. Under the keys is the row's speed track, as the
+  Arm's (see Transitions) but without Smooth blocks, and spans start as
+  Linear (constant speed). Sample dots drag only in Manual spans. Simulate plays animations, even
   with no arm path.
 
 ## Gimbals
@@ -252,9 +254,17 @@ a record row (`cam_<id>`): green keys start recording, red keys stop it, and
 the stretch between them is shaded. Its ▶ / ❚❚ buttons (or the Camera panel's
 ▶, or right-click in the row) add a start / stop key at the playhead; keys
 select, drag (0.02 s apart), copy, cut, paste and delete like Animate keys.
-With the Sim Arm Cursor's Look At added, a **Look At** row shows a bar for
-every run of spans aimed at the same target and offset (rebuilt on Bake, hover
-for target, tool and offsets; a lone waypoint gets a thin bar). In Developer
+With the Sim Arm Cursor's Look At added, or any waypoint looking at
+something, a **Look At** row shows a solid bar per target (one colour per
+target) for every run of time aimed at it (hover for target, tool and
+offsets; a lone waypoint gets a thin bar). On a span whose two waypoints look
+at different targets the two bars overlap under a **blend block**: drag its
+ends to set when the aim starts and finishes turning from the first target to
+the second (`look_blend`, fractions of the span, so it follows the keyframes).
+Changing it turns the span white; Bake re-aims every frame of spans whose two
+waypoints both look at something (at the target, where an animated target is
+at that frame's time, blended across the block) and the waypoints at their
+own targets. In Developer
 Mode a **+** under the names adds a free track with record keys (✕ deletes
 it). Drag the names column's right edge to resize it (kept as `tl_names_w`);
 the wheel over the names (or Shift+wheel) scrolls the rows up and down, under
@@ -321,11 +331,28 @@ Ported with those settings (`Sim.Dense.cs`, `Sim.Pad.cs`, `Sim.Live.cs`,
   sim / real. The HUD shows the device and mode.
 - **Timeline edits** (`Sim.Timeline.cs`, right-click a keyframe): Merge (two
   keyframes at one pose), Force FK (the span moves in joint space; only its
-  keyframes are solved), the span's Transition (below), Smooth… (strength and range;
-  re-times the frames either side of the keyframe and blends the joints across
-  it with a quintic, previewed as a joint-speed graph), Linear speed… and, on a
-  placed saved path, Unwrap path. Placed saved paths show as a named bar; clicking the bar or
+  keyframes are solved) and, on a placed saved path, Unwrap path. Placed saved paths show as a named bar; clicking the bar or
   one of its keyframes selects and drags the whole clip.
+- **Speed track** (`Sim.Speed.cs`, `TimelineControl.Speed.cs`): the lower
+  half of the Arm row (one label covers both). It draws each span's speed
+  (the baked hops, or the planned shape dashed before a bake) and two yellow
+  arrowheads per span: ▶ where speeding up ends, ◀ where slowing down
+  starts. Hover a span for its cruise speed, acceleration and deceleration
+  (m/s, m/s², over how many seconds, from / to what speed). Dragging an
+  arrowhead turns the span's profile into **Speed points** with the ramps
+  where you put them (`speed_a`, `speed_d`, fractions of the span, so they
+  follow the keyframes); the ramps run from rest at the path's ends and next
+  to pauses, else from / to the mean speed of the two spans at that keyframe.
+  Bake (and every timeline change) spaces the frames from this speed.
+  Right-click a span for its Transition (below) and Linear speed…. Manual
+  spans are greyed out and their arrowheads don't move. Each inner keyframe
+  has a **Smooth block** (dashed when off): drag its ends to set the range
+  (strength stays, 100 % for a new one), right-click for Smooth… (strength
+  and range, previewed as a joint-speed graph) or Remove smooth. Smooth
+  re-times the frames either side of the keyframe and blends the joints
+  across it with a quintic; it is kept as a setting of the keyframe and
+  applied again whenever the frames are re-spaced (off next to a Manual
+  span).
 - **Transitions** (how a span's sample frames are spaced in time). Every
   profile but Manual spaces the frames again whenever the timeline changes
   (a keyframe dragged, added, deleted or re-timed).
@@ -342,10 +369,13 @@ Ported with those settings (`Sim.Dense.cs`, `Sim.Pad.cs`, `Sim.Live.cs`,
     Switching to Manual keeps the frames where they are; frames a bake adds
     get even spacing and then stay. Saved as `manual_times`. Only Manual
     frames can be dragged on the timeline.
+  - **Speed points**: the arrowheads' trapezoid (above).
   - Ease / Sine / Cubic in, out, in-out, and **Custom…** (a two-handle curve
     of progress over time).
-  - Smooth… re-times frames as fractions of the span (`sample_locks`, kept
-    when keyframes move); on a Manual span it moves the held times instead.
+  - Auto's ramps and the Speed points' ramps are sine-shaped (smooth start
+    and end of each ramp). The arrowheads of the Ease / Sine / Cubic and
+    Custom profiles show roughly where their speeding up and slowing down
+    are; dragging one switches the span to Speed points.
 - **Look At Live** (Real Time Motion tab): pick "Primary target" (the camera
   script's primary target) as a Look At target and tick Live. Spans whose two
   waypoints both look at it are re-aimed at the target where it is now: in

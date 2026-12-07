@@ -72,7 +72,7 @@ public sealed partial class Sim
     }
 
     /// <summary>One span per neighbouring key pair; a span with the same keys and curve keeps its frames (stretched to new key times).</summary>
-    static void ResyncSpans(JsonObject anim, Dictionary<string, double> oldTimes = null)
+    void ResyncSpans(JsonObject anim, Dictionary<string, double> oldTimes = null)
     {
         var keys = AKeys(anim).OrderBy(KT).ToList();
         SetKeys(anim, keys); keys = AKeys(anim);
@@ -85,7 +85,7 @@ public sealed partial class Sim
             {
                 double t0o = oldTimes?.GetValueOrDefault(KId(a), KT(a)) ?? KT(a), t1o = oldTimes?.GetValueOrDefault(KId(b), KT(b)) ?? KT(b);
                 var sm = (old["samples"] as JsonArray ?? new JsonArray()).OfType<JsonObject>().Select(m => (JsonObject)m.DeepClone()).ToList();
-                if (Math.Abs(t0o - KT(a)) > 1e-9 || Math.Abs(t1o - KT(b)) > 1e-9)
+                if ((Math.Abs(t0o - KT(a)) > 1e-9 || Math.Abs(t1o - KT(b)) > 1e-9) && old["profile"]?.ToString() != "manual")   // Manual frames keep their times
                     foreach (var m in sm)
                     {
                         double t = Num(m["t"]) ?? 0;
@@ -95,9 +95,19 @@ public sealed partial class Sim
                 ns["samples"] = new JsonArray(sm.OrderBy(m => Num(m["u"]) ?? 0).Select(m => (JsonNode)m).ToArray());
                 spans.Add(ns);
             }
-            else spans.Add(new JsonObject { ["a"] = KId(a), ["b"] = KId(b), ["curve"] = sig, ["samples"] = new JsonArray(), ["baked"] = false });
+            else
+            {
+                // a new span takes the profile of the one it replaces from the same first key
+                var prev = byPair.FirstOrDefault(kv => kv.Key.Item1 == KId(a)).Value;
+                spans.Add(new JsonObject
+                {
+                    ["a"] = KId(a), ["b"] = KId(b), ["curve"] = sig, ["samples"] = new JsonArray(), ["baked"] = false,
+                    ["profile"] = prev?["profile"]?.DeepClone(), ["accel"] = prev?["accel"]?.DeepClone(),
+                });
+            }
         }
         anim["spans"] = spans;
+        AnimRetime(anim);
     }
 
     static void PlaceCtrls(JsonObject anim, int i)
@@ -134,6 +144,7 @@ public sealed partial class Sim
                 if (Truthy(spans[i]["baked"])) continue;
                 spans[i]["samples"] = NewAnimSamples(keys[i], keys[i + 1]); spans[i]["baked"] = true; n++;
             }
+            AnimRetime(anim);
             _animDirty.Add(o["id"]?.ToString());
         }
         return n;
@@ -270,7 +281,7 @@ public sealed partial class Sim
         int? sel = AnimSel is var (soid, skid, _, _) && soid == o["id"]?.ToString() ? keys.FindIndex(k => KId(k) == skid) is int si && si >= 0 ? si : null : null;
         return new JsonObject
         {
-            ["keys"] = ko, ["samples"] = so, ["hops"] = hops, ["sel"] = sel, ["baked"] = spans.All(s => Truthy(s["baked"])),
+            ["keys"] = ko, ["samples"] = so, ["hops"] = hops, ["sel"] = sel, ["spans"] = AnimSpanShapes(anim), ["baked"] = spans.All(s => Truthy(s["baked"])),
             ["max_speed"] = vmax, ["max_acc"] = amax,
         };
     }
@@ -327,6 +338,8 @@ public sealed partial class Sim
                 err = AnimDeleteKeys(o, anim, (b["indices"] as JsonArray)?.Select(n => (int)(Num(n) ?? -1)), (b["ts"] as JsonArray)?.Select(n => Num(n) ?? -1)); break;
             case "move_keys":
                 err = AnimMoveKeys(o, anim, (b["moves"] as JsonArray ?? new()).OfType<JsonObject>().Select(m => ((int?)Num(m["index"]), Num(m["t0"]), Num(m["t"]))).ToList(), true); break;
+            case "span_profile": err = AnimSetProfile(anim, (int)(Num(b["seg"]) ?? -1), b["profile"]?.ToString(), null, null); break;
+            case "span_speed": err = AnimSetProfile(anim, (int)(Num(b["seg"]) ?? -1), "speed", Num(b["a"]), Num(b["d"])); break;
             case "move_sample": err = AnimMoveSample(o, anim, (int)(Num(b["seg"]) ?? -1), (int)(Num(b["k"]) ?? -1), Num(b["t"]) ?? 0); break;
             case "edit_key": err = AnimEditKey(o, anim, (int)(Num(b["index"]) ?? -1), Num(b["t"]), b["pos"] as JsonArray, b["wxyz"] as JsonArray, b["scale"] as JsonArray); break;
             case "select":
@@ -432,6 +445,7 @@ public sealed partial class Sim
     {
         var spans = ASpans(anim); var keys = AKeys(anim);
         if (seg < 0 || seg >= spans.Count || seg + 1 >= keys.Count || spans[seg]["samples"] is not JsonArray sm || k < 0 || k >= sm.Count) return "no such frame";
+        if (AnimProfile(spans[seg]) != "manual") return "frames move by hand only in a Manual span";
         double lo = k > 0 ? Num(sm[k - 1]["t"]) ?? 0 : KT(keys[seg]), hi = k + 1 < sm.Count ? Num(sm[k + 1]["t"]) ?? 0 : KT(keys[seg + 1]);
         const double eps = 0.002;
         PushHistory();
@@ -550,5 +564,80 @@ public sealed partial class Sim
             });
         }
         return new JsonObject { ["oid"] = o["id"]?.ToString(), ["path"] = path, ["keys"] = ko, ["sel_which"] = AnimSel?.which };
+    }
+
+    // ---------------------------------------------------------------- span profiles (speed track)
+    public static readonly string[] AnimProfiles = { "auto", "linear", "manual", "speed", "ease_in", "ease_out", "ease_in_out", "sine_in", "sine_out", "sine_in_out", "cubic_in", "cubic_out", "cubic_in_out" };
+    static string AnimProfile(JsonObject span) => span?["profile"]?.ToString() is string p && AnimProfiles.Contains(p) ? p : "linear";
+
+    /// <summary>Span i's speed shape (as the arm's ShapeOf): rest at the first / last key and next to a span that doesn't move.</summary>
+    SpanShape AnimShape(List<JsonObject> keys, List<JsonObject> spans, int i)
+    {
+        string mode = AnimProfile(spans[i]);
+        double T = KT(keys[i + 1]) - KT(keys[i]), L = SpanLen(keys[i], keys[i + 1]), mean = T > 1e-9 ? L / T : 0;
+        if (mode == "manual") return new SpanShape(mode, 0, 1, 1, 1, 1, mean, T, false);
+        if (mode is "auto" or "speed")
+        {
+            if (T <= 1e-9 || mean <= 1e-9) return new SpanShape(mode, 0, 1, 1, 1, 1, mean, T, true);
+            int n = spans.Count;
+            double MeanOf(int j) { double tj = KT(keys[j + 1]) - KT(keys[j]); return tj > 1e-9 ? SpanLen(keys[j], keys[j + 1]) / tj : 0; }
+            bool restIn = i == 0 || MeanOf(i - 1) < 1e-6, restOut = i == n - 1 || MeanOf(i + 1) < 1e-6;
+            double cin = restIn ? 0 : 0.5 * (MeanOf(i - 1) + mean), cout = restOut ? 0 : 0.5 * (MeanOf(i + 1) + mean);
+            var acc = Arr(spans[i]["accel"]);
+            var (a, d, v0, v1) = ShapeFor(mode, T, mean, restIn, restOut, cin, cout, EndDecelS, FlowTiming, acc?.ElementAtOrDefault(0), acc?.Length >= 2 ? acc[1] : null);
+            return new SpanShape(mode, a, d, v0, v1, TrapezoidV(a, d, v0, v1), mean, T, true);
+        }
+        var (pa, pd) = mode == "linear" ? (0.0, 1.0) : ApproxPoints(mode);
+        return new SpanShape(mode, pa, pd, 1, 1, 1, mean, T, false);
+    }
+
+    JsonArray AnimSpanShapes(JsonObject anim)
+    {
+        var keys = AKeys(anim); var spans = ASpans(anim); var o = new JsonArray();
+        for (int i = 0; i < spans.Count && i + 1 < keys.Count; i++)
+        {
+            var j = ShapeJson(AnimShape(keys, spans, i));
+            j["seg"] = i; j["t0"] = KT(keys[i]); j["t1"] = KT(keys[i + 1]);
+            o.Add(j);
+        }
+        return o;
+    }
+
+    /// <summary>Frame times of every span but Manual ones from its profile (Linear: constant speed).</summary>
+    void AnimRetime(JsonObject anim)
+    {
+        var keys = AKeys(anim); var spans = ASpans(anim);
+        for (int i = 0; i < spans.Count && i + 1 < keys.Count; i++)
+        {
+            if (spans[i]["samples"] is not JsonArray sm || sm.Count == 0) continue;
+            string mode = AnimProfile(spans[i]);
+            if (mode == "manual") continue;
+            double t0 = KT(keys[i]), t1 = KT(keys[i + 1]);
+            Func<double, double> f = u => u;
+            if (mode is "auto" or "speed" && AnimShape(keys, spans, i) is SpanShape sh && sh.Exact) f = TrapezoidInverse(sh.A, sh.D, sh.V0, sh.V1);
+            else if (mode != "linear") f = u => EaseFrac(mode, u);
+            foreach (var m in sm.OfType<JsonObject>()) m["t"] = Math.Round(t0 + (t1 - t0) * f(Num(m["u"]) ?? 0), 5);
+        }
+    }
+
+    string AnimSetProfile(JsonObject anim, int seg, string profile, double? a, double? d)
+    {
+        var spans = ASpans(anim); var keys = AKeys(anim);
+        if (seg < 0 || seg >= spans.Count || seg + 1 >= keys.Count) return "no such span";
+        if (!AnimProfiles.Contains(profile ?? "")) return "unknown profile " + profile;
+        var sp = spans[seg];
+        if (profile == "speed")
+        {
+            if (AnimProfile(sp) == "manual" && a != null) return "a Manual span: its frames are placed by hand";
+            var cur = AnimShape(keys, spans, seg);
+            double na = Math.Clamp(a ?? cur.A, 0, 1), nd = Math.Clamp(d ?? cur.D, 0, 1);
+            if (na > nd) na = nd = 0.5 * (na + nd);
+            PushHistory();
+            sp["accel"] = new JsonArray(Math.Round(na, 4), Math.Round(nd, 4));
+        }
+        else PushHistory();
+        sp["profile"] = profile;
+        AnimRetime(anim);
+        return null;
     }
 }

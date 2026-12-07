@@ -9,7 +9,7 @@ namespace ArcsSim.Runtime;
 public sealed partial class Sim
 {
     public static readonly string[] TransitionModes =
-        { "auto", "linear", "manual", "ease_in", "ease_out", "ease_in_out", "sine_in", "sine_out", "sine_in_out", "cubic_in", "cubic_out", "cubic_in_out", "custom" };
+        { "auto", "linear", "manual", "speed", "ease_in", "ease_out", "ease_in_out", "sine_in", "sine_out", "sine_in_out", "cubic_in", "cubic_out", "cubic_in_out", "custom" };
     static readonly double[] LinearC1 = { 1 / 3.0, 1 / 3.0 }, LinearC2 = { 2 / 3.0, 2 / 3.0 };
     public const double SmoothRangeMax = 5.0, BlendDt = 0.01;
 
@@ -61,7 +61,8 @@ public sealed partial class Sim
         int n = s.Samples.Count;
         var f = new double[n];
         string mode = TransitionOf(i);
-        var auto = mode == "auto" ? AutoProfile(i) : null;
+        Func<double, double> auto = null;
+        if (mode is "auto" or "speed" && ShapeOf(i) is SpanShape sh && sh.Exact) auto = TrapezoidInverse(sh.A, sh.D, sh.V0, sh.V1);
         for (int k = 0; k < n; k++)
         {
             double u = s.Samples[k].U;
@@ -70,7 +71,7 @@ public sealed partial class Sim
                 var (c1, c2) = CustomCurve(i);
                 f[k] = Math.Clamp(Bez1(0, c1[0], c2[0], 1, SForProgress(c1, c2, u)), 0, 1);
             }
-            else if (mode == "auto") f[k] = auto(u);
+            else if (mode is "auto" or "speed") f[k] = auto?.Invoke(u) ?? u;
             else if (mode == "linear") f[k] = k / (n - 1.0);
             else f[k] = EaseFrac(mode, u);
         }
@@ -113,6 +114,7 @@ public sealed partial class Sim
             w.TransC1 = new JsonArray(c1[0], c1[1]); w.TransC2 = new JsonArray(c2[0], c2[1]);
         }
         bool toManual = mode == "manual" && TransitionOf(idx) != "manual";
+        if (mode == "speed" && (w.SpeedA == null || w.SpeedD == null) && ShapeOf(idx) is SpanShape cur) { w.SpeedA = Math.Round(cur.A, 4); w.SpeedD = Math.Round(cur.D, 4); }
         w.Transition = mode == "auto" ? null : mode;
         w.SampleLocks.Clear();
         if (toManual)
@@ -215,6 +217,7 @@ public sealed partial class Sim
         Waypoints[i].OutCtrl = outCtrl;
         Waypoints[i].Transition = Waypoints[j].Transition; Waypoints[i].TransC1 = Waypoints[j].TransC1; Waypoints[i].TransC2 = Waypoints[j].TransC2;
         Waypoints[i].ForceFk = Waypoints[j].ForceFk; Waypoints[i].SampleLocks = Waypoints[j].SampleLocks;
+        Waypoints[i].SpeedA = Waypoints[j].SpeedA; Waypoints[i].SpeedD = Waypoints[j].SpeedD; Waypoints[i].LookBlend = Waypoints[j].LookBlend; Waypoints[i].ManualTimes = Waypoints[j].ManualTimes;
         Waypoints.RemoveAt(j);
         if (gap > 1e-6)
             for (int k = i + 1; k < Waypoints.Count; k++)
@@ -273,7 +276,20 @@ public sealed partial class Sim
     }
 
     /// <summary>/api/smooth_key: preview (apply false) or set the frame times around keyframe idx (timeline.smooth_keyframe).</summary>
-    public JsonObject SmoothKeyframe(int idx, double range, double strength, double? grid, bool apply)
+    public JsonObject SmoothKeyframe(int idx, double range, double strength, double? grid, bool apply, bool joints = true)
+    {
+        if (joints)
+        {
+            // the dialog / block works from the frames as the profiles place them, without this keyframe's own Smooth
+            _smoothSkip = idx;
+            try { AssignSampleTimes(); } finally { _smoothSkip = null; }
+            try { return SmoothCore(idx, range, strength, grid, apply, true); }
+            finally { if (!apply) AssignSampleTimes(); }
+        }
+        return SmoothCore(idx, range, strength, grid, apply, false);
+    }
+
+    JsonObject SmoothCore(int idx, double range, double strength, double? grid, bool apply, bool joints)
     {
         strength = Math.Clamp(strength, 0, 1);
         double step = 0.001;
@@ -286,6 +302,8 @@ public sealed partial class Sim
         }
         if (PosesEqual(Waypoints[idx - 1], Waypoints[idx]) || PosesEqual(Waypoints[idx], Waypoints[idx + 1]))
             return new JsonObject { ["ok"] = false, ["error"] = "a pause next to the keyframe: nothing to smooth" };
+        if (TransitionOf(idx - 1) == "manual" || TransitionOf(idx) == "manual")
+            return new JsonObject { ["ok"] = false, ["error"] = "a Manual span next to the keyframe: its frames are placed by hand" };
         var rows = new List<(double t, double s, int seg, int k)>(); double acc = 0; Vec3? prevP = null;
         foreach (var (si, sg) in new[] { (idx - 1, left), (idx, right) })
             for (int k = 0; k < sg.Samples.Count; k++)
@@ -340,20 +358,15 @@ public sealed partial class Sim
             ["ok"] = true, ["index"] = idx, ["t"] = tk, ["window"] = new JsonArray(Math.Round(Math.Max(lo, tk - r), 4), Math.Round(Math.Min(hi, tk + r), 4)),
             ["range"] = Math.Round(range, 4), ["strength"] = strength, ["moves"] = moves, ["speed_before"] = Speeds(T), ["speed_after"] = Speeds(newT),
         };
-        try { if (JointPreview(idx, r, strength) is JsonObject jp) foreach (var kv in jp) o[kv.Key] = kv.Value?.DeepClone(); }
+        if (joints) try { if (JointPreview(idx, r, strength) is JsonObject jp) foreach (var kv in jp) o[kv.Key] = kv.Value?.DeepClone(); }
         catch (Exception e) { Log.Info("smooth: joint preview failed " + e.Message); }
         if (apply)
         {
             if (EditsLocked) return new JsonObject { ["ok"] = false, ["error"] = "locked during playback" };
             PushHistory();
             Waypoints[idx].Smooth = strength > 0 ? new JsonObject { ["range"] = Math.Round(r, 4), ["strength"] = Math.Round(strength, 3) } : null;
-            foreach (var mv in moves.OfType<JsonObject>())
-            {
-                int si = (int)Num(mv["seg"]), k = (int)Num(mv["index"]); double t = Num(mv["t"]) ?? 0;
-                double a = Waypoints[si].T ?? 0, b = Waypoints[si + 1].T ?? a, u = Segments[si].Samples[k].U;
-                if (TransitionOf(si) == "manual") { var held = Waypoints[si].ManualTimes; held.RemoveAll(x => Math.Abs(x.u - u) < 1e-4); held.Add((u, t)); }
-                else LockFrame(si, u, b - a > 1e-9 ? (t - a) / (b - a) : 0.5);
-            }
+            // kept as a setting of the keyframe: the frames are re-timed from it whenever the timeline changes
+            Waypoints[idx - 1].SampleLocks.Clear(); Waypoints[idx].SampleLocks.Clear();
             Retime();
             Log.Info($"smooth keyframe {idx}: blend +/- {range:F2} s, strength {100 * strength:F0} %, {moves.Count} sample frames moved, keyframe joints move {Num(o["dev_deg"]) ?? 0:F2} deg");
         }

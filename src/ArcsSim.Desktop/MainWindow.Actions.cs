@@ -209,6 +209,37 @@ public sealed partial class MainWindow
         _tl.ContextAction += async (act, t) => await TlAction(act, t);
         // Animate rows (animate.py track rows)
         async Task Anim(JsonObject b) { var r = await Call("/api/anim", b); if (!B(r["ok"]) && Str(r["error"]) is string e && e != "") _statusLine.Text = e; _sceneDirty = true; _propKey = null; await PollStatus(); }
+        // speed track: arrowheads, profiles, Smooth blocks; Look At blend blocks
+        _tl.SpanSpeedSet += async (oid, seg, a, d) =>
+        {
+            if (oid == null)
+            {
+                var r = await Call("/api/span_speed", new JsonObject { ["index"] = seg, ["a"] = a, ["d"] = d });
+                if (!B(r["ok"])) _statusLine.Text = Str(r["error"]) ?? "";
+                _sceneDirty = true; await PollStatus();
+            }
+            else await Anim(new JsonObject { ["id"] = oid, ["action"] = "span_speed", ["seg"] = seg, ["a"] = a, ["d"] = d });
+        };
+        _tl.SpanProfileSet += async (oid, seg, mode) => await Anim(new JsonObject { ["id"] = oid, ["action"] = "span_profile", ["seg"] = seg, ["profile"] = mode });
+        _tl.SmoothRangeSet += async (k, range) =>
+        {
+            JsonObject r;
+            if (range < 0.02) r = await Call("/api/smooth_key", new JsonObject { ["index"] = k, ["remove"] = true });
+            else
+            {
+                var sm = _tl.Keyframes.OfType<JsonObject>().FirstOrDefault(x => (int)D(x["index"]) == k)?["smooth"] as JsonObject;
+                double str = sm != null && D(sm["strength"]) > 0 ? D(sm["strength"]) : 1.0;
+                r = await Call("/api/smooth_key", new JsonObject { ["index"] = k, ["range"] = range, ["strength"] = str, ["apply"] = true });
+            }
+            if (!B(r["ok"])) _statusLine.Text = Str(r["error"]) ?? "";
+            _sceneDirty = true; await PollStatus();
+        };
+        _tl.LookBlendSet += async (seg, f0, f1) =>
+        {
+            var r = await Call("/api/look_blend", new JsonObject { ["seg"] = seg, ["f0"] = f0, ["f1"] = f1 });
+            if (!B(r["ok"])) _statusLine.Text = Str(r["error"]) ?? "";
+            _sceneDirty = true; await PollStatus();
+        };
         // gimbal rows (gimbal.py frames): the same events, posted to /api/gimbal
         JsonObject GRow(string oid) => _tl.Rows.FirstOrDefault(r => Str(r["kind"]) == "gimbal" && Str(r["oid"]) == oid);
         List<JsonObject> GKeys(string oid) => ((GRow(oid)?["anim"] as JsonObject)?["keys"] as JsonArray ?? new()).OfType<JsonObject>().ToList();
@@ -403,6 +434,9 @@ public sealed partial class MainWindow
                 break;
             case "tr-custom":
                 if (_tl.SelectedKeys.Count > 0 && await Dialogs.TimelineDialogs.CustomTransition(this, _tl.SelectedKeys.Min())) _sceneDirty = true;
+                break;
+            case "smooth-remove":
+                if (_tl.SelectedKeys.Count > 0) { await Call("/api/smooth_key", new JsonObject { ["index"] = _tl.SelectedKeys.Min(), ["remove"] = true }); _sceneDirty = true; await PollStatus(); }
                 break;
             case "tr-smooth":
                 if (_tl.SelectedKeys.Count > 0 && await Dialogs.TimelineDialogs.Smooth(this, _tl.SelectedKeys.Min(), _tl.Snap ? _tl.SnapStep : null)) _sceneDirty = true;

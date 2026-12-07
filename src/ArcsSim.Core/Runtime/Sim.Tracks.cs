@@ -40,7 +40,7 @@ public partial class Sim
         }
         foreach (var (oid, name) in cams)
             if (!seen.Contains(oid)) keep.Add(new JsonObject { ["id"] = "cam_" + oid, ["name"] = CamTrackName(name), ["camera"] = true, ["keys"] = new JsonArray() });
-        if (Truthy(SimTrack["added"])) keep.Add(new JsonObject { ["id"] = LookTrackId, ["name"] = "Look At", ["look"] = true, ["keys"] = new JsonArray() });
+        if (Truthy(SimTrack["added"]) || Waypoints.Any(w => TrackOn(w.TrackObject))) keep.Add(new JsonObject { ["id"] = LookTrackId, ["name"] = "Look At", ["look"] = true, ["keys"] = new JsonArray() });
         Tracks = keep;
     }
 
@@ -144,11 +144,12 @@ public partial class Sim
         return true;
     }
 
-    /// <summary>The Look At bars: one per run of spans aimed at the same target with the same offsets, and a thin
-    /// "single" bar for a waypoint with Look At that shares it with neither neighbour.</summary>
+    /// <summary>The Look At row: solid bars, one per run of time aimed at one target (with the same offsets), a thin
+    /// "single" bar for a waypoint that shares its Look At with neither neighbour, and a "blend" block on spans between two
+    /// targets: the bars of both targets overlap across it and the aim turns from one to the other there.</summary>
     public void UpdateLookBars()
     {
-        var bars = new List<JsonObject>(); var covered = new HashSet<int>(); JsonObject last = null;
+        var bars = new List<JsonObject>(); var blends = new List<JsonObject>(); var covered = new HashSet<int>();
         JsonObject Bar(double t0, double t1, JsonObject s, bool single) => new()
         {
             ["t0"] = t0, ["t1"] = t1, ["name"] = s["name"]?.ToString() ?? "", ["tool"] = s["tool"]?.ToString() ?? "",
@@ -156,19 +157,30 @@ public partial class Sim
             ["pos_offset"] = new JsonArray((Arr(s["pos_offset"]) ?? new double[3]).Take(3).Select(v => (JsonNode)v).ToArray()),
             ["single"] = single,
         };
+        var recs = new List<JsonObject>();   // the record of each bar, to merge runs
+        void Piece(double t0, double t1, JsonObject rec)
+        {
+            if (t1 - t0 < 1e-6) return;
+            if (bars.Count > 0 && SameTrack(recs[^1], rec) && Math.Abs((Num(bars[^1]["t1"]) ?? 0) - t0) < 1e-6) { bars[^1]["t1"] = t1; return; }
+            for (int j = bars.Count - 1; j >= 0; j--)   // an overlapping bar of the same target (after a blend) grows instead
+                if (SameTrack(recs[j], rec) && (Num(bars[j]["t1"]) ?? 0) >= t0 - 1e-6) { bars[j]["t1"] = Math.Max(Num(bars[j]["t1"]) ?? 0, t1); return; }
+            bars.Add(Bar(t0, t1, rec, false)); recs.Add(rec);
+        }
         for (int i = 0; i + 1 < Waypoints.Count; i++)
         {
             var a = Waypoints[i].TrackObject; var b = Waypoints[i + 1].TrackObject;
-            if (!TrackOn(a) || !TrackOn(b) || !SameTrack(a, b)) continue;
+            if (!TrackOn(a) || !TrackOn(b)) continue;
             if (Waypoints[i].T is not double ta || Waypoints[i + 1].T is not double tb) continue;
             covered.Add(i); covered.Add(i + 1);
-            double t0 = Math.Min(ta, tb), t1 = Math.Max(ta, tb);
-            if (bars.Count > 0 && last != null && SameTrack(last, a) && Math.Abs((Num(bars[^1]["t1"]) ?? 0) - t0) < 1e-6) bars[^1]["t1"] = t1;
-            else bars.Add(Bar(t0, t1, a, false));
-            last = a;
+            if (SameTrack(a, b)) { Piece(ta, tb, a); continue; }
+            var (f0, f1) = LookBlendOf(i);
+            double b0 = ta + (tb - ta) * f0, b1 = ta + (tb - ta) * f1;
+            Piece(ta, Math.Max(b1, ta + 1e-5), a);
+            Piece(Math.Min(b0, tb - 1e-5), tb, b);
+            blends.Add(new JsonObject { ["seg"] = i, ["t0"] = b0, ["t1"] = b1, ["ta"] = ta, ["tb"] = tb, ["from"] = a["name"]?.ToString() ?? "", ["to"] = b["name"]?.ToString() ?? "" });
         }
         for (int i = 0; i < Waypoints.Count; i++)
             if (!covered.Contains(i) && TrackOn(Waypoints[i].TrackObject) && Waypoints[i].T is double t) bars.Add(Bar(t, t, Waypoints[i].TrackObject, true));
-        LookBars = new JsonArray(bars.OrderBy(x => Num(x["t0"])).ThenBy(x => Num(x["t1"])).Select(x => (JsonNode)x).ToArray());
+        LookBars = new JsonArray(bars.OrderBy(x => Num(x["t0"])).ThenBy(x => Num(x["t1"])).Concat(blends.Select(x => { x["blend"] = true; return x; })).Select(x => (JsonNode)x).ToArray());
     }
 }

@@ -33,6 +33,7 @@ public sealed partial class Sim
                 ["index"] = i, ["track"] = "arm", ["kind"] = "key", ["t"] = w.T, ["pos"] = w.Pos.ToJson(), ["wxyz"] = w.Wxyz.ToJson(),
                 ["q"] = w.Q == null ? null : A(w.Q), ["status"] = KeyStatus(i), ["mode"] = w.Mode, ["force_fk"] = w.ForceFk,
                 ["smooth"] = w.Smooth?.DeepClone(), ["transition"] = i < Waypoints.Count - 1 ? TransitionOf(i) : "auto", ["clip_id"] = w.ClipId, ["clip_name"] = w.ClipName, ["clip_locked"] = w.ClipLocked, ["clip_path"] = w.ClipPath,
+                ["speed"] = i < Waypoints.Count - 1 ? ShapeJson(ShapeOf(i)) : null,
             });
         }
         var samples = new JsonArray(); var spans = new JsonArray();
@@ -133,7 +134,7 @@ public sealed partial class Sim
             ["arms"] = ArmsListing(), ["active_arm"] = _activeArm, ["arm_rows"] = ArmRows(),
             ["object"] = SelectedProps(), ["move"] = HoldMoveStatus(), ["clipboard"] = new JsonObject { ["can_paste"] = Clipboard.Count > 0 },
             ["playhead"] = Playhead, ["scene_objects"] = SceneObjectsPayload(), ["sim_camera"] = SimCamera?.DeepClone(),
-            ["look_bars"] = LookBars.DeepClone(), ["dev_mode"] = DevMode, ["doc_title"] = Session["title"]?.DeepClone(),
+            ["look_bars"] = LookBarsNow(), ["dev_mode"] = DevMode, ["doc_title"] = Session["title"]?.DeepClone(),
             ["cam_view"] = new JsonObject { ["view"] = CamView },
             ["selected_obj_ids"] = new JsonArray(SelectedObjIds.Select(x => (JsonNode)x).ToArray()),
             ["selected_wp_idxs"] = new JsonArray(SelectedWpIdxs.Select(x => (JsonNode)x).ToArray()),

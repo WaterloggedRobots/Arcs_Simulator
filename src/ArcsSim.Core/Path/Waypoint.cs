@@ -23,6 +23,10 @@ public sealed class Waypoint
     public List<(double u, double f)> SampleLocks = new();
     /// <summary>Manual profile: sample frames of the span from here held at an absolute path time (arc fraction u, time t).</summary>
     public List<(double u, double t)> ManualTimes = new();
+    /// <summary>"speed" profile: accel / decel points of the span from here (fractions of its time).</summary>
+    public double? SpeedA, SpeedD;
+    /// <summary>Look At blend block of the span from here (fractions of its time), between two targets; null = the whole span.</summary>
+    public double[] LookBlend;
 
     public Waypoint Clone()
     {
@@ -32,6 +36,7 @@ public sealed class Waypoint
         w.TransC1 = TransC1?.DeepClone(); w.TransC2 = TransC2?.DeepClone(); w.Smooth = Smooth?.DeepClone();
         w.SampleLocks = new List<(double u, double f)>(SampleLocks);
         w.ManualTimes = new List<(double u, double t)>(ManualTimes);
+        w.LookBlend = LookBlend == null ? null : (double[])LookBlend.Clone();
         return w;
     }
 
@@ -61,6 +66,8 @@ public sealed class Waypoint
         ["clip_locked"] = ClipLocked, ["clip_head"] = ClipHead,
         ["transition"] = Transition, ["lin_speed"] = LinSpeed, ["smooth"] = Smooth?.DeepClone(),
         ["trans_c1"] = TransC1?.DeepClone(), ["trans_c2"] = TransC2?.DeepClone(),
+        ["speed_a"] = SpeedA, ["speed_d"] = SpeedD,
+        ["look_blend"] = LookBlend == null ? null : new JsonArray(LookBlend.Select(v => (JsonNode)v).ToArray()),
         ["manual_times"] = ManualTimes.Count == 0 ? null : new JsonArray(ManualTimes.Select(l => (JsonNode)new JsonArray(l.u, l.t)).ToArray()),
         ["sample_locks"] = SampleLocks.Count == 0 ? null : new JsonArray(SampleLocks.Select(l => (JsonNode)new JsonArray(l.u, l.f)).ToArray()),
     };
@@ -89,6 +96,8 @@ public sealed class Waypoint
         };
         if (o["sample_locks"] is JsonArray sl)
             foreach (var l in sl) if (D(l) is double[] uf && uf.Length >= 2) w.SampleLocks.Add((uf[0], uf[1]));
+        w.SpeedA = ArcsSim.Runtime.Sim.Num(o["speed_a"]); w.SpeedD = ArcsSim.Runtime.Sim.Num(o["speed_d"]);
+        if (D(o["look_blend"]) is double[] lb && lb.Length >= 2) w.LookBlend = lb.Take(2).ToArray();
         if (o["manual_times"] is JsonArray mt)
             foreach (var l in mt) if (D(l) is double[] ut && ut.Length >= 2) w.ManualTimes.Add((ut[0], ut[1]));
         if (D(o["out_ctrl_pos"]) is double[] oc) w.OutCtrl = Vec3.From(oc);

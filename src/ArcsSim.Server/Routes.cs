@@ -593,8 +593,11 @@ public static class Routes
                 .Select(m => m is JsonArray a ? (I(a[0]) ?? -1, I(a[1]) ?? -1, D(a[2]) ?? 0) : (I(m["seg"]) ?? -1, I(m["index"]) ?? -1, D(m["t"]) ?? 0)).ToList();
             return new JsonObject { ["ok"] = true, ["moves"] = S.SetSampleTimes(moves) };
         });
+        Post(app, "/api/span_speed", b => S.SetSpanSpeed(I(b["index"]) ?? -1, D(b["a"]) ?? 0, D(b["d"]) ?? 1));
+        Post(app, "/api/look_blend", b => S.SetLookBlend(I(b["seg"]) ?? -1, D(b["f0"]) ?? 0, D(b["f1"]) ?? 1));
         Post(app, "/api/smooth_key", b =>
         {
+            if (B(b["remove"])) return S.ClearSmooth(I(b["index"]) ?? -1);
             var o = S.SmoothKeyframe(I(b["index"]) ?? -1, D(b["range"]) ?? 0.5, D(b["strength"]) ?? 1.0, D(b["grid"]), B(b["apply"]));
             if (B(o["applied"])) o["timeline"] = S.TimelinePayload();
             return o;

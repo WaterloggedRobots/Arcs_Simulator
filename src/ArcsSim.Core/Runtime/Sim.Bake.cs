@@ -68,7 +68,7 @@ public sealed partial class Sim
         var a = Waypoints[i]; var b = Waypoints[i + 1];
         var (c1, c2) = Handles(i);
         return string.Join(",", new[] { a.Pos.X, a.Pos.Y, a.Pos.Z, b.Pos.X, b.Pos.Y, b.Pos.Z, a.Wxyz.W, a.Wxyz.X, a.Wxyz.Y, a.Wxyz.Z,
-            b.Wxyz.W, b.Wxyz.X, b.Wxyz.Y, b.Wxyz.Z, c1.X, c1.Y, c1.Z, c2.X, c2.Y, c2.Z, Spacing, AutoSample ? 1 : 0, a.ForceFk ? 1 : 0 }.Select(v => v.ToString("F5")));
+            b.Wxyz.W, b.Wxyz.X, b.Wxyz.Y, b.Wxyz.Z, c1.X, c1.Y, c1.Z, c2.X, c2.Y, c2.Z, Spacing, AutoSample ? 1 : 0, a.ForceFk ? 1 : 0 }.Select(v => v.ToString("F5"))) + LookSig(i);
     }
 
     (Vec3 c1, Vec3 c2) Handles(int i)
@@ -219,6 +219,7 @@ public sealed partial class Sim
     Segment BakeSegment(int i, int? count)
     {
         var seg = new Segment { Samples = BuildSamples(i, count), Sig = SegSig(i) };
+        ApplyLookProfile(i, seg);
         var seed = SeedFor(i);
         if (seed == null)
         {
@@ -276,6 +277,7 @@ public sealed partial class Sim
             for (int k = 0; k < s.Samples.Count; k++) s.Samples[k].T = t0 + (t1 - t0) * fr[k];
             s.Samples[0].T = t0; s.Samples[^1].T = t1;
         }
+        ApplySmooths();
     }
 
     void AssignManual(int i, Segment s, double t0, double t1)
@@ -310,52 +312,6 @@ public sealed partial class Sim
         if (i < 0 || i >= Segments.Count || Segments[i].Samples.Count < 2) return 0;
         double dt = (Waypoints[i + 1].T ?? i + 1) - (Waypoints[i].T ?? i);
         return dt > 1e-9 ? SpanLength(Segments[i]) / dt : 0;
-    }
-
-    /// <summary>Auto profile of span i: time fraction for each arc fraction u. Speed ramps from / to rest over end_decel_s at the
-    /// path's start and end and next to pauses; with "carry speed" the speed at other keyframes is the mean of the two spans'.</summary>
-    Func<double, double> AutoProfile(int i)
-    {
-        int n = Segments.Count;
-        double T = (Waypoints[i + 1].T ?? i + 1) - (Waypoints[i].T ?? i);
-        double mean = SpanMeanSpeed(i);
-        if (T <= 1e-9 || mean <= 1e-9 || IsPause(i)) return u => u;
-        bool rampIn = EndDecelS > 1e-6 && (i == 0 || IsPause(i - 1));
-        bool rampOut = EndDecelS > 1e-6 && (i == n - 1 || IsPause(i + 1));
-        double v0 = 1, v1 = 1;
-        if (FlowTiming)
-        {
-            if (!rampIn && i > 0) { double o = SpanMeanSpeed(i - 1); if (o > 1e-9) v0 = Math.Clamp(0.5 * (o + mean) / mean, 0.2, 3); }
-            if (!rampOut && i < n - 1) { double o = SpanMeanSpeed(i + 1); if (o > 1e-9) v1 = Math.Clamp(0.5 * (o + mean) / mean, 0.2, 3); }
-        }
-        if (!rampIn && !rampOut && Math.Abs(v0 - 1) < 1e-6 && Math.Abs(v1 - 1) < 1e-6) return u => u;
-        double lim = rampIn && rampOut ? 0.5 : 0.9;
-        double ra = rampIn ? Math.Min(EndDecelS / T, lim) : 0, rb = rampOut ? Math.Min(EndDecelS / T, lim) : 0;
-        double Win(double x) => ra > 0 && x < ra ? 0.5 - 0.5 * Math.Cos(Math.PI * x / ra) : 1;
-        double Wout(double x) => rb > 0 && x > 1 - rb ? 0.5 - 0.5 * Math.Cos(Math.PI * (1 - x) / rb) : 1;
-        // v(x) = window * (straight line v0 -> v1 + c * bump); c makes the span cover its length in its time
-        const int N = 400;
-        var lin = new double[N + 1]; var bump = new double[N + 1];
-        for (int k = 0; k <= N; k++) { double x = (double)k / N, w = Win(x) * Wout(x); lin[k] = w * (v0 + (v1 - v0) * x); bump[k] = w * 6 * x * (1 - x); }
-        double A = 0, B = 0;
-        for (int k = 1; k <= N; k++) { A += 0.5 * (lin[k] + lin[k - 1]) / N; B += 0.5 * (bump[k] + bump[k - 1]) / N; }
-        double c = B > 1e-9 ? (1 - A) / B : 0;
-        var cum = new double[N + 1];
-        for (int k = 1; k <= N; k++)
-        {
-            double va = Math.Max(1e-4 * (k > 1 ? 1 : 0), lin[k - 1] + c * bump[k - 1]), vb = Math.Max(1e-4, lin[k] + c * bump[k]);
-            cum[k] = cum[k - 1] + 0.5 * (va + vb) / N;
-        }
-        double tot = cum[N];
-        for (int k = 0; k <= N; k++) cum[k] /= tot;
-        return u =>
-        {
-            u = Math.Clamp(u, 0, 1);
-            int lo = 0, hi = N;
-            while (hi - lo > 1) { int m = (lo + hi) / 2; if (cum[m] < u) lo = m; else hi = m; }
-            double d = cum[hi] - cum[lo];
-            return (lo + (d > 1e-12 ? (u - cum[lo]) / d : 0)) / N;
-        };
     }
 
     /// <summary>Joint speed / acceleration of every sample-to-sample hop against the limits.</summary>
