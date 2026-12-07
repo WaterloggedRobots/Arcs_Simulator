@@ -27,8 +27,12 @@ public sealed class TimelineControl : Control
     public double ScrollX;                 // seconds at the left edge of the lanes
     public bool Snap = true;
     public double Grid = 0.01;
-    public double SnapPlayhead() => Snap && Grid > 0 ? Math.Round(Playhead / Grid) * Grid : Playhead;
-    public double SnapTime(double t) => Snap && Grid > 0 ? Math.Round(t / Grid) * Grid : t;
+    public double SnapPlayhead() => SnapTime(Playhead);
+    /// <summary>Snapping goes to the closest grid line drawn (the minor ticks at the current zoom).</summary>
+    public double SnapStep => TickStep();
+    /// <summary>Where a saved path dragged over the timeline would be placed (drawn as a dashed line), or null.</summary>
+    public double? DropHint;
+    public double SnapTime(double t) => Snap ? Math.Round(Math.Round(t / SnapStep) * SnapStep, 4) : t;
 
     public JsonArray Keyframes = new(), Samples = new(), Spans = new();
     public HashSet<int> SelectedKeys = new();
@@ -297,6 +301,13 @@ public sealed class TimelineControl : Control
             using (var g = head.Open()) { g.BeginFigure(new Point(px - 6, 0), true); g.LineTo(new Point(px + 6, 0)); g.LineTo(new Point(px + 6, 8)); g.LineTo(new Point(px, 14)); g.LineTo(new Point(px - 6, 8)); g.EndFigure(true); }
             ctx.DrawGeometry(new SolidColorBrush(C("#e8e8ea")), null, head);
         }
+        if (DropHint is double dh)
+        {
+            double dx = Math.Round(TimeToX(dh)) + 0.5;
+            ctx.DrawLine(new Pen(new SolidColorBrush(C("#6ee08a")), 2, new DashStyle(new double[] { 3, 2 }, 0)), new Point(dx, RulerH), new Point(dx, h));
+            var lab = new FormattedText($"place at {dh.ToString("0.00", CultureInfo.InvariantCulture)} s", CultureInfo.InvariantCulture, FlowDirection.LeftToRight, Tf, 10.5, new SolidColorBrush(C("#6ee08a")));
+            ctx.DrawText(lab, new Point(dx + 5, RulerH + 2));
+        }
         // names column
         DrawRulerOnTop(ctx, w, h);
         ctx.FillRectangle(new SolidColorBrush(C("#1a1b20")), new Rect(0, 0, NamesW, RulerH));
@@ -538,7 +549,7 @@ public sealed class TimelineControl : Control
 
     protected override void OnPointerExited(PointerEventArgs e) { base.OnPointerExited(e); _hintHop = null; ToolTip.SetIsOpen(this, false); ToolTip.SetTip(this, null); }
 
-    double SnapT(double t) => Snap && Grid > 0 ? Math.Round(t / Grid) * Grid : t;
+    double SnapT(double t) => SnapTime(t);
 
     protected override void OnPointerPressed(PointerPressedEventArgs e)
     {
@@ -644,9 +655,10 @@ public sealed class TimelineControl : Control
         {
             SampleSelected?.Invoke(s, kk);
             SelectedSample = (s, kk);
-            if (!Locked)
+            var sj = Samples.OfType<JsonObject>().First(x => (int)N(x["seg"]) == s && (int)N(x["index"]) == kk);
+            if (!Locked && Backend.B(sj["manual"]))   // frames move by hand only in the Manual profile
             {
-                double t0 = N(Samples.OfType<JsonObject>().First(x => (int)N(x["seg"]) == s && (int)N(x["index"]) == kk)["t"]);
+                double t0 = N(sj["t"]);
                 _sdrag = (s, kk, t0); _sdragT = t0; _sdragX0 = p.X; _sdragMoved = false;
                 e.Pointer.Capture(this);
             }
@@ -789,7 +801,7 @@ public sealed class TimelineControl : Control
 
     static readonly (string mode, string label)[] Transitions =
     {
-        ("linear", "Linear"), ("ease_in", "Ease in"), ("ease_out", "Ease out"), ("ease_in_out", "Ease in-out"), ("sine_in", "Sine in"), ("sine_out", "Sine out"),
+        ("auto", "Auto"), ("linear", "Linear"), ("manual", "Manual"), ("ease_in", "Ease in"), ("ease_out", "Ease out"), ("ease_in_out", "Ease in-out"), ("sine_in", "Sine in"), ("sine_out", "Sine out"),
         ("sine_in_out", "Sine in-out"), ("cubic_in", "Cubic in"), ("cubic_out", "Cubic out"), ("cubic_in_out", "Cubic in-out"),
     };
 
@@ -818,7 +830,7 @@ public sealed class TimelineControl : Control
         int n = Keyframes.Count;
         bool span = key is int k0 && n >= 2;
         var next = key is int k1 ? KeyJson(k1 + 1) : null;
-        string mode = kj?["transition"]?.ToString() ?? "linear";
+        string mode = kj?["transition"]?.ToString() ?? "auto";
         menu.Items.Add(Item("Copy", "copy", hasSel));
         menu.Items.Add(Item("Cut", "cut", hasSel));
         menu.Items.Add(Item("Paste", "paste", true));

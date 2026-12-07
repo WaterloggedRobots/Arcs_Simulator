@@ -51,10 +51,13 @@ public sealed partial class Sim
         BakeGeneration++;
     }
 
+    /// <summary>After a keyframe time change: every span but manual ones spaces its frames again, then the speed check runs.</summary>
     public void InvalidateTiming()
     {
         SyncSegmentCount();
         foreach (var s in Segments) { s.Timing = "uncalc"; s.Hops.Clear(); }
+        AssignSampleTimes();
+        EvaluateTiming();
         BakeGeneration++;
     }
 
@@ -258,7 +261,8 @@ public sealed partial class Sim
     }
 
     // ---- timing ----
-    /// <summary>Sample times from waypoint times: distance-even inside a span; the first and last spans ease from / to rest (flow timing).</summary>
+    /// <summary>Sample times from keyframe times, by each span's transition profile (SpanFracs). Manual spans keep
+    /// their frames at their absolute times; new frames there get even spacing and are then held.</summary>
     public void AssignSampleTimes()
     {
         int n = Segments.Count;
@@ -267,27 +271,91 @@ public sealed partial class Sim
             var s = Segments[i];
             if (s.Samples.Count < 2) continue;
             double t0 = Waypoints[i].T ?? i, t1 = Waypoints[i + 1].T ?? i + 1;
-            bool easeIn = FlowTiming && i == 0, easeOut = FlowTiming && i == n - 1;
-            var fr = SpanFracs(i, s, easeIn, easeOut);
+            if (TransitionOf(i) == "manual") { AssignManual(i, s, t0, t1); continue; }
+            var fr = SpanFracs(i, s);
             for (int k = 0; k < s.Samples.Count; k++) s.Samples[k].T = t0 + (t1 - t0) * fr[k];
             s.Samples[0].T = t0; s.Samples[^1].T = t1;
         }
     }
 
-    static double Profile(double tau, bool easeIn, bool easeOut)
+    void AssignManual(int i, Segment s, double t0, double t1)
     {
-        if (easeIn && easeOut) return tau * tau * tau * (10 - 15 * tau + 6 * tau * tau);  // quintic, rest to rest
-        if (easeIn) return tau * tau * (2 - tau);         // speed 0 -> 1.5 x mean... reaches the next span moving
-        if (easeOut) return tau * (1 + tau - tau * tau);  // mirror of ease-in
-        return tau;
+        var held = Waypoints[i].ManualTimes;
+        int m = s.Samples.Count;
+        var keep = new List<(double u, double t)>();
+        for (int k = 0; k < m; k++)
+        {
+            var sm = s.Samples[k];
+            if (k == 0) { sm.T = t0; continue; }
+            if (k == m - 1) { sm.T = t1; continue; }
+            int h = held.FindIndex(x => Math.Abs(x.u - sm.U) < 1e-4);
+            double t = h >= 0 ? held[h].t : Math.Round((t0 + (t1 - t0) * k / (m - 1.0)) / 0.001) * 0.001;
+            sm.T = t; keep.Add((sm.U, t));
+        }
+        Waypoints[i].ManualTimes = keep;
     }
 
-    static double InvertProfile(double s, bool easeIn, bool easeOut)
+    /// <summary>A span whose two keyframes hold one pose (a pause).</summary>
+    bool IsPause(int i) => i >= 0 && i + 1 < Waypoints.Count && PosesEqual(Waypoints[i], Waypoints[i + 1]);
+
+    static double SpanLength(Segment s)
     {
-        if (!easeIn && !easeOut) return s;
-        double lo = 0, hi = 1;
-        for (int it = 0; it < 40; it++) { double m = 0.5 * (lo + hi); if (Profile(m, easeIn, easeOut) < s) lo = m; else hi = m; }
-        return 0.5 * (lo + hi);
+        double L = 0;
+        for (int k = 1; k < s.Samples.Count; k++) L += (s.Samples[k].Pos - s.Samples[k - 1].Pos).Length;
+        return L;
+    }
+
+    double SpanMeanSpeed(int i)
+    {
+        if (i < 0 || i >= Segments.Count || Segments[i].Samples.Count < 2) return 0;
+        double dt = (Waypoints[i + 1].T ?? i + 1) - (Waypoints[i].T ?? i);
+        return dt > 1e-9 ? SpanLength(Segments[i]) / dt : 0;
+    }
+
+    /// <summary>Auto profile of span i: time fraction for each arc fraction u. Speed ramps from / to rest over end_decel_s at the
+    /// path's start and end and next to pauses; with "carry speed" the speed at other keyframes is the mean of the two spans'.</summary>
+    Func<double, double> AutoProfile(int i)
+    {
+        int n = Segments.Count;
+        double T = (Waypoints[i + 1].T ?? i + 1) - (Waypoints[i].T ?? i);
+        double mean = SpanMeanSpeed(i);
+        if (T <= 1e-9 || mean <= 1e-9 || IsPause(i)) return u => u;
+        bool rampIn = EndDecelS > 1e-6 && (i == 0 || IsPause(i - 1));
+        bool rampOut = EndDecelS > 1e-6 && (i == n - 1 || IsPause(i + 1));
+        double v0 = 1, v1 = 1;
+        if (FlowTiming)
+        {
+            if (!rampIn && i > 0) { double o = SpanMeanSpeed(i - 1); if (o > 1e-9) v0 = Math.Clamp(0.5 * (o + mean) / mean, 0.2, 3); }
+            if (!rampOut && i < n - 1) { double o = SpanMeanSpeed(i + 1); if (o > 1e-9) v1 = Math.Clamp(0.5 * (o + mean) / mean, 0.2, 3); }
+        }
+        if (!rampIn && !rampOut && Math.Abs(v0 - 1) < 1e-6 && Math.Abs(v1 - 1) < 1e-6) return u => u;
+        double lim = rampIn && rampOut ? 0.5 : 0.9;
+        double ra = rampIn ? Math.Min(EndDecelS / T, lim) : 0, rb = rampOut ? Math.Min(EndDecelS / T, lim) : 0;
+        double Win(double x) => ra > 0 && x < ra ? 0.5 - 0.5 * Math.Cos(Math.PI * x / ra) : 1;
+        double Wout(double x) => rb > 0 && x > 1 - rb ? 0.5 - 0.5 * Math.Cos(Math.PI * (1 - x) / rb) : 1;
+        // v(x) = window * (straight line v0 -> v1 + c * bump); c makes the span cover its length in its time
+        const int N = 400;
+        var lin = new double[N + 1]; var bump = new double[N + 1];
+        for (int k = 0; k <= N; k++) { double x = (double)k / N, w = Win(x) * Wout(x); lin[k] = w * (v0 + (v1 - v0) * x); bump[k] = w * 6 * x * (1 - x); }
+        double A = 0, B = 0;
+        for (int k = 1; k <= N; k++) { A += 0.5 * (lin[k] + lin[k - 1]) / N; B += 0.5 * (bump[k] + bump[k - 1]) / N; }
+        double c = B > 1e-9 ? (1 - A) / B : 0;
+        var cum = new double[N + 1];
+        for (int k = 1; k <= N; k++)
+        {
+            double va = Math.Max(1e-4 * (k > 1 ? 1 : 0), lin[k - 1] + c * bump[k - 1]), vb = Math.Max(1e-4, lin[k] + c * bump[k]);
+            cum[k] = cum[k - 1] + 0.5 * (va + vb) / N;
+        }
+        double tot = cum[N];
+        for (int k = 0; k <= N; k++) cum[k] /= tot;
+        return u =>
+        {
+            u = Math.Clamp(u, 0, 1);
+            int lo = 0, hi = N;
+            while (hi - lo > 1) { int m = (lo + hi) / 2; if (cum[m] < u) lo = m; else hi = m; }
+            double d = cum[hi] - cum[lo];
+            return (lo + (d > 1e-12 ? (u - cum[lo]) / d : 0)) / N;
+        };
     }
 
     /// <summary>Joint speed / acceleration of every sample-to-sample hop against the limits.</summary>
@@ -307,7 +375,7 @@ public sealed partial class Sim
                 var spd = new double[Kin.Dof]; var acc = new double[Kin.Dof];
                 for (int j = 0; j < Kin.Dof; j++)
                 {
-                    spd[j] = dt > 1e-9 ? Math.Abs(b.Q[j] - a.Q[j]) / dt : (Math.Abs(b.Q[j] - a.Q[j]) > 1e-6 ? double.PositiveInfinity : 0);
+                    spd[j] = dt > 1e-9 ? Math.Abs(b.Q[j] - a.Q[j]) / dt : (Math.Abs(b.Q[j] - a.Q[j]) > 1e-6 ? 1000 : 0);   // frames out of order (manual): far over, but finite for JSON
                     acc[j] = prevSpeed == null ? 0 : Math.Abs(spd[j] - prevSpeed[j]) / Math.Max(dt, 0.05);
                 }
                 int wv = Enumerable.Range(0, Kin.Dof).OrderByDescending(j => spd[j] / vmax[j]).First();
@@ -379,6 +447,8 @@ public sealed partial class Sim
         if (tf.s != null)
         {
             var h = tf.s.Hops.First(x => x.Over);
+            if (!h.OverVel && h.OverAcc)
+                return $"span {tf.i}: J{h.AccJoint + 1} {h.Acc / MathX.Deg:F0}°/s² > {h.AccLimit / MathX.Deg:F0}°/s² at {h.T0:F2} s: give it more time or smooth the speed change";
             return $"span {tf.i}: J{h.Joint + 1} {h.Dps:F0}°/s > {h.MaxDps:F0}°/s at {h.T0:F2} s: give it more time";
         }
         return "";

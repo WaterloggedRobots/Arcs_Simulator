@@ -21,6 +21,8 @@ public sealed class Waypoint
     public string Transition; public JsonNode TransC1, TransC2, Smooth; public double? LinSpeed;
     /// <summary>Sample frames of the span from here whose time was set by hand (drag, Smooth): (arc fraction u, time fraction of the span).</summary>
     public List<(double u, double f)> SampleLocks = new();
+    /// <summary>Manual profile: sample frames of the span from here held at an absolute path time (arc fraction u, time t).</summary>
+    public List<(double u, double t)> ManualTimes = new();
 
     public Waypoint Clone()
     {
@@ -29,6 +31,7 @@ public sealed class Waypoint
         w.TrackObject = TrackObject?.DeepClone() as JsonObject;
         w.TransC1 = TransC1?.DeepClone(); w.TransC2 = TransC2?.DeepClone(); w.Smooth = Smooth?.DeepClone();
         w.SampleLocks = new List<(double u, double f)>(SampleLocks);
+        w.ManualTimes = new List<(double u, double t)>(ManualTimes);
         return w;
     }
 
@@ -58,6 +61,7 @@ public sealed class Waypoint
         ["clip_locked"] = ClipLocked, ["clip_head"] = ClipHead,
         ["transition"] = Transition, ["lin_speed"] = LinSpeed, ["smooth"] = Smooth?.DeepClone(),
         ["trans_c1"] = TransC1?.DeepClone(), ["trans_c2"] = TransC2?.DeepClone(),
+        ["manual_times"] = ManualTimes.Count == 0 ? null : new JsonArray(ManualTimes.Select(l => (JsonNode)new JsonArray(l.u, l.t)).ToArray()),
         ["sample_locks"] = SampleLocks.Count == 0 ? null : new JsonArray(SampleLocks.Select(l => (JsonNode)new JsonArray(l.u, l.f)).ToArray()),
     };
 
@@ -85,6 +89,8 @@ public sealed class Waypoint
         };
         if (o["sample_locks"] is JsonArray sl)
             foreach (var l in sl) if (D(l) is double[] uf && uf.Length >= 2) w.SampleLocks.Add((uf[0], uf[1]));
+        if (o["manual_times"] is JsonArray mt)
+            foreach (var l in mt) if (D(l) is double[] ut && ut.Length >= 2) w.ManualTimes.Add((ut[0], ut[1]));
         if (D(o["out_ctrl_pos"]) is double[] oc) w.OutCtrl = Vec3.From(oc);
         if (D(o["in_ctrl_pos"]) is double[] ic) w.InCtrl = Vec3.From(ic);
         return w;

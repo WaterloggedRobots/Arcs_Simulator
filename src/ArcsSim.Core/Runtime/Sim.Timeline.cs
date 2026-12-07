@@ -9,7 +9,7 @@ namespace ArcsSim.Runtime;
 public sealed partial class Sim
 {
     public static readonly string[] TransitionModes =
-        { "linear", "ease_in", "ease_out", "ease_in_out", "sine_in", "sine_out", "sine_in_out", "cubic_in", "cubic_out", "cubic_in_out", "custom" };
+        { "auto", "linear", "manual", "ease_in", "ease_out", "ease_in_out", "sine_in", "sine_out", "sine_in_out", "cubic_in", "cubic_out", "cubic_in_out", "custom" };
     static readonly double[] LinearC1 = { 1 / 3.0, 1 / 3.0 }, LinearC2 = { 2 / 3.0, 2 / 3.0 };
     public const double SmoothRangeMax = 5.0, BlendDt = 0.01;
 
@@ -52,12 +52,16 @@ public sealed partial class Sim
         return (c1 is { Length: >= 2 } ? c1 : (double[])LinearC1.Clone(), c2 is { Length: >= 2 } ? c2 : (double[])LinearC2.Clone());
     }
 
-    /// <summary>Time fraction of each sample of span i, before hand-set times (path_bake._apply_seg_time_profile).</summary>
-    double[] SpanFracs(int i, Segment s, bool easeIn, bool easeOut)
+    /// <summary>Span i's transition profile: null (files before profiles had "auto") is auto.</summary>
+    public string TransitionOf(int i) => i >= 0 && i < Waypoints.Count && !string.IsNullOrEmpty(Waypoints[i].Transition) && Waypoints[i].Transition != "uniform" ? Waypoints[i].Transition : "auto";
+
+    /// <summary>Time fraction of each sample of span i (not manual): auto ramps, linear even spacing, eases, custom curve; then hand-set fractions (Smooth).</summary>
+    double[] SpanFracs(int i, Segment s)
     {
         int n = s.Samples.Count;
         var f = new double[n];
-        string mode = Waypoints[i].Transition ?? "linear";
+        string mode = TransitionOf(i);
+        var auto = mode == "auto" ? AutoProfile(i) : null;
         for (int k = 0; k < n; k++)
         {
             double u = s.Samples[k].U;
@@ -66,7 +70,8 @@ public sealed partial class Sim
                 var (c1, c2) = CustomCurve(i);
                 f[k] = Math.Clamp(Bez1(0, c1[0], c2[0], 1, SForProgress(c1, c2, u)), 0, 1);
             }
-            else if (mode is "linear" or "uniform" or "") f[k] = InvertProfile(u, easeIn, easeOut);
+            else if (mode == "auto") f[k] = auto(u);
+            else if (mode == "linear") f[k] = k / (n - 1.0);
             else f[k] = EaseFrac(mode, u);
         }
         f[0] = 0; f[^1] = 1;
@@ -95,7 +100,7 @@ public sealed partial class Sim
     {
         if (EditsLocked) return new JsonObject { ["ok"] = false, ["error"] = "locked during playback" };
         if (idx < 0 || idx >= Waypoints.Count - 1) return new JsonObject { ["ok"] = false, ["error"] = "no span after that keyframe" };
-        mode = string.IsNullOrEmpty(mode) ? "linear" : mode;
+        mode = string.IsNullOrEmpty(mode) ? "auto" : mode;
         if (!TransitionModes.Contains(mode)) return new JsonObject { ["ok"] = false, ["error"] = "unknown transition " + mode };
         PushHistory();
         var w = Waypoints[idx];
@@ -107,18 +112,26 @@ public sealed partial class Sim
             if (c2[0] < c1[0]) (c1[0], c2[0]) = (c2[0], c1[0]);
             w.TransC1 = new JsonArray(c1[0], c1[1]); w.TransC2 = new JsonArray(c2[0], c2[1]);
         }
-        w.Transition = mode == "linear" ? null : mode;
+        bool toManual = mode == "manual" && TransitionOf(idx) != "manual";
+        w.Transition = mode == "auto" ? null : mode;
         w.SampleLocks.Clear();
+        if (toManual)
+        {
+            // keep every frame where it is now
+            SyncSegmentCount();
+            w.ManualTimes = idx < Segments.Count ? Segments[idx].Samples.Skip(1).SkipLast(1).Where(x => x.T != null).Select(x => (x.U, x.T.Value)).ToList() : new();
+        }
+        else if (mode != "manual") w.ManualTimes.Clear();
         Retime();
         return new JsonObject { ["ok"] = true, ["index"] = idx, ["mode"] = mode };
     }
 
-    /// <summary>/api/sample_time: interior frames moved on the timeline ({seg, index, t}); each stays 10 ms inside its neighbours.</summary>
+    /// <summary>/api/sample_time: interior frames of manual spans moved on the timeline ({seg, index, t}); each stays 10 ms inside its neighbours.</summary>
     public JsonArray SetSampleTimes(IEnumerable<(int seg, int k, double t)> moves)
     {
         var applied = new JsonArray();
         if (EditsLocked) return applied;
-        var list = moves.Where(m => m.seg >= 0 && m.seg < Segments.Count && m.k > 0 && m.k < Segments[m.seg].Samples.Count - 1).OrderBy(m => m.seg).ThenBy(m => m.k).ToList();
+        var list = moves.Where(m => m.seg >= 0 && m.seg < Segments.Count && m.k > 0 && m.k < Segments[m.seg].Samples.Count - 1 && TransitionOf(m.seg) == "manual").OrderBy(m => m.seg).ThenBy(m => m.k).ToList();
         if (list.Count == 0) return applied;
         PushHistory();
         foreach (var (si, k, t0) in list) Segments[si].Samples[k].T = t0;
@@ -129,8 +142,9 @@ public sealed partial class Sim
             double t = hi < lo ? 0.5 * (prev + next) : Math.Clamp(sm.T ?? prev, lo, hi);
             t = Math.Max(0, Math.Round(t / 0.01) * 0.01);
             sm.T = t;
-            double a = Waypoints[si].T ?? 0, b = Waypoints[si + 1].T ?? a;
-            LockFrame(si, sm.U, b - a > 1e-9 ? (t - a) / (b - a) : 0.5);
+            var held = Waypoints[si].ManualTimes;
+            held.RemoveAll(x => Math.Abs(x.u - sm.U) < 1e-4);
+            held.Add((sm.U, t));
             applied.Add(new JsonObject { ["seg"] = si, ["index"] = k, ["t"] = t });
         }
         Retime();
@@ -336,8 +350,9 @@ public sealed partial class Sim
             foreach (var mv in moves.OfType<JsonObject>())
             {
                 int si = (int)Num(mv["seg"]), k = (int)Num(mv["index"]); double t = Num(mv["t"]) ?? 0;
-                double a = Waypoints[si].T ?? 0, b = Waypoints[si + 1].T ?? a;
-                LockFrame(si, Segments[si].Samples[k].U, b - a > 1e-9 ? (t - a) / (b - a) : 0.5);
+                double a = Waypoints[si].T ?? 0, b = Waypoints[si + 1].T ?? a, u = Segments[si].Samples[k].U;
+                if (TransitionOf(si) == "manual") { var held = Waypoints[si].ManualTimes; held.RemoveAll(x => Math.Abs(x.u - u) < 1e-4); held.Add((u, t)); }
+                else LockFrame(si, u, b - a > 1e-9 ? (t - a) / (b - a) : 0.5);
             }
             Retime();
             Log.Info($"smooth keyframe {idx}: blend +/- {range:F2} s, strength {100 * strength:F0} %, {moves.Count} sample frames moved, keyframe joints move {Num(o["dev_deg"]) ?? 0:F2} deg");

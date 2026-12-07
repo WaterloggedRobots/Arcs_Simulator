@@ -585,7 +585,7 @@ public static class Routes
         Both(app, "/api/custom_curve", (b, post) =>
         {
             int i = I(b["index"]) ?? S.SelectedIdx ?? 0; var (c1, c2) = S.CustomCurve(i);
-            return new JsonObject { ["ok"] = true, ["c1"] = new JsonArray(c1[0], c1[1]), ["c2"] = new JsonArray(c2[0], c2[1]), ["mode"] = i >= 0 && i < S.Waypoints.Count ? S.Waypoints[i].Transition ?? "linear" : "linear" };
+            return new JsonObject { ["ok"] = true, ["c1"] = new JsonArray(c1[0], c1[1]), ["c2"] = new JsonArray(c2[0], c2[1]), ["mode"] = S.TransitionOf(i) };
         });
         Post(app, "/api/sample_time", b =>
         {

@@ -5,15 +5,15 @@ namespace ArcsSim.Runtime;
 
 /// <summary>
 /// Video hints for saved paths (path_preview.py): when a path is stored, its baked motion is replayed on
-/// the sim arm and the 3D view is recorded from the world view's camera (320 x 200) into an animated GIF
-/// (160 x 100) in user_files/path_previews/&lt;path id&gt;.gif. The window does the rendering: it takes the
+/// the sim arm and the 3D view is recorded from the world view's camera (640 x 400) into an animated GIF
+/// (320 x 200, up to 120 frames at 10 a second) in user_files/path_previews/&lt;path id&gt;.gif. The window does the rendering: it takes the
 /// job with <see cref="TakePreviewJob"/> and reports back with <see cref="PreviewDone"/>.
 /// </summary>
 public sealed partial class Sim
 {
-    public const int PreviewW = 320, PreviewH = 200, PreviewStoreW = 160, PreviewStoreH = 100;
-    const int PreviewMaxFrames = 48, PreviewMinFrames = 12;
-    const double PreviewFramesPerS = 4.0, PreviewPlayMin = 0.06, PreviewPlayMax = 0.15;
+    public const int PreviewW = 640, PreviewH = 400, PreviewStoreW = 320, PreviewStoreH = 200;
+    const int PreviewMaxFrames = 120, PreviewMinFrames = 24;
+    const double PreviewFramesPerS = 10.0, PreviewPlayMin = 0.04, PreviewPlayMax = 0.12;
 
     public static string PreviewsDir => System.IO.Path.Combine(AppPaths.UserDir, "path_previews");
 

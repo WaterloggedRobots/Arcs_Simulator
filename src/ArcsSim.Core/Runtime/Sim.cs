@@ -91,8 +91,10 @@ public sealed partial class Sim
         HoldLinMps = Settings.Num(st, "hold_lin_mps", HoldLinMps);
         PreviewMps = Settings.Num(st, "preview_mps", PreviewMps);
         Robot.SmoothBuffer = Settings.Bool(st, "smooth_buffer", true);
+        bool flow = FlowTiming; double endS = EndDecelS;
         FlowTiming = Settings.Bool(st, "flow_timing", true);
         EndDecelS = Settings.Num(st, "end_decel_s", 0.5);
+        if ((flow != FlowTiming || Math.Abs(endS - EndDecelS) > 1e-9) && Segments.Count > 0 && !EditsLocked) { InvalidateTiming(); Version++; }   // Auto spans re-space
         IkPref = Settings.Str(st, "ik_pref", "backup");
         GridSpacing = Math.Max(0.001, Settings.Num(st, "grid_spacing", 0.01));
         ApplyPadSettings(st);
@@ -332,7 +334,9 @@ public sealed partial class Sim
 
     /// <summary>Timeline grid (Preferences > Timeline > Grid spacing): waypoint times land on it.</summary>
     public double GridSpacing = 0.01;
-    double SnapT(double t) { var g = Math.Max(0.001, GridSpacing); return Math.Round(Math.Round(Math.Max(0, t) / g) * g, 4); }
+    /// <summary>The timeline's visible grid step (its minor ticks at the current zoom): snapping uses it when set.</summary>
+    public double? ViewGrid;
+    double SnapT(double t) { var g = Math.Max(0.001, ViewGrid ?? GridSpacing); return Math.Round(Math.Round(Math.Max(0, t) / g) * g, 4); }
 
     /// <summary>waypoints.add_waypoint: append (or replace at the same time) a keyframe at the cursor pose.</summary>
     public JsonObject AddWaypoint(Vec3 pos, Quat wxyz, double[] q, double? t, bool? replace, string from)

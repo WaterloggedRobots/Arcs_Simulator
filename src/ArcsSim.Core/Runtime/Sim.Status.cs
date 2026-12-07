@@ -32,7 +32,7 @@ public sealed partial class Sim
             {
                 ["index"] = i, ["track"] = "arm", ["kind"] = "key", ["t"] = w.T, ["pos"] = w.Pos.ToJson(), ["wxyz"] = w.Wxyz.ToJson(),
                 ["q"] = w.Q == null ? null : A(w.Q), ["status"] = KeyStatus(i), ["mode"] = w.Mode, ["force_fk"] = w.ForceFk,
-                ["smooth"] = w.Smooth?.DeepClone(), ["transition"] = w.Transition ?? "linear", ["clip_id"] = w.ClipId, ["clip_name"] = w.ClipName, ["clip_locked"] = w.ClipLocked, ["clip_path"] = w.ClipPath,
+                ["smooth"] = w.Smooth?.DeepClone(), ["transition"] = i < Waypoints.Count - 1 ? TransitionOf(i) : "auto", ["clip_id"] = w.ClipId, ["clip_name"] = w.ClipName, ["clip_locked"] = w.ClipLocked, ["clip_path"] = w.ClipPath,
             });
         }
         var samples = new JsonArray(); var spans = new JsonArray();
@@ -40,6 +40,7 @@ public sealed partial class Sim
         for (int i = 0; i < Segments.Count; i++)
         {
             var seg = Segments[i];
+            bool manual = TransitionOf(i) == "manual";
             string segUi = seg.Status != "ok" ? seg.Status : seg.Timing == "too_fast" ? "too_fast" : seg.Timing == "uncalc" ? "uncalc" : "ok";
             for (int k = 1; k < seg.Samples.Count - 1; k++)
             {
@@ -50,7 +51,7 @@ public sealed partial class Sim
                 var hop = k - 1 < seg.Hops.Count ? seg.Hops[k - 1] : null;
                 string st = segUi == "too_fast" ? (hop?.Over == true ? "too_fast" : "ok") : segUi == "pending" ? "unbaked" : segUi;
                 if (i + 1 < Waypoints.Count && Waypoints[i].T is double ta && Waypoints[i + 1].T is double tb && !(ta - 1e-6 <= t && t <= tb + 1e-6)) st = "out";
-                samples.Add(new JsonObject { ["seg"] = i, ["index"] = k, ["kind"] = "sample", ["t"] = t, ["status"] = st, ["speed"] = hop?.Speed, ["limit"] = hop?.Limit });
+                samples.Add(new JsonObject { ["seg"] = i, ["index"] = k, ["kind"] = "sample", ["t"] = t, ["status"] = st, ["manual"] = manual, ["speed"] = hop?.Speed, ["limit"] = hop?.Limit });
             }
             if (seg.Status == "ok")
                 foreach (var h in seg.Hops) spans.Add(h.ToJson(segUi == "too_fast" ? (h.Over ? "too_fast" : "ok") : segUi));

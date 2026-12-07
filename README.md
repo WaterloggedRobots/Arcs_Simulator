@@ -278,9 +278,12 @@ real run).
 
 The window matches the page. Saved paths: storing a path (Bookmarks > Saved
 Paths +) records its baked motion from the world view's camera into
-`user_files/path_previews/<id>.gif` (160 x 100; none when the path isn't
+`user_files/path_previews/<id>.gif` (rendered at 640 x 400, stored at
+320 x 200, about 10 frames a second up to 120 frames; none when the path isn't
 baked), shown while the pointer rests on the path's row; deleting the path
-deletes it. Measure: select two items with Ctrl+click (any kinds: Sim Arm
+deletes it. Drag a saved path's row onto the timeline to place it where you let
+go (a dashed green line shows the time, snapped to the grid); Place puts it at
+the playhead. Measure: select two items with Ctrl+click (any kinds: Sim Arm
 Cursor, Aubo Arm, objects, waypoints, saved points) and the view's bottom left
 shows their x / y / z offset and distance over a dotted yellow line,
 following them while either is dragged.
@@ -289,8 +292,10 @@ Preferences (Edit > Preferences) has the page's eight tabs: Robot Settings,
 Simulator, Path Bake, Controller, Timeline, Real Time Motion, Language and
 Developer Mode. Every field saves to `settings.json` as on the page (Real Time
 Motion as `live_tuning`, clamped to the page's ranges, each value with the page's
-"Higher:" / "This choice:" line of green and red arrows). Timeline grid spacing
-sets the snap step. Language switches the whole window at once
+"Higher:" / "This choice:" line of green and red arrows). Keyframes, sample
+frames and keys snap to the grid the timeline draws at its current zoom (the
+"tick" in the timeline header); Timeline grid spacing is only the fallback
+before the timeline has been drawn. Language switches the whole window at once
 (`Desktop/I18n.cs`, the page's `wwwroot/i18n/*.json` dictionaries; names you
 typed stay as typed) and is applied again at start. Every tab's settings work in this edition.
 
@@ -316,14 +321,31 @@ Ported with those settings (`Sim.Dense.cs`, `Sim.Pad.cs`, `Sim.Live.cs`,
   sim / real. The HUD shows the device and mode.
 - **Timeline edits** (`Sim.Timeline.cs`, right-click a keyframe): Merge (two
   keyframes at one pose), Force FK (the span moves in joint space; only its
-  keyframes are solved), the span's Transition (linear, ease / sine / cubic in,
-  out, in-out, or Custom… with a two-handle curve), Smooth… (strength and range;
+  keyframes are solved), the span's Transition (below), Smooth… (strength and range;
   re-times the frames either side of the keyframe and blends the joints across
   it with a quintic, previewed as a joint-speed graph), Linear speed… and, on a
-  placed saved path, Unwrap path. Interior sample frames drag in time (they
-  keep their place as a fraction of the span when keyframes move, saved as
-  `sample_locks`). Placed saved paths show as a named bar; clicking the bar or
+  placed saved path, Unwrap path. Placed saved paths show as a named bar; clicking the bar or
   one of its keyframes selects and drags the whole clip.
+- **Transitions** (how a span's sample frames are spaced in time). Every
+  profile but Manual spaces the frames again whenever the timeline changes
+  (a keyframe dragged, added, deleted or re-timed).
+  - **Auto** (default; files from before profiles open as Auto): constant
+    speed, with speed-up from rest over "Speed up / slow down" seconds (Path
+    Bake tab, `end_decel_s`) at the path's start and after every pause, and
+    slow-down to rest before every pause and the path's end. A pause is two
+    keyframes in a row at one pose. With "Carry speed through keyframes"
+    (`flow_timing`) the speed at every other keyframe is the mean of the two
+    spans' speeds, so it doesn't jump. Both settings only act on Auto spans.
+  - **Linear**: frames evenly spaced in time, no ramps.
+  - **Manual**: frames stay at their path times whatever happens to the
+    keyframes (a frame left outside its span turns red and blocks runs).
+    Switching to Manual keeps the frames where they are; frames a bake adds
+    get even spacing and then stay. Saved as `manual_times`. Only Manual
+    frames can be dragged on the timeline.
+  - Ease / Sine / Cubic in, out, in-out, and **Custom…** (a two-handle curve
+    of progress over time).
+  - Smooth… re-times frames as fractions of the span (`sample_locks`, kept
+    when keyframes move); on a Manual span it moves the held times instead.
 - **Look At Live** (Real Time Motion tab): pick "Primary target" (the camera
   script's primary target) as a Look At target and tick Live. Spans whose two
   waypoints both look at it are re-aimed at the target where it is now: in

@@ -224,7 +224,7 @@ public sealed partial class MainWindow
             string.Join(",", poses.Select(p => $"{p["id"]}:{p["name"]}")), string.Join(",", paths.Select(p => $"{p["id"]}:{p["name"]}:{p["store"]}")), tracked.Count, itemVis.ToJsonString(),
             string.Join(",", (st["arms"] as JsonArray ?? new()).OfType<JsonObject>().Select(a => $"{a["id"]}:{a["name"]}:{a["active"]}:{a["real_connected"]}")),
             (st["real_side"] as JsonObject)?["rows"]?.ToJsonString());
-        if (sig == _hierSig || _dragId != null) return;
+        if (sig == _hierSig || _dragId != null || _pathPress != null) return;
         _hierSig = sig;
 
         // ---- objects (index.html hierarchy): Aubo Arm, with its Sim / Real Arm Cursors and what rides on them,
@@ -293,6 +293,7 @@ public sealed partial class MainWindow
             var prow = Row((Str(p["name"]) ?? id) + (Str(p["store"]) == "global" ? "  · global" : ""), Str(st["selected_path_id"]) == id,
                 m => { _ = Call("/api/saved_paths", new JsonObject { ["act"] = "select", ["id"] = id }); }, right: place, rightClick: () => PathMenu(p));
             AttachPathPreview(prow, id, Str(p["name"]) ?? id);
+            AttachPathDrag(prow, id);
             _pathList.Children.Add(prow);
         }
         Stripe(_pathList);
@@ -523,12 +524,57 @@ public sealed partial class MainWindow
         Popup(_pathList, items.ToArray());
     }
 
-    async Task PlacePath(string id)
+    async Task PlacePath(string id, double? at = null)
     {
-        var r = await Call("/api/saved_paths", new JsonObject { ["act"] = "place", ["id"] = id, ["t"] = _tl.Playhead });
+        double t = at ?? _tl.Playhead;
+        var r = await Call("/api/saved_paths", new JsonObject { ["act"] = "place", ["id"] = id, ["t"] = t });
         if (B(r["needs_confirm"]) && await Dialogs.Dialogs.Confirm(this, "Place path", "Waypoints already sit in that range. Place the path anyway?"))
-            r = await Call("/api/saved_paths", new JsonObject { ["act"] = "place", ["id"] = id, ["t"] = _tl.Playhead, ["confirm"] = true });
-        await PollStatus();
+            r = await Call("/api/saved_paths", new JsonObject { ["act"] = "place", ["id"] = id, ["t"] = t, ["confirm"] = true });
+        _sceneDirty = true; await PollStatus();
+    }
+
+    // ------------------------------------------------------------------ saved path drag and drop onto the timeline
+    const string PathDragFormat = "arcs-saved-path";
+
+    /// <summary>Drag a saved path's row onto the timeline: it is placed where it is dropped (snapped to the grid).</summary>
+    /// <summary>A saved path row pressed with the left button: (path id, window point). The drag starts once the pointer moves 8 px;
+    /// the window watches the pointer (the row may be rebuilt when the press selects it).</summary>
+    (string id, Point at)? _pathPress;
+
+    void AttachPathDrag(Control row, string id)
+    {
+        row.AddHandler(PointerPressedEvent, (_, e) => { if (e.GetCurrentPoint(row).Properties.IsLeftButtonPressed) _pathPress = (id, e.GetPosition(this)); }, Avalonia.Interactivity.RoutingStrategies.Tunnel);
+    }
+
+    void SetupPathDrop()
+    {
+        AddHandler(PointerReleasedEvent, (_, _) => _pathPress = null, Avalonia.Interactivity.RoutingStrategies.Tunnel, handledEventsToo: true);
+        AddHandler(PointerMovedEvent, async (_, e) =>
+        {
+            if (_pathPress is not (string id, Point d)) return;
+            if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) { _pathPress = null; return; }
+            var p = e.GetPosition(this);
+            if (Math.Abs(p.X - d.X) + Math.Abs(p.Y - d.Y) < 8) return;
+            _pathPress = null;
+            var data = new DataObject(); data.Set(PathDragFormat, id);
+            await DragDrop.DoDragDrop(e, data, DragDropEffects.Copy);
+            _tl.DropHint = null; _tl.InvalidateVisual();
+        }, Avalonia.Interactivity.RoutingStrategies.Tunnel, handledEventsToo: true);
+        DragDrop.SetAllowDrop(_tl, true);
+        _tl.AddHandler(DragDrop.DragOverEvent, (_, e) =>
+        {
+            if (!e.Data.Contains(PathDragFormat) || B((_status["real"] as JsonObject)?["locked"])) { e.DragEffects = DragDropEffects.None; return; }
+            e.DragEffects = DragDropEffects.Copy;
+            _tl.DropHint = Math.Max(0, _tl.SnapTime(_tl.XToTime(e.GetPosition(_tl).X))); _tl.InvalidateVisual();
+        });
+        _tl.AddHandler(DragDrop.DragLeaveEvent, (_, _) => { _tl.DropHint = null; _tl.InvalidateVisual(); });
+        _tl.AddHandler(DragDrop.DropEvent, async (_, e) =>
+        {
+            _tl.DropHint = null; _tl.InvalidateVisual();
+            if (e.Data.Get(PathDragFormat) is not string id) return;
+            double t = Math.Max(0, _tl.SnapTime(_tl.XToTime(e.GetPosition(_tl).X)));
+            await PlacePath(id, t);
+        });
     }
 
     // ------------------------------------------------------------------ action panel

@@ -341,6 +341,10 @@ public sealed partial class MainWindow
         };
         _tl.AddWaypoint += async src => await AddWaypoint(src);
         _tl.Changed += UpdateReadout;
+        SetupPathDrop();
+        // snapping (keyframes, frames, keys) goes to the grid the timeline draws at this zoom
+        _tl.Changed += () => S.ViewGrid = _tl.SnapStep;
+        S.ViewGrid = _tl.SnapStep;
         UpdateReadout();
     }
 
@@ -401,7 +405,7 @@ public sealed partial class MainWindow
                 if (_tl.SelectedKeys.Count > 0 && await Dialogs.TimelineDialogs.CustomTransition(this, _tl.SelectedKeys.Min())) _sceneDirty = true;
                 break;
             case "tr-smooth":
-                if (_tl.SelectedKeys.Count > 0 && await Dialogs.TimelineDialogs.Smooth(this, _tl.SelectedKeys.Min(), _tl.Snap ? _tl.Grid : null)) _sceneDirty = true;
+                if (_tl.SelectedKeys.Count > 0 && await Dialogs.TimelineDialogs.Smooth(this, _tl.SelectedKeys.Min(), _tl.Snap ? _tl.SnapStep : null)) _sceneDirty = true;
                 break;
             case "lin_speed":
                 await LinearSpeed();
