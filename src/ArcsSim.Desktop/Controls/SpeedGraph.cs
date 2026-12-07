@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.Json.Nodes;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Input;
 using Avalonia.Media;
 
 namespace ArcsSim.Desktop.Controls;
@@ -14,6 +15,45 @@ public sealed class SpeedGraph : Control
 {
     readonly List<(double t, double sim, double real)> _pts = new();
     public double Window = 12;   // seconds shown
+    /// <summary>The timeline's playhead: drawn as the graph's cursor (a white line with its time).</summary>
+    public double Playhead;
+    double? _hoverX;
+
+    public SpeedGraph()
+    {
+        PointerMoved += (_, e) => { _hoverX = e.GetPosition(this).X; InvalidateVisual(); UpdateTip(); };
+        PointerExited += (_, _) => { _hoverX = null; ToolTip.SetIsOpen(this, false); InvalidateVisual(); };
+    }
+
+    // what Render last used to place points (for the hover)
+    double _t0, _t1, _left = 44, _right;
+
+    /// <summary>Sim and real speed at time t (linear between the samples), or NaN where there is none.</summary>
+    (double sim, double real) At(double t)
+    {
+        if (_pts.Count == 0 || t < _pts[0].t - 0.15 || t > _pts[^1].t + 0.15) return (double.NaN, double.NaN);
+        int i = _pts.FindIndex(p => p.t >= t);
+        if (i <= 0) return (_pts[Math.Max(0, i)].sim, _pts[Math.Max(0, i)].real);
+        var a = _pts[i - 1]; var b = _pts[i];
+        double u = b.t - a.t > 1e-9 ? (t - a.t) / (b.t - a.t) : 0;
+        double L(double x, double y) => double.IsFinite(x) && double.IsFinite(y) ? x + (y - x) * u : double.IsFinite(x) ? x : y;
+        return (L(a.sim, b.sim), L(a.real, b.real));
+    }
+
+    double TimeAtX(double x) => _t0 + (x - _left) / Math.Max(1e-6, _right - _left) * (_t1 - _t0);
+
+    void UpdateTip()
+    {
+        if (_hoverX is not double hx || hx < _left) { ToolTip.SetIsOpen(this, false); return; }
+        double t = TimeAtX(hx);
+        var (sv, rv) = At(t);
+        var ci = CultureInfo.InvariantCulture;
+        string text = $"{t.ToString("0.00", ci)} s\nSim     " + (double.IsFinite(sv) ? sv.ToString("0.000", ci) + " m/s" : "–")
+            + "\nActual  " + (double.IsFinite(rv) && rv > 1e-5 ? rv.ToString("0.000", ci) + " m/s" : "–");
+        ToolTip.SetTip(this, new TextBlock { Text = text, FontFamily = new FontFamily("Consolas, Menlo, monospace"), FontSize = 11.5 });
+        ToolTip.SetPlacement(this, PlacementMode.Pointer);
+        ToolTip.SetIsOpen(this, false); ToolTip.SetIsOpen(this, true);
+    }
     static readonly Typeface Tf = new("Inter, Segoe UI");
     static readonly IBrush SimB = new SolidColorBrush(Color.Parse("#3aadc4")), RealB = new SolidColorBrush(Color.Parse("#e39a3c"));
 
@@ -70,5 +110,22 @@ public sealed class SpeedGraph : Control
         }
         Line(p => p.sim, SimB);
         Line(p => p.real, RealB);
+        _t0 = t0; _t1 = t1; _left = left; _right = w - 6;
+        // the cursor: the playhead's time
+        if (Playhead >= t0 - 1e-9 && Playhead <= t1 + 1e-9)
+        {
+            double px = Math.Round(X(Playhead)) + 0.5;
+            ctx.DrawLine(new Pen(new SolidColorBrush(Color.Parse("#e8e8ea")), 1), new Point(px, top), new Point(px, bottom));
+            var pl = new FormattedText($"{Playhead:0.00}s", CultureInfo.InvariantCulture, FlowDirection.LeftToRight, Tf, 9.5, new SolidColorBrush(Color.Parse("#c8c8c8")));
+            ctx.DrawText(pl, new Point(Math.Min(w - pl.Width - 4, Math.Max(left + 40, px - pl.Width / 2)), bottom + 3));
+        }
+        // hover: a faint line and a dot on each graph at the pointer's time
+        if (_hoverX is double hx && hx >= left && hx <= w - 6)
+        {
+            ctx.DrawLine(new Pen(new SolidColorBrush(Color.Parse("#8a8a92")), 1, new DashStyle(new double[] { 2, 2 }, 0)), new Point(hx, top), new Point(hx, bottom));
+            var (sv, rv) = At(TimeAtX(hx));
+            if (double.IsFinite(sv)) ctx.DrawEllipse(SimB, new Pen(Brushes.White, 1), new Point(hx, Y(sv)), 4, 4);
+            if (double.IsFinite(rv)) ctx.DrawEllipse(RealB, new Pen(Brushes.White, 1), new Point(hx, Y(rv)), 4, 4);
+        }
     }
 }

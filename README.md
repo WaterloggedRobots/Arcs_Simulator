@@ -280,6 +280,10 @@ Saved paths: right-click one for Local (kept in the file) or Global (kept in
 `settings.json` as `stored_paths`, shown in every file, marked "· global"); a
 Global path has to be made Local before it can be deleted.
 
+The speed graph shows the playhead as a white cursor line with its time;
+hovering it puts a dot on the Sim and the Real (actual) speed lines at the
+pointer's time, with both speeds in a hint.
+
 Speed Graph Export writes `exports/speed_export.json`: the Sim and Real EE
 speeds, the bake's overspeed report (every hop over a joint's speed or
 acceleration limit, also written as `exports/bake_overspeed.csv`, no .xlsx),

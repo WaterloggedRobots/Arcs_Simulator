@@ -389,6 +389,7 @@ public sealed partial class MainWindow : Window
     void SampleSpeed()
     {
         if (_playing) _spd.Push(_clockT, _linSim, _linReal);
+        if (Math.Abs(_spd.Playhead - _tl.Playhead) > 1e-6) { _spd.Playhead = _tl.Playhead; _spd.InvalidateVisual(); }
         _spdNow.Text = $"{(_linReal > 1e-4 ? _linReal : _linSim):0.00} m/s";
     }
 
