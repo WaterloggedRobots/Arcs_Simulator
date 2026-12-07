@@ -133,17 +133,35 @@ public static class Routes
         });
 
         // ---------------- settings
+        // the robot fields of Robot Settings show the active arm (an added arm's are in the project file)
+        static JsonObject ArmSettings(JsonObject st)
+        {
+            st["robot_ip"] = S.Robot.Ip; st["robot_port"] = S.Robot.Port; st["robot_model"] = S.ModelId;
+            st["arm"] = S.ActiveArm; st["arm_name"] = S.ArmName(); st["arm_default"] = S.IsDefaultArm;
+            st["arms"] = S.ArmsListing();
+            return st;
+        }
         Both(app, "/api/settings", (b, post) =>
         {
             if (post)
             {
                 if (b["robot_ip"] != null || b["robot_port"] != null)
                     S.SetRobotAddress(Str(b["robot_ip"]) ?? S.Robot.Ip, I(b["robot_port"]) ?? S.Robot.Port);
+                if (!S.IsDefaultArm)
+                {
+                    // an added arm keeps its address and limits in the project file, not in settings.json
+                    if (Arr(b["joint_vel_deg"]) is double[] jv && jv.Length >= 6) S.JointVelDeg = jv;
+                    if (Arr(b["joint_acc_deg"]) is double[] ja && ja.Length >= 6) S.JointAccDeg = ja;
+                    foreach (var k in new[] { "robot_ip", "robot_port", "robot_model", "joint_vel_deg", "joint_acc_deg" }) b.Remove(k);
+                    var st2 = Settings.Save(b);
+                    using (S.UsingArm(Sim.DefaultArmId)) S.ApplySettings(st2);
+                    return new JsonObject { ["ok"] = true, ["settings"] = ArmSettings(st2) };
+                }
                 var st = Settings.Save(b);
                 S.ApplySettings(st);
                 return new JsonObject { ["ok"] = true, ["settings"] = st };
             }
-            var s = Settings.Load();
+            var s = ArmSettings(Settings.Load());
             s["robot_models"] = new JsonArray(Sim.ListModels().Select(m => (JsonNode)new JsonObject { ["id"] = m.id, ["name"] = m.id.Replace('_', ' ') }).ToArray());
             s["robot_model"] = S.ModelId;
             s["joint_vel_deg"] = new JsonArray(S.JointVelDeg.Select(v => (JsonNode)v).ToArray());
@@ -160,6 +178,7 @@ public static class Routes
             if (n > 0 && !B(b["confirm"])) return new JsonObject { ["ok"] = false, ["needs_confirm"] = true, ["waypoints"] = n };
             if (n > 0) { S.PushHistory(); S.Waypoints.Clear(); S.InvalidateFrom(0); }
             bool ok = S.LoadModel(mid);
+            if (!S.IsDefaultArm) { S.SnapCursorToEe(); return new JsonObject { ["ok"] = ok, ["robot_model"] = S.ModelId, ["settings"] = ArmSettings(Settings.Load()), ["reloaded"] = ok, ["waypoints_cleared"] = n }; }
             var st = Settings.Save(new JsonObject { ["robot_model"] = S.ModelId,
                 ["joint_vel_deg"] = new JsonArray(S.JointVelDeg.Select(v => (JsonNode)v).ToArray()),
                 ["joint_acc_deg"] = new JsonArray(S.JointAccDeg.Select(v => (JsonNode)v).ToArray()) });
@@ -222,7 +241,12 @@ public static class Routes
         // ---------------- objects
         Post(app, "/api/add_object", b =>
         {
-            if (Str(b["kind"]) == "aubo_arm") return new JsonObject { ["ok"] = false, ["error"] = "more than one arm is not in the C# edition yet" };
+            if (Str(b["kind"]) == "aubo_arm")
+            {
+                var aid = S.AddArm();
+                S.SelectObject(S.CId("sim_bot", aid));
+                return new JsonObject { ["ok"] = true, ["id"] = S.CId("sim_bot", aid), ["arm"] = aid };
+            }
             var o = S.AddObject(Str(b["kind"]) ?? "empty");
             return new JsonObject { ["ok"] = true, ["id"] = o?["id"]?.DeepClone() };
         });
@@ -480,20 +504,52 @@ public static class Routes
             }
         });
 
-        // ---------------- Simulate
-        Post(app, "/api/simulate", b => new JsonObject { ["ok"] = S.EnterSimulation(I(b["loops"] ?? b["repeat"]) ?? 0, D(b["delay"]) ?? 0), ["sim"] = S.SimStatus() });
-        Post(app, "/api/sim/pause", b => new JsonObject { ["ok"] = true, ["paused"] = S.ToggleSimPause(), ["sim"] = S.SimStatus() });
-        Post(app, "/api/halt", b => { S.Halt(); return new JsonObject { ["ok"] = true, ["sim"] = S.SimStatus(), ["real"] = S.RealStatus() }; });
+        // ---------------- Aubo Arms (arms.py): activate | remove | rename
+        Post(app, "/api/arm", b =>
+        {
+            var act = Str(b["action"]) ?? "activate"; var aid = Str(b["id"]) ?? "";
+            if (!S.ArmExists(aid)) return new JsonObject { ["ok"] = false, ["error"] = "no such arm" };
+            bool ok;
+            if (act == "activate") { if (S.ActivateArm(aid)) S.SelectObject(S.CId("sim", aid)); ok = true; }
+            else if (act == "remove") { if (S.EditsLocked) return new JsonObject { ["ok"] = false, ["error"] = "stop playback first" }; ok = S.RemoveArm(aid); }
+            else if (act == "rename") ok = S.RenameArm(aid, Str(b["name"]));
+            else return new JsonObject { ["ok"] = false, ["error"] = "unknown action" };
+            return new JsonObject { ["ok"] = ok, ["arms"] = S.ArmsListing(), ["active_arm"] = S.ActiveArm };
+        });
+
+        // ---------------- Simulate (every arm with a path plays; the active one also plays animations / gimbals alone)
+        Post(app, "/api/simulate", b =>
+        {
+            int loops = I(b["loops"] ?? b["repeat"]) ?? 0; double delay = D(b["delay"]) ?? 0;
+            var res = S.EachArm(() => S.LoadedArm == S.ActiveArm || S.Waypoints.Count >= 2 ? S.EnterSimulation(loops, delay) : false);
+            return new JsonObject { ["ok"] = res.Any(r => r.r), ["sim"] = S.SimStatus() };
+        });
+        Post(app, "/api/sim/pause", b =>
+        {
+            var res = S.EachArm(() => S.Pb.Active ? (bool?)S.ToggleSimPause() : null);
+            return new JsonObject { ["ok"] = true, ["paused"] = res.Select(r => r.r).FirstOrDefault(r => r != null) ?? false, ["sim"] = S.SimStatus() };
+        });
+        Post(app, "/api/halt", b => { S.EachArm(() => { S.Halt(); return true; }); return new JsonObject { ["ok"] = true, ["sim"] = S.SimStatus(), ["real"] = S.RealStatus() }; });
 
         // ---------------- real arm
         Post(app, "/api/real/upload", b =>
         {
-            bool ok = S.UploadRealPath(I(b["loops"] ?? b["repeat"]) ?? 0, D(b["delay"]) ?? 0, B(b["preview"]));
-            return new JsonObject { ["ok"] = ok, ["real"] = S.RealStatus(), ["error"] = ok ? null : (S.Rp.Phase is { Length: > 0 } ph ? ph : "upload not started") };
+            int loops = I(b["loops"] ?? b["repeat"]) ?? 0; double delay = D(b["delay"]) ?? 0; bool preview = B(b["preview"]);
+            // every connected arm with a path uploads its own (the active one also its gimbal-only run)
+            var res = S.EachArm(() => S.LoadedArm == S.ActiveArm || (S.Waypoints.Count >= 2 && S.RobotConnected) ? (ok: S.UploadRealPath(loops, delay, preview), ph: S.Rp.Phase) : (ok: false, ph: (string)null));
+            bool ok = res.Any(r => r.r.ok);
+            var mine = res.First(r => r.aid == S.ActiveArm).r;
+            return new JsonObject { ["ok"] = ok, ["real"] = S.RealStatus(), ["error"] = ok ? null : (mine.ph is { Length: > 0 } ph ? ph : "upload not started") };
         });
-        Post(app, "/api/real/start", b => { var err = S.FireRealPath(); return new JsonObject { ["ok"] = err == null, ["real"] = S.RealStatus(), ["error"] = err }; });
-        Post(app, "/api/real/pause", b => { S.PauseRealPath(); return new JsonObject { ["ok"] = true, ["real"] = S.RealStatus() }; });
-        Post(app, "/api/real/stop", b => { S.StopRealPath(); return new JsonObject { ["ok"] = true, ["real"] = S.RealStatus() }; });
+        Post(app, "/api/real/start", b =>
+        {
+            var res = S.EachArm(() => S.Rp.Uploaded || S.LoadedArm == S.ActiveArm ? S.FireRealPath() : "skip");
+            var fired = res.Where(r => r.r == null).ToList();
+            var err = fired.Count > 0 ? null : res.First(r => r.aid == S.ActiveArm).r;
+            return new JsonObject { ["ok"] = err == null, ["real"] = S.RealStatus(), ["error"] = err };
+        });
+        Post(app, "/api/real/pause", b => { S.EachArm(() => { S.PauseRealPath(); return true; }); return new JsonObject { ["ok"] = true, ["real"] = S.RealStatus() }; });
+        Post(app, "/api/real/stop", b => { S.EachArm(() => { S.StopRealPath(); return true; }); return new JsonObject { ["ok"] = true, ["real"] = S.RealStatus() }; });
         Post(app, "/api/snap_sim_to_real", b => S.RobotConnected ? Ok(S.SnapSimToReal()) : new JsonObject { ["ok"] = false, ["error"] = "robot offline" });
         Post(app, "/api/move_hold", b =>
         {

@@ -19,7 +19,16 @@ public sealed partial class Sim
 
     public bool SceneIsEmpty => Waypoints.Count == 0 && Objects.Count == 0;
 
+    /// <summary>The saved document: the default arm and the shared parts, plus every added arm under "arms".</summary>
     public JsonObject BuildDoc(JsonArray tracks = null)
+    {
+        JsonObject doc;
+        using (UsingArm(DefaultArmId)) doc = BuildDocOne(tracks);
+        if (_armList.Count > 1) { doc["arms"] = ExtraArmsDoc(); doc["active_arm"] = _activeArm; }
+        return doc;
+    }
+
+    JsonObject BuildDocOne(JsonArray tracks = null)
     {
         var doc = new JsonObject
         {
@@ -91,18 +100,41 @@ public sealed partial class Sim
     {
         if (doc == null) return new JsonObject { ["ok"] = false, ["error"] = "empty document" };
         doc = ParseProjectDoc(doc);
-        ExitSimulation(false);
+        // added arms go, the default arm takes the document's own part
+        ActivateArm(DefaultArmId);
+        foreach (var aid in ArmIds) using (UsingArm(aid)) ExitSimulation(false);
+        RemoveExtraArms();
+        Objects = ((doc["objects"] as JsonArray) ?? new JsonArray()).OfType<JsonObject>().Select(o => (JsonObject)o.DeepClone()).ToList();
+        _objSeq = Objects.Select(o => int.TryParse(o["id"]?.ToString()?.TrimStart('o'), out var n) ? n : 0).DefaultIfEmpty(0).Max();
+        foreach (var o in Objects.Where(o => o["kind"]?.ToString() == "gimbal")) { o["gimbal"] = Gimbals.CleanGimbal(o["gimbal"]); Gimbals.Ensure(this, o); }
+        Tracks = (doc["tracks"] as JsonArray)?.DeepClone() as JsonArray ?? new JsonArray();
+        foreach (var o in Objects.Where(o => o["kind"]?.ToString() == "gimbal" && o["collider"] == null && (o["gimbal"] as JsonObject)?["collider"] is JsonObject))
+            o["collider"] = (doc["objects"] as JsonArray).OfType<JsonObject>().First(x => x["id"]?.ToString() == o["id"]?.ToString())["gimbal"]?["collider"]?.DeepClone();   // Python keeps the Sim gimbal's collider in gimbal.collider
+        SimPoses = ((doc["sim_poses"] as JsonArray) ?? new JsonArray()).OfType<JsonObject>().Where(p => !(p["builtin"] is JsonNode b && (bool)b)).Select(p => (JsonObject)p.DeepClone()).ToList();
+        SavedPaths = ((doc["saved_paths"] as JsonArray) ?? new JsonArray()).OfType<JsonObject>().Select(p => (JsonObject)p.DeepClone()).ToList();
+        var res = ApplyArmPart(doc);
+        ApplyExtraArms(doc);
+        Gimbals.AfterRestore(this);
+        DeselectAll();
+        Playhead = 0;
+        Version++;
+        return res;
+    }
+
+    /// <summary>One arm's part of a document: model, base, waypoints (or points), bake, cursor, Sim Arm Cursor components.</summary>
+    JsonObject ApplyArmPart(JsonObject doc)
+    {
         var model = doc["robot_type"]?.ToString();
         if (!string.IsNullOrEmpty(model) && model != ModelId) LoadModel(model);
-        if (doc["spacing"] is JsonNode sp) Spacing = (double)sp;
+        if (doc["spacing"] is JsonNode sp) Spacing = Num(sp) ?? Spacing;
         var ab = doc["arm_base"] as JsonObject;
-        ArmBase = ab == null ? Pose.Identity : new Pose(Vec3.From(Arr(ab["pos"])), Quat.From(Arr(ab["wxyz"]))); Kin.Base = ArmBase;
+        if (ab != null || IsDefaultArm) { ArmBase = ab == null ? Pose.Identity : new Pose(Vec3.From(Arr(ab["pos"])), Quat.From(Arr(ab["wxyz"]))); Kin.Base = ArmBase; }
         Waypoints = ((doc["waypoints"] as JsonArray) ?? new JsonArray()).OfType<JsonObject>().Select(Waypoint.FromJson).ToList();
         // files that only stored dur: sum them
         double acc = 0;
         foreach (var (w, o) in Waypoints.Zip(((doc["waypoints"] as JsonArray) ?? new JsonArray()).OfType<JsonObject>()))
         {
-            if (w.T == null && o["dur"] is JsonNode d) { acc += (double)d; w.T = acc; } else if (w.T != null) acc = w.T.Value;
+            if (w.T == null && o["dur"] is JsonNode d) { acc += Num(d) ?? 0; w.T = acc; } else if (w.T != null) acc = w.T.Value;
         }
         for (int i = 0; i < Waypoints.Count; i++) PlaceSegmentCtrls(i);
         // an Export, a raw pose list or a CineRobo file: waypoints from its points
@@ -114,15 +146,6 @@ public sealed partial class Sim
             if (fmt is not ("arcspath" or "arcs")) { foreach (var w in Waypoints) w.ForceFk = false; SnapToGrid = false; }   // raw times are off-grid: snap off for this session
         }
         _wpLabel = Waypoints.Count;
-        Objects = ((doc["objects"] as JsonArray) ?? new JsonArray()).OfType<JsonObject>().Select(o => (JsonObject)o.DeepClone()).ToList();
-        _objSeq = Objects.Select(o => int.TryParse(o["id"]?.ToString()?.TrimStart('o'), out var n) ? n : 0).DefaultIfEmpty(0).Max();
-        foreach (var o in Objects.Where(o => o["kind"]?.ToString() == "gimbal")) { o["gimbal"] = Gimbals.CleanGimbal(o["gimbal"]); Gimbals.Ensure(this, o); }
-        Tracks = (doc["tracks"] as JsonArray)?.DeepClone() as JsonArray ?? new JsonArray();
-        foreach (var o in Objects.Where(o => o["kind"]?.ToString() == "gimbal" && o["collider"] == null && (o["gimbal"] as JsonObject)?["collider"] is JsonObject))
-            o["collider"] = (doc["objects"] as JsonArray).OfType<JsonObject>().First(x => x["id"]?.ToString() == o["id"]?.ToString())["gimbal"]?["collider"]?.DeepClone();   // Python keeps the Sim gimbal's collider in gimbal.collider
-        Gimbals.AfterRestore(this);
-        SimPoses = ((doc["sim_poses"] as JsonArray) ?? new JsonArray()).OfType<JsonObject>().Where(p => !(p["builtin"] is JsonNode b && (bool)b)).Select(p => (JsonObject)p.DeepClone()).ToList();
-        SavedPaths = ((doc["saved_paths"] as JsonArray) ?? new JsonArray()).OfType<JsonObject>().Select(p => (JsonObject)p.DeepClone()).ToList();
         SimCamera = doc["sim_camera"]?.DeepClone() as JsonObject;
         SimTrack = doc["sim_track"]?.DeepClone() as JsonObject ?? NewTrack();
         BotCollider = doc["bot_collider"]?.DeepClone() as JsonObject;
@@ -132,14 +155,12 @@ public sealed partial class Sim
         var cur = doc["cursor"] as JsonObject;
         if (Arr(cur?["joints"]) is double[] q && q.Length >= Kin.Dof) { SimQ = Kin.Clamp(q.Take(Kin.Dof).ToArray()); }
         SnapCursorToEe();
-        DeselectAll();
+        SelectedIdx = null; SelectedWpIdxs.Clear(); SelectedSample = null; SelectedCtrl = null;
         _undo.Clear(); _redo.Clear();
-        Playhead = 0;
         var res = new JsonObject { ["ok"] = true, ["count"] = Waypoints.Count, ["waypoints"] = Waypoints.Count };
         if (fromPoints) res["points"] = (doc["points"] as JsonArray).Count;
         if (doc["cinerobo"]?.ToString() == "joints") res["imported_joints"] = AdoptImportedJoints(doc["points"] as JsonArray);   // played as they are (no IK)
         if (doc["cinerobo"] != null) res["cinerobo"] = doc["cinerobo"].DeepClone();
-        Version++;
         return res;
     }
 

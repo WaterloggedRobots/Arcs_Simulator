@@ -28,9 +28,9 @@ public sealed class RealRunState
 /// <summary>Simulate clock, the real arm link and runs (robot_runtime.py playback / real parts).</summary>
 public sealed partial class Sim
 {
-    public readonly PlayState Pb = new();
-    public readonly RealRunState Rp = new();
-    public readonly RobotArcs Robot = new();
+    public PlayState Pb = new();
+    public RealRunState Rp = new();
+    public RobotArcs Robot = new();
     public double HoldLinMps = 0.05, PreviewMps = 0.1;
     public bool Holding, HoldArrived; string _holdMode; double[] _holdQ;
     static double Now => Stopwatch.GetTimestamp() / (double)Stopwatch.Frequency;
@@ -130,7 +130,7 @@ public sealed partial class Sim
     public double? PlayheadNow() => Pb.Active ? Pb.T : Rp.Active ? Rp.T : Playhead;
 
     // ------------------------------------------------------------ speed graph
-    readonly Dictionary<string, (Vec3 p, double t)?> _lastMotion = new() { ["sim"] = null, ["real"] = null };
+    Dictionary<string, (Vec3 p, double t)?> _lastMotion = new() { ["sim"] = null, ["real"] = null };
     public double LinSim, LinReal;
     void NoteMotion(string which, Vec3 prev, Vec3 cur, double t)
     {
@@ -147,34 +147,48 @@ public sealed partial class Sim
     // ------------------------------------------------------------ real arm link (own thread)
     public void SetRobotAddress(string ip, int? port) { if (Robot.SetAddress(ip, port)) { lock (Lock) RealQ = null; } }
 
-    /// <summary>Real-arm thread body (real_robot_updater): connect, read joints ~25 Hz, reconnect when lost.</summary>
+    /// <summary>Real-arm thread body (real_robot_updater): for every arm, connect, read joints ~25 Hz, reconnect when lost.
+    /// RPC runs outside the lock, on the arm's own connection.</summary>
     public void RealArmLoop(CancellationToken stop)
     {
-        double nextTry = 0; bool wasUp = false;
         while (!stop.IsCancellationRequested)
         {
-            if (!Robot.HasConnected)
+            List<string> ids; lock (Lock) ids = ArmIds.ToList();
+            foreach (var aid in ids)
             {
-                if (wasUp) { lock (Lock) { RealQ = null; Version++; } Log.Info("real arm: link lost"); wasUp = false; }
-                if (Now >= nextTry) { Robot.Connect(1500); nextTry = Now + 2.0; }
-                if (!Robot.HasConnected) { Thread.Sleep(200); continue; }
-            }
-            var q = Robot.GetJoints();
-            lock (Lock)
-            {
-                if (q != null && q.Length >= Kin.Dof)
-                {
-                    var prev = RealQ == null ? (Vec3?)null : Kin.Fk(RealQ).P;
-                    RealQ = q.Take(Kin.Dof).ToArray();
-                    var cur = Kin.Fk(RealQ).P;
-                    if (prev is Vec3 p) NoteMotion("real", p, cur, Now);
-                    AfterburnerPush(Kin.Fk(RealQ).P);
-                    if (!wasUp) { Log.Info("real arm: reading joints"); wasUp = true; if (!EditsLocked && Waypoints.Count == 0) SnapSimToReal(); }
-                    if (Holding && _holdQ != null && MathX.MaxAbsDiff(RealQ, _holdQ) < 0.012) HoldArrived = true;
-                    Version++;
-                }
+                RobotArcs bot; RealLink link;
+                lock (Lock) { if (!ArmExists(aid)) continue; using (UsingArm(aid)) { bot = Robot; link = _realLink; } }
+                try { RealStep(aid, bot, link); } catch (Exception e) { Log.Info("real pose update: " + e.Message); }
             }
             Thread.Sleep(40);
+        }
+    }
+
+    void RealStep(string aid, RobotArcs bot, RealLink link)
+    {
+        if (string.IsNullOrWhiteSpace(bot.Ip)) return;   // an added arm stays sim only until it has an IP
+        if (!bot.HasConnected)
+        {
+            if (link.WasUp) { lock (Lock) using (UsingArm(aid)) { if (Robot == bot) { RealQ = null; Version++; } } Log.Info($"real arm: link lost ({ArmName(aid)})"); link.WasUp = false; }
+            if (Now >= link.NextTry) { bot.Connect(1500); link.NextTry = Now + 2.0; }
+            if (!bot.HasConnected) return;
+        }
+        var q = bot.GetJoints();
+        lock (Lock)
+        {
+            if (!ArmExists(aid)) return;
+            using (UsingArm(aid))
+            {
+                if (Robot != bot || q == null || q.Length < Kin.Dof) return;
+                var prev = RealQ == null ? (Vec3?)null : Kin.Fk(RealQ).P;
+                RealQ = q.Take(Kin.Dof).ToArray();
+                var cur = Kin.Fk(RealQ).P;
+                if (prev is Vec3 p) NoteMotion("real", p, cur, Now);
+                AfterburnerPush(Kin.Fk(RealQ).P);
+                if (!link.WasUp) { Log.Info($"real arm: reading joints ({ArmName(aid)})"); link.WasUp = true; if (!EditsLocked && Waypoints.Count == 0) SnapSimToReal(); }
+                if (Holding && _holdQ != null && MathX.MaxAbsDiff(RealQ, _holdQ) < 0.012) HoldArrived = true;
+                Version++;
+            }
         }
     }
 
@@ -392,8 +406,9 @@ public sealed partial class Sim
     /// <summary>The viewer loop's work each tick (robot_sim_run main loop): clocks and bake requests.</summary>
     public void Tick()
     {
-        TickSimulation();
-        TickRealPath();
+        // every arm plays and runs its own path (robot_sim_run per arm)
+        if (_armList.Count > 1) foreach (var aid in ArmIds) using (UsingArm(aid)) { TickSimulation(); TickRealPath(); }
+        else { TickSimulation(); TickRealPath(); }
         TickCameras();
         TickComponents();
     }

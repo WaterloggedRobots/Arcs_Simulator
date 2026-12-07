@@ -26,7 +26,7 @@ public sealed partial class Sim
     /// <summary>The robot's links and meshes (sent once per model).</summary>
     public JsonObject RobotDescription()
     {
-        if (_modelFor != Urdf.Path) { _modelFor = Urdf.Path; _modelVersion++; }
+        if (_modelFor != Urdf.Path) { _modelFor = Urdf.Path; _modelVersion = ++_modelSeq; }   // unique across arms
         return new JsonObject
         {
             ["model"] = ModelId, ["version"] = _modelVersion,
@@ -67,7 +67,7 @@ public sealed partial class Sim
 
     // ---- Afterburner (robot_runtime.tick_afterburner): the real tool's trail over the last BurnerDuration seconds
     public double BurnerDuration = 2.0;
-    readonly List<(double t, Vec3 p)> _burn = new();
+    List<(double t, Vec3 p)> _burn = new();
     void AfterburnerPush(Vec3 p)
     {
         double now = Now;
@@ -180,6 +180,7 @@ public sealed partial class Sim
             ["cam_view"] = new JsonObject { ["view"] = CamView, ["seq"] = CamViewSeq },
             ["base"] = P(ArmBase),
             ["afterburner"] = RealQ == null ? new JsonArray() : AfterburnerPts(),
+            ["arms"] = _armList.Count > 1 ? OtherArmsFrame() : new JsonArray(), ["arm_id"] = _activeArm,
             ["anim"] = AnimFrame(),
         };
     }
@@ -201,6 +202,9 @@ public sealed partial class Sim
         {
             if (target == "") { if (!m.ContainsKey("keep")) { DeselectAll(); AnimSel = null; } return; }
             if (!target.StartsWith("akey:") && !target.StartsWith("actrl:")) AnimSel = null;
+            // another arm's cursor, base or waypoint ("sim@arm1", "bot@arm1", "wp:3@arm1"): that arm becomes active
+            int at = target.IndexOf('@');
+            if (at > 0 && !target.StartsWith("obj:") && ArmExists(target[(at + 1)..])) { ActivateArm(target[(at + 1)..]); target = target[..at]; }
             var parts = target.Split(':');
             switch (parts[0])
             {

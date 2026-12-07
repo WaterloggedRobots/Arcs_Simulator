@@ -36,7 +36,7 @@ public sealed class RobotArcs
         return true;
     }
 
-    void Drop() { var c = _c; _c = null; _name = null; _limits = null; try { c?.Disconnect(); } catch { } }
+    public void Drop() { var c = _c; _c = null; _name = null; _limits = null; try { c?.Disconnect(); } catch { } }
 
     public bool Connect(int timeoutMs = 3000)
     {

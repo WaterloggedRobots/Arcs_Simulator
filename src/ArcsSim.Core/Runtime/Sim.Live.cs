@@ -56,7 +56,7 @@ public partial class Sim
     }
 
     sealed class SmoothState { public Vec3 P, Raw, V; public double T, RawT; }
-    readonly Dictionary<string, SmoothState> _smooth = new();
+    Dictionary<string, SmoothState> _smooth = new();
     static readonly Stopwatch _clock = Stopwatch.StartNew();
 
     /// <summary>The Look At target as followed live (robot_runtime.smooth_target): carried on at its speed

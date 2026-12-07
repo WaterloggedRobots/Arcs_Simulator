@@ -270,13 +270,25 @@ public sealed partial class MainWindow : Window
         TryLocked(s =>
         {
             var d = s.RobotDescription();
-            if ((int)D(d["version"]) != _robotVer) { desc = d; _robotVer = (int)D(d["version"]); }
+            if ((int)D(d["version"]) != _robotVer) { desc = d; _robotVer = (int)D(d["version"]); _robotModelId = s.ModelId; }
             if (s.Version != _sceneVer || _sceneDirty || desc != null) { frame = s.SceneFrame(); _sceneVer = s.Version; _sceneDirty = false; }
         });
         if (desc != null) _robot = SceneBuilder.LoadRobot(desc, () => Dispatcher.UIThread.Post(() => _sceneDirty = true));
-        if (frame != null) { _view.Scene = SceneBuilder.Build(frame, _robot, path => UserMesh(path)); UpdateCameraPoses(frame); }
+        if (frame != null) { _view.Scene = SceneBuilder.Build(frame, _robot, path => UserMesh(path), RobotFor); UpdateCameraPoses(frame); }
         PumpPreviews();
     }
+
+    /// <summary>The meshes of another arm's robot model (arms.py): the active arm's when it matches, else loaded once.</summary>
+    SceneBuilder.RobotModel RobotFor(string model)
+    {
+        if (model == null || model == _robotModelId) return _robot;
+        if (_otherRobots.TryGetValue(model, out var rm)) return rm;
+        JsonObject d = null;
+        if (!TryLocked(s => d = s.RobotDescriptionOf(model)) || d == null) return _robot;
+        return _otherRobots[model] = SceneBuilder.LoadRobot(d, () => Dispatcher.UIThread.Post(() => _sceneDirty = true));
+    }
+    readonly Dictionary<string, SceneBuilder.RobotModel> _otherRobots = new();
+    string _robotModelId;
 
     MeshData UserMesh(string path)
     {

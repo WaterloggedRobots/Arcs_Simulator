@@ -111,12 +111,6 @@ public sealed partial class Sim
         ["preview"] = Rp.Preview, ["preview_mps"] = PreviewMps,
     };
 
-    public JsonArray ArmsListing() => new(new JsonObject
-    {
-        ["id"] = "a1", ["name"] = "Aubo Arm", ["active"] = true, ["model"] = ModelId, ["ip"] = Robot.Ip, ["port"] = Robot.Port,
-        ["connected"] = RobotConnected, ["real_ok"] = RobotConnected,
-    });
-
     public JsonObject Status()
     {
         var tl = TimelinePayload();
@@ -130,11 +124,12 @@ public sealed partial class Sim
             ["keyframes"] = hasWp ? tl["keyframes"]?.DeepClone() : new JsonArray(),
             ["samples"] = hasWp ? tl["samples"]?.DeepClone() : new JsonArray(),
             ["spans"] = hasWp ? tl["spans"]?.DeepClone() : new JsonArray(),
-            ["runnable"] = Sim.Truthy(tl["runnable"]) || Gimbals.SoloRealPossible(), ["sim_runnable"] = tl["sim_runnable"]?.DeepClone(), ["gimbal_only_real"] = Gimbals.SoloRealPossible(),
-            ["sim"] = SimStatus(), ["real"] = RealStatus(),
+            ["runnable"] = Sim.Truthy(tl["runnable"]) || Gimbals.SoloRealPossible() || OtherArmsAny(() => Waypoints.Count >= 2 && IsSimPlayable && RobotConnected),
+            ["sim_runnable"] = Sim.Truthy(tl["sim_runnable"]) || OtherArmsAny(() => Waypoints.Count >= 2 && IsSimPlayable), ["gimbal_only_real"] = Gimbals.SoloRealPossible(),
+            ["sim"] = MergedSimStatus(), ["real"] = MergedRealStatus(),
             ["gimbal_speed"] = Gimbals.SpeedStatus(), ["real_side"] = new JsonObject { ["rows"] = new JsonArray() }, ["gimbal_speed_note"] = Gimbals.SpeedSummary(),
             ["out_of_span_note"] = BakeNote(),
-            ["arms"] = ArmsListing(), ["active_arm"] = "a1", ["arm_rows"] = new JsonArray(new JsonObject { ["id"] = "a1", ["name"] = "Aubo Arm", ["active"] = true }),
+            ["arms"] = ArmsListing(), ["active_arm"] = _activeArm, ["arm_rows"] = ArmRows(),
             ["object"] = SelectedProps(), ["move"] = HoldMoveStatus(), ["clipboard"] = new JsonObject { ["can_paste"] = Clipboard.Count > 0 },
             ["playhead"] = Playhead, ["scene_objects"] = SceneObjectsPayload(), ["sim_camera"] = SimCamera?.DeepClone(),
             ["look_bars"] = new JsonArray(), ["doc_title"] = Session["title"]?.DeepClone(),
@@ -203,8 +198,27 @@ public sealed partial class Sim
     public JsonObject Clock() => new()
     {
         ["ok"] = true, ["t"] = PlayheadNow(), ["playhead"] = PlayheadNow(), ["lin_sim"] = LinSim, ["lin_real"] = LinReal,
-        ["collision"] = new JsonObject(), ["sim"] = SimStatus(), ["real"] = RealStatus(),
+        ["collision"] = new JsonObject(), ["sim"] = MergedSimStatus(), ["real"] = MergedRealStatus(),
     };
+
+    bool OtherArmsAny(Func<bool> f) => _armList.Count > 1 && EachArm(() => _loadedArm != _activeArm && f()).Any(r => r.r);
+
+    /// <summary>Playback status for the window: the active arm's, unless only another arm is playing.</summary>
+    JsonObject MergedSimStatus()
+    {
+        var mine = SimStatus();
+        if (Pb.Active || _armList.Count < 2) return mine;
+        foreach (var (aid, st) in EachArm(() => Pb.Active ? SimStatus() : null)) if (st != null) return st;
+        return mine;
+    }
+
+    JsonObject MergedRealStatus()
+    {
+        var mine = RealStatus();
+        if (Rp.Active || Rp.Uploading || Rp.Uploaded || _armList.Count < 2) return mine;
+        foreach (var (aid, st) in EachArm(() => Rp.Active || Rp.Uploading || Rp.Uploaded ? RealStatus() : null)) if (st != null) { st["connected"] = mine["connected"]?.DeepClone(); return st; }
+        return mine;
+    }
 
     // ---- clipboard (copy / cut / paste of keyframes) ----
     public List<Path.Waypoint> Clipboard = new();

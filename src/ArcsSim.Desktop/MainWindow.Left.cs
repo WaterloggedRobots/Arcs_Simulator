@@ -149,7 +149,7 @@ public sealed partial class MainWindow
     ContextMenu AddMenu()
     {
         var m = new ContextMenu();
-        foreach (var (label, kind) in new[] { ("Empty", "empty"), ("Sphere", "sphere"), ("Cube", "cube"), ("Camera", "camera"), ("Gimbal", "gimbal"), ("Import object", "import") })
+        foreach (var (label, kind) in new[] { ("Empty", "empty"), ("Sphere", "sphere"), ("Cube", "cube"), ("Camera", "camera"), ("Gimbal", "gimbal"), ("Import object", "import"), ("Aubo Arm", "aubo_arm") })
         {
             var it = new MenuItem { Header = label };
             it.Click += async (_, _) => await AddObject(kind);
@@ -221,7 +221,8 @@ public sealed partial class MainWindow
         var itemVis = st["item_vis"] as JsonObject ?? new();
         var sig = string.Join("|", selKind, string.Join(",", selObjs), string.Join(",", selWps), string.Join(",", selPoses), connected, Str(st["selected_path_id"]),
             string.Join(",", objs.Select(o => $"{o["id"]}:{o["name"]}:{o["parent_id"]}:{o["kind"]}")), string.Join(",", kfs.Select(k => $"{k["t"]}:{k["status"]}")),
-            string.Join(",", poses.Select(p => $"{p["id"]}:{p["name"]}")), string.Join(",", paths.Select(p => $"{p["id"]}:{p["name"]}")), tracked.Count, itemVis.ToJsonString());
+            string.Join(",", poses.Select(p => $"{p["id"]}:{p["name"]}")), string.Join(",", paths.Select(p => $"{p["id"]}:{p["name"]}")), tracked.Count, itemVis.ToJsonString(),
+            string.Join(",", (st["arms"] as JsonArray ?? new()).OfType<JsonObject>().Select(a => $"{a["id"]}:{a["name"]}:{a["active"]}:{a["real_connected"]}")));
         if (sig == _hierSig || _dragId != null) return;
         _hierSig = sig;
 
@@ -229,16 +230,25 @@ public sealed partial class MainWindow
         // then scene objects as a tree; a gimbal lists its Sim (and, while reading, Real) Gimbal Cursor
         _objList.Children.Clear(); _dropIds.Clear();
         string part = Str(obj?["gimbal_part"]);
-        AddRow(Row("Aubo Arm", selKind == "bot", m => Select("sim_bot", Mode(m))), "sim_bot", null);
-        AddRow(Row("↳ Sim Arm Cursor", selKind == "sim", m => Select("sim", Mode(m)), 1, dot: Br("#3aadc4")), "sim", null);
-        AddChildren(objs, "sim", 2, selObjs, itemVis, part);
-        if (connected)
+        // every Aubo Arm (arms.py) with its cursors and what rides on them; the active arm's rows show the selection
+        var armList = (st["arms"] as JsonArray ?? new()).OfType<JsonObject>().ToList();
+        if (armList.Count == 0) armList.Add(new JsonObject { ["id"] = "arm0", ["name"] = "Aubo Arm", ["active"] = true, ["default"] = true, ["sim_id"] = "sim", ["bot_id"] = "sim_bot", ["real_id"] = "real", ["real_connected"] = connected });
+        foreach (var arm in armList)
         {
-            AddRow(Row("↳ Real Arm Cursor", selKind == "real", _ => Select("real"), 1, dot: Br("#e39a3c")), "real", null);
-            AddChildren(objs, "real", 2, selObjs, itemVis, part);
+            bool act = B(arm["active"]); string bid = Str(arm["bot_id"]) ?? "sim_bot", sid = Str(arm["sim_id"]) ?? "sim", rid = Str(arm["real_id"]) ?? "real";
+            bool armUp = B(arm["real_connected"]);
+            var aid = Str(arm["id"]);
+            AddRow(Row(Str(arm["name"]) ?? "Aubo Arm", act && selKind == "bot", m => Select(bid, Mode(m)), rightClick: B(arm["default"]) ? null : () => ArmMenu(arm), fg: act || armList.Count == 1 ? null : Br("#b0b0b8")), bid, null);
+            AddRow(Row("↳ Sim Arm Cursor", act && selKind == "sim", m => Select(sid, Mode(m)), 1, dot: Br("#3aadc4")), sid, null);
+            AddChildren(objs, sid, 2, selObjs, itemVis, part);
+            if (armUp)
+            {
+                AddRow(Row("↳ Real Arm Cursor", act && selKind == "real", _ => Select(rid), 1, dot: Br("#e39a3c")), rid, null);
+                AddChildren(objs, rid, 2, selObjs, itemVis, part);
+            }
+            else _objList.Children.Add(Row("↳ Robot Not Connected", false, null, 1, fg: Br("#7a7a84"))); // the page's stand-in for the real side
+            AddChildren(objs, bid, 1, selObjs, itemVis, part);
         }
-        else _objList.Children.Add(Row("↳ Robot Not Connected", false, null, 1, fg: Br("#7a7a84"))); // the page's stand-in for the real side
-        AddChildren(objs, "sim_bot", 1, selObjs, itemVis, part);
         AddChildren(objs, null, 0, selObjs, itemVis, part);
         Stripe(_objList);
         _objCount.Text = $"({objs.Count})";
@@ -297,12 +307,30 @@ public sealed partial class MainWindow
 
     static readonly string[] BuiltInParents = { "sim", "sim_cursor", "real", "real_cursor", "sim_bot" };
 
+    /// <summary>Right click on an added Aubo Arm: rename or remove it (the default arm stays).</summary>
+    void ArmMenu(JsonObject arm)
+    {
+        var aid = Str(arm["id"]);
+        Popup(_objList,
+            ("Rename…", async () =>
+            {
+                var n = await Dialogs.Dialogs.Prompt(this, "Rename arm", "Name", Str(arm["name"]) ?? "");
+                if (!string.IsNullOrWhiteSpace(n)) { await Call("/api/arm", new JsonObject { ["action"] = "rename", ["id"] = aid, ["name"] = n.Trim() }); await PollStatus(); }
+            }),
+            ("Remove arm", async () =>
+            {
+                var r = await Call("/api/arm", new JsonObject { ["action"] = "remove", ["id"] = aid });
+                if (!B(r["ok"]) && Str(r["error"]) is string e) await Dialogs.Dialogs.Info(this, "Remove arm", e);
+                _sceneDirty = true; await PollStatus();
+            }));
+    }
+
     void AddChildren(List<JsonObject> objs, string parent, int indent, HashSet<string> sel, JsonObject itemVis, string part)
     {
         foreach (var o in objs.Where(o =>
         {
             var p = Str(o["parent_id"]);
-            if (parent == null) return string.IsNullOrEmpty(p) || (!BuiltInParents.Contains(p) && !objs.Any(x => Str(x["id"]) == p.Split('#')[0]));
+            if (parent == null) return string.IsNullOrEmpty(p) || (!BuiltInParents.Contains(p.Split('@')[0]) && !objs.Any(x => Str(x["id"]) == p.Split('#')[0]));
             if (parent == "sim") return p is "sim" or "sim_cursor";
             if (parent == "real") return p is "real" or "real_cursor";
             return p == parent || p?.Split('#')[0] == parent;

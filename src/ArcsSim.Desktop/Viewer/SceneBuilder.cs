@@ -94,7 +94,7 @@ public static class SceneBuilder
     }
 
     // ------------------------------------------------------------------ scene
-    public static RenderScene Build(JsonObject f, RobotModel robot, Func<string, MeshData> userMesh)
+    public static RenderScene Build(JsonObject f, RobotModel robot, Func<string, MeshData> userMesh, Func<string, RobotModel> robotFor = null)
     {
         var s = new RenderScene { Frame = f, Gizmo = f["gizmo"] as JsonObject };
         var hits = (f["collider_hits"] as JsonArray ?? new()).Select(x => x?.ToString()).ToHashSet();
@@ -111,6 +111,39 @@ public static class SceneBuilder
         bool simSel = f["sim_cursor_sel"] is JsonNode ss && (bool)ss;
         AddCursor(s, PoseM(f["sim_cursor"]), simSel ? 0xffd34d : 0x50c8ff, 0x50c8ff, "sim");
         if (f["real_cursor"] != null) AddCursor(s, PoseM(f["real_cursor"]), 0xffb450, 0xffb450, "real");
+
+        // the other Aubo Arms (arms.py): robot, cursors, waypoints and path, picked as "...@arm"
+        foreach (var a in (f["arms"] as JsonArray ?? new()).OfType<JsonObject>())
+        {
+            var aid = a["id"]?.ToString(); var aname = a["name"]?.ToString() ?? "Aubo Arm";
+            var rm = robotFor?.Invoke(a["model"]?.ToString()) ?? robot;
+            if (rm != null)
+            {
+                List<LinkVisual> av; lock (rm.Visuals) av = rm.Visuals.ToList();
+                AddRobot(s, av, a["sim"] as JsonObject, Hex(0x5a96e6, 0.45f), "bot@" + aid);
+                if (a["real"] is JsonObject ar) AddRobot(s, av, ar, null, "real@" + aid);
+            }
+            s.Names["bot@" + aid] = aname; s.Names["sim@" + aid] = aname + " · Sim Arm Cursor"; s.Names["real@" + aid] = aname + " · Real Arm Cursor";
+            AddCursor(s, PoseM(a["sim_cursor"]), 0x50c8ff, 0x50c8ff, "sim@" + aid);
+            if (a["real_cursor"] != null) AddCursor(s, PoseM(a["real_cursor"]), 0xffb450, 0xffb450, "real@" + aid);
+            foreach (var w in (a["waypoints"] as JsonArray ?? new()).OfType<JsonObject>())
+            {
+                var m = PoseM(w["p"]); var st = w["status"]?.ToString();
+                long col = st == "fail" ? 0xd24a4a : st == "too_fast" ? 0xe39a3b : 0xc8c8c8;
+                var id = $"wp:{(int)N(w["i"])}@{aid}";
+                Add(s, Sphere, Matrix4x4.CreateScale(0.018f) * m, Hex(col, 0.8f), id);
+                Arrow(s, m, Vector3.UnitZ, 0.05f, Hex(0x50a0ff), id);
+                s.Names[id] = $"{aname} · Waypoint #{(int)N(w["i"])}";
+            }
+            foreach (var p in (a["paths"] as JsonArray ?? new()).OfType<JsonObject>())
+            {
+                var pts = (p["pts"] as JsonArray)?.Select(x => (float)N(x)).ToArray() ?? Array.Empty<float>();
+                var seg = new List<float>();
+                for (int i = 0; i + 5 < pts.Length; i += 3) seg.AddRange(new[] { pts[i], pts[i + 1], pts[i + 2], pts[i + 3], pts[i + 4], pts[i + 5] });
+                var c = Css(p["color"]?.ToString()); c.W = 0.6f;
+                s.Lines.Add(new LineBatch { Pts = seg.ToArray(), Color = c, Owner = "path" });
+            }
+        }
 
         // waypoints
         foreach (var w in (f["waypoints"] as JsonArray ?? new()).OfType<JsonObject>())

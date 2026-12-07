@@ -45,7 +45,7 @@ public sealed partial class MainWindow
             Item("Preferences", async () => { await new PreferencesWindow().ShowDialog(this); ApplyPrefs(); }),
         } };
         var add = new MenuItem { Header = "Add" };
-        foreach (var (label, kind) in new[] { ("Empty object", "empty"), ("Sphere", "sphere"), ("Cube", "cube"), ("Camera", "camera"), ("Gimbal", "gimbal"), ("Import object (.stl, .fbx…)", "import") })
+        foreach (var (label, kind) in new[] { ("Empty object", "empty"), ("Sphere", "sphere"), ("Cube", "cube"), ("Camera", "camera"), ("Gimbal", "gimbal"), ("Import object (.stl, .fbx…)", "import"), ("Aubo Arm", "aubo_arm") })
             add.Items.Add(Item(label, async () => await AddObject(kind)));
         var view = new MenuItem { Header = "View" };
         view.Items.Add(Item("Console", () => ConsoleWindow.ShowFor(this)));
@@ -133,7 +133,14 @@ public sealed partial class MainWindow
             _tl.Keyframes = st["keyframes"] as JsonArray ?? new();
             _tl.Samples = st["samples"] as JsonArray ?? new();
             _tl.Spans = st["spans"] as JsonArray ?? new();
-            _tl.Rows = (st["anim_tracks"] as JsonArray ?? new()).OfType<JsonObject>().Concat((st["gimbal_tracks"] as JsonArray ?? new()).OfType<JsonObject>()).ToList();
+            // the other Aubo Arms come first, read-only (a click makes the arm active), then Animate and gimbal rows
+            var armRows = (st["arm_rows"] as JsonArray ?? new()).OfType<JsonObject>().ToList();
+            _tl.ArmLabel = armRows.Count > 1 ? Str(armRows.FirstOrDefault(a => B(a["active"]))?["name"]) ?? "Arm" : "Arm";
+            _tl.Rows = armRows.Where(a => !B(a["active"])).Select(a => new JsonObject
+            {
+                ["kind"] = "arm", ["arm"] = Str(a["id"]), ["oid"] = "@" + Str(a["id"]), ["name"] = Str(a["name"]),
+                ["anim"] = new JsonObject { ["keys"] = a["keyframes"]?.DeepClone(), ["hops"] = a["spans"]?.DeepClone() },
+            }).Concat((st["anim_tracks"] as JsonArray ?? new()).OfType<JsonObject>()).Concat((st["gimbal_tracks"] as JsonArray ?? new()).OfType<JsonObject>()).ToList();
             if (_tl.SelRowOid != null && !_tl.Rows.Any(r => Str(r["oid"]) == _tl.SelRowOid)) { _tl.SelRowOid = null; _tl.SelRowKeys.Clear(); }
             _tl.SelectedKeys = (st["selected_wp_idxs"] as JsonArray ?? new()).Select(n => (int)D(n)).ToHashSet();
             if (Str((st["object"] as JsonObject)?["kind"]) == "waypoint" && st["selected"] != null) _tl.SelectedKeys.Add((int)D(st["selected"]));
@@ -203,6 +210,12 @@ public sealed partial class MainWindow
         JsonObject GRow(string oid) => _tl.Rows.FirstOrDefault(r => Str(r["kind"]) == "gimbal" && Str(r["oid"]) == oid);
         List<JsonObject> GKeys(string oid) => ((GRow(oid)?["anim"] as JsonObject)?["keys"] as JsonArray ?? new()).OfType<JsonObject>().ToList();
         async Task Gim(JsonObject b) { var r = await Call("/api/gimbal", b); if (!B(r["ok"]) && Str(r["error"]) is string e && e != "") _statusLine.Text = e; _sceneDirty = true; _propKey = null; await PollStatus(); }
+        _tl.ArmRowClicked += async aid =>
+        {
+            if (aid == null) return;
+            await Call("/api/arm", new JsonObject { ["action"] = "activate", ["id"] = aid });
+            _sceneDirty = true; _propKey = null; await PollStatus();
+        };
         _tl.RowPlusClicked += async (oid, src) =>
         {
             if (GRow(oid) != null) await Gim(new JsonObject { ["id"] = oid, ["action"] = "insert_frame", ["t"] = _tl.SnapPlayhead(), ["source"] = src });

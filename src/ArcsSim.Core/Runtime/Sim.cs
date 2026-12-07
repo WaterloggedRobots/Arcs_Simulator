@@ -66,7 +66,7 @@ public sealed partial class Sim
     public bool SelCtrl, SelShift;         // modifier keys reported by the page
 
     // ---- undo ----
-    readonly List<JsonObject> _undo = new(), _redo = new();
+    List<JsonObject> _undo = new(), _redo = new();
     public event Action Edited;            // autosave hook
     public long Version;                   // bumped on every change the 3D view should redraw
 
@@ -227,6 +227,7 @@ public sealed partial class Sim
         ArmBase = new Pose(pos ?? ArmBase.P, (wxyz ?? ArmBase.Q).Normalized());
         Kin.Base = ArmBase;
         var c = ArmBase * cur; SimCursorPos = c.P; SimCursorWxyz = c.Q;
+        MoveCursorChildren(); Propagate(CId("sim_bot"));   // what rides on the cursor or the base moves with it
         InvalidateFrom(0);
         Version++;
     }
@@ -289,6 +290,7 @@ public sealed partial class Sim
     public void SelectObject(string oid, string mode = "replace")
     {
         bool add = ModeFrom(mode) == "add";
+        oid = ArmTarget(oid);   // another arm's built-in item makes that arm active
         if (oid == "sim" || oid == "sim_cursor") { SelectSim(add); return; }
         if (oid == "real" || oid == "real_cursor") { SelectReal(); return; }
         if (oid == "sim_bot") { SelectBot(add); return; }

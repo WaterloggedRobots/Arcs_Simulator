@@ -49,6 +49,9 @@ public sealed partial class Sim
     public Pose? ParentWorld(string pid)
     {
         if (string.IsNullOrEmpty(pid)) return null;
+        var (ab, aid) = SplitArmId(pid);
+        if (aid != null && aid != _loadedArm) { using (UsingArm(aid)) return ParentWorld(ab); }   // another arm's cursor / base
+        if (aid != null) pid = ab;
         if (pid == "sim" || pid.StartsWith("sim_cursor")) return new Pose(SimCursorPos, SimCursorWxyz);
         if (pid == "real" || pid.StartsWith("real_cursor")) return RealEe is Pose re ? CursorFromEe(re) : new Pose(SimCursorPos, SimCursorWxyz);
         if (pid == "sim_bot") return ArmBase;
@@ -86,7 +89,7 @@ public sealed partial class Sim
 
     void MoveCursorChildren()
     {
-        foreach (var c in Objects.Where(o => o["parent_id"]?.ToString() is string p && (p == "sim" || p.StartsWith("sim_cursor"))).ToList())
+        foreach (var c in Objects.Where(o => o["parent_id"]?.ToString() is string p && SplitArmId(p) is ("sim", var aid) && aid == _loadedArm).ToList())
         {
             SetWorldFromLocal(c);
             Propagate(c["id"].ToString());

@@ -200,9 +200,23 @@ CineRobo files open the same way, as the Python app:
   Run play the file's own joints and times, with no IK, until a span is edited
   (it is then baked the usual way).
 
+## Several arms
+
+Add > Aubo Arm puts another arm in the scene, a metre along y from the last
+one, each with its own Sim / Real Arm Cursor, waypoints, bake, undo, joint
+limits, model and controller link (Robot Settings edits the active arm; an
+added arm's IP and port stay in the file, not in `settings.json`, and a blank
+IP means sim only). Selecting anything of an arm (in the hierarchy, the 3D
+view or its timeline row) makes it the active arm: the waypoint list, the
+timeline's top row, Bake and the Properties panel work on it. The other arms
+show see-through with their waypoints and path, and get a read-only row under
+the top one. Simulate, Upload, Run, Pause and Stop act on every arm at once.
+Right-click an added arm to rename or remove it. Files keep the first arm in
+the usual keys (older builds open them as one arm) and the rest under `arms`.
+
 ## Not ported yet
 
-Multiple arms; the Offset component (switched off in the
+The Offset component (switched off in the
 Python app too, `OFFSETS_ENABLED = False`); the Live stream's separate Python process
 (here the stream gets its own connection inside the app instead); camera
 record keys on the timeline and recording camera views to video files; the

@@ -31,7 +31,7 @@ public sealed partial class MainWindow
         _previewBusy = true;
         try
         {
-            var scenes = frames.Select(f => SceneBuilder.Build(f, _robot, path => UserMesh(path))).ToList();
+            var scenes = frames.Select(f => SceneBuilder.Build(f, _robot, path => UserMesh(path), RobotFor)).ToList();
             foreach (var sc in scenes) sc.Gizmo = null;
             _view.Capture(new Viewport3D.CaptureJob
             {

@@ -73,6 +73,11 @@ public sealed class TimelineControl : Control
     Rect RowPlus(int r, string which) => new(NamesW - (which == "real" ? 56 : 34), RowY(r + 1) + 6, 16, 16);
     bool IsGimbalRow(int r) => r >= 0 && r < Rows.Count && Rows[r]["kind"]?.ToString() == "gimbal";
     public event Action<string, string> RowPlusClicked;   // oid, "sim" / "real"
+    /// <summary>Another Aubo Arm's row (arms.py): read-only keys and hops; a click makes that arm active.</summary>
+    bool IsArmRow(int r) => r >= 0 && r < Rows.Count && Rows[r]["kind"]?.ToString() == "arm";
+    public event Action<string> ArmRowClicked;            // arm id
+    /// <summary>The top row's name: "Arm", or the active arm's name when there are several.</summary>
+    public string ArmLabel = "Arm";
 
     public double MarkStep => TickStep();
     double TickStep() { var s = 10 / Pps; foreach (var c in new[] { 0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1, 2, 5, 10, 30, 60 }) if (c >= s) return c; return 60; }
@@ -243,14 +248,20 @@ public sealed class TimelineControl : Control
         ctx.FillRectangle(new SolidColorBrush(C("#22232a")), new Rect(0, RowY(0), NamesW, TrackH));
         ctx.FillRectangle(new SolidColorBrush(C("#16171b")), new Rect(0, RowY(1 + Rows.Count), NamesW, Math.Max(0, h - RowY(1 + Rows.Count))));
         ctx.DrawLine(new Pen(Brushes.Black, 1), new Point(NamesW - 0.5, 0), new Point(NamesW - 0.5, h));
-        var name = new FormattedText("Arm", CultureInfo.InvariantCulture, FlowDirection.LeftToRight, Tf, 11.5, new SolidColorBrush(C("#c8c8cf")));
+        var name = new FormattedText(ArmLabel, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, Tf, 11.5, new SolidColorBrush(C("#c8c8cf")));
         ctx.DrawText(name, new Point(10, ArmCy - name.Height / 2));
         for (int r = 0; r < Rows.Count; r++)
         {
             double y = RowY(r + 1);
             ctx.FillRectangle(new SolidColorBrush(C(r % 2 == 0 ? "#1d1e23" : "#202127")), new Rect(0, y, NamesW, TrackH));
             ctx.DrawLine(new Pen(Brushes.Black, 1), new Point(0, y + TrackH + 0.5), new Point(NamesW, y + TrackH + 0.5));
-            bool gim = IsGimbalRow(r);
+            bool gim = IsGimbalRow(r), arm = IsArmRow(r);
+            if (arm)
+            {
+                var an2 = new FormattedText(Rows[r]["name"]?.ToString() ?? "", CultureInfo.InvariantCulture, FlowDirection.LeftToRight, Tf, 11.5, new SolidColorBrush(C("#8f93a0")));
+                using (ctx.PushClip(new Rect(0, y, NamesW - 8, TrackH))) ctx.DrawText(an2, new Point(10, y + TrackH / 2 - an2.Height / 2));
+                continue;
+            }
             var rn = new FormattedText((gim ? "◇ " : "◆ ") + (Rows[r]["name"]?.ToString() ?? ""), CultureInfo.InvariantCulture, FlowDirection.LeftToRight, Tf, 11, new SolidColorBrush(C(gim ? "#5fd6cb" : "#b9a3e8")));
             using (ctx.PushClip(new Rect(0, y, NamesW - (gim ? 62 : 40), TrackH))) ctx.DrawText(rn, new Point(10, y + TrackH / 2 - rn.Height / 2));
             bool rok = Rows[r]["real_ok"] is JsonNode ro && ro.GetValueKind() == System.Text.Json.JsonValueKind.True;
@@ -361,7 +372,7 @@ public sealed class TimelineControl : Control
     void UpdateHint(Point p)
     {
         JsonObject hop = null;
-        if (RowAt(p) is int hr && hr >= 0)
+        if (RowAt(p) is int hr && hr >= 0 && !IsArmRow(hr))
         {
             if (_drag == null && !_scrubbing && RowKeyAt(hr, p) == null && RowHopAt(hr, p) is JsonObject rh) hop = rh;
             if (ReferenceEquals(hop, _hintHop)) return;
@@ -394,6 +405,7 @@ public sealed class TimelineControl : Control
     {
         Focus();
         var pt = e.GetCurrentPoint(this); var p = pt.Position;
+        if (RowAt(p) is int ar && IsArmRow(ar)) { ArmRowClicked?.Invoke(Rows[ar]["arm"]?.ToString()); return; }
         if (p.X < NamesW)
         {
             if (RealPlus.Inflate(3).Contains(p) && RealOk && !Locked) AddWaypoint?.Invoke("real");
@@ -401,6 +413,7 @@ public sealed class TimelineControl : Control
             else if (!Locked)
                 for (int r = 0; r < Rows.Count; r++)
                 {
+                    if (IsArmRow(r)) continue;
                     if (IsGimbalRow(r) && RowPlus(r, "real").Inflate(3).Contains(p)) RowPlusClicked?.Invoke(Rows[r]["oid"]?.ToString(), "real");
                     else if (RowPlus(r, "sim").Inflate(3).Contains(p)) RowPlusClicked?.Invoke(Rows[r]["oid"]?.ToString(), "sim");
                 }
