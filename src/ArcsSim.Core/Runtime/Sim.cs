@@ -94,6 +94,10 @@ public sealed partial class Sim
         EndDecelS = Settings.Num(st, "end_decel_s", 0.5);
         IkPref = Settings.Str(st, "ik_pref", "backup");
         GridSpacing = Math.Max(0.001, Settings.Num(st, "grid_spacing", 0.01));
+        bool auto = Settings.Bool(st, "auto_sample", false);
+        if (auto != AutoSample) { AutoSample = auto; InvalidateFrom(0); }   // the next bake resamples every span
+        bool dense = Settings.Bool(st, "dense_ik", true);
+        if (dense != DenseIk) { DenseIk = dense; if (IsSimPlayable) RunDensePass(); }
     }
 
     // ---------------------------------------------------------------- robot model

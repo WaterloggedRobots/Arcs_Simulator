@@ -203,7 +203,7 @@ public sealed partial class Sim
     /// <summary>Export: the timed joint path plus points (file_manage.write_export_json, without gimbals).</summary>
     public JsonObject Export(string title)
     {
-        var ts = TimedSamples();
+        var ts = ExecSamples();
         var pts = new JsonArray(); double prev = 0;
         foreach (var (t, q, pos, wxyz) in ts)
         {

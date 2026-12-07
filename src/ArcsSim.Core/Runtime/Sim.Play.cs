@@ -41,7 +41,7 @@ public sealed partial class Sim
     public bool EnterSimulation(int loops, double delay)
     {
         if (!IsSimPlayable) { Log.Info("simulate: bake the path first (a span is unbaked)"); return false; }
-        var ts = TimedSamples();
+        var ts = ExecSamples();
         if (ts.Count < 2) return false;
         _playSamples = ts;
         Pb.SavedQ = MathX.Copy(SimQ);
@@ -240,7 +240,7 @@ public sealed partial class Sim
         if (!Robot.HasConnected) { Rp.Phase = "robot offline"; return false; }
         if (!IsRunnable && !preview) { Rp.Phase = "bake first"; return false; }
         if (Rp.Uploading || Rp.Active) return false;
-        var s = TimedSamples();
+        var s = ExecSamples();
         if (s.Count < 2) return false;
         if (preview) s = PreviewSamples(s);
         Rp.Samples = s; Rp.Uploading = true; Rp.Uploaded = false; Rp.Preview = preview; Rp.Phase = "uploading"; Rp.Error = null;

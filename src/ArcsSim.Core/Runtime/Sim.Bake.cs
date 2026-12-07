@@ -8,6 +8,7 @@ namespace ArcsSim.Runtime;
 public sealed partial class Sim
 {
     public List<Segment> Segments = new();
+    public bool AutoSample;
     public double Spacing = 0.05;
     public bool FlowTiming = true;
     public double EndDecelS = 0.5;
@@ -64,7 +65,7 @@ public sealed partial class Sim
         var a = Waypoints[i]; var b = Waypoints[i + 1];
         var (c1, c2) = Handles(i);
         return string.Join(",", new[] { a.Pos.X, a.Pos.Y, a.Pos.Z, b.Pos.X, b.Pos.Y, b.Pos.Z, a.Wxyz.W, a.Wxyz.X, a.Wxyz.Y, a.Wxyz.Z,
-            b.Wxyz.W, b.Wxyz.X, b.Wxyz.Y, b.Wxyz.Z, c1.X, c1.Y, c1.Z, c2.X, c2.Y, c2.Z, Spacing }.Select(v => v.ToString("F5")));
+            b.Wxyz.W, b.Wxyz.X, b.Wxyz.Y, b.Wxyz.Z, c1.X, c1.Y, c1.Z, c2.X, c2.Y, c2.Z, Spacing, AutoSample ? 1 : 0 }.Select(v => v.ToString("F5")));
     }
 
     (Vec3 c1, Vec3 c2) Handles(int i)
@@ -87,16 +88,51 @@ public sealed partial class Sim
     }
 
     /// <summary>Samples evenly spaced along the curve (arc length), rotation slerped by arc fraction.</summary>
-    List<Sample> BuildSamples(int i)
+    /// <summary>Frames the spacing asks for: one per spacing of travel and per ~10° of turn.</summary>
+    int SpacingCount(int i)
+    {
+        var a = Waypoints[i]; var b = Waypoints[i + 1];
+        var pts = CurvePoints(i, 200);
+        double L = 0; for (int k = 1; k < pts.Count; k++) L += (pts[k] - pts[k - 1]).Length;
+        return Math.Max(2, Math.Max((int)Math.Ceiling(L / Math.Max(Spacing, 1e-3)), (int)Math.Ceiling(a.Wxyz.AngleTo(b.Wxyz) / (10 * MathX.Deg))) + 1);
+    }
+
+    /// <summary>Auto Sample's fewest frames (path_bake._curvature_min_count): a straight span needs its two ends;
+    /// a bend needs a frame per chord whose sagitta stays under eps (min(spacing / 2, 2 cm), at least 2 mm);
+    /// a turn of the tool still gets a frame per 10°. Never more than the spacing count.</summary>
+    int CurvatureMinCount(int i)
+    {
+        var pts = CurvePoints(i, 80);
+        double sp = Math.Max(1e-4, Spacing), eps = Math.Max(0.002, Math.Min(0.5 * sp, 0.02));
+        double L = 0; for (int k = 1; k < pts.Count; k++) L += (pts[k] - pts[k - 1]).Length;
+        int cap = SpacingCount(i);
+        double extra = 0;
+        for (int k = 1; k < pts.Count - 1; k++)
+        {
+            var v0 = pts[k] - pts[k - 1]; var v1 = pts[k + 1] - pts[k];
+            double l0 = v0.Length, l1 = v1.Length;
+            if (l0 < 1e-9 || l1 < 1e-9) continue;
+            double sinA = Math.Clamp(v0.Cross(v1).Length / (l0 * l1), 0, 1);
+            if (sinA < 1e-6) continue;
+            double ds = 0.5 * (l0 + l1), r = ds / Math.Max(sinA, 1e-6);
+            if (r < 1e-4 || eps >= r) { extra += 1; continue; }
+            double theta = 2 * Math.Acos(Math.Clamp(1 - eps / r, -1, 1));
+            extra += ds / Math.Max(r * theta, 1e-4);
+        }
+        int nCurve = extra > 0.35 ? 2 + (int)Math.Ceiling(extra) : 2;
+        int nTurn = (int)Math.Ceiling(Waypoints[i].Wxyz.AngleTo(Waypoints[i + 1].Wxyz) / (10 * MathX.Deg)) + 1;
+        if (L < 0.5 * sp) nCurve = 2;
+        return Math.Max(2, Math.Min(cap, Math.Max(nCurve, nTurn)));
+    }
+
+    List<Sample> BuildSamples(int i, int? count = null)
     {
         var a = Waypoints[i]; var b = Waypoints[i + 1];
         var pts = CurvePoints(i, 200);
         var cum = new double[pts.Count];
         for (int k = 1; k < pts.Count; k++) cum[k] = cum[k - 1] + (pts[k] - pts[k - 1]).Length;
         double L = cum[^1];
-        double turn = a.Wxyz.AngleTo(b.Wxyz);
-        // at least one frame per ~10 deg of turn, and per spacing of travel
-        int n = Math.Max(2, Math.Max((int)Math.Ceiling(L / Math.Max(Spacing, 1e-3)), (int)Math.Ceiling(turn / (10 * MathX.Deg))) + 1);
+        int n = Math.Max(2, count ?? SpacingCount(i));
         var o = new List<Sample>(n);
         int j = 0;
         for (int k = 0; k < n; k++)
@@ -147,6 +183,7 @@ public sealed partial class Sim
             }
             AssignSampleTimes();
             EvaluateTiming();
+            if (failedAt < 0) RunDensePass();
         }
         finally { Baking = false; BakeGeneration++; Version++; }
         LastBakeError = failedAt >= 0 ? Segments[failedAt].Error ?? "IK failed" : "";
@@ -159,7 +196,21 @@ public sealed partial class Sim
 
     Segment BakeSegment(int i)
     {
-        var seg = new Segment { Samples = BuildSamples(i), Sig = SegSig(i) };
+        if (!AutoSample) return BakeSegment(i, null);
+        // Auto Sample (path_bake.run_optomise): the fewest frames that still IK, one more after each failure
+        int nMax = SpacingCount(i), nMin = Math.Min(CurvatureMinCount(i), nMax);
+        Segment seg = null;
+        for (int n = nMin; n <= nMax; n++)
+        {
+            seg = BakeSegment(i, n);
+            if (seg.Status == "ok") { Log.Info($"auto sample span {i}: {n} of {nMax} frames (min {nMin})"); break; }
+        }
+        return seg;
+    }
+
+    Segment BakeSegment(int i, int? count)
+    {
+        var seg = new Segment { Samples = BuildSamples(i, count), Sig = SegSig(i) };
         var seed = SeedFor(i);
         if (seed == null)
         {

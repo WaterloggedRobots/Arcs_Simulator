@@ -82,7 +82,7 @@ public sealed partial class Sim
             ["hops"] = Segments.Sum(s => s.Hops.Count), ["speed_valid"] = Segments.All(s => s.Timing != "uncalc"),
             ["baking"] = Baking, ["runnable"] = IsRunnable, ["ik_ok"] = Segments.Count > 0 && Segments.All(s => s.Status == "ok"),
             ["path_distance"] = PathDistance(), ["show_viewer_samples"] = ShowViewerSamples, ["show_tl_samples"] = ShowTlSamples,
-            ["dense"] = new JsonObject(), ["progress"] = new JsonObject { ["active"] = Baking, ["done"] = BakeProgress.done, ["total"] = BakeProgress.total },
+            ["dense"] = DenseStatus(), ["progress"] = new JsonObject { ["active"] = Baking, ["done"] = BakeProgress.done, ["total"] = BakeProgress.total },
         };
     }
 
