@@ -144,6 +144,7 @@ public sealed partial class MainWindow
                 ["anim"] = new JsonObject { ["keys"] = a["keyframes"]?.DeepClone(), ["hops"] = a["spans"]?.DeepClone() },
             }).Concat(TrackRows(st)).Concat((st["anim_tracks"] as JsonArray ?? new()).OfType<JsonObject>()).Concat((st["gimbal_tracks"] as JsonArray ?? new()).OfType<JsonObject>()).ToList();
             _tl.DevMode = B(st["dev_mode"]);
+            _tl.ShowSmooth = st["smooth_blocks"] == null || B(st["smooth_blocks"]);
             if (_tl.SelRowOid != null && !_tl.Rows.Any(r => Str(r["oid"]) == _tl.SelRowOid)) { _tl.SelRowOid = null; _tl.SelRowKeys.Clear(); }
             _tl.SelectedKeys = (st["selected_wp_idxs"] as JsonArray ?? new()).Select(n => (int)D(n)).ToHashSet();
             if (Str((st["object"] as JsonObject)?["kind"]) == "waypoint" && st["selected"] != null) _tl.SelectedKeys.Add((int)D(st["selected"]));

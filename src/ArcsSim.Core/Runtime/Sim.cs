@@ -91,10 +91,11 @@ public sealed partial class Sim
         HoldLinMps = Settings.Num(st, "hold_lin_mps", HoldLinMps);
         PreviewMps = Settings.Num(st, "preview_mps", PreviewMps);
         Robot.SmoothBuffer = Settings.Bool(st, "smooth_buffer", true);
-        bool flow = FlowTiming; double endS = EndDecelS;
+        bool flow = FlowTiming, blocks = SmoothBlocks; double endS = EndDecelS;
+        SmoothBlocks = Settings.Bool(st, "smooth_blocks", true);
         FlowTiming = Settings.Bool(st, "flow_timing", true);
         EndDecelS = Settings.Num(st, "end_decel_s", 0.5);
-        if ((flow != FlowTiming || Math.Abs(endS - EndDecelS) > 1e-9) && Segments.Count > 0 && !EditsLocked) { InvalidateTiming(); Version++; }   // Auto spans re-space
+        if ((flow != FlowTiming || blocks != SmoothBlocks || Math.Abs(endS - EndDecelS) > 1e-9) && Segments.Count > 0 && !EditsLocked) { InvalidateTiming(); Version++; }   // Auto spans re-space
         IkPref = Settings.Str(st, "ik_pref", "backup");
         GridSpacing = Math.Max(0.001, Settings.Num(st, "grid_spacing", 0.01));
         ApplyPadSettings(st);

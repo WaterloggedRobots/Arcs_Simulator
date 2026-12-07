@@ -134,7 +134,7 @@ public sealed partial class Sim
             ["arms"] = ArmsListing(), ["active_arm"] = _activeArm, ["arm_rows"] = ArmRows(),
             ["object"] = SelectedProps(), ["move"] = HoldMoveStatus(), ["clipboard"] = new JsonObject { ["can_paste"] = Clipboard.Count > 0 },
             ["playhead"] = Playhead, ["scene_objects"] = SceneObjectsPayload(), ["sim_camera"] = SimCamera?.DeepClone(),
-            ["look_bars"] = LookBarsNow(), ["dev_mode"] = DevMode, ["doc_title"] = Session["title"]?.DeepClone(),
+            ["look_bars"] = LookBarsNow(), ["dev_mode"] = DevMode, ["smooth_blocks"] = SmoothBlocks, ["doc_title"] = Session["title"]?.DeepClone(),
             ["cam_view"] = new JsonObject { ["view"] = CamView },
             ["selected_obj_ids"] = new JsonArray(SelectedObjIds.Select(x => (JsonNode)x).ToArray()),
             ["selected_wp_idxs"] = new JsonArray(SelectedWpIdxs.Select(x => (JsonNode)x).ToArray()),

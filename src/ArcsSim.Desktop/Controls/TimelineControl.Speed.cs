@@ -27,6 +27,9 @@ public sealed partial class TimelineControl
         ("sine_in", "Sine in"), ("sine_out", "Sine out"), ("sine_in_out", "Sine in-out"), ("cubic_in", "Cubic in"), ("cubic_out", "Cubic out"), ("cubic_in_out", "Cubic in-out"),
     };
 
+    /// <summary>Preferences > Path Bake > Smooth blocks.</summary>
+    public bool ShowSmooth = true;
+
     bool IsAnimRow(int r) => r >= 0 && r < Rows.Count && Rows[r]["kind"]?.ToString() is null or "anim" && (Rows[r]["anim"] as JsonObject)?["spans"] is JsonArray;
     bool HasSpeedLane(int row) => row == 0 || IsAnimRow(row - 1);
     /// <summary>Top of the speed lane of row (0: the Arm, r + 1: Rows[r]).</summary>
@@ -185,6 +188,7 @@ public sealed partial class TimelineControl
     List<(int k, double tk, double r, double lo, double hi, bool man)> SmoothBlocks()
     {
         var o = new List<(int, double, double, double, double, bool)>();
+        if (!ShowSmooth) return o;
         var ks = Keyframes.OfType<JsonObject>().Where(k => k["t"] != null).OrderBy(k => N(k["index"])).ToList();
         for (int i = 1; i + 1 < ks.Count; i++)
         {

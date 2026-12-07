@@ -298,13 +298,16 @@ Cursor, Aubo Arm, objects, waypoints, saved points) and the view's bottom left
 shows their x / y / z offset and distance over a dotted yellow line,
 following them while either is dragged.
 
-Preferences (Edit > Preferences) has the page's eight tabs: Robot Settings,
-Simulator, Path Bake, Controller, Timeline, Real Time Motion, Language and
-Developer Mode. Every field saves to `settings.json` as on the page (Real Time
+Preferences (Edit > Preferences) has seven tabs: Robot Settings, Simulator,
+Path Bake, Controller, Real Time Motion, Language and Developer Mode (the
+page's Timeline tab is a Timeline section at the bottom of Path Bake). Path
+Bake > Smoothen Speed > Smooth blocks (`smooth_blocks`) turns the speed
+track's Smooth blocks on or off: off hides them and smooths no keyframe (each
+keyframe keeps its Smooth for when it is on again). Every field saves to `settings.json` as on the page (Real Time
 Motion as `live_tuning`, clamped to the page's ranges, each value with the page's
 "Higher:" / "This choice:" line of green and red arrows). Keyframes, sample
 frames and keys snap to the grid the timeline draws at its current zoom (the
-"tick" in the timeline header); Timeline grid spacing is only the fallback
+"tick" in the timeline header); Path Bake > Timeline > Grid spacing is only the fallback
 before the timeline has been drawn. Language switches the whole window at once
 (`Desktop/I18n.cs`, the page's `wwwroot/i18n/*.json` dictionaries; names you
 typed stay as typed) and is applied again at start. Every tab's settings work in this edition.

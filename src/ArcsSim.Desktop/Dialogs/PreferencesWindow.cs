@@ -29,7 +29,7 @@ public sealed class PreferencesWindow : Window
     void Build()
     {
         var side = new StackPanel { Width = 170, Spacing = 2, Margin = new Thickness(0, 0, 12, 0) };
-        foreach (var (id, label, pane) in new[] { ("robot", "Robot Settings", RobotPane()), ("sim", "Simulator", SimPane()), ("bake", "Path Bake", BakePane()), ("pad", "Controller", PadPane()), ("tl", "Timeline", TlPane()), ("rtm", "Real Time Motion", RtmPane()), ("lang", "Language", LangPane()), ("dev", "Developer Mode", DevPane()) })
+        foreach (var (id, label, pane) in new[] { ("robot", "Robot Settings", RobotPane()), ("sim", "Simulator", SimPane()), ("bake", "Path Bake", BakePane()), ("pad", "Controller", PadPane()), ("rtm", "Real Time Motion", RtmPane()), ("lang", "Language", LangPane()), ("dev", "Developer Mode", DevPane()) })
         {
             object content = label;
             if (id == "lang")
@@ -202,7 +202,11 @@ public sealed class PreferencesWindow : Window
         sp.Children.Add(Label("Smooth path upload")); sp.Children.Add(Toggle("smooth_buffer", true, "Join the baked samples with a smooth curve (continuous speed and acceleration, pauses kept still) for the arm's path buffer. Off: straight lines between samples, as before"));
         sp.Children.Add(Label("Carry speed through keyframes")); sp.Children.Add(Toggle("flow_timing", true, "Auto transition spans only: the speed at each keyframe is the mean of the two spans either side (no sudden speed change at keyframes); each span still takes exactly its time. Off: each Auto span runs at one constant speed between its ramps"));
         sp.Children.Add(Label("Speed up / slow down at the path's ends and pauses (s)")); sp.Children.Add(Num("end_decel_s", 0.5, null, "Auto transition spans only: the tool speeds up from rest over this many seconds at the path's start and after each pause (two keyframes in a row at one pose), and slows to a stop over this many seconds before each pause and the path's end, instead of starting and stopping at full speed. 0: no ramps"));
+        sp.Children.Add(Label("Smooth blocks")); sp.Children.Add(Toggle("smooth_blocks", true, "The purple Smooth blocks on the speed track's inner keyframes, and the keyframe Smooth they set. Off: blocks hidden and no keyframe is smoothed (each keyframe keeps its Smooth for when this is on again)"));
         sp.Children.Add(Label("IK every 10 ms at bake")); sp.Children.Add(Toggle("dense_ik", true, "After the bake, solve the arm's joints every 10 ms along the path (aimed like the samples) for Simulate and the upload. A point that won't solve is skipped. Off: only the baked samples"));
+        sp.Children.Add(Head("Timeline"));
+        sp.Children.Add(Label("Grid spacing (s)")); sp.Children.Add(Num("grid_spacing", 0.01, v => new JsonObject { ["grid_spacing"] = Math.Max(0.001, v) }));
+        sp.Children.Add(Note("Snapping uses the grid the timeline draws at its zoom; this step is the fallback before it is drawn."));
         return sp;
     }
 
@@ -261,14 +265,6 @@ public sealed class PreferencesWindow : Window
         jog.SelectionChanged += async (_, _) => await Save(new JsonObject { ["deck_real_jog"] = jogs[Math.Max(0, jog.SelectedIndex)] });
         sp.Children.Add(Label("Real jog command")); sp.Children.Add(jog);
         sp.Children.Add(Note("Shared with the Steam Deck edition. Speeds are at full tilt; Real ramp time is how long the real arm takes to reach full speed and to stop."));
-        return sp;
-    }
-
-    Control TlPane()
-    {
-        var sp = new StackPanel();
-        sp.Children.Add(Label("Grid spacing (s)")); sp.Children.Add(Num("grid_spacing", 0.01, v => new JsonObject { ["grid_spacing"] = Math.Max(0.001, v) }));
-        sp.Children.Add(Note("Snap-to-grid uses this step when the magnet is on."));
         return sp;
     }
 
