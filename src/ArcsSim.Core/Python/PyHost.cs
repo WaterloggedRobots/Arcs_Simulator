@@ -148,6 +148,38 @@ public sealed class CameraScriptHost : IDisposable
     public void Dispose() { _h.Send(new JsonObject { ["cmd"] = "close" }); _h.Dispose(); }
 }
 
+/// <summary>A Sony camera's USB live view and in-camera movie recording (sony_proc.py around sony_liveview.py).</summary>
+public sealed class SonyHost : IDisposable
+{
+    readonly PyHost _h;
+    public readonly int Index;
+    public volatile byte[] LastJpeg;
+    public volatile string Error = "";
+    public volatile JsonObject Status;
+    bool? _sentRec;
+    public SonyHost(int index)
+    {
+        Index = index;
+        _h = new PyHost("sony " + index, "sony_proc.py", index.ToString());
+        _h.Message += (k, b) =>
+        {
+            if (k == 'F') { LastJpeg = b; Error = ""; }
+            else if (k == 'E') Error = Encoding.UTF8.GetString(b);
+            else if (k == 'S') { try { Status = JsonNode.Parse(b) as JsonObject; } catch { } }
+        };
+    }
+    public bool Alive => _h.Alive;
+    /// <summary>Start / stop the in-camera movie recording (sent once per change).</summary>
+    public void SetRecording(bool on)
+    {
+        if (_sentRec == on) return;
+        _sentRec = on;
+        _h.Send(new JsonObject { ["cmd"] = "rec", ["on"] = on });
+    }
+    public bool Recording => Status?["recording"] is JsonNode r && (bool)r;
+    public void Dispose() { _h.Send(new JsonObject { ["cmd"] = "close" }); _h.Dispose(); }
+}
+
 /// <summary>A webcam read by webcam_proc.py (same process-per-index design as the Python app).</summary>
 public sealed class WebcamHost : IDisposable
 {

@@ -204,8 +204,10 @@ CineRobo files open the same way, as the Python app:
 
 Multiple arms; the Offset component (switched off in the
 Python app too, `OFFSETS_ENABLED = False`); the Live stream's separate Python process
-(here the stream gets its own connection inside the app instead); saved path GIF previews; Sony live view; the Steam Deck edition. The page shows these
-controls but the server answers "not ported".
+(here the stream gets its own connection inside the app instead); camera
+record keys on the timeline and recording camera views to video files; the
+Steam Deck edition. The page shows these controls but the server answers "not
+ported".
 
 Camera views: while any Camera component is enabled, a pane left of the world
 view shows it (drag the bar between them to resize). Tabs pick All (every
@@ -214,6 +216,14 @@ sample dots or Bezier handles
 (camera objects look along their -z with y up, the Sim Arm Cursor's camera
 along the tool's +z); webcam / OpenCV / Sony cameras show their latest frame,
 or their error.
+
+Sony cameras: `backend/python/sony_proc.py` runs `sony_liveview.py` (the
+Python app's module, PTP over USB with `pyusb` + libusb, then Sony's
+`control` binary) in its own process. The Camera panel's Record button
+(with Manual ticked) starts and stops the camera's own movie recording; with
+"Record during real runs" ticked instead, it records while a real run (not a
+Preview) plays. The camera needs Remote Shooting / PTP mode, not USB Streaming,
+to record on its card.
 
 The window matches the page. Saved paths: storing a path (Bookmarks > Saved
 Paths +) records its baked motion from the world view's camera into

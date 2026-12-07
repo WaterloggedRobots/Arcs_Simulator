@@ -201,8 +201,28 @@ public sealed partial class MainWindow
         pick.Click += async (_, _) => await PickCamScript(oid);
         _propsBody.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(10, 4), Children = { T("Index", 12, MutedB), idx } });
         _propsBody.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(10, 4), Children = { T("Script", 12, MutedB), script, pick } });
+        if (Str(cam["type"]) == "sony") AddSonyRecord(cam, oid);
         if (Str(cam["error"]) is { Length: > 0 } err)
             _propsBody.Children.Add(new TextBlock { Text = err, FontSize = 11, Foreground = Br("#e05555"), Margin = new Thickness(10, 4), TextWrapping = TextWrapping.Wrap });
+    }
+
+    /// <summary>Sony: the camera's own movie recording (PTP), by hand (Manual + Record) or during real runs.</summary>
+    void AddSonyRecord(JsonObject cam, string oid)
+    {
+        Task Set(JsonObject c) => Call("/api/object_props", new JsonObject { ["id"] = oid, ["camera"] = c });
+        bool manual = B(cam["manual"]), recording = B(cam["recording"]);
+        var rec = Btn(recording ? "■ Stop" : "● Record", recording ? "tiny real" : "tiny");
+        rec.Width = 76; rec.IsEnabled = manual;
+        ToolTip.SetTip(rec, "Start / stop the camera's own movie recording (Manual)");
+        rec.Click += async (_, _) => { await Set(new JsonObject { ["manual"] = true, ["recording"] = !recording, ["enabled"] = true }); _propKey = null; await PollStatus(); };
+        var man = new CheckBox { Content = "Manual", IsChecked = manual, FontSize = 12 };
+        man.IsCheckedChanged += async (_, _) => { if (_syncing) return; await Set(new JsonObject { ["manual"] = man.IsChecked == true, ["recording"] = false }); _propKey = null; await PollStatus(); };
+        var runs = new CheckBox { Content = "Record during real runs", IsChecked = B(cam["record_runs"]), FontSize = 12, IsEnabled = !manual };
+        runs.IsCheckedChanged += async (_, _) => { if (_syncing) return; await Set(new JsonObject { ["record_runs"] = runs.IsChecked == true }); };
+        _propsBody.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Margin = new Thickness(10, 4), Children = { T("Rec", 12, MutedB), rec, man } });
+        _propsBody.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(44, 0, 10, 4), Children = { runs } });
+        if (B(cam["rec_on"]))
+            _propsBody.Children.Add(new TextBlock { Text = "● Recording in the camera", FontSize = 11, Foreground = Br("#e05555"), Margin = new Thickness(10, 2) });
     }
 
     // ------------------------------------------------------------ gimbal (gimbal.py panels)

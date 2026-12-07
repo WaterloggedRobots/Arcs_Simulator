@@ -1,5 +1,6 @@
-# Python side of the C# edition: only camera scripts, webcams and gimbal drivers run in Python.
+# Python side of the C# edition: only camera scripts, webcams, the Sony live view and gimbal drivers run in Python.
 numpy
 opencv-python
 python-can
 pygrabber; sys_platform == "win32"
+pyusb

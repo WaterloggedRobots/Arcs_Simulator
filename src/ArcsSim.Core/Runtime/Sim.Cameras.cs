@@ -17,6 +17,7 @@ public sealed partial class Sim
     public readonly ConcurrentDictionary<string, byte[]> CamFrames = new();
     readonly Dictionary<string, CameraScriptHost> _camHosts = new();
     readonly Dictionary<int, WebcamHost> _webcams = new();
+    readonly Dictionary<string, SonyHost> _sonys = new();
     /// <summary>World-space targets per camera from its script (primary first).</summary>
     public readonly Dictionary<string, (Vec3? primary, List<Vec3> targets)> CamTargets = new();
     double _nextCamTick;
@@ -38,7 +39,7 @@ public sealed partial class Sim
         double now = Environment.TickCount64 / 1000.0;
         if (now < _nextCamTick) return;
         _nextCamTick = now + 0.03;
-        var wantScripts = new HashSet<string>(); var wantCams = new HashSet<int>();
+        var wantScripts = new HashSet<string>(); var wantCams = new HashSet<int>(); var wantSony = new HashSet<string>();
         foreach (var o in Objects)
         {
             var id = o["id"]?.ToString(); var cam = o["camera"] as JsonObject;
@@ -78,10 +79,28 @@ public sealed partial class Sim
                 if (w.LastJpeg is byte[] jpg) CamFrames[id] = jpg; else CamFrames.TryRemove(id, out _);
                 cam["error"] = w.LastJpeg == null ? w.Error : "";
             }
+            else if (t == "sony")
+            {
+                // USB live view (PTP); the Record button (Manual) starts the camera's own movie recording,
+                // as does a real run while "Record during runs" is on (simulatorview._tick_sony_cameras)
+                int idx = cam["cv_index"] is JsonNode ci ? (int)(Num(ci) ?? -1) : -1;
+                wantSony.Add(id);
+                if (_sonys.TryGetValue(id, out var sh) && (sh.Index != idx || !sh.Alive)) { sh.Dispose(); _sonys.Remove(id); sh = null; }
+                if (sh == null)
+                {
+                    try { sh = new SonyHost(idx); _sonys[id] = sh; } catch (Exception e) { cam["error"] = "python not found: " + e.Message; continue; }
+                }
+                bool want = Truthy(cam["manual"]) ? Truthy(cam["recording"]) : Truthy(cam["record_runs"]) && Rp.Active && !Rp.Preview;
+                sh.SetRecording(want);
+                if (sh.LastJpeg is byte[] jpg) CamFrames[id] = jpg; else CamFrames.TryRemove(id, out _);
+                cam["error"] = sh.LastJpeg == null ? sh.Error : "";
+                cam["rec_on"] = sh.Recording;
+            }
         }
+        foreach (var id in _sonys.Keys.Where(k => !wantSony.Contains(k)).ToList()) { _sonys[id].Dispose(); _sonys.Remove(id); }
         foreach (var id in _camHosts.Keys.Where(k => !wantScripts.Contains(k)).ToList()) DropCamera(id);
         foreach (var idx in _webcams.Keys.Where(k => !wantCams.Contains(k)).ToList()) { _webcams[idx].Dispose(); _webcams.Remove(idx); }
-        foreach (var id in CamFrames.Keys.Where(k => !wantScripts.Contains(k) && !Objects.Any(o => o["id"]?.ToString() == k && CamType(o["camera"] as JsonObject) == "webcam")).ToList())
+        foreach (var id in CamFrames.Keys.Where(k => !wantScripts.Contains(k) && !Objects.Any(o => o["id"]?.ToString() == k && CamType(o["camera"] as JsonObject) is "webcam" or "sony")).ToList())
             CamFrames.TryRemove(id, out _);
     }
 
@@ -116,6 +135,7 @@ public sealed partial class Sim
     {
         foreach (var h in _camHosts.Values) h.Dispose();
         foreach (var w in _webcams.Values) w.Dispose();
-        _camHosts.Clear(); _webcams.Clear();
+        foreach (var h in _sonys.Values) h.Dispose();
+        _camHosts.Clear(); _webcams.Clear(); _sonys.Clear();
     }
 }
