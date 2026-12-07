@@ -256,7 +256,7 @@ the stretch between them is shaded. Its ▶ / ❚❚ buttons (or the Camera pane
 select, drag (0.02 s apart), copy, cut, paste and delete like Animate keys.
 With the Sim Arm Cursor's Look At added, or any waypoint looking at
 something, a **Look At** row shows a solid bar per target (one colour per
-target) for every run of time aimed at it (hover for target, tool and
+target), named after its 3D object, for every run of time aimed at it (hover for target, tool and
 offsets; a lone waypoint gets a thin bar). On a span whose two waypoints look
 at different targets the two bars overlap under a **blend block**: drag its
 ends to set when the aim starts and finishes turning from the first target to
@@ -334,8 +334,10 @@ Ported with those settings (`Sim.Dense.cs`, `Sim.Pad.cs`, `Sim.Live.cs`,
   keyframes are solved) and, on a placed saved path, Unwrap path. Placed saved paths show as a named bar; clicking the bar or
   one of its keyframes selects and drags the whole clip.
 - **Speed track** (`Sim.Speed.cs`, `TimelineControl.Speed.cs`): the lower
-  half of the Arm row (one label covers both). It draws each span's speed
-  (the baked hops, or the planned shape dashed before a bake) and two yellow
+  half of the Arm row (one label covers both). It draws the speed as one
+  line from rest through the middle of every baked hop back to rest (the
+  smoothed path buffer changes speed gradually, not in steps), or the planned
+  shape dashed before a bake, and two yellow
   arrowheads per span: ▶ where speeding up ends, ◀ where slowing down
   starts. Hover a span for its cruise speed, acceleration and deceleration
   (m/s, m/s², over how many seconds, from / to what speed). Dragging an
@@ -346,7 +348,7 @@ Ported with those settings (`Sim.Dense.cs`, `Sim.Pad.cs`, `Sim.Live.cs`,
   Bake (and every timeline change) spaces the frames from this speed.
   Right-click a span for its Transition (below) and Linear speed…. Manual
   spans are greyed out and their arrowheads don't move. Each inner keyframe
-  has a **Smooth block** (dashed when off): drag its ends to set the range
+  has a **Smooth block** (labelled "smooth", dashed when off): drag its ends to set the range
   (strength stays, 100 % for a new one), right-click for Smooth… (strength
   and range, previewed as a joint-speed graph) or Remove smooth. Smooth
   re-times the frames either side of the keyframe and blends the joints

@@ -147,12 +147,20 @@ public partial class Sim
     /// <summary>The Look At row: solid bars, one per run of time aimed at one target (with the same offsets), a thin
     /// "single" bar for a waypoint that shares its Look At with neither neighbour, and a "blend" block on spans between two
     /// targets: the bars of both targets overlap across it and the aim turns from one to the other there.</summary>
+    /// <summary>A Look At target as the user sees it: the 3D object's name (records keep its id).</summary>
+    string TrackLabel(string name)
+    {
+        if (string.IsNullOrEmpty(name)) return "";
+        if (IsPrimary(name)) return "Primary target";
+        return FindObject(name)?["name"]?.ToString() is string n && n != "" ? n : name;
+    }
+
     public void UpdateLookBars()
     {
         var bars = new List<JsonObject>(); var blends = new List<JsonObject>(); var covered = new HashSet<int>();
         JsonObject Bar(double t0, double t1, JsonObject s, bool single) => new()
         {
-            ["t0"] = t0, ["t1"] = t1, ["name"] = s["name"]?.ToString() ?? "", ["tool"] = s["tool"]?.ToString() ?? "",
+            ["t0"] = t0, ["t1"] = t1, ["name"] = TrackLabel(s["name"]?.ToString()), ["tool"] = s["tool"]?.ToString() ?? "",
             ["offset"] = new JsonArray((Arr(s["offset"]) ?? new double[3]).Take(3).Select(v => (JsonNode)v).ToArray()),
             ["pos_offset"] = new JsonArray((Arr(s["pos_offset"]) ?? new double[3]).Take(3).Select(v => (JsonNode)v).ToArray()),
             ["single"] = single,
@@ -177,7 +185,7 @@ public partial class Sim
             double b0 = ta + (tb - ta) * f0, b1 = ta + (tb - ta) * f1;
             Piece(ta, Math.Max(b1, ta + 1e-5), a);
             Piece(Math.Min(b0, tb - 1e-5), tb, b);
-            blends.Add(new JsonObject { ["seg"] = i, ["t0"] = b0, ["t1"] = b1, ["ta"] = ta, ["tb"] = tb, ["from"] = a["name"]?.ToString() ?? "", ["to"] = b["name"]?.ToString() ?? "" });
+            blends.Add(new JsonObject { ["seg"] = i, ["t0"] = b0, ["t1"] = b1, ["ta"] = ta, ["tb"] = tb, ["from"] = TrackLabel(a["name"]?.ToString()), ["to"] = TrackLabel(b["name"]?.ToString()) });
         }
         for (int i = 0; i < Waypoints.Count; i++)
             if (!covered.Contains(i) && TrackOn(Waypoints[i].TrackObject) && Waypoints[i].T is double t) bars.Add(Bar(t, t, Waypoints[i].TrackObject, true));

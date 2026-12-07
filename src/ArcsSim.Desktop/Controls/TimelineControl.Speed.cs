@@ -91,6 +91,15 @@ public sealed partial class TimelineControl
                 if (s.Shape?["cruise"] != null) vmax = Math.Max(vmax, Math.Max(N(s.Shape["cruise"]), Math.Max(N(s.Shape["v0"]), N(s.Shape["v1"]))));
             }
             double Y(double v) => bot - 4 - Math.Clamp(v / vmax, 0, 1.05) * (TrackH - 9);
+            // one speed line for the whole lane: from rest at the first frame, through each hop's middle, to rest at the last
+            var allHops = spans.SelectMany(x => x.Hops).OrderBy(h => h.t0).ToList();
+            var line = new List<(double t, double v)>();
+            if (allHops.Count > 0)
+            {
+                line.Add((allHops[0].t0, 0));
+                foreach (var h in allHops) line.Add((0.5 * (h.t0 + h.t1), h.v));
+                line.Add((allHops[^1].t1, 0));
+            }
             ctx.DrawLine(new Pen(new SolidColorBrush(C("#2c2d35")), 1), new Point(LanesX, top + 0.5), new Point(w, top + 0.5));
             if (row == 0) DrawSmoothBlocks(ctx, top, bot);
             foreach (var s in spans)
@@ -99,18 +108,30 @@ public sealed partial class TimelineControl
                 if (x1 < LanesX - 20 || x0 > w + 20 || x1 - x0 < 1) continue;
                 bool man = Manual(s);
                 var lineCol = man || Locked ? C("#4a4b52") : C("#7fd1ff");
-                // the speed: baked hops, else the planned trapezoid
-                if (s.Hops.Count > 0 && _adrag == null)
+                // the speed: baked hops (one line through the middle of each hop: the arm's path buffer joins frames
+                // smoothly, so speed changes gradually between them), else the planned trapezoid
+                if (s.Hops.Count > 0 && _adrag == null && line.Count > 1)
                 {
-                    var g = new StreamGeometry();
-                    using (var c = g.Open())
+                    using (ctx.PushClip(new Rect(x0, top, Math.Max(1, x1 - x0), TrackH)))
                     {
-                        c.BeginFigure(new Point(TimeToX(s.Hops[0].t0), bot - 4), true);
-                        foreach (var h in s.Hops) { c.LineTo(new Point(TimeToX(h.t0), Y(h.v))); c.LineTo(new Point(TimeToX(h.t1), Y(h.v))); }
-                        c.LineTo(new Point(TimeToX(s.Hops[^1].t1), bot - 4));
-                        c.EndFigure(true);
+                        var g = new StreamGeometry();
+                        using (var c = g.Open())
+                        {
+                            c.BeginFigure(new Point(TimeToX(line[0].t), bot - 4), true);
+                            foreach (var (lt, lv) in line) c.LineTo(new Point(TimeToX(lt), Y(lv)));
+                            c.LineTo(new Point(TimeToX(line[^1].t), bot - 4));
+                            c.EndFigure(true);
+                        }
+                        ctx.DrawGeometry(new SolidColorBrush(lineCol, 0.18), null, g);
+                        var gl = new StreamGeometry();
+                        using (var c = gl.Open())
+                        {
+                            c.BeginFigure(new Point(TimeToX(line[0].t), Y(line[0].v)), false);
+                            foreach (var (lt, lv) in line.Skip(1)) c.LineTo(new Point(TimeToX(lt), Y(lv)));
+                            c.EndFigure(false);
+                        }
+                        ctx.DrawGeometry(null, new Pen(new SolidColorBrush(lineCol, 0.9), 1.2), gl);
                     }
-                    ctx.DrawGeometry(new SolidColorBrush(lineCol, 0.18), new Pen(new SolidColorBrush(lineCol, 0.8), 1), g);
                 }
                 else if (s.Shape?["cruise"] != null)
                 {
@@ -193,6 +214,8 @@ public sealed partial class TimelineControl
             ctx.DrawRectangle(on ? new SolidColorBrush(col, 0.28) : null, new Pen(new SolidColorBrush(col, on ? 0.9 : 0.6), 1, on ? null : new DashStyle(new double[] { 2, 2 }, 0)), r, 4, 4);
             if (on)
             {
+                var lab = new FormattedText("smooth", CultureInfo.InvariantCulture, FlowDirection.LeftToRight, Tf, 9.5, new SolidColorBrush(col));
+                if (r.Width > lab.Width + 8) ctx.DrawText(lab, new Point(r.Center.X - lab.Width / 2, r.Y + 1));
                 ctx.DrawLine(new Pen(new SolidColorBrush(col), 2), new Point(r.X + 1, r.Y + 3), new Point(r.X + 1, r.Bottom - 3));
                 ctx.DrawLine(new Pen(new SolidColorBrush(col), 2), new Point(r.Right - 1, r.Y + 3), new Point(r.Right - 1, r.Bottom - 3));
             }
