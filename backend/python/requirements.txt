@@ -4,3 +4,4 @@ opencv-python
 python-can
 pygrabber; sys_platform == "win32"
 pyusb
+libusb-package

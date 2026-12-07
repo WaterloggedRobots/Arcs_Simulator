@@ -42,6 +42,15 @@ def main():
         idx = None
     # sony_liveview prints progress: keep stdout for frames only
     sys.stdout = sys.stderr
+    # libusb from the libusb-package wheel when none is placed by hand (LIBUSB_PATH / next to the module)
+    if not (os.environ.get("LIBUSB_PATH") or os.environ.get("LIBUSB_DIR")):
+        try:
+            import libusb_package
+            lib = libusb_package.get_library_path()
+            if lib:
+                os.environ["LIBUSB_PATH"] = str(lib)
+        except Exception:
+            pass
     import sony_liveview as sl
 
     state = {"stop": False, "rec": None, "recording": False}
