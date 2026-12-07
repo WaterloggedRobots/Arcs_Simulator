@@ -100,11 +100,14 @@ public sealed class Hop
 {
     public double T0, T1, Dt, LinM, Speed, Limit, Acc, AccLimit;
     public bool Over, OverVel, OverAcc;
-    public int Joint; public double Dps, MaxDps;
+    public int Joint, AccJoint; public double Dps, MaxDps, LinAcc;
     public JsonObject ToJson(string status) => new()
     {
         ["t0"] = T0, ["t1"] = T1, ["status"] = status, ["speed"] = Speed, ["lin_m"] = LinM,
         ["lin_mps"] = Dt > 1e-9 ? LinM / Dt : null, ["acc"] = Acc, ["over"] = Over, ["dt"] = Dt,
+        // hover hint: the joint closest to its limit, for speed and for acceleration (rad/s, rad/s²)
+        ["lin_acc"] = LinAcc, ["joint"] = Joint, ["limit"] = Limit, ["acc_joint"] = AccJoint, ["acc_limit"] = AccLimit,
+        ["over_vel"] = OverVel, ["over_acc"] = OverAcc,
     };
 }
 

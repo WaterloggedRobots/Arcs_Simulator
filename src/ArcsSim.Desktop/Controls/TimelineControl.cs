@@ -180,6 +180,58 @@ public sealed class TimelineControl : Control
         return null;
     }
 
+    /// <summary>The baked hop (bar between two frames) under the pointer on the arm row (index.html hitHop).</summary>
+    JsonObject HopAt(Point p)
+    {
+        if (p.X < LanesX || Math.Abs(p.Y - ArmCy) > 10) return null;
+        JsonObject best = null; double bd = 1e9;
+        foreach (var sp in Spans.OfType<JsonObject>())
+        {
+            if (sp["t0"] == null || sp["t1"] == null || sp["status"]?.ToString() is null or "pending") continue;
+            double x0 = TimeToX(N(sp["t0"])), x1 = TimeToX(N(sp["t1"]));
+            double lo = Math.Min(x0, x1), hi = Math.Max(x0, x1);
+            if (p.X < lo - 2 || p.X > hi + 2) continue;
+            var d = Math.Abs(p.X - (lo + hi) / 2);
+            if (d < bd) { bd = d; best = sp; }
+        }
+        return best;
+    }
+
+    /// <summary>The hop's figures: linear speed / acceleration and the joint nearest its limit (speed, acceleration).</summary>
+    static string HopHint(JsonObject sp)
+    {
+        const double deg = 180 / Math.PI;
+        var ci = CultureInfo.InvariantCulture;
+        double dt = Math.Max(1e-9, N(sp["t1"]) - N(sp["t0"]));
+        double lin = sp["lin_mps"] != null ? N(sp["lin_mps"]) : N(sp["lin_m"]) / dt;
+        var lines = new List<string>
+        {
+            $"{N(sp["t0"]).ToString("0.00", ci)} – {N(sp["t1"]).ToString("0.00", ci)} s",
+            $"max linear speed   {lin.ToString("0.000", ci)} m/s",
+            $"max linear accel   {N(sp["lin_acc"]).ToString("0.00", ci)} m/s²",
+        };
+        string J(string k) => sp[k] != null ? $"J{(int)N(sp[k]) + 1} " : "";
+        string Lim(string k) => sp[k] != null ? $"  (limit {(N(sp[k]) * deg).ToString("0", ci)})" : "";
+        lines.Add($"max joint speed    {J("joint")}{(N(sp["speed"]) * deg).ToString("0.0", ci)} °/s{Lim("limit")}" + (Backend.B(sp["over_vel"]) ? "  over" : ""));
+        lines.Add($"max joint accel    {J("acc_joint")}{(N(sp["acc"]) * deg).ToString("0.0", ci)} °/s²{Lim("acc_limit")}" + (Backend.B(sp["over_acc"]) ? "  over" : ""));
+        return string.Join("\n", lines);
+    }
+
+    JsonObject _hintHop;
+    void UpdateHint(Point p)
+    {
+        var hop = _drag == null && !_scrubbing && KeyAt(p) == null ? HopAt(p) : null;
+        if (ReferenceEquals(hop, _hintHop)) return;
+        _hintHop = hop;
+        ToolTip.SetIsOpen(this, false);
+        if (hop == null) { ToolTip.SetTip(this, null); return; }
+        ToolTip.SetTip(this, new TextBlock { Text = HopHint(hop), FontFamily = new FontFamily("Consolas, Menlo, monospace"), FontSize = 11.5 });
+        ToolTip.SetPlacement(this, PlacementMode.Pointer);
+        ToolTip.SetIsOpen(this, true);
+    }
+
+    protected override void OnPointerExited(PointerEventArgs e) { base.OnPointerExited(e); _hintHop = null; ToolTip.SetIsOpen(this, false); ToolTip.SetTip(this, null); }
+
     double SnapT(double t) => Snap && Grid > 0 ? Math.Round(t / Grid) * Grid : t;
 
     protected override void OnPointerPressed(PointerPressedEventArgs e)
@@ -220,6 +272,7 @@ public sealed class TimelineControl : Control
     protected override void OnPointerMoved(PointerEventArgs e)
     {
         var p = e.GetPosition(this);
+        UpdateHint(p);
         if (_scrubbing) { PlayheadSet?.Invoke(Math.Max(0, SnapT(XToTime(p.X)))); return; }
         if (_drag != null)
         {

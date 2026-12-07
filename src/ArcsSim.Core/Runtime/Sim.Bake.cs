@@ -241,7 +241,7 @@ public sealed partial class Sim
     public void EvaluateTiming()
     {
         var vmax = VmaxRad; var amax = AmaxRad;
-        double[] prevSpeed = null;
+        double[] prevSpeed = null; double? prevLin = null;
         foreach (var s in Segments)
         {
             s.Hops.Clear();
@@ -261,8 +261,11 @@ public sealed partial class Sim
                 int wa = Enumerable.Range(0, Kin.Dof).OrderByDescending(j => acc[j] / amax[j]).First();
                 bool ov = spd.Select((v, j) => v > vmax[j] + 1e-9).Any(x => x);
                 bool oa = acc.Select((v, j) => v > amax[j] * 1.5 + 1e-9).Any(x => x);  // finite-difference acc is noisy: 1.5 x margin
+                double lin = dt > 1e-9 ? (b.Pos - a.Pos).Length / dt : 0;
+                double linAcc = prevLin == null ? 0 : Math.Abs(lin - prevLin.Value) / Math.Max(dt, 0.05);
                 var hop = new Hop
                 {
+                    LinAcc = linAcc, AccJoint = wa,
                     T0 = a.T ?? 0, T1 = b.T ?? 0, Dt = dt, LinM = (b.Pos - a.Pos).Length,
                     Speed = double.IsFinite(spd[wv]) ? spd[wv] : 99, Limit = vmax[wv], Acc = acc[wa], AccLimit = amax[wa],
                     OverVel = ov, OverAcc = oa, Over = ov || oa, Joint = wv, Dps = spd[wv] / MathX.Deg, MaxDps = vmax[wv] / MathX.Deg,
@@ -270,6 +273,7 @@ public sealed partial class Sim
                 over |= hop.Over;
                 s.Hops.Add(hop);
                 prevSpeed = spd.Select(v => double.IsFinite(v) ? v : 0).ToArray();
+                prevLin = lin;
             }
             s.Timing = over ? "too_fast" : "ok";
         }
