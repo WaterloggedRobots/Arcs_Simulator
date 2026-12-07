@@ -171,8 +171,9 @@ public sealed partial class MainWindow : Window
             if (_syncing) return;
             await Call("/api/gizmo_space", new JsonObject { ["space"] = _axesSwitch.IsChecked == true ? "world" : "local" });
         };
-        var pathWin = new ToggleSwitch { Margin = new Thickness(4, 0), IsEnabled = false };
-        ToolTip.SetTip(pathWin, "Path Window is not in the C# edition yet");
+        var pathWin = new ToggleSwitch { Margin = new Thickness(4, 0), IsChecked = Settings.Bool(Settings.Load(), "path_window_on", false) };
+        ToolTip.SetTip(pathWin, "Hide the path within the playhead window (radius in Preferences > Simulator)");
+        pathWin.IsCheckedChanged += async (_, _) => await Call("/api/path_window", new JsonObject { ["on"] = pathWin.IsChecked == true });
         _linkWarn = new TextBlock { Text = "Robot not connected", Foreground = Br("#e05555"), FontSize = 12, FontWeight = FontWeight.SemiBold, Margin = new Thickness(0, 4, 0, 0) };
         Control HudRow(string label, string off, ToggleSwitch sw, string on) => new StackPanel
         {

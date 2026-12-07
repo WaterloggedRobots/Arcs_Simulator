@@ -166,6 +166,14 @@ public static class Routes
             S.SnapCursorToEe();
             return new JsonObject { ["ok"] = ok, ["robot_model"] = S.ModelId, ["settings"] = st, ["reloaded"] = ok, ["waypoints_cleared"] = n };
         });
+        Post(app, "/api/path_window", b =>
+        {
+            // the 3D view's Path Window switch (webui.api_path_window): saved, applied at once
+            var ch = new JsonObject { ["path_window_on"] = B(b["on"]) };
+            if (b["radius"] != null) ch["path_window_radius"] = Math.Max(0, D(b["radius"]) ?? 1.0);
+            S.ApplySettings(Settings.Save(ch));
+            return new JsonObject { ["ok"] = true, ["on"] = S.PathWinOn, ["radius"] = S.PathWinR };
+        });
         Post(app, "/api/dev_mode", b => { var st = Settings.Save(new JsonObject { ["dev_mode"] = B(b["on"]) }); S.DevMode = B(b["on"]); return new JsonObject { ["ok"] = true, ["dev_mode"] = st["dev_mode"]?.DeepClone() }; });
 
         // ---------------- selection

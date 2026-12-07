@@ -158,6 +158,7 @@ public sealed partial class Sim
                     RealQ = q.Take(Kin.Dof).ToArray();
                     var cur = Kin.Fk(RealQ).P;
                     if (prev is Vec3 p) NoteMotion("real", p, cur, Now);
+                    AfterburnerPush(Kin.Fk(RealQ).P);
                     if (!wasUp) { Log.Info("real arm: reading joints"); wasUp = true; if (!EditsLocked && Waypoints.Count == 0) SnapSimToReal(); }
                     if (Holding && _holdQ != null && MathX.MaxAbsDiff(RealQ, _holdQ) < 0.012) HoldArrived = true;
                     Version++;

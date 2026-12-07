@@ -57,6 +57,31 @@ public sealed partial class Sim
         return "#3fae6a";
     }
 
+    // ---- Path Window (waypoints.set_path_window): hide the path within radius of the playhead, in 3D only
+    public bool PathWinOn; public double PathWinR = 1.0;
+    bool InPathWindow(double? t)
+    {
+        if (!PathWinOn || t == null || PlayheadNow() is not double ph) return false;
+        return Math.Abs(t.Value - ph) <= PathWinR + 1e-9;
+    }
+
+    // ---- Afterburner (robot_runtime.tick_afterburner): the real tool's trail over the last BurnerDuration seconds
+    public double BurnerDuration = 2.0;
+    readonly List<(double t, Vec3 p)> _burn = new();
+    void AfterburnerPush(Vec3 p)
+    {
+        double now = Now;
+        _burn.Add((now, p));
+        double cut = now - Math.Max(0.05, BurnerDuration);
+        int k = 0; while (k < _burn.Count && _burn[k].t < cut) k++;
+        if (k > 0) _burn.RemoveRange(0, k);
+    }
+    JsonArray AfterburnerPts()
+    {
+        double cut = Now - Math.Max(0.05, BurnerDuration);
+        return new JsonArray(_burn.Where(b => b.t >= cut).SelectMany(b => new[] { b.p.X, b.p.Y, b.p.Z }).Select(v => (JsonNode)v).ToArray());
+    }
+
     /// <summary>The dynamic scene, built under Lock by the viewer loop.</summary>
     public JsonObject SceneFrame()
     {
@@ -64,17 +89,20 @@ public sealed partial class Sim
         for (int i = 0; i < Waypoints.Count; i++)
         {
             var w = Waypoints[i];
+            if (InPathWindow(w.T)) continue;
             wps.Add(new JsonObject { ["i"] = i, ["p"] = P(new Pose(w.Pos, w.Wxyz)), ["sel"] = SelectedWpIdxs.Contains(i) || SelectedIdx == i && SelKind == "waypoint", ["status"] = KeyStatus(i) });
         }
         var paths = new JsonArray();
         for (int i = 0; i + 1 < Waypoints.Count; i++)
-            paths.Add(new JsonObject { ["i"] = i, ["color"] = SegColor(i), ["pts"] = new JsonArray(CurvePoints(i, 48).SelectMany(p => new[] { p.X, p.Y, p.Z }).Select(v => (JsonNode)v).ToArray()) });
+            // a span is hidden once both its ends are inside the window
+            if (!(InPathWindow(Waypoints[i].T) && InPathWindow(Waypoints[i + 1].T))) paths.Add(new JsonObject { ["i"] = i, ["color"] = SegColor(i), ["pts"] = new JsonArray(CurvePoints(i, 48).SelectMany(p => new[] { p.X, p.Y, p.Z }).Select(v => (JsonNode)v).ToArray()) });
         var dots = new JsonArray();
         if (ShowViewerSamples)
             for (int i = 0; i < Segments.Count; i++)
                 for (int k = 1; k < Segments[i].Samples.Count - 1; k++)
                 {
                     var sm = Segments[i].Samples[k];
+                    if (InPathWindow(sm.T)) continue;
                     dots.Add(new JsonArray(i, k, sm.Pos.X, sm.Pos.Y, sm.Pos.Z, SelectedSample == (i, k) ? 1 : 0));
                 }
         var ctrls = new JsonArray();
@@ -138,6 +166,7 @@ public sealed partial class Sim
             ["gizmo"] = gizmo, ["measure"] = Measure(), ["colliders"] = ColliderFrame(), ["collider_hits"] = new JsonArray(CollisionHits.Select(h => (JsonNode)h).ToArray()), ["tracked"] = TrackedPoints(),
             ["cam_view"] = new JsonObject { ["view"] = CamView, ["seq"] = CamViewSeq },
             ["base"] = P(ArmBase),
+            ["afterburner"] = RealQ == null ? new JsonArray() : AfterburnerPts(),
         };
     }
 

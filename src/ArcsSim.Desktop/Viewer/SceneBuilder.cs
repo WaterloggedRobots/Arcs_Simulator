@@ -131,6 +131,14 @@ public static class SceneBuilder
             for (int i = 0; i + 5 < pts.Length; i += 3) seg.AddRange(new[] { pts[i], pts[i + 1], pts[i + 2], pts[i + 3], pts[i + 4], pts[i + 5] });
             s.Lines.Add(new LineBatch { Pts = seg.ToArray(), Color = Css(p["color"]?.ToString()), Owner = "path" });
         }
+        // afterburner: the real tool's recent trail (robot_runtime: colour 180, 80, 180)
+        if (f["afterburner"] is JsonArray ab && ab.Count >= 6)
+        {
+            var pts = ab.Select(x => (float)N(x)).ToArray();
+            var seg = new List<float>();
+            for (int i = 0; i + 5 < pts.Length; i += 3) seg.AddRange(new[] { pts[i], pts[i + 1], pts[i + 2], pts[i + 3], pts[i + 4], pts[i + 5] });
+            s.Lines.Add(new LineBatch { Pts = seg.ToArray(), Color = Css("#b450b4"), Owner = "path" });
+        }
         // sample dots
         foreach (var d in (f["dots"] as JsonArray ?? new()).OfType<JsonArray>())
         {
