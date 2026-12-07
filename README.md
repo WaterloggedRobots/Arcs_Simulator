@@ -160,7 +160,8 @@ previews, the measure tool's drag. The rest of the window matches the page.
 Preferences (Edit > Preferences) has the page's eight tabs: Robot Settings,
 Simulator, Path Bake, Controller, Timeline, Real Time Motion, Language and
 Developer Mode. Every field saves to `settings.json` as on the page (Real Time
-Motion as `live_tuning`, clamped to the page's ranges). Timeline grid spacing
+Motion as `live_tuning`, clamped to the page's ranges, each value with the page's
+"Higher:" / "This choice:" line of green and red arrows). Timeline grid spacing
 sets the snap step. Language switches the whole window at once
 (`Desktop/I18n.cs`, the page's `wwwroot/i18n/*.json` dictionaries; names you
 typed stay as typed) and is applied again at start. Fields for features not
@@ -171,7 +172,7 @@ Python app and say so.
 Native window controls: left drag orbits the 3D view, right / middle drag pans,
 the wheel zooms. The move gizmo has a small square between each pair of
 arrows to drag on that plane. In Objects, the Aubo Arm lists its Sim / Real
-Arm Cursors and what rides on them, a gimbal lists its Sim (and, while
+Arm Cursors (↳, "Robot Not Connected" while offline) and what rides on them, a gimbal lists its Sim (and, while
 reading, Real) Gimbal Cursor, and dragging a row onto another parents it to
 that row (onto empty space: no parent). Over the timeline the wheel scrolls sideways and Alt+wheel
 zooms; the bar under the lanes scrolls too. The bars above the timeline and the

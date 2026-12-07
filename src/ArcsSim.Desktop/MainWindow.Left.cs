@@ -162,6 +162,12 @@ public sealed partial class MainWindow
     Border Row(string label, bool selected, Action<KeyModifiers> click, int indent = 0, IBrush fg = null, Control right = null, Action rightClick = null, Action dbl = null, IBrush dot = null)
     {
         var left = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Margin = new Thickness(indent * 14, 0, 0, 0) };
+        if (dot != null && label.StartsWith("↳ "))
+        {
+            // the page's order: child mark, then the cursor's colour dot, then the name
+            left.Children.Add(new TextBlock { Text = "↳", FontSize = 12.5, Foreground = fg ?? Br("#b0b0b8"), VerticalAlignment = VerticalAlignment.Center });
+            label = label[2..];
+        }
         if (dot != null) left.Children.Add(new Border { Width = 8, Height = 8, CornerRadius = new CornerRadius(4), Background = dot, VerticalAlignment = VerticalAlignment.Center });
         var name = new TextBlock { Text = label, FontSize = 12.5, Foreground = fg ?? (selected ? Br("#e8e8ee") : Br("#b0b0b8")), TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center };
         name.Classes.Add("noi18n"); // user names stay as typed (built-in names still translate)
@@ -224,13 +230,14 @@ public sealed partial class MainWindow
         _objList.Children.Clear(); _dropIds.Clear();
         string part = Str(obj?["gimbal_part"]);
         AddRow(Row("Aubo Arm", selKind == "bot", _ => Select("sim_bot")), "sim_bot", null);
-        AddRow(Row("Sim Arm Cursor", selKind == "sim", _ => Select("sim"), 1, dot: Br("#3aadc4")), "sim", null);
+        AddRow(Row("↳ Sim Arm Cursor", selKind == "sim", _ => Select("sim"), 1, dot: Br("#3aadc4")), "sim", null);
         AddChildren(objs, "sim", 2, selObjs, itemVis, part);
         if (connected)
         {
-            AddRow(Row("Real Arm Cursor", selKind == "real", _ => Select("real"), 1, dot: Br("#e39a3c")), "real", null);
+            AddRow(Row("↳ Real Arm Cursor", selKind == "real", _ => Select("real"), 1, dot: Br("#e39a3c")), "real", null);
             AddChildren(objs, "real", 2, selObjs, itemVis, part);
         }
+        else _objList.Children.Add(Row("↳ Robot Not Connected", false, null, 1, fg: Br("#7a7a84"))); // the page's stand-in for the real side
         AddChildren(objs, "sim_bot", 1, selObjs, itemVis, part);
         AddChildren(objs, null, 0, selObjs, itemVis, part);
         Stripe(_objList);

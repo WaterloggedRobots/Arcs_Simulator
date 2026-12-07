@@ -31,7 +31,16 @@ public sealed class PreferencesWindow : Window
         var side = new StackPanel { Width = 170, Spacing = 2, Margin = new Thickness(0, 0, 12, 0) };
         foreach (var (id, label, pane) in new[] { ("robot", "Robot Settings", RobotPane()), ("sim", "Simulator", SimPane()), ("bake", "Path Bake", BakePane()), ("pad", "Controller", PadPane()), ("tl", "Timeline", TlPane()), ("rtm", "Real Time Motion", RtmPane()), ("lang", "Language", LangPane()), ("dev", "Developer Mode", DevPane()) })
         {
-            var b = new Button { Content = label, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Left, Padding = new Thickness(10, 7) };
+            object content = label;
+            if (id == "lang")
+            {
+                var lg = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
+                var ico = Globe(); Grid.SetColumn(ico, 1);
+                lg.Children.Add(new TextBlock { Text = label, VerticalAlignment = VerticalAlignment.Center });
+                lg.Children.Add(ico);
+                content = lg;
+            }
+            var b = new Button { Content = content, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = id == "lang" ? HorizontalAlignment.Stretch : HorizontalAlignment.Left, Padding = new Thickness(10, 7) };
             b.Classes.Add("htab");
             b.CornerRadius = new CornerRadius(5);
             b.FontSize = 12.5;
@@ -53,6 +62,14 @@ public sealed class PreferencesWindow : Window
         };
         Show("robot");
     }
+
+    /// <summary>The page's wireframe globe beside Language (circle, meridian ellipse, three parallels).</summary>
+    static Control Globe() => new Avalonia.Controls.Shapes.Path
+    {
+        Data = Geometry.Parse("M3,12 A9,9 0 1 1 21,12 A9,9 0 1 1 3,12 Z M8,12 A4,9 0 1 1 16,12 A4,9 0 1 1 8,12 Z M3,12 L21,12 M4.6,7.5 L19.4,7.5 M4.6,16.5 L19.4,16.5"),
+        Stroke = Br("#c8c8cf"), StrokeThickness = 1.6, Width = 14, Height = 14, Stretch = Stretch.Uniform,
+        VerticalAlignment = VerticalAlignment.Center,
+    };
 
     static Control Top(Control c) { DockPanel.SetDock(c, Dock.Top); return c; }
 
@@ -249,6 +266,55 @@ public sealed class PreferencesWindow : Window
         ["smooth"] = new() { ["smooth_s"] = 0.5, ["deadband_mm"] = 5, ["aim_deadband_deg"] = 2, ["aim_response_s"] = 0.8, ["turn_dps"] = 20, ["turn_acc"] = 40, ["joint_smooth_s"] = 0.15, ["aim_hz"] = 10, ["aim_solver"] = 1, ["aim_hold_mm"] = 20, ["horizon_s"] = 1.5, ["horizon_dead_deg"] = 2 },
     };
 
+    // What raising each value does, like gear stats in a game (index.html RTM_FX):
+    // word, arrows (1 up, 2 a lot up, -1 / -2 down), a gain (true) or a cost
+    static readonly Dictionary<string, (string w, int n, bool good)[]> RtmFx = new()
+    {
+        ["smooth_s"] = new[] { ("Jitter", -2, true), ("Lag", 1, false) },
+        ["deadband_mm"] = new[] { ("Jitter", -1, true), ("Accuracy", -1, false) },
+        ["predict_s"] = new[] { ("Stepping", -1, true), ("Overshoot", 1, false) },
+        ["aim_deadband_deg"] = new[] { ("Jitter", -2, true), ("Accuracy", -2, false) },
+        ["aim_response_s"] = new[] { ("Smoothness", 2, true), ("Lag", 2, false) },
+        ["turn_dps"] = new[] { ("Speed", 1, true), ("Smoothness", -1, false) },
+        ["turn_acc"] = new[] { ("Snap", 1, true), ("Smoothness", -1, false) },
+        ["aim_hold_mm"] = new[] { ("Smoothness", 1, true), ("Drift", 1, false) },
+        ["horizon_s"] = new[] { ("Smoothness", 1, true), ("Tilt", 1, false) },
+        ["horizon_dead_deg"] = new[] { ("Smoothness", 1, true), ("Tilt", 1, false) },
+        ["joint_smooth_s"] = new[] { ("Smoothness", 1, true), ("Lag", 1, false) },
+        ["joint_dps"] = new[] { ("Speed", 1, true), ("Safety", -1, false) },
+        ["joint_acc"] = new[] { ("Snap", 1, true), ("Smoothness", -1, false) },
+        ["aim_hz"] = new[] { ("Lag", -1, true), ("Load", 1, false) },
+        ["track_smooth"] = new[] { ("Smoothness", 1, true), ("Lag", 1, false) },
+        ["track_delay"] = new[] { ("Smoothness", 1, true), ("Lag", 1, false) },
+    };
+
+    // Choices: the effect of the option picked (index 1 = value 1)
+    static readonly Dictionary<string, (string w, int n, bool good)[][]> RtmFxChoice = new()
+    {
+        ["aim_solver"] = new[] { new[] { ("Accuracy", 2, true), ("Shake", 1, false) }, new[] { ("Smoothness", 2, true), ("Accuracy", -1, false) } },
+        ["stream_process"] = new[] { new[] { ("Steadiness", -2, false) }, new[] { ("Steadiness", 2, true), ("Startup", 1, false) } },
+    };
+
+    static Control FxLine(string lead, (string w, int n, bool good)[] list)
+    {
+        var wp = new WrapPanel { Margin = new Thickness(0, -1, 0, 7) };
+        wp.Children.Add(new TextBlock { Text = lead, FontSize = 10.5, Foreground = Br("#6e6f78"), Margin = new Thickness(0, 0, 4, 0) });
+        foreach (var (w, n, good) in list)
+        {
+            var arrow = n switch { 2 => "⇈", 1 => "↑", -1 => "↓", -2 => "⇊", _ => "" };
+            wp.Children.Add(new StackPanel
+            {
+                Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 10, 0),
+                Children =
+                {
+                    new TextBlock { Text = w, FontSize = 10.5, Foreground = Br("#8a8a92") },
+                    new TextBlock { Text = arrow, FontSize = 10.5, FontWeight = FontWeight.SemiBold, Foreground = Br(good ? "#4cc38a" : "#e5484d"), Margin = new Thickness(2, 0, 0, 0) },
+                },
+            });
+        }
+        return wp;
+    }
+
     readonly Dictionary<string, Action> _rtmRefresh = new();
 
     double Rtm(string k)
@@ -284,13 +350,17 @@ public sealed class PreferencesWindow : Window
                 var g = new Grid { ColumnDefinitions = new ColumnDefinitions("*,150"), Margin = new Thickness(0, 2) };
                 ToolTip.SetTip(g, tip);
                 g.Children.Add(new TextBlock { Text = label, FontSize = 12, Foreground = Br("#c8c8cf"), VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap });
-                Control field;
+                Control field, fx = null;
                 if (opts != null)
                 {
                     var cb = new ComboBox { ItemsSource = opts, HorizontalAlignment = HorizontalAlignment.Stretch, SelectedIndex = Rtm(k) >= 0.5 ? 1 : 0 };
+                    var fxHost = new ContentControl();
+                    void Fx() => fxHost.Content = RtmFxChoice.TryGetValue(k, out var c) ? FxLine("This choice:", c[Math.Max(0, cb.SelectedIndex)]) : null;
+                    Fx();
                     bool quiet = false;
-                    cb.SelectionChanged += async (_, _) => { if (!quiet) await SaveRtm(new JsonObject { [k] = Math.Max(0, cb.SelectedIndex) }); };
+                    cb.SelectionChanged += async (_, _) => { Fx(); if (!quiet) await SaveRtm(new JsonObject { [k] = Math.Max(0, cb.SelectedIndex) }); };
                     _rtmRefresh[k] = () => { quiet = true; cb.SelectedIndex = Rtm(k) >= 0.5 ? 1 : 0; quiet = false; };
+                    fx = fxHost;
                     field = cb;
                 }
                 else
@@ -305,10 +375,12 @@ public sealed class PreferencesWindow : Window
                     tb.LostFocus += (_, _) => Commit();
                     tb.KeyDown += (_, e) => { if (e.Key == Avalonia.Input.Key.Enter) Commit(); };
                     _rtmRefresh[k] = () => tb.Text = Rtm(k).ToString(CultureInfo.InvariantCulture); // clamped value back from the save
+                    if (RtmFx.TryGetValue(k, out var list)) fx = FxLine("Higher:", list);
                     field = tb;
                 }
                 Grid.SetColumn(field, 1); g.Children.Add(field);
                 sp.Children.Add(g);
+                if (fx != null) sp.Children.Add(fx);
             }
         }
         sp.Children.Add(Note("Lag adds up from target smoothing, aim response time and joint smoothing (plus the controller's own queue). \"Least lag\" keeps the speed and acceleration limits."));
