@@ -378,9 +378,11 @@ public sealed partial class Sim
     List<(int i, double a, double b, double tk, double st)> BlendWindows(int? only = null, JsonObject over = null)
     {
         var o = new List<(int, double, double, double, double)>();
+        if (!SmoothBlocks && only == null) return o;   // Smooth blocks off: no keyframe is smoothed, joints included
         for (int i = 1; i < Waypoints.Count - 1; i++)
         {
             if (only is int oi && oi != i) continue;
+            if (only == null && (TransitionOf(i - 1) == "manual" || TransitionOf(i) == "manual")) continue;
             var sm = (i == only && over != null ? over : Waypoints[i].Smooth) as JsonObject;
             if (sm == null) continue;
             double r = Num(sm["range"]) ?? 0, st = Num(sm["strength"]) ?? 1;
@@ -420,14 +422,21 @@ public sealed partial class Sim
             if (a <= keep[0].t || b >= keep[^1].t) continue;
             double[] q0 = sp.At(a), v0 = sp.At(a, 1), a0 = sp.At(a, 2), q1 = sp.At(b), v1 = sp.At(b, 1), a1 = sp.At(b, 2);
             double h = b - a; int dof = q0.Length;
-            var add = new List<(double, double[], Vec3, Quat)>(); double dev = 0, bestD = 1e9;
+            var add = new List<(double, double[], Vec3, Quat)>(); double dev = 0, bestD = 1e9, maxDev = 0;
             for (double t = a + BlendDt; t < b - 1e-9; t += BlendDt)
             {
                 var orig = sp.At(t); var nq = new double[dof];
                 for (int j = 0; j < dof; j++) nq[j] = (1 - st) * orig[j] + st * Quintic(q0[j], v0[j], a0[j], q1[j], v1[j], a1[j], h, t - a)[0];
                 var ee = CursorFromEe(Kin.Fk(nq));
                 add.Add((t, nq, ee.P, ee.Q));
+                maxDev = Math.Max(maxDev, Enumerable.Range(0, dof).Max(j => Math.Abs(nq[j] - orig[j])) / MathX.Deg);
                 if (Math.Abs(t - tk) < bestD) { bestD = Math.Abs(t - tk); dev = Enumerable.Range(0, dof).Max(j => Math.Abs(nq[j] - orig[j])) / MathX.Deg; }
+            }
+            // a blend that throws the joints far from the path (spline overshoot on uneven frames) is left out
+            if (maxDev > 45 || add.Any(x => !Kin.WithinLimits(x.Item2) || x.Item2.Any(v => !double.IsFinite(v))))
+            {
+                Log.Info($"smooth keyframe {i}: joint blend left out (it would move the joints {maxDev:F0} deg off the path)");
+                continue;
             }
             outp.RemoveAll(r => a < r.t && r.t < b);
             outp.AddRange(add);
