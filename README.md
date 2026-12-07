@@ -179,12 +179,32 @@ scripts.
   mount panel reads the gimbal and stores the home offsets in the model file (keeping `.orig`
   and `.bak` copies).
 
+## Opening other paths
+
+File > Open also takes a document of points instead of editor waypoints (an
+Export, a raw ARCS / pose list such as `eight_points.json`): the points marked
+`is_waypoint` become waypoints (every point, when none is marked) and the
+points between them are fitted into the Bézier handles. Times come from `t`,
+`dur`, or the point's speed and acceleration. Snap to grid is switched off for
+the session, since such times are off the grid.
+
+CineRobo files open the same way, as the Python app:
+
+- `trajectory` (dense camera positions every `delta_t`) and `trajpoints` (a
+  few positions, timed at 0.2 m/s): a waypoint every second of the source
+  timing (every point for trajpoints). The camera is on the flange, looking
+  along world +x with +z up at J (0, 0, 90, 0, 90, 0)°, and aims at the
+  metadata's `object_position_world` (or along `camera_forward_world`).
+  CineRobo's world sits at the camera's y at that pose.
+- The joint command export (`points[].pose` = J1–J6 in radians): Simulate and
+  Run play the file's own joints and times, with no IK, until a span is edited
+  (it is then baked the usual way).
+
 ## Not ported yet
 
 Multiple arms; the Offset component (switched off in the
 Python app too, `OFFSETS_ENABLED = False`); the Live stream's separate Python process
-(here the stream gets its own connection inside the app instead);
-CineRobo import; saved path GIF previews; Sony live view; the Steam Deck edition. The page shows these
+(here the stream gets its own connection inside the app instead); saved path GIF previews; Sony live view; the Steam Deck edition. The page shows these
 controls but the server answers "not ported".
 
 Camera views: while any Camera component is enabled, a pane left of the world

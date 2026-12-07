@@ -90,6 +90,7 @@ public sealed partial class Sim
     public JsonObject ApplyDoc(JsonObject doc)
     {
         if (doc == null) return new JsonObject { ["ok"] = false, ["error"] = "empty document" };
+        doc = ParseProjectDoc(doc);
         ExitSimulation(false);
         var model = doc["robot_type"]?.ToString();
         if (!string.IsNullOrEmpty(model) && model != ModelId) LoadModel(model);
@@ -104,6 +105,14 @@ public sealed partial class Sim
             if (w.T == null && o["dur"] is JsonNode d) { acc += (double)d; w.T = acc; } else if (w.T != null) acc = w.T.Value;
         }
         for (int i = 0; i < Waypoints.Count; i++) PlaceSegmentCtrls(i);
+        // an Export, a raw pose list or a CineRobo file: waypoints from its points
+        bool fromPoints = Waypoints.Count == 0 && doc["points"] is JsonArray { Count: > 0 };
+        if (fromPoints)
+        {
+            ApplyMotionPoints(doc);
+            var fmt = doc["format"]?.ToString()?.ToLowerInvariant() ?? "";
+            if (fmt is not ("arcspath" or "arcs")) { foreach (var w in Waypoints) w.ForceFk = false; SnapToGrid = false; }   // raw times are off-grid: snap off for this session
+        }
         _wpLabel = Waypoints.Count;
         Objects = ((doc["objects"] as JsonArray) ?? new JsonArray()).OfType<JsonObject>().Select(o => (JsonObject)o.DeepClone()).ToList();
         _objSeq = Objects.Select(o => int.TryParse(o["id"]?.ToString()?.TrimStart('o'), out var n) ? n : 0).DefaultIfEmpty(0).Max();
@@ -126,8 +135,12 @@ public sealed partial class Sim
         DeselectAll();
         _undo.Clear(); _redo.Clear();
         Playhead = 0;
+        var res = new JsonObject { ["ok"] = true, ["count"] = Waypoints.Count, ["waypoints"] = Waypoints.Count };
+        if (fromPoints) res["points"] = (doc["points"] as JsonArray).Count;
+        if (doc["cinerobo"]?.ToString() == "joints") res["imported_joints"] = AdoptImportedJoints(doc["points"] as JsonArray);   // played as they are (no IK)
+        if (doc["cinerobo"] != null) res["cinerobo"] = doc["cinerobo"].DeepClone();
         Version++;
-        return new JsonObject { ["ok"] = true, ["count"] = Waypoints.Count };
+        return res;
     }
 
     public JsonObject LoadFromPath(string path, bool recovered = false)
