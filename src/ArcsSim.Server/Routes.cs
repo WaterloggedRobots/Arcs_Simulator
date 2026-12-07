@@ -166,6 +166,25 @@ public static class Routes
             S.SnapCursorToEe();
             return new JsonObject { ["ok"] = ok, ["robot_model"] = S.ModelId, ["settings"] = st, ["reloaded"] = ok, ["waypoints_cleared"] = n };
         });
+        Both(app, "/api/controller", (b, post) =>
+        {
+            // game controller (deck_webui.api_controller): POST {target: sim | real | toggle} switches;
+            // {lin, rot, dt} runs one jog tick as the pad would (lin: null = let go)
+            if (post && b["target"] != null) S.SetPadTarget(Str(b["target"]));
+            var st = S.PadStatus();
+            st["ok"] = string.IsNullOrEmpty(S.PadError);
+            return st;
+        });
+        // one jog tick as the pad would send it (lin null = let go); not under the lock: PadStep takes it
+        // itself and runs the robot calls outside it
+        Func<JsonObject, JsonNode> padStep = b =>
+        {
+            b ??= new JsonObject();
+            S.PadStep(Arr(b["lin"]), Arr(b["rot"]) ?? new double[3], D(b["dt"]) ?? 0.03);
+            lock (S.Lock) return S.PadStatus();
+        };
+        Local["/api/controller_step"] = padStep;
+        app.MapPost("/api/controller_step", async (HttpRequest r) => Json(padStep(await Body(r))));
         Post(app, "/api/path_window", b =>
         {
             // the 3D view's Path Window switch (webui.api_path_window): saved, applied at once
@@ -559,8 +578,7 @@ public static class Routes
             return new JsonObject { ["ok"] = true, ["path"] = p, ["doc"] = doc };
         });
 
-        // ---------------- controller / pad (not in the C# edition yet)
-        Both(app, "/api/controller", (b, post) => new JsonObject { ["ok"] = true, ["connected"] = false, ["name"] = "", ["target"] = "sim", ["available"] = false });
+        // ---------------- controller: the window handles the pad buttons itself; the page gets none
         app.MapGet("/api/pad_events", () => Json(new JsonObject { ["ok"] = true, ["events"] = new JsonArray() }));
 
         // Anything else the page calls that this edition does not have yet.

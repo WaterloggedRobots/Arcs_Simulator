@@ -177,7 +177,7 @@ public sealed class PreferencesWindow : Window
         sp.Children.Add(Label("Path window radius (s)")); sp.Children.Add(Num("path_window_radius", 1));
         sp.Children.Add(Label("Afterburner"));
         sp.Children.Add(Label("Burner duration (s)")); sp.Children.Add(Num("burner_duration", 2));
-        sp.Children.Add(Note("Saved for the Python app: the Path Window and the afterburner are not in the C# edition yet."));
+        sp.Children.Add(Note("Path Window (the switch in the 3D view) hides the path within this many seconds of the playhead. Afterburner: the real tool's trail over the last Burner duration seconds."));
         sp.Children.Add(Head("Offline Mode"));
         var opts = new[] { ("backup", "Use Backup IK"), ("always_aubo", "Always use Aubo IK") };
         var ik = new ComboBox { ItemsSource = opts.Select(o => o.Item2).ToList(), HorizontalAlignment = HorizontalAlignment.Stretch };
@@ -198,30 +198,69 @@ public sealed class PreferencesWindow : Window
         sp.Children.Add(Head("Sample Points"));
         sp.Children.Add(Label("Bake spacing (m)")); sp.Children.Add(Num("spacing", 0.05));
         sp.Children.Add(Label("Auto Sample")); sp.Children.Add(Toggle("auto_sample", false, "Run Auto Sample when baking"));
-        sp.Children.Add(Note("Auto Sample is saved for the Python app; the C# edition does not run it yet."));
         sp.Children.Add(Head("Smoothen Speed"));
         sp.Children.Add(Label("Smooth path upload")); sp.Children.Add(Toggle("smooth_buffer", true, "Join the baked samples with a smooth curve (continuous speed and acceleration, pauses kept still) for the arm's path buffer. Off: straight lines between samples, as before"));
         sp.Children.Add(Label("Carry speed through keyframes")); sp.Children.Add(Toggle("flow_timing", true, "When a span gets its sample frames, its speed at each keyframe matches the span on the other side (no sudden speed change at keyframes); each span still takes exactly its time. Off: each span runs at one constant speed"));
         sp.Children.Add(Label("Speed up / slow down at the path's ends (s)")); sp.Children.Add(Num("end_decel_s", 0.5, null, "When the path's first and last spans get their sample frames (their first bake), the tool speeds up from rest over this many seconds at the start and slows to a stop over this many seconds before the end, instead of starting and stopping at full speed. 0: neither"));
         sp.Children.Add(Label("IK every 10 ms at bake")); sp.Children.Add(Toggle("dense_ik", true, "After the bake, solve the arm's joints every 10 ms along the path (aimed like the samples) for Simulate and the upload. A point that won't solve is skipped. Off: only the baked samples"));
-        sp.Children.Add(Note("Dense IK is saved for the Python app; the C# edition does not run it yet."));
         return sp;
     }
 
     Control PadPane()
     {
         var sp = new StackPanel();
-        sp.Children.Add(Label("Game controller"));
-        sp.Children.Add(Note("The game controller is not in the C# edition yet. These settings are shared with the Python app and the Steam Deck edition."));
-        sp.Children.Add(Label("Stick speed (m/s)")); sp.Children.Add(Num("deck_lin_mps", 0.1));
-        sp.Children.Add(Label("Rotation speed (°/s)")); sp.Children.Add(Num("deck_rot_dps", 20));
-        sp.Children.Add(Label("Real ramp time (s)")); sp.Children.Add(Num("deck_ramp_s", 0.5));
+        var dev = new TextBlock { FontSize = 12, Foreground = Br("#e8e8ea"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 4) };
+        dev.Classes.Add("noi18n");
+        var binds = new Grid { ColumnDefinitions = new ColumnDefinitions("150,*"), Margin = new Thickness(0, 6, 0, 0) };
+        void Render(JsonObject d)
+        {
+            var c = d?["controller"] as JsonObject ?? new();
+            bool on = c["connected"] is JsonNode n && (bool)n;
+            dev.Text = on ? $"{Str(c["name"])} — {Str(c["type"]) ?? "controller"}, via {Str(c["backend"]) ?? "SDL"}"
+                : I18n.T("No controller connected") + (string.IsNullOrEmpty(Str(c["error"])) ? "" : $" ({Str(c["error"])})") + (string.IsNullOrEmpty(Str(c["seen"])) ? "" : ". SDL sees: " + Str(c["seen"]));
+            var L = c["labels"] as JsonObject ?? new();
+            string Lb(string k, string def) => Str(L[k]) ?? def;
+            var rows = new[]
+            {
+                ("Left stick", "up +x, left +y"),
+                ($"{Lb("L1", "L1")} / {Lb("L2", "L2")}", "+z / -z"),
+                ("Right stick", "left +roll (about x), up +pitch (about y)"),
+                ($"{Lb("R1", "R1")} / {Lb("R2", "R2")}", "+yaw / -yaw (about z)"),
+                (Lb("A", "A"), "add a waypoint from the cursor the controller drives (Sim / Real)"),
+                (Lb("B", "B"), "delete the selected waypoint(s), else the one on the playhead"),
+                (Lb("X", "X"), "Bake"),
+                (Lb("Y", "Y"), "Sim: Simulate, Pause / Resume while playing. Real: Upload, then hold to move to the start, then Run; Stop while running"),
+                ("D-pad left / right", "playhead back / on one timeline mark (hold to keep moving)"),
+                ("D-pad up / down", "zoom the timeline in / out around the playhead (hold to keep zooming)"),
+                (Lb("BACK", "View") + " (hold)", "move the real arm to the sim pose"),
+                (Lb("START", "Menu"), "switch between the Sim bot and the Real bot"),
+            };
+            binds.Children.Clear(); binds.RowDefinitions.Clear();
+            for (int i = 0; i < rows.Length; i++)
+            {
+                binds.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
+                var a = new TextBlock { Text = rows[i].Item1, FontSize = 11.5, Foreground = Br("#c8c8cf"), Margin = new Thickness(0, 2) };
+                var b = new TextBlock { Text = rows[i].Item2, FontSize = 11.5, Foreground = Br("#9a9aa3"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2) };
+                Grid.SetRow(a, i); Grid.SetRow(b, i); Grid.SetColumn(b, 1);
+                binds.Children.Add(a); binds.Children.Add(b);
+            }
+        }
+        Render(null);
+        _ = Get("/api/controller").ContinueWith(t => Avalonia.Threading.Dispatcher.UIThread.Post(() => Render(t.Result)));
+        sp.Children.Add(Label("Game controller")); sp.Children.Add(dev);
+        sp.Children.Add(Note("Xbox or PlayStation (4 / 5) controller on this PC, by USB or wireless. The first one found is used; turn it on or plug it in at any time."));
+        sp.Children.Add(binds);
+        sp.Children.Add(new Border { Height = 1, Background = Br("#2a2b32"), Margin = new Thickness(0, 12) });
+        sp.Children.Add(Label("Stick speed (m/s)")); sp.Children.Add(Num("deck_lin_mps", 0.1, v => new JsonObject { ["deck_lin_mps"] = Math.Clamp(v, 0.001, 0.5) }));
+        sp.Children.Add(Label("Rotation speed (°/s)")); sp.Children.Add(Num("deck_rot_dps", 20, v => new JsonObject { ["deck_rot_dps"] = Math.Max(0.1, v) }));
+        sp.Children.Add(Label("Real ramp time (s)")); sp.Children.Add(Num("deck_ramp_s", 0.5, v => new JsonObject { ["deck_ramp_s"] = Math.Clamp(v, 0.05, 3) }));
         var jogs = new[] { "servoJoint", "speedLine", "speedJoint" };
         var jog = new ComboBox { ItemsSource = jogs, HorizontalAlignment = HorizontalAlignment.Stretch };
+        jog.Classes.Add("noi18n");
         jog.SelectedIndex = Math.Max(0, Array.IndexOf(jogs, Settings.Str(_st, "deck_real_jog", "servoJoint")));
         jog.SelectionChanged += async (_, _) => await Save(new JsonObject { ["deck_real_jog"] = jogs[Math.Max(0, jog.SelectedIndex)] });
         sp.Children.Add(Label("Real jog command")); sp.Children.Add(jog);
-        sp.Children.Add(Note("Speeds are at full tilt; Real ramp time is how long the real arm takes to reach full speed and to stop."));
+        sp.Children.Add(Note("Shared with the Steam Deck edition. Speeds are at full tilt; Real ramp time is how long the real arm takes to reach full speed and to stop."));
         return sp;
     }
 

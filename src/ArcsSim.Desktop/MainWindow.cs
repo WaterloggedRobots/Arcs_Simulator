@@ -46,6 +46,7 @@ public sealed partial class MainWindow : Window
         WireTimeline();
         KeyDown += OnKey;
         ApplyPrefs();
+        StartGamepad();
         Opened += (_, _) => I18n.Apply(Settings.Str(Settings.Load(), "language", "en"));
         // Alt+wheel zooms the timeline: releasing Alt after it must not open the menu bar
         _tl.AltWheel += () => _altWheel = true;
@@ -184,7 +185,7 @@ public sealed partial class MainWindow : Window
         {
             Background = Br("#e8202021"), CornerRadius = new CornerRadius(6), Padding = new Thickness(10, 8), Margin = new Thickness(0, 8, 10, 0),
             HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top,
-            Child = new StackPanel { Spacing = 2, Children = { HudRow("Axes Mode", "Local", _axesSwitch, "Global"), HudRow("Path Window", "Off", pathWin, "On"), _linkWarn } },
+            Child = new StackPanel { Spacing = 2, Children = { HudRow("Axes Mode", "Local", _axesSwitch, "Global"), HudRow("Path Window", "Off", pathWin, "On"), BuildPadHud(HudRow), _linkWarn } },
         };
         stage.Children.Add(hud);
 

@@ -162,6 +162,17 @@ public sealed class RobotArcs
         SetSpeed(1.0);
     }
 
+    /// <summary>Servo mode on / off (the game controller's servoJoint jog). True when the controller took it.</summary>
+    public bool ServoMode(bool on)
+    {
+        try { Call(M("setServoMode"), new JsonObject { ["enable"] = on }); return true; } catch { return false; }
+    }
+    public int ServoJoint(double[] q, double t, double lookahead = 0.1, double gain = 200)
+    {
+        try { return (int)(double)Call(M("servoJoint"), new JsonObject { ["q"] = A(q.Take(6)), ["a"] = 0.0, ["v"] = 0.0, ["t"] = t, ["lookahead_time"] = lookahead, ["gain"] = gain }); }
+        catch { return -1; }
+    }
+
     public int TrackJoint(double[] q, double t, double smooth = 0.5, double delay = 1.0)
     {
         try { return (int)(double)Call(M("trackJoint"), new JsonObject { ["q"] = A(q.Take(6)), ["t"] = t, ["smooth_scale"] = smooth, ["delay_sacle"] = delay }); }

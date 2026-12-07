@@ -60,6 +60,7 @@ public sealed class TimelineControl : Control
     Rect RealPlus => new(NamesW - 56, RowY(0) + 6, 16, 16);
     Rect SimPlus => new(NamesW - 34, RowY(0) + 6, 16, 16);
 
+    public double MarkStep => TickStep();
     double TickStep() { var s = 10 / Pps; foreach (var c in new[] { 0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1, 2, 5, 10, 30, 60 }) if (c >= s) return c; return 60; }
     double LabelStep() { var s = 70 / Pps; foreach (var c in new[] { 0.05, 0.1, 0.2, 0.5, 1, 2, 5, 10, 30, 60, 120 }) if (c >= s) return c; return 120; }
 
