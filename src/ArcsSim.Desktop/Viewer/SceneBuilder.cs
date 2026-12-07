@@ -157,6 +157,32 @@ public static class SceneBuilder
             s.Lines.Add(new LineBatch { Pts = Dashed(a, p, 0.012f, 0.008f), Color = Hex(0xe0b0ff), Owner = id });
             s.Names[id] = c["which"]?.ToString() == "in" ? "In handle" : "Out handle";
         }
+        // Animate path of the selected object: purple curve, keys (sphere + arrow), Bézier handles (animate.py colours)
+        if (f["anim"] is JsonObject an)
+        {
+            var oid = an["oid"]?.ToString();
+            var ap = (an["path"] as JsonArray ?? new()).Select(V3).ToList();
+            var seg = new List<float>();
+            for (int i = 0; i + 1 < ap.Count; i++) seg.AddRange(new[] { ap[i].X, ap[i].Y, ap[i].Z, ap[i + 1].X, ap[i + 1].Y, ap[i + 1].Z });
+            if (seg.Count > 0) s.Lines.Add(new LineBatch { Pts = seg.ToArray(), Color = Hex(0xaa6eff), Owner = "anim" });
+            foreach (var k in (an["keys"] as JsonArray ?? new()).OfType<JsonObject>())
+            {
+                int i = (int)N(k["index"]); bool sel = k["sel"] is JsonNode sn && (bool)sn;
+                var id = $"akey:{oid}:{i}"; var m = PoseM(k["p"]);
+                Add(s, Sphere, Matrix4x4.CreateScale(0.016f) * m, Hex(sel && an["sel_which"] == null ? 0xffd84a : 0xebebf0), id);
+                Arrow(s, m, Vector3.UnitZ, 0.05f, Hex(0xbe8cff), id);
+                s.Names[id] = $"Animate key {i}";
+                foreach (var w in new[] { "out", "in" })
+                {
+                    if (k[w] is not JsonArray hp) continue;
+                    var hid = $"actrl:{oid}:{i}:{w}"; var hv = V3(hp);
+                    bool hsel = sel && an["sel_which"]?.ToString() == w;
+                    Add(s, Sphere, Matrix4x4.CreateScale(0.014f) * Matrix4x4.CreateTranslation(hv), Hex(hsel ? 0xffd84a : 0xffb432), hid);
+                    s.Lines.Add(new LineBatch { Pts = Dashed(V3(k["pos"]), hv, 0.012f, 0.008f), Color = Hex(0xffb432), Owner = hid });
+                    s.Names[hid] = w == "in" ? "In handle" : "Out handle";
+                }
+            }
+        }
         // scene objects
         foreach (var o in (f["objects"] as JsonArray ?? new()).OfType<JsonObject>()) AddObject(s, o, userMesh, hits.Contains(o["id"]?.ToString()));
         // saved points

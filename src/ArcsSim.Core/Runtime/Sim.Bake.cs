@@ -184,6 +184,8 @@ public sealed partial class Sim
             AssignSampleTimes();
             EvaluateTiming();
             if (failedAt < 0) RunDensePass();
+            int na = BakeAnims();
+            if (na > 0) Log.Info($"animate: {na} spans baked");
         }
         finally { Baking = false; BakeGeneration++; Version++; }
         LastBakeError = failedAt >= 0 ? Segments[failedAt].Error ?? "IK failed" : "";

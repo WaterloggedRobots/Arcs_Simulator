@@ -132,16 +132,21 @@ removes it.
   colliders that touch (parent and child excepted) turn their owners red, and
   a new contact pauses Simulate when either side has "Stop simulation if
   collide" ticked.
-- **Animate**: keys of position, rotation and scale at timeline times; the
-  object eases between keys as the playhead moves and while Simulate runs.
+- **Animate**: keys of position, rotation and scale at timeline times. Each
+  span between keys is a Bézier curve (orange handles in the 3D view, drag
+  them to bend it; click a key's sphere to move or turn it with the gizmo).
+  Bake samples the curves into frames, checked against the Max speed / Max
+  accel limits (red hops are too fast). Each animated object gets a row under
+  the Arm row on the timeline: drag keys or sample dots, right click for
+  Insert key, Copy, Cut, Paste and Delete. Simulate plays animations, even
+  with no arm path.
 
 ## Not ported yet
 
 Multiple arms; the gimbal aiming at its Look
 At target (the target is saved); the Offset component (switched off in the
 Python app too, `OFFSETS_ENABLED = False`); the Live stream's separate Python process
-(here the stream gets its own connection inside the app instead); Bezier curves, speed limits and timeline rows
-for Animate keys; more than one box per collider, mesh-shaped colliders;
+(here the stream gets its own connection inside the app instead); more than one box per collider, mesh-shaped colliders;
 gimbal frames, run drive, model files and calibration (reading and plain
 moves work); CineRobo import; saved path GIF previews; Sony live view; FBX
 import; the Steam Deck edition. The page shows these
@@ -156,7 +161,7 @@ along the tool's +z); webcam / OpenCV / Sony cameras show their latest frame,
 or their error.
 
 Native window, not yet:
-gimbal frame editing on the timeline, clip bars and saved-path hover
+gimbal frame editing on the timeline, saved-path hover
 previews, the measure tool's drag. The rest of the window matches the page.
 
 Preferences (Edit > Preferences) has the page's eight tabs: Robot Settings,

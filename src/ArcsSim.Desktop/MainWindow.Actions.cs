@@ -133,6 +133,8 @@ public sealed partial class MainWindow
             _tl.Keyframes = st["keyframes"] as JsonArray ?? new();
             _tl.Samples = st["samples"] as JsonArray ?? new();
             _tl.Spans = st["spans"] as JsonArray ?? new();
+            _tl.Rows = (st["anim_tracks"] as JsonArray ?? new()).OfType<JsonObject>().ToList();
+            if (_tl.SelRowOid != null && !_tl.Rows.Any(r => Str(r["oid"]) == _tl.SelRowOid)) { _tl.SelRowOid = null; _tl.SelRowKeys.Clear(); }
             _tl.SelectedKeys = (st["selected_wp_idxs"] as JsonArray ?? new()).Select(n => (int)D(n)).ToHashSet();
             if (Str((st["object"] as JsonObject)?["kind"]) == "waypoint" && st["selected"] != null) _tl.SelectedKeys.Add((int)D(st["selected"]));
             _tl.SelectedSample = st["selected_sample"] is JsonArray ss && ss.Count == 2 ? ((int)D(ss[0]), (int)D(ss[1])) : null;
@@ -191,6 +193,27 @@ public sealed partial class MainWindow
             await PollStatus();
         };
         _tl.ContextAction += async (act, t) => await TlAction(act, t);
+        // Animate rows (animate.py track rows)
+        async Task Anim(JsonObject b) { var r = await Call("/api/anim", b); if (!B(r["ok"]) && Str(r["error"]) is string e && e != "") _statusLine.Text = e; _sceneDirty = true; _propKey = null; await PollStatus(); }
+        _tl.RowKeySelected += async (oid, i, mode) =>
+        {
+            await Call("/api/select_object", new JsonObject { ["id"] = oid });
+            await Anim(new JsonObject { ["id"] = oid, ["action"] = "select", ["index"] = i });
+        };
+        _tl.RowKeysMoved += async (oid, moves) =>
+            await Anim(new JsonObject { ["id"] = oid, ["action"] = "move_keys", ["moves"] = new JsonArray(moves.Select(m => (JsonNode)new JsonObject { ["index"] = m.index, ["t"] = m.t }).ToArray()) });
+        _tl.RowSampleMoved += async (oid, seg, k, t) => await Anim(new JsonObject { ["id"] = oid, ["action"] = "move_sample", ["seg"] = seg, ["k"] = k, ["t"] = t });
+        _tl.RowAction += async (oid, act, t) =>
+        {
+            var idx = new JsonArray(_tl.SelRowKeys.OrderBy(i => i).Select(i => (JsonNode)i).ToArray());
+            switch (act)
+            {
+                case "insert": await Anim(new JsonObject { ["id"] = oid, ["action"] = "insert_key", ["t"] = t }); break;
+                case "copy": case "cut": await Anim(new JsonObject { ["id"] = oid, ["action"] = act, ["indices"] = idx }); break;
+                case "paste": await Anim(new JsonObject { ["id"] = oid, ["action"] = "paste", ["t"] = t }); break;
+                case "delete": await Anim(new JsonObject { ["id"] = oid, ["action"] = "delete_keys", ["indices"] = idx }); _tl.SelRowKeys.Clear(); break;
+            }
+        };
         _tl.GroupSelected += async (ids, first) =>
         {
             await Call("/api/select_waypoint", new JsonObject { ["index"] = first, ["indices"] = new JsonArray(ids.Select(i => (JsonNode)i).ToArray()) });

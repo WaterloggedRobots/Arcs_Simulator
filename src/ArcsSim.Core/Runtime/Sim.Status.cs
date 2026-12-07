@@ -59,7 +59,7 @@ public sealed partial class Sim
         {
             ["keyframes"] = kfs, ["samples"] = samples, ["spans"] = spans,
             ["runnable"] = IsRunnable && !samples.Any(s => s?["status"]?.ToString() == "out"),
-            ["sim_runnable"] = IsSimPlayable, ["ik_ok"] = Segments.Count > 0 && Segments.All(s => s.Status == "ok"),
+            ["sim_runnable"] = IsSimPlayable || (Waypoints.Count < 2 && AnimTEnd() != null && AnimTracksBaked), ["ik_ok"] = Segments.Count > 0 && Segments.All(s => s.Status == "ok"),
             ["path_distance"] = PathDistance(), ["t_end"] = PathEnd,
         };
     }
@@ -135,7 +135,7 @@ public sealed partial class Sim
             ["measure"] = Measure(),
             ["pose_markers"] = ListSimPoses(), ["sim_poses"] = ListSimPoses(),
             ["saved_paths"] = new JsonArray(SavedPaths.Select(p => (JsonNode)p.DeepClone()).ToArray()), ["selected_path_id"] = SelectedPathId,
-            ["show_pose_markers"] = ShowPoseMarkers, ["tracks"] = Tracks.DeepClone(), ["snap_to_grid"] = SnapToGrid,
+            ["show_pose_markers"] = ShowPoseMarkers, ["tracks"] = Tracks.DeepClone(), ["anim_tracks"] = AnimTracks(), ["snap_to_grid"] = SnapToGrid,
             ["item_vis"] = ItemVis.DeepClone(), ["list_vis"] = ListVis.DeepClone(), ["merged_points"] = new JsonArray(),
             ["arm_wps"] = new JsonObject { ["a1"] = Waypoints.Count },
             ["tracked_points"] = TrackedPoints(), ["arm_move_pending"] = false, ["gizmo_space"] = GizmoSpace,

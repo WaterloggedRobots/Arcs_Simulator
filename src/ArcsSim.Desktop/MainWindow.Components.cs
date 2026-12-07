@@ -301,6 +301,17 @@ public sealed partial class MainWindow
             var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Margin = new Thickness(10, 2), Children = { T($"Key {k}", 12, MutedB), t, T("s", 12, MutedB), go, del } };
             _propsBody.Children.Add(row);
         }
-        if (keys.Count > 0) _propsBody.Children.Add(Note("The object follows its keys as the playhead moves and while Simulate runs."));
+        // speed / acceleration limits: the timeline's frames turn orange past them (animate.set_limits)
+        var ms = Field("amaxv", true, () => _ = Post(new JsonObject { ["action"] = "limits", ["max_speed"] = Parse(_fields["amaxv"].Text) ?? 1.0 }));
+        var ma = Field("amaxa", true, () => _ = Post(new JsonObject { ["action"] = "limits", ["max_acc"] = Parse(_fields["amaxa"].Text) ?? 2.0 }));
+        SetFieldNow(ms, F2(D(anim?["max_speed"], 1.0))); SetFieldNow(ma, F2(D(anim?["max_acc"], 2.0)));
+        _propsBody.Children.Add(Labelled("Max speed", new DockPanel { Children = { T(" m/s", 12, MutedB).Also(x => DockPanel.SetDock(x, Dock.Right)), ms } }));
+        _propsBody.Children.Add(Labelled("Max accel", new DockPanel { Children = { T(" m/s²", 12, MutedB).Also(x => DockPanel.SetDock(x, Dock.Right)), ma } }));
+        if (keys.Count > 0) _propsBody.Children.Add(Note("The object follows its keys as the playhead moves and while Simulate runs. Bake times its frames along the curve; click a key in the 3D view to move it or its purple path's handles."));
     }
+}
+
+static class Ext
+{
+    public static T Also<T>(this T x, Action<T> f) { f(x); return x; }
 }

@@ -246,9 +246,7 @@ public static class Routes
         });
         Post(app, "/api/anim", b =>
         {
-            var r = S.AnimAct(Str(b["id"]) ?? S.SelectedObjId, b);
-            r["tracks"] = S.Tracks.DeepClone();
-            return r;
+            return S.AnimAct(Str(b["id"]) ?? S.SelectedObjId, b);
         });
         Post(app, "/api/object_props", b =>
         {

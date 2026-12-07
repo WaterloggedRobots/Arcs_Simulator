@@ -40,13 +40,18 @@ public sealed partial class Sim
     // ------------------------------------------------------------ Simulate
     public bool EnterSimulation(int loops, double delay)
     {
-        if (!IsSimPlayable) { Log.Info("simulate: bake the path first (a span is unbaked)"); return false; }
-        var ts = ExecSamples();
-        if (ts.Count < 2) return false;
+        var ts = new List<(double t, double[] q, Vec3 pos, Quat wxyz)>();
+        if (Waypoints.Count >= 2 || AnimTEnd() == null)
+        {
+            if (!IsSimPlayable) { Log.Info("simulate: bake the path first (a span is unbaked)"); return false; }
+            ts = ExecSamples();
+            if (ts.Count < 2) return false;
+        }
+        else if (!AnimTracksBaked) { Log.Info("simulate: bake first (an animation span is unbaked)"); return false; }
         _playSamples = ts;
         Pb.SavedQ = MathX.Copy(SimQ);
         Pb.PlayheadRestore = Playhead;
-        Pb.T = 0; Pb.TEnd = ts[^1].t; Pb.Active = true; Pb.Paused = false;
+        Pb.T = 0; Pb.TEnd = Math.Max(ts.Count > 0 ? ts[^1].t : 0, AnimTEnd() ?? 0); Pb.Active = true; Pb.Paused = false;
         Pb.LoopsLeft = loops; Pb.LoopDelay = Math.Max(0, delay);
         Pb.WallTicks = Stopwatch.GetTimestamp(); Pb.OriginT = 0;
         SimGizmo = false;

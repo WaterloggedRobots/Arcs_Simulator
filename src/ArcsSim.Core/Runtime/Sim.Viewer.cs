@@ -147,6 +147,14 @@ public sealed partial class Sim
                 var pos = parts[1] == "out" ? Waypoints[k].OutCtrl : Waypoints[k].InCtrl;
                 if (pos is Vec3 pv) gizmo = new JsonObject { ["target"] = "ctrl:" + SelectedCtrl, ["p"] = P(new Pose(pv, Quat.Identity)), ["translate_only"] = true };
             }
+            else if (AnimSel is var (aoid, akid, akind, awhich) && AnimOf(FindObject(aoid)) is JsonObject aan && AKeys(aan).FindIndex(k => KId(k) == akid) is int ai && ai >= 0)
+            {
+                var af = AnimFrame(); var ak = (af?["keys"] as JsonArray)?[ai] as JsonObject;
+                if (ak != null && akind == "ctrl" && ak[awhich] is JsonArray hp)
+                    gizmo = new JsonObject { ["target"] = $"actrl:{aoid}:{ai}:{awhich}", ["p"] = P(new Pose(V(hp), Quat.Identity)), ["translate_only"] = true };
+                else if (ak != null)
+                    gizmo = new JsonObject { ["target"] = $"akey:{aoid}:{ai}", ["p"] = P(new Pose(V(ak["pos"]), Q(ak["wxyz"]))) };
+            }
             else if (SelKind == "object" && SelectedObjIds.Count == 1 && FindObject(SelectedObjId) is JsonObject so && GimbalPart == null)
                 gizmo = new JsonObject { ["target"] = "obj:" + SelectedObjId, ["p"] = P(ObjWorld(so)) };
             else if (SelKind == "bot") gizmo = new JsonObject { ["target"] = "bot", ["p"] = P(ArmBase) };
@@ -167,6 +175,7 @@ public sealed partial class Sim
             ["cam_view"] = new JsonObject { ["view"] = CamView, ["seq"] = CamViewSeq },
             ["base"] = P(ArmBase),
             ["afterburner"] = RealQ == null ? new JsonArray() : AfterburnerPts(),
+            ["anim"] = AnimFrame(),
         };
     }
 
@@ -185,7 +194,8 @@ public sealed partial class Sim
         }
         if (type == "pick")
         {
-            if (target == "") { if (!m.ContainsKey("keep")) DeselectAll(); return; }
+            if (target == "") { if (!m.ContainsKey("keep")) { DeselectAll(); AnimSel = null; } return; }
+            if (!target.StartsWith("akey:") && !target.StartsWith("actrl:")) AnimSel = null;
             var parts = target.Split(':');
             switch (parts[0])
             {
@@ -197,6 +207,16 @@ public sealed partial class Sim
                 case "real": SelectReal(); break;
                 case "bot": SelectBot(); break;
                 case "pose": SelectedPoseIds = new List<string> { parts[1] }; Version++; break;
+                case "akey": case "actrl":
+                {
+                    // an Animate key or handle: the object stays selected, the gizmo moves to the key / handle
+                    var ao = FindObject(parts[1]); var aan = AnimOf(ao);
+                    if (aan == null || !int.TryParse(parts[2], out var ki) || ki >= AKeys(aan).Count) break;
+                    if (!(SelKind == "object" && SelectedObjIds.Contains(parts[1]))) SelectObject(parts[1], "replace");
+                    AnimSel = (parts[1], KId(AKeys(aan)[ki]), parts[0] == "actrl" ? "ctrl" : "key", parts[0] == "actrl" ? parts[3] : null);
+                    Version++;
+                    break;
+                }
             }
             return;
         }
@@ -207,7 +227,7 @@ public sealed partial class Sim
             var pos = new Vec3(p[0], p[1], p[2]); var q = new Quat(p[3], p[4], p[5], p[6]).Normalized();
             bool start = m["start"] is JsonNode s && (bool)s;
             var parts = target.Split(':');
-            if (start && parts[0] is "wp" or "ctrl" or "obj" or "bot") PushHistory();
+            if (start && parts[0] is "wp" or "ctrl" or "obj" or "bot" or "akey" or "actrl") PushHistory();
             switch (parts[0])
             {
                 case "sim": SetSimCursor(pos, q); break;
@@ -215,6 +235,10 @@ public sealed partial class Sim
                 case "ctrl": if (!EditsLocked) MoveControl(int.Parse(parts[1]), parts[2], pos); break;
                 case "obj": MoveObjectWorld(parts[1], pos, q); break;
                 case "bot": SetArmBase(pos, q); break;
+                case "akey": if (!EditsLocked) AnimDragKey(parts[1], int.Parse(parts[2]), pos, q); break;
+                case "actrl":
+                    if (!EditsLocked && AnimOf(FindObject(parts[1])) is JsonObject an2) { AnimMoveCtrl(FindObject(parts[1]), an2, int.Parse(parts[2]), parts[3], new[] { pos.X, pos.Y, pos.Z }, true); _animDirty.Add(parts[1]); Version++; }
+                    break;
             }
         }
     }

@@ -141,7 +141,10 @@ public sealed partial class Sim
     bool AimWaypoint(int i)
     {
         var w = Waypoints[i]; var rec = w.TrackObject;
-        if (rec == null || !Truthy(rec["on"]) || TrackTargetPos(rec["name"]?.ToString()) is not Vec3 tgt) return false;
+        if (rec == null || !Truthy(rec["on"])) return false;
+        // an animated target: where it is at the waypoint's time (animate.pos_at_name)
+        var tgt0 = w.T is double wt ? AnimPosAtName(rec["name"]?.ToString(), wt) : null;
+        if ((tgt0 ?? TrackTargetPos(rec["name"]?.ToString())) is not Vec3 tgt) return false;
         var q = AimWxyz(w.Pos, tgt, Arr(rec["offset"]), Arr(rec["pos_offset"]));
         if (q.AngleTo(w.Wxyz) < 1e-5) return false;
         MoveWaypoint(i, w.Pos, q);
@@ -450,103 +453,6 @@ public sealed partial class Sim
         foreach (var s in OwnerShapes(owner))
             o.Add(new JsonObject { ["shape"] = s.T, ["p"] = s.C.ToJson(), ["q"] = s.Q.ToJson(), ["half"] = s.Half.ToJson() });
         return o;
-    }
-
-    // ------------------------------------------------------------ Animate
-    static double KeyT(JsonNode k) => Num(k?["t"]) ?? 0;
-
-    /// <summary>/api/anim: add / remove, insert / delete / edit keys (animate.py, keys only: linear moves, slerped turns).</summary>
-    public JsonObject AnimAct(string oid, JsonObject b)
-    {
-        var o = FindObject(oid?.Split('#')[0]);
-        var act = b["action"]?.ToString() ?? "";
-        if (o == null) return new JsonObject { ["ok"] = false, ["error"] = "no object" };
-        if (EditsLocked && act != "select") return new JsonObject { ["ok"] = false, ["error"] = "edits are locked while the robot runs" };
-        var kind = o["kind"]?.ToString();
-        if (act == "add" && !AnimKinds.Contains(kind)) return new JsonObject { ["ok"] = false, ["error"] = "this object cannot be animated" };
-        PushHistory();
-        var anim = o["anim"] as JsonObject;
-        switch (act)
-        {
-            case "add":
-                if (anim == null || !Truthy(anim["added"])) o["anim"] = anim = new JsonObject { ["added"] = true, ["max_speed"] = 0.5, ["max_acc"] = 1.0, ["keys"] = new JsonArray() };
-                break;
-            case "remove": o["anim"] = null; anim = null; break;
-            case "insert_key":
-            {
-                if (anim == null) return new JsonObject { ["ok"] = false, ["error"] = "no Animate component" };
-                double t = SnapT(Num(b["t"]) ?? Playhead);
-                var keys = anim["keys"] as JsonArray ?? new JsonArray();
-                var key = new JsonObject
-                {
-                    ["id"] = Guid.NewGuid().ToString("N")[..8], ["t"] = Math.Round(t, 4),
-                    ["pos"] = (o["space"]?.ToString() == "local" || o["parent_id"] != null ? o["local_pos"] : o["pos"])?.DeepClone() ?? new JsonArray(0.0, 0.0, 0.0),
-                    ["wxyz"] = (o["space"]?.ToString() == "local" || o["parent_id"] != null ? o["local_wxyz"] : o["wxyz"])?.DeepClone() ?? new JsonArray(1.0, 0.0, 0.0, 0.0),
-                    ["scale"] = o["scale"]?.DeepClone() ?? new JsonArray(1.0, 1.0, 1.0), ["out"] = null, ["in"] = null,
-                };
-                var same = keys.FirstOrDefault(k => Math.Abs(KeyT(k) - t) < 1e-3);
-                if (same != null) keys.Remove(same);
-                keys.Add(key);
-                anim["keys"] = new JsonArray(keys.OrderBy(KeyT).Select(k => k.DeepClone()).ToArray());
-                break;
-            }
-            case "delete_keys":
-            {
-                if (anim?["keys"] is not JsonArray keys) break;
-                var idx = (b["indices"] as JsonArray)?.Select(n => (int)(Num(n) ?? -1)).ToHashSet() ?? new HashSet<int>();
-                anim["keys"] = new JsonArray(keys.Where((k, i) => !idx.Contains(i)).Select(k => k.DeepClone()).ToArray());
-                break;
-            }
-            case "edit_key":
-            {
-                if (anim?["keys"] is not JsonArray keys || Num(b["index"]) is not double di || di < 0 || di >= keys.Count) break;
-                var k = (JsonObject)keys[(int)di];
-                if (Num(b["t"]) is double nt) k["t"] = Math.Round(SnapT(Math.Max(0, nt)), 4);
-                foreach (var key in new[] { "pos", "wxyz", "scale" }) if (b[key] is JsonArray a) k[key] = a.DeepClone();
-                anim["keys"] = new JsonArray(keys.OrderBy(KeyT).Select(x => x.DeepClone()).ToArray());
-                break;
-            }
-            case "limits":
-                if (anim == null) break;
-                if (Num(b["max_speed"]) is double ms) anim["max_speed"] = Math.Max(1e-3, ms);
-                if (Num(b["max_acc"]) is double ma) anim["max_acc"] = Math.Max(1e-3, ma);
-                break;
-            default: return new JsonObject { ["ok"] = false, ["error"] = $"anim {act} is not in the C# edition yet" };
-        }
-        ApplyAnims(PlayheadNow() ?? Playhead);
-        Version++;
-        return new JsonObject { ["ok"] = true, ["anim"] = o["anim"]?.DeepClone() ?? new JsonObject { ["added"] = false } };
-    }
-
-    /// <summary>Animated objects take their pose at timeline time t (animate.tick).</summary>
-    void ApplyAnims(double t)
-    {
-        foreach (var o in Objects.ToList())
-        {
-            if (o["anim"] is not JsonObject anim || anim["keys"] is not JsonArray keys || keys.Count == 0) continue;
-            JsonNode a = keys[0], b = keys[0]; double u = 0;
-            if (t >= KeyT(keys[^1])) a = b = keys[^1];
-            else if (t > KeyT(keys[0]))
-                for (int i = 0; i + 1 < keys.Count; i++)
-                    if (t < KeyT(keys[i + 1])) { a = keys[i]; b = keys[i + 1]; u = MathX.Smoothstep((t - KeyT(a)) / Math.Max(1e-9, KeyT(b) - KeyT(a))); break; }
-            var pos = Vec3.Lerp(V(a["pos"]), V(b["pos"]), u);
-            var q = Quat.Slerp(Q(a["wxyz"]), Q(b["wxyz"]), u);
-            var sc = Vec3.Lerp(V(a["scale"], new Vec3(1, 1, 1)), V(b["scale"], new Vec3(1, 1, 1)), u);
-            bool local = o["space"]?.ToString() == "local" || o["parent_id"] != null;
-            if (local) { o["local_pos"] = pos.ToJson(); o["local_wxyz"] = q.ToJson(); SetWorldFromLocal(o); }
-            else { o["pos"] = pos.ToJson(); o["wxyz"] = q.ToJson(); SetLocalFromWorld(o); }
-            o["scale"] = sc.ToJson();
-            Propagate(o["id"].ToString());
-        }
-    }
-
-    double _animT = double.NaN;
-    void TickAnims()
-    {
-        double t = PlayheadNow() ?? Playhead;
-        if (t == _animT || !Objects.Any(o => o["anim"] is JsonObject a && a["keys"] is JsonArray k && k.Count > 0)) { _animT = t; return; }
-        _animT = t;
-        ApplyAnims(t);
     }
 
     /// <summary>The viewer loop's component work each tick.</summary>
