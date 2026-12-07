@@ -157,8 +157,8 @@ public sealed partial class TimelineControl
                 var (pa, pd) = ShapeAD(s);
                 bool exact = Backend.B(s.Shape?["exact"]);
                 var ac = man || Locked ? C("#55565e") : exact ? C("#ffd84a") : C("#b8b9c2");
-                Arrow(ctx, x0 + (x1 - x0) * pa, bot - 7, true, ac);
-                Arrow(ctx, x0 + (x1 - x0) * pd, bot - 7, false, ac);
+                Arrow(ctx, x0 + (x1 - x0) * pa, top + TrackH / 2, true, ac);
+                Arrow(ctx, x0 + (x1 - x0) * pd, top + TrackH / 2, false, ac);
                 if (man)
                 {
                     var mt = new FormattedText("manual", CultureInfo.InvariantCulture, FlowDirection.LeftToRight, Tf, 9.5, new SolidColorBrush(C("#6a6b74")));
@@ -173,12 +173,12 @@ public sealed partial class TimelineControl
         var g = new StreamGeometry();
         using (var o = g.Open())
         {
-            if (right) { o.BeginFigure(new Point(x - 7, y - 6), true); o.LineTo(new Point(x, y)); o.LineTo(new Point(x - 7, y + 6)); }
-            else { o.BeginFigure(new Point(x + 7, y - 6), true); o.LineTo(new Point(x, y)); o.LineTo(new Point(x + 7, y + 6)); }
+            if (right) { o.BeginFigure(new Point(x - 11, y - 9), true); o.LineTo(new Point(x, y)); o.LineTo(new Point(x - 11, y + 9)); }
+            else { o.BeginFigure(new Point(x + 11, y - 9), true); o.LineTo(new Point(x, y)); o.LineTo(new Point(x + 11, y + 9)); }
             o.EndFigure(true);
         }
         ctx.DrawGeometry(new SolidColorBrush(c), new Pen(new SolidColorBrush(Color.FromRgb(20, 20, 24)), 1), g);
-        ctx.DrawLine(new Pen(new SolidColorBrush(c, 0.6), 1), new Point(x, y - 9), new Point(x, y + 4));
+        ctx.DrawLine(new Pen(new SolidColorBrush(c, 0.6), 1), new Point(x, y - 12), new Point(x, y + 12));
     }
 
     /// <summary>The inner keyframes' Smooth blocks: (key, time, range, span start, span end, adjacent Manual).</summary>
@@ -277,12 +277,12 @@ public sealed partial class TimelineControl
 
     (LaneSpan s, bool accel)? ArrowAt(int row, Point p)
     {
-        (LaneSpan, bool)? best = null; double bd = 8;
+        (LaneSpan, bool)? best = null; double bd = 10;
         foreach (var s in LaneSpans(row))
         {
             double x0 = TimeToX(s.T0), x1 = TimeToX(s.T1);
             var (a, d) = ShapeAD(s);
-            double xa = x0 + (x1 - x0) * a - 3, xd = x0 + (x1 - x0) * d + 3;
+            double xa = x0 + (x1 - x0) * a - 5, xd = x0 + (x1 - x0) * d + 5;
             if (Math.Abs(p.X - xa) < bd) { bd = Math.Abs(p.X - xa); best = (s, true); }
             if (Math.Abs(p.X - xd) < bd) { bd = Math.Abs(p.X - xd); best = (s, false); }
         }
