@@ -45,7 +45,7 @@ public sealed partial class MainWindow
             Item("Preferences", async () => { await new PreferencesWindow().ShowDialog(this); ApplyPrefs(); }),
         } };
         var add = new MenuItem { Header = "Add" };
-        foreach (var (label, kind) in new[] { ("Empty object", "empty"), ("Sphere", "sphere"), ("Cube", "cube"), ("Camera", "camera"), ("Gimbal", "gimbal"), ("Import object (.stl)", "import") })
+        foreach (var (label, kind) in new[] { ("Empty object", "empty"), ("Sphere", "sphere"), ("Cube", "cube"), ("Camera", "camera"), ("Gimbal", "gimbal"), ("Import object (.stl, .fbx…)", "import") })
             add.Items.Add(Item(label, async () => await AddObject(kind)));
         var view = new MenuItem { Header = "View" };
         view.Items.Add(Item("Console", () => ConsoleWindow.ShowFor(this)));
@@ -348,7 +348,7 @@ public sealed partial class MainWindow
             var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
             {
                 Title = "Import object", AllowMultiple = false,
-                FileTypeFilter = new[] { new FilePickerFileType("STL mesh") { Patterns = new[] { "*.stl", "*.STL" } } },
+                FileTypeFilter = new[] { new FilePickerFileType("Mesh (STL, FBX, OBJ, glTF, PLY, DAE, 3DS)") { Patterns = ArcsSim.MathUtil.MeshFile.Extensions.SelectMany(e => new[] { "*" + e, "*" + e.ToUpperInvariant() }).ToArray() } },
             });
             var p = files.FirstOrDefault()?.TryGetLocalPath();
             if (p == null) return;
@@ -363,6 +363,8 @@ public sealed partial class MainWindow
 
     static Task<JsonObject> ImportMesh(string src) => Task.Run(() =>
     {
+        try { if (ArcsSim.MathUtil.MeshFile.Points(src).Count < 3) return new JsonObject { ["ok"] = false, ["error"] = "No triangles in " + System.IO.Path.GetFileName(src) }; }
+        catch (Exception e) { return new JsonObject { ["ok"] = false, ["error"] = "Cannot read " + System.IO.Path.GetFileName(src) + ": " + e.Message }; }
         var dir = AppPaths.EnsureDir(AppPaths.MeshesDir);
         var name = System.IO.Path.GetFileName(src);
         var dest = System.IO.Path.Combine(dir, name);

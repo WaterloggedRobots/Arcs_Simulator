@@ -241,7 +241,7 @@ public sealed partial class MainWindow
         _propsBody.Children.Add(Check("Enabled", B(rec["enabled"]), on => _ = Post(new JsonObject { ["enabled"] = on })));
         _propsBody.Children.Add(Check("Stop simulation if collide", B(rec["stop"]), on => _ = Post(new JsonObject { ["stop"] = on })));
         if (B(obj["collision"])) _propsBody.Children.Add(Note("Touching another collider", "#e05555"));
-        if (kind == "bot" || simGimbal || rec["items"] is not JsonArray items || items.Count == 0 || items[0] is not JsonObject it)
+        if (kind == "bot" || simGimbal || rec["items"] is not JsonArray items)
         {
             var m = Field("cmargin", true, () => _ = Post(new JsonObject { ["margin"] = Parse(_fields["cmargin"].Text) ?? 0 }));
             SetFieldNow(m, F4(D(rec["margin"])));
@@ -250,23 +250,68 @@ public sealed partial class MainWindow
                 : "The gimbal's body, grown by the margin. Click this panel to see the outlines."));
             return;
         }
-        var shape = new ComboBox { ItemsSource = new[] { "cube", "sphere" }, SelectedItem = Str(it["shape"]) == "sphere" ? "sphere" : "cube", HorizontalAlignment = HorizontalAlignment.Stretch };
-        shape.SelectionChanged += (_, _) => { if (!_syncing) _ = Post(new JsonObject { ["index"] = 0, ["shape"] = shape.SelectedItem?.ToString() }); };
-        _propsBody.Children.Add(Labelled("Shape", shape));
-        void CommitItem() => _ = Post(new JsonObject
+        if (B(rec["has_parent"]))
+            _propsBody.Children.Add(Check("Ignore parent collider", B(rec["ignore_parent"]), on => _ = Post(new JsonObject { ["ignore_parent"] = on })));
+        // one entry per box (colliders.py items): shape, centre, rotation (°), size or diameter
+        for (int i = 0; i < items.Count; i++)
         {
-            ["index"] = 0,
-            ["pos"] = new JsonArray(Read("cpx", "cpy", "cpz").Select(v => (JsonNode)v).ToArray()),
-            ["scale"] = new JsonArray(Read("csx", "csy", "csz").Select(v => (JsonNode)Math.Max(1e-3, Math.Abs(v))).ToArray()),
-        });
-        _propsBody.Children.Add(Sec("Centre (m)"));
-        _propsBody.Children.Add(Triple(new[] { "x", "y", "z" }, new[] { "cpx", "cpy", "cpz" }, true, CommitItem));
-        _propsBody.Children.Add(Sec("Size (m)"));
-        _propsBody.Children.Add(Triple(new[] { "x", "y", "z" }, new[] { "csx", "csy", "csz" }, true, CommitItem));
-        var p = Arr(it["pos"]) ?? new double[3]; var sc = Arr(it["scale"]) ?? new[] { 0.1, 0.1, 0.1 };
-        string[] pk = { "cpx", "cpy", "cpz" }, sk = { "csx", "csy", "csz" };
-        for (int i = 0; i < 3; i++) { SetFieldNow(_fields[pk[i]], F4(p[i])); SetFieldNow(_fields[sk[i]], F4(sc[i])); }
-        _propsBody.Children.Add(Note("Click this panel to see the outline in green. While Simulate runs, colliders that touch turn red."));
+            if (items[i] is not JsonObject ci) continue;
+            int idx = i; string k = "c" + i;
+            bool sphere = Str(ci["shape"]) == "sphere";
+            var shape = new ComboBox { ItemsSource = new[] { "Cube", "Sphere" }, SelectedIndex = sphere ? 1 : 0, Width = 96 };
+            shape.SelectionChanged += (_, _) => { if (!_syncing) _ = Post(new JsonObject { ["act"] = "item", ["index"] = idx, ["shape"] = shape.SelectedIndex == 1 ? "sphere" : "cube" }); };
+            var del = Btn("−", "tiny"); ToolTip.SetTip(del, "Delete this collider box");
+            del.Click += (_, _) => _ = Post(new JsonObject { ["act"] = "remove_item", ["index"] = idx });
+            var head = new DockPanel { Margin = new Thickness(10, 10, 10, 2) };
+            DockPanel.SetDock(del, Dock.Right); head.Children.Add(del);
+            DockPanel.SetDock(shape, Dock.Right); shape.Margin = new Thickness(0, 0, 6, 0); head.Children.Add(shape);
+            head.Children.Add(T("Collider " + (i + 1), 13, TextB, FontWeight.SemiBold));
+            _propsBody.Children.Add(head);
+            void CommitItem()
+            {
+                var e = Read(k + "rx", k + "ry", k + "rz").Select(v => v * Math.PI / 180).ToArray();
+                var q = ArcsSim.MathUtil.Quat.FromRpy(e[0], e[1], e[2]);
+                double[] size = sphere ? Enumerable.Repeat(Math.Max(1e-3, Math.Abs(Read(k + "d")[0])), 3).ToArray()
+                    : Read(k + "sx", k + "sy", k + "sz").Select(v => Math.Max(1e-3, Math.Abs(v))).ToArray();
+                _ = Post(new JsonObject
+                {
+                    ["act"] = "item", ["index"] = idx,
+                    ["pos"] = new JsonArray(Read(k + "px", k + "py", k + "pz").Select(v => (JsonNode)v).ToArray()),
+                    ["wxyz"] = new JsonArray(q.W, q.X, q.Y, q.Z),
+                    ["scale"] = new JsonArray(size.Select(v => (JsonNode)v).ToArray()),
+                });
+            }
+            _propsBody.Children.Add(Sec("Centre (m)"));
+            _propsBody.Children.Add(Triple(new[] { "x", "y", "z" }, new[] { k + "px", k + "py", k + "pz" }, true, CommitItem));
+            _propsBody.Children.Add(Sec("Rotation (°)"));
+            _propsBody.Children.Add(Triple(new[] { "rx", "ry", "rz" }, new[] { k + "rx", k + "ry", k + "rz" }, true, CommitItem));
+            var p = Arr(ci["pos"]) ?? new double[3]; var sc = Arr(ci["scale"]) ?? new[] { 0.1, 0.1, 0.1 };
+            var qa = Arr(ci["wxyz"]) is { Length: 4 } qq ? qq : new[] { 1.0, 0, 0, 0 };
+            var rpy = new ArcsSim.MathUtil.Quat(qa[0], qa[1], qa[2], qa[3]).ToRpy();
+            if (sphere)
+            {
+                var d = Field(k + "d", true, CommitItem);
+                _propsBody.Children.Add(Labelled("Diameter", d));
+                SetFieldNow(d, F4(sc.Max()));
+            }
+            else
+            {
+                _propsBody.Children.Add(Sec("Size (m)"));
+                _propsBody.Children.Add(Triple(new[] { "x", "y", "z" }, new[] { k + "sx", k + "sy", k + "sz" }, true, CommitItem));
+                for (int j = 0; j < 3; j++) SetFieldNow(_fields[k + "s" + "xyz"[j]], F4(sc[j]));
+            }
+            var rr = new[] { rpy.X, rpy.Y, rpy.Z };
+            for (int j = 0; j < 3; j++)
+            {
+                SetFieldNow(_fields[k + "p" + "xyz"[j]], F4(p[j]));
+                SetFieldNow(_fields[k + "r" + "xyz"[j]], (rr[j] * 180 / Math.PI).ToString("0.00", System.Globalization.CultureInfo.InvariantCulture));
+            }
+        }
+        var add = Btn("+ Add collider box", "act outline");
+        add.HorizontalAlignment = HorizontalAlignment.Stretch; add.Margin = new Thickness(10, 10, 10, 2);
+        add.Click += (_, _) => _ = Post(new JsonObject { ["act"] = "add_item" });
+        _propsBody.Children.Add(add);
+        _propsBody.Children.Add(Note("Click this panel to see the outlines in green. While Simulate runs, colliders that touch turn red."));
     }
 
     // ------------------------------------------------------------ Animate

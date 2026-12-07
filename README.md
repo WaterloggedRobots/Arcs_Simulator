@@ -65,7 +65,7 @@ open each other's work.
 |---|---|
 | `src/ArcsSim.Core` | Everything except the web layer: maths, URDF + FK / IK (`Robot/Kinematics.cs`), the ARCS RPC client (`Robot/ArcsRpcClient.cs`, `RobotArcs.cs`; talks the controller's JSON-RPC wire protocol directly, no `pyaubo_sdk`), path bake / timing (`Runtime/Sim.Bake.cs`), Simulate and real runs (`Sim.Play.cs`), scene objects, cameras, files, gimbals, the Python host (`Python/PyHost.cs`). |
 | `src/ArcsSim.Server` | ASP.NET Core minimal API with the same `/api/...` routes as the Python `webui.py` (`Routes.cs`) and the threads (`ServerHost.cs`). Routes not ported answer `{ok: false, not_ported: true}`. |
-| `src/ArcsSim.Desktop` | Avalonia window (`ArcsSimulator.exe`): `MainWindow*.cs` (layout, hierarchy, sidebar, properties, menus / actions), `Controls/` (timeline, speed graph, view cube), `Viewer/` (OpenGL viewport, orbit camera, gizmo, scene builder from `Sim.SceneFrame()`, Collada / STL loaders), `Dialogs/` (confirm / prompt, Preferences, Console). The WinForms + WebView2 `ArcsSim.App` of branch `C-Sharp` is gone here. |
+| `src/ArcsSim.Desktop` | Avalonia window (`ArcsSimulator.exe`): `MainWindow*.cs` (layout, hierarchy, sidebar, properties, menus / actions), `Controls/` (timeline, speed graph, view cube), `Viewer/` (OpenGL viewport, orbit camera, gizmo, scene builder from `Sim.SceneFrame()`, Collada / STL / Assimp loaders), `Dialogs/` (confirm / prompt, Preferences, Console). The WinForms + WebView2 `ArcsSim.App` of branch `C-Sharp` is gone here. |
 | `backend/python/` | `script_host.py` (runs one camera script or gimbal driver per process), `webcam_proc.py`, `aubo_login_blob.py`, `requirements.txt`. |
 | `backend/robot/` | AUBO's description package (`aubo_description/urdf`, `meshes`): i5 and iS7. |
 | `backend/wwwroot/` | The web page (`index.html`, i18n, the three.js view `viewer.html` / `viewer.js`), served only with `--web`. |
@@ -125,11 +125,15 @@ removes it.
   waypoint added from the cursor keeps the cursor's Look At. Tool: aim from an
   object parented to the Sim Arm Cursor instead (a camera aims along its view);
   its local transform fills the offsets and they follow it when it moves.
-- **Collider**: objects carry a cube or sphere (centre and size); the Aubo Arm
+- **Collider**: objects carry a list of cube / sphere boxes (centre, rotation,
+  size or diameter; "+ Add collider box" adds one, "−" deletes it). A new box
+  wraps the object (an imported mesh gets its bounding box), and boxes grow
+  with the object when it is scaled. The Aubo Arm
   carries one convex hull per link, built from the URDF collision meshes and
   grown by the margin. Clicking a Collider panel (or adding one) outlines that
   collider in green until the selection changes. While Simulate runs, any two
-  colliders that touch (parent and child excepted) turn their owners red, and
+  colliders that touch turn their owners red (a child with "Ignore parent
+  collider" ticked skips the nearest collider above it), and
   a new contact pauses Simulate when either side has "Stop simulation if
   collide" ticked.
 - **Animate**: keys of position, rotation and scale at timeline times. Each
@@ -146,10 +150,9 @@ removes it.
 Multiple arms; the gimbal aiming at its Look
 At target (the target is saved); the Offset component (switched off in the
 Python app too, `OFFSETS_ENABLED = False`); the Live stream's separate Python process
-(here the stream gets its own connection inside the app instead); more than one box per collider, mesh-shaped colliders;
+(here the stream gets its own connection inside the app instead);
 gimbal frames, run drive, model files and calibration (reading and plain
-moves work); CineRobo import; saved path GIF previews; Sony live view; FBX
-import; the Steam Deck edition. The page shows these
+moves work); CineRobo import; saved path GIF previews; Sony live view; the Steam Deck edition. The page shows these
 controls but the server answers "not ported".
 
 Camera views: while any Camera component is enabled, a pane left of the world
@@ -236,8 +239,9 @@ The 3D view's gizmo shows move arrows and rotate rings together (W / E only
 favour one where they overlap). A selected waypoint shows its Bézier handles
 and the far handles of its two spans; handles that sat on their waypoints
 (keys added at one pose) unfold to thirds once the waypoints move apart.
-Imported STL meshes are centred and, past 2 m across (mm CAD), scaled to
-0.25 m, as in the Python app.
+Imported meshes (STL, plus FBX, OBJ, glTF, PLY, DAE and 3DS read through
+Assimp, `MathUtil/MeshFile.cs`, whose native library ships inside the exe) are
+centred and, past 2 m across (mm CAD), scaled to 0.25 m, as in the Python app.
 
 Numbers built in-process are `JsonValue<int>` / `<float>`, which `(double)node`
 rejects: read them with `Sim.Num` (the window read every waypoint index as 0).

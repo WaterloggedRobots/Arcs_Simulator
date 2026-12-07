@@ -103,7 +103,7 @@ public static class MeshLoader
             {
                 if (!File.Exists(p)) { Log.Info("mesh not found: " + p); return null; }
                 var ext = System.IO.Path.GetExtension(p).ToLowerInvariant();
-                return ext == ".dae" ? LoadDae(p) : ext == ".stl" ? LoadStl(p) : null;
+                return ext == ".dae" ? LoadDae(p) : ext == ".stl" ? LoadStl(p) : LoadAny(p);
             }
             catch (Exception e) { Log.Error("mesh " + p, e); return null; }
         }));
@@ -134,6 +134,14 @@ public static class MeshLoader
         const string pkg = "package://";
         var rel = mesh.StartsWith(pkg) ? mesh[pkg.Length..] : "aubo_description/" + mesh.TrimStart('/');
         return System.IO.Path.Combine(AppPaths.RobotDescriptionDir, rel.Replace('/', System.IO.Path.DirectorySeparatorChar));
+    }
+
+    /// <summary>FBX, OBJ, glTF, PLY... through Assimp (ArcsSim.MathUtil.MeshFile), flat-shaded.</summary>
+    public static MeshData LoadAny(string path)
+    {
+        var tri = ArcsSim.MathUtil.MeshFile.Triangles(path);
+        if (tri.Count < 3) return null;
+        return MeshData.FromTriangles(tri.Select(v => new Vector3((float)v.X, (float)v.Y, (float)v.Z)).ToList());
     }
 
     // ------------------------------------------------------------------ STL

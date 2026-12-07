@@ -178,20 +178,97 @@ public sealed partial class Sim
     public JsonObject BotCollider;     // the Aubo Arm's robot-shaped collider {enabled, stop, margin}
     public readonly HashSet<string> CollisionHits = new();
 
+    static double[] ObjScale(JsonObject o) => (Arr(o?["scale"]) ?? new[] { 1.0, 1.0, 1.0 }).Select(v => Math.Max(Math.Abs(v), 1e-9)).ToArray();
+
+    /// <summary>A collider box that wraps the object as it is now (colliders.default_item): an imported mesh gets its bounding
+    /// box, spheres / empties a sphere, cubes their size.</summary>
     JsonObject DefaultColliderItem(JsonObject o)
     {
-        var sc = Arr(o["scale"]) ?? new[] { 1.0, 1.0, 1.0 };
-        sc = sc.Select(Math.Abs).ToArray();
-        switch (o["kind"]?.ToString())
+        var sc = ObjScale(o);
+        string kind = o?["kind"]?.ToString() ?? "empty";
+        var it = new JsonObject { ["shape"] = "cube", ["pos"] = new JsonArray(0.0, 0.0, 0.0), ["wxyz"] = new JsonArray(1.0, 0.0, 0.0, 0.0) };
+        double[] size;
+        if (kind is "mesh" or "import" && MeshBounds(o["mesh_path"]?.ToString()) is var (lo, hi))
         {
-            case "sphere": case "empty":
-                double dd = 2.0 * (o["kind"]?.ToString() == "empty" ? 0.02 : 0.05) * Math.Max(1e-4, sc.Average());
-                return new() { ["shape"] = "sphere", ["pos"] = new JsonArray(0.0, 0.0, 0.0), ["wxyz"] = new JsonArray(1.0, 0.0, 0.0, 0.0), ["scale"] = new JsonArray(dd, dd, dd) };
-            case "mesh":
-                return new() { ["shape"] = "cube", ["pos"] = new JsonArray(0.0, 0.0, 0.0), ["wxyz"] = new JsonArray(1.0, 0.0, 0.0, 0.0), ["scale"] = new JsonArray(0.25 * sc[0], 0.25 * sc[1], 0.25 * sc[2]) };
-            default:
-                return new() { ["shape"] = "cube", ["pos"] = new JsonArray(0.0, 0.0, 0.0), ["wxyz"] = new JsonArray(1.0, 0.0, 0.0, 0.0), ["scale"] = new JsonArray(0.1 * sc[0], 0.1 * sc[1], 0.1 * sc[2]) };
+            it["pos"] = J3(new[] { 0.5 * (lo.X + hi.X) * sc[0], 0.5 * (lo.Y + hi.Y) * sc[1], 0.5 * (lo.Z + hi.Z) * sc[2] });
+            size = new[] { (hi.X - lo.X) * sc[0], (hi.Y - lo.Y) * sc[1], (hi.Z - lo.Z) * sc[2] };
         }
+        else if (kind is "sphere" or "empty")
+        {
+            double d = 2.0 * (kind == "empty" ? 0.02 : 0.05) * Math.Max(1e-4, sc.Average());
+            it["shape"] = "sphere"; size = new[] { d, d, d };
+        }
+        else size = sc.Select(v => 0.1 * v).ToArray();
+        it["scale"] = J3(size.Select(v => Math.Max(v, 1e-3)).ToArray());
+        it["ref"] = J3(sc);
+        return it;
+    }
+
+    /// <summary>Local bounding box of an imported mesh as the window shows it (centred, CAD over 2 m across brought to 0.25 m).</summary>
+    static (Vec3 lo, Vec3 hi)? MeshBounds(string path)
+    {
+        try
+        {
+            var pts = MeshPoints(path);
+            if (pts == null || pts.Count == 0) return null;
+            var lo = new Vec3(pts.Min(p => p.X), pts.Min(p => p.Y), pts.Min(p => p.Z));
+            var hi = new Vec3(pts.Max(p => p.X), pts.Max(p => p.Y), pts.Max(p => p.Z));
+            var c = (lo + hi) * 0.5; var ext = hi - lo;
+            double span = Math.Max(ext.X, Math.Max(ext.Y, ext.Z)), k = span > 2 ? 0.25 / span : 1;
+            return ((lo - c) * k, (hi - c) * k);
+        }
+        catch (Exception e) { Log.Error("mesh bounds " + path, e); return null; }
+    }
+
+    /// <summary>Vertices of an imported mesh file (found in user_files/meshes when the saved path moved).</summary>
+    static List<Vec3> MeshPoints(string path)
+    {
+        if (string.IsNullOrEmpty(path)) return null;
+        if (!File.Exists(path)) { var alt = System.IO.Path.Combine(AppPaths.MeshesDir, System.IO.Path.GetFileName(path)); if (!File.Exists(alt)) return null; path = alt; }
+        return path.EndsWith(".stl", StringComparison.OrdinalIgnoreCase) ? Stl.Load(path) : MeshFile.Points(path);
+    }
+
+    /// <summary>The box as it is now: size and offset stretched by the object's scale since the box was made or last edited
+    /// ("ref"), so a scaled-up obstacle keeps a collider that wraps it (colliders._effective).</summary>
+    static JsonObject EffectiveItem(JsonObject obj, JsonObject it)
+    {
+        var s = ObjScale(obj);
+        var r = Arr(it["ref"]);
+        if (r == null) { it["ref"] = J3(s); r = s; }
+        var ratio = new double[3];
+        for (int i = 0; i < 3; i++) ratio[i] = s[i] / Math.Max(Math.Abs(r[i]), 1e-9);
+        var sc = (Arr(it["scale"]) ?? new[] { 0.1, 0.1, 0.1 }).Select((v, i) => Math.Abs(v) * ratio[i]).ToArray();
+        if (it["shape"]?.ToString() == "sphere") { var m = sc.Max(); sc = new[] { m, m, m }; }
+        var p = Arr(it["pos"]) ?? new double[3];
+        var e = (JsonObject)it.DeepClone();
+        e["pos"] = J3(new[] { p[0] * ratio[0], p[1] * ratio[1], p[2] * ratio[2] });
+        e["scale"] = J3(sc);
+        return e;
+    }
+
+    static JsonObject CleanItem(JsonObject it)
+    {
+        string shape = it["shape"]?.ToString() == "sphere" ? "sphere" : "cube";
+        var sc = (Arr(it["scale"]) ?? new[] { 0.1, 0.1, 0.1 }).Select(v => Math.Max(Math.Abs(v), 1e-3)).ToArray();
+        if (shape == "sphere") { var m = sc.Max(); sc = new[] { m, m, m }; }
+        var q = Arr(it["wxyz"]) is { Length: 4 } qa ? qa : new[] { 1.0, 0, 0, 0 };
+        double n = Math.Sqrt(q.Sum(v => v * v)); if (n < 1e-12) { q = new[] { 1.0, 0, 0, 0 }; n = 1; }
+        var o = new JsonObject { ["shape"] = shape, ["pos"] = J3(Arr(it["pos"]) is { Length: >= 3 } p ? p : new double[3]),
+            ["wxyz"] = new JsonArray(q[0] / n, q[1] / n, q[2] / n, q[3] / n), ["scale"] = J3(sc) };
+        if (Arr(it["ref"]) is { Length: 3 } r && r.All(v => Math.Abs(v) > 1e-9)) o["ref"] = J3(r.Select(Math.Abs).ToArray());
+        return o;
+    }
+
+    /// <summary>The Collider record as the panel shows it: object boxes at their current (scaled) size, and whether the
+    /// object has a parent ("ignore parent collider" is offered then).</summary>
+    public JsonNode ColliderView(JsonObject obj)
+    {
+        if (obj?["collider"] is not JsonObject rec) return null;
+        var v = (JsonObject)rec.DeepClone();
+        if (rec["items"] is JsonArray items)
+            v["items"] = new JsonArray(items.OfType<JsonObject>().Select(i => (JsonNode)EffectiveItem(obj, i)).ToArray());
+        v["has_parent"] = obj["parent_id"] != null && obj["parent_id"].ToString() != "";
+        return v;
     }
 
     JsonObject ColliderRec(string owner) => owner == "sim_bot" ? BotCollider : FindObject(owner)?["collider"] as JsonObject;
@@ -229,14 +306,32 @@ public sealed partial class Sim
             if (b["enabled"] != null) rec["enabled"] = Truthy(b["enabled"]);
             if (b["stop"] != null) rec["stop"] = Truthy(b["stop"]);
             if (Num(b["margin"]) is double m) rec["margin"] = Math.Max(0, m);
-            if (rec["items"] is JsonArray items && (Num(b["index"]) is double di ? (int)di : 0) is int k && k >= 0 && k < items.Count && items[k] is JsonObject it)
+            if (b["ignore_parent"] != null && o != null) rec["ignore_parent"] = Truthy(b["ignore_parent"]);
+            if (rec["items"] is JsonArray items && o != null)
             {
-                if (b["shape"]?.ToString() is "cube" or "sphere") it["shape"] = b["shape"].ToString();
-                foreach (var key in new[] { "pos", "wxyz", "scale" }) if (b[key] is JsonArray a) it[key] = a.DeepClone();
+                int k = Num(b["index"]) is double di ? (int)di : (act == "update" && b["shape"] != null ? 0 : -1);
+                if (act == "add_item") { items.Add(DefaultColliderItem(o)); ColliderFocus = owner; }
+                else if (k >= 0 && k < items.Count && items[k] is JsonObject it0)
+                {
+                    if (act == "remove_item") items.RemoveAt(k);
+                    else
+                    {
+                        // the panel shows (and edits) the box as it is now: re-base it on the object's current scale first
+                        var it = EffectiveItem(o, it0);
+                        it["ref"] = J3(ObjScale(o));
+                        if (b["shape"]?.ToString() is "cube" or "sphere" && b["shape"].ToString() != it["shape"]?.ToString())
+                        {
+                            if (b["shape"].ToString() == "sphere") { var d = (Arr(it["scale"]) ?? new[] { 0.1 }).Max(Math.Abs); it["scale"] = new JsonArray(d, d, d); }
+                            it["shape"] = b["shape"].ToString();
+                        }
+                        foreach (var key in new[] { "pos", "wxyz", "scale" }) if (b[key] is JsonArray a) it[key] = a.DeepClone();
+                        items[k] = CleanItem(it);
+                    }
+                }
             }
         }
         Version++;
-        return new JsonObject { ["ok"] = true, ["collider"] = rec?.DeepClone() ?? new JsonObject() };
+        return new JsonObject { ["ok"] = true, ["collider"] = (o != null ? ColliderView(o) : rec?.DeepClone()) ?? new JsonObject() };
     }
 
     // ---- shapes (colliders.py): object items are cubes / spheres, the Aubo Arm one convex hull per link
@@ -323,8 +418,9 @@ public sealed partial class Sim
             o.Add(Box(head.P, head.Q, new Vec3(0.035 + margin, 0.025 + margin, 0.025 + margin)));
             return o;
         }
-        foreach (var it in (rec["items"] as JsonArray ?? new JsonArray()).OfType<JsonObject>())
+        foreach (var it0 in (rec["items"] as JsonArray ?? new JsonArray()).OfType<JsonObject>())
         {
+            var it = EffectiveItem(obj, it0);
             var p = w.Apply(V(it["pos"])); var q = (w.Q * Q(it["wxyz"])).Normalized();
             var half = V(it["scale"], new Vec3(0.1, 0.1, 0.1)) / 2.0;
             if (it["shape"]?.ToString() == "sphere") { var r = Math.Max(half.X, Math.Max(half.Y, half.Z)); o.Add(new CShape { T = "sphere", C = p, Q = q, Half = new Vec3(r, r, r), Br = r }); }
@@ -380,16 +476,23 @@ public sealed partial class Sim
         return true;
     }
 
-    /// <summary>Owners whose colliders the other one should not be tested against (parent / child: they ride together).</summary>
-    bool Related(string a, string b)
+    /// <summary>With "ignore parent collider" ticked, the nearest owner above this one that has a collider (an object on the
+    /// arm's cursor or base: the Aubo Arm's); else null (colliders._ignored_parent). Otherwise parent and child collide
+    /// like any pair, since the arm can hit its own end effector.</summary>
+    string IgnoredParent(string owner)
     {
-        string P(string id) => id == "sim_bot" ? null : FindObject(id)?["parent_id"]?.ToString()?.Split('#')[0];
-        static bool OnArm(string p) => p is "sim" or "sim_cursor" or "sim_bot";
-        var pa = P(a); var pb = P(b);
-        if (pa == b || pb == a) return true;
-        if (a == "sim_bot" && OnArm(pb)) return true;
-        if (b == "sim_bot" && OnArm(pa)) return true;
-        return false;
+        var obj = owner == "sim_bot" ? null : FindObject(owner);
+        if (obj?["collider"] is not JsonObject rec || !Truthy(rec["ignore_parent"])) return null;
+        var seen = new HashSet<string>();
+        while (obj != null)
+        {
+            var pid = obj["parent_id"]?.ToString()?.Split('#')[0];
+            if (string.IsNullOrEmpty(pid) || !seen.Add(pid)) return null;
+            if (pid is "sim" or "sim_cursor" or "sim_bot" or "real" or "real_bot") return BotCollider != null ? "sim_bot" : null;
+            obj = FindObject(pid);
+            if (obj?["collider"] is JsonObject) return pid;
+        }
+        return null;
     }
 
     /// <summary>While Simulate runs or is paused: owners whose colliders touch another owner's are tinted red, and a new contact
@@ -407,10 +510,11 @@ public sealed partial class Sim
         if (owners.Count < 2) { if (CollisionHits.Count > 0) { CollisionHits.Clear(); _contacts.Clear(); Version++; } return; }
         var shapes = owners.ToDictionary(o => o, OwnerShapes);
         var contacts = new HashSet<(string, string)>();
+        var skip = owners.ToDictionary(o => o, IgnoredParent);
         for (int i = 0; i < owners.Count; i++)
             for (int j = i + 1; j < owners.Count; j++)
             {
-                if (Related(owners[i], owners[j])) continue;
+                if (skip[owners[i]] == owners[j] || skip[owners[j]] == owners[i]) continue;
                 if (shapes[owners[i]].Any(x => shapes[owners[j]].Any(y => Touch(x, y)))) contacts.Add((owners[i], owners[j]));
             }
         var fresh = contacts.Except(_contacts).ToList();

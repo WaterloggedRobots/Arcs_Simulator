@@ -211,7 +211,7 @@ public sealed partial class Sim
                 ["scale"] = o["scale"]?.DeepClone(), ["parent_id"] = o["parent_id"]?.DeepClone(), ["space"] = o["space"]?.DeepClone() ?? "world",
                 ["local_pos"] = o["local_pos"]?.DeepClone(), ["local_wxyz"] = o["local_wxyz"]?.DeepClone(),
                 ["camera"] = o["camera"]?.DeepClone(), ["offset"] = new JsonObject { ["added"] = false },
-                ["collider"] = o["collider"]?.DeepClone() ?? new JsonObject { ["added"] = false }, ["parent_offset"] = false,
+                ["collider"] = ColliderView(o) ?? new JsonObject { ["added"] = false }, ["parent_offset"] = false,
                 ["comp_order"] = o["comp_order"]?.DeepClone() ?? new JsonArray(),
                 ["gimbal"] = o["kind"]?.ToString() == "gimbal" ? Gimbals.Status(o["id"].ToString()) : null,
                 ["anim"] = o["anim"]?.DeepClone() ?? new JsonObject { ["added"] = false },

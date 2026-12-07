@@ -339,7 +339,7 @@ public static class Routes
             {
                 var f = (await r.ReadFormAsync()).Files.GetFile("file");
                 if (f == null) return Json(new JsonObject { ["ok"] = false, ["error"] = "no file" }, 400);
-                if (!f.FileName.ToLowerInvariant().EndsWith(".stl")) return Json(new JsonObject { ["ok"] = false, ["error"] = "need .stl (.fbx is not in the C# edition yet)" }, 400);
+                if (!MeshFile.Extensions.Contains(System.IO.Path.GetExtension(f.FileName).ToLowerInvariant())) return Json(new JsonObject { ["ok"] = false, ["error"] = "need " + string.Join(", ", MeshFile.Extensions) }, 400);
                 path = UniquePath(dir, f.FileName); name = System.IO.Path.GetFileNameWithoutExtension(f.FileName);
                 using var fs = File.Create(path); await f.CopyToAsync(fs);
             }
