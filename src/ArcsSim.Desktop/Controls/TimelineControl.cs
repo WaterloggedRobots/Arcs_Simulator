@@ -17,12 +17,18 @@ namespace ArcsSim.Desktop.Controls;
 public sealed class TimelineControl : Control
 {
     static double N(System.Text.Json.Nodes.JsonNode n) => ArcsSim.Runtime.Sim.Num(n) ?? 0;
-    public const double RulerH = 28, TrackH = 28, NamesW = 196;
+    public const double RulerH = 28, TrackH = 28;
+    /// <summary>Width of the track-name column: drag its right edge (kept in settings.json, tl_names_w).</summary>
+    public double NamesW = 196;
+    public event Action<double, bool> NamesWChanged;   // width, released
+    bool _resizingNames;
+    bool NearNamesEdge(Point p) => Math.Abs(p.X - NamesW) <= 4;
     public double Pps = 100;               // pixels per second
     public double ScrollX;                 // seconds at the left edge of the lanes
     public bool Snap = true;
     public double Grid = 0.01;
     public double SnapPlayhead() => Snap && Grid > 0 ? Math.Round(Playhead / Grid) * Grid : Playhead;
+    public double SnapTime(double t) => Snap && Grid > 0 ? Math.Round(t / Grid) * Grid : t;
 
     public JsonArray Keyframes = new(), Samples = new(), Spans = new();
     public HashSet<int> SelectedKeys = new();
@@ -66,7 +72,10 @@ public sealed class TimelineControl : Control
     double LanesW => Math.Max(10, Bounds.Width - NamesW);
     public double TimeToX(double t) => T0X + (t - ScrollX) * Pps;
     public double XToTime(double x) => (x - T0X) / Pps + ScrollX;
-    double RowY(int row) => RulerH + row * TrackH;
+    double RowY(int row) => RulerH + row * TrackH - ScrollY;
+    /// <summary>Rows scrolled up under the ruler (the ruler stays on top); the wheel over the names scrolls them.</summary>
+    public double ScrollY;
+    double MaxScrollY => Math.Max(0, RulerH + (1 + Rows.Count) * TrackH + (DevMode ? 30 : 4) - Bounds.Height);
     double ArmCy => RowY(0) + TrackH / 2;
     Rect RealPlus => new(NamesW - 56, RowY(0) + 6, 16, 16);
     Rect SimPlus => new(NamesW - 34, RowY(0) + 6, 16, 16);
@@ -76,6 +85,18 @@ public sealed class TimelineControl : Control
     /// <summary>Another Aubo Arm's row (arms.py): read-only keys and hops; a click makes that arm active.</summary>
     bool IsArmRow(int r) => r >= 0 && r < Rows.Count && Rows[r]["kind"]?.ToString() == "arm";
     public event Action<string> ArmRowClicked;            // arm id
+    /// <summary>A camera's (or dev-mode track's) record row: keys {t, rec}; ▶ / ❚❚ add a start / stop key at the playhead.</summary>
+    bool IsRecRow(int r) => r >= 0 && r < Rows.Count && Rows[r]["kind"]?.ToString() == "rec";
+    bool IsDevRow(int r) => IsRecRow(r) && Rows[r]["dev"] is JsonNode dn && dn.GetValueKind() == System.Text.Json.JsonValueKind.True;
+    /// <summary>The Look At row: bars from the last bake, read-only.</summary>
+    bool IsLookRow(int r) => r >= 0 && r < Rows.Count && Rows[r]["kind"]?.ToString() == "look";
+    public event Action<string, bool> RecKeyClicked;      // track id, start (true) / stop
+    public event Action<string> DevTrackDelete;           // track id
+    public event Action DevTrackAdd;
+    /// <summary>Dev mode: a "+" under the track names adds a free track.</summary>
+    public bool DevMode;
+    Rect DevAddRect => new(10, RowY(1 + Rows.Count) + 6, 16, 16);
+    Rect DevDel(int r) => new(NamesW - 78, RowY(r + 1) + 6, 16, 16);
     /// <summary>The top row's name: "Arm", or the active arm's name when there are several.</summary>
     public string ArmLabel = "Arm";
 
@@ -90,7 +111,7 @@ public sealed class TimelineControl : Control
     string _dragRow;                                   // the animated object whose keys _drag moves (null: the Arm)
     (string oid, int seg, int k, double t0)? _rdrag;  // an Animate sample frame being dragged
 
-    int RowAt(Point p) { if (p.Y < RowY(1)) return -1; int r = (int)((p.Y - RowY(1)) / TrackH); return r < Rows.Count ? r : -2; }
+    int RowAt(Point p) { if (p.Y < RulerH || p.Y < RowY(1)) return -1; int r = (int)((p.Y - RowY(1)) / TrackH); return r < Rows.Count ? r : -2; }
 
     int? RowKeyAt(int r, Point p)
     {
@@ -124,6 +145,7 @@ public sealed class TimelineControl : Control
     public override void Render(DrawingContext ctx)
     {
         var w = Bounds.Width; var h = Bounds.Height;
+        ScrollY = Math.Clamp(ScrollY, 0, MaxScrollY);
         ctx.FillRectangle(new SolidColorBrush(C("#16171b")), new Rect(0, 0, w, h));
         // lanes
         ctx.FillRectangle(new SolidColorBrush(C("#22232a")), new Rect(LanesX, RowY(0), LanesW, TrackH));
@@ -205,8 +227,40 @@ public sealed class TimelineControl : Control
             // Animate rows
             for (int r = 0; r < Rows.Count; r++)
             {
+                double ly = RowY(r + 1) + TrackH / 2;
+                if (IsLookRow(r))
+                {
+                    // Look At bars: one per run of spans aimed at the same target; a lone waypoint gets a thin bar
+                    foreach (var bar in (Rows[r]["bars"] as JsonArray ?? new()).OfType<JsonObject>())
+                    {
+                        bool single = bar["single"] is JsonNode sg && sg.GetValueKind() == System.Text.Json.JsonValueKind.True;
+                        double x0 = TimeToX(N(bar["t0"])), x1 = TimeToX(N(bar["t1"]));
+                        double bw = single ? 4 : Math.Max(18, Math.Abs(x1 - x0)), bx = single ? x0 - bw / 2 : Math.Min(x0, x1);
+                        var br = new Rect(bx, ly - 11, bw, 22);
+                        ctx.DrawRectangle(new SolidColorBrush(C("#7aa2ff"), 0.55), null, br, single ? 2 : 6, single ? 2 : 6);
+                        if (!single)
+                        {
+                            var lt = new FormattedText(LookLabel(bar), CultureInfo.InvariantCulture, FlowDirection.LeftToRight, Tf, 10, new SolidColorBrush(C("#f2f2f2")));
+                            using (ctx.PushClip(br)) ctx.DrawText(lt, new Point(bx + 6, ly - lt.Height / 2));
+                        }
+                    }
+                    continue;
+                }
+                if (IsRecRow(r))
+                {
+                    // shaded where the camera records: from a start key to the next stop key (or the end)
+                    var ks = ((Rows[r]["anim"] as JsonObject)?["keys"] as JsonArray ?? new()).OfType<JsonObject>().OrderBy(k => N(k["t"])).ToList();
+                    double? on = null;
+                    foreach (var k in ks)
+                    {
+                        bool rec = k["status"]?.ToString() == "ok";
+                        if (rec && on == null) on = N(k["t"]);
+                        else if (!rec && on is double a) { ctx.FillRectangle(new SolidColorBrush(C("#6ee08a"), 0.18), new Rect(TimeToX(a), ly - 8, Math.Max(0, TimeToX(N(k["t"])) - TimeToX(a)), 16)); on = null; }
+                    }
+                    if (on is double a2) ctx.FillRectangle(new SolidColorBrush(C("#6ee08a"), 0.18), new Rect(TimeToX(a2), ly - 8, Math.Max(0, w - TimeToX(a2)), 16));
+                }
                 var an = Rows[r]["anim"] as JsonObject; if (an == null) continue;
-                string oid = Rows[r]["oid"]?.ToString(); double ry = RowY(r + 1) + TrackH / 2;
+                string oid = Rows[r]["oid"]?.ToString(); double ry = ly;
                 foreach (var hp in (an["hops"] as JsonArray ?? new()).OfType<JsonObject>())
                 {
                     double a = N(hp["t0"]), b = N(hp["t1"]); if (b <= a + 1e-6) continue;
@@ -244,6 +298,7 @@ public sealed class TimelineControl : Control
             ctx.DrawGeometry(new SolidColorBrush(C("#e8e8ea")), null, head);
         }
         // names column
+        DrawRulerOnTop(ctx, w, h);
         ctx.FillRectangle(new SolidColorBrush(C("#1a1b20")), new Rect(0, 0, NamesW, RulerH));
         ctx.FillRectangle(new SolidColorBrush(C("#22232a")), new Rect(0, RowY(0), NamesW, TrackH));
         ctx.FillRectangle(new SolidColorBrush(C("#16171b")), new Rect(0, RowY(1 + Rows.Count), NamesW, Math.Max(0, h - RowY(1 + Rows.Count))));
@@ -256,6 +311,19 @@ public sealed class TimelineControl : Control
             ctx.FillRectangle(new SolidColorBrush(C(r % 2 == 0 ? "#1d1e23" : "#202127")), new Rect(0, y, NamesW, TrackH));
             ctx.DrawLine(new Pen(Brushes.Black, 1), new Point(0, y + TrackH + 0.5), new Point(NamesW, y + TrackH + 0.5));
             bool gim = IsGimbalRow(r), arm = IsArmRow(r);
+            if (IsLookRow(r) || IsRecRow(r))
+            {
+                bool dev = IsDevRow(r), look = IsLookRow(r);
+                var tn = new FormattedText((look ? "◎ " : dev ? "▭ " : "● ") + (Rows[r]["name"]?.ToString() ?? ""), CultureInfo.InvariantCulture, FlowDirection.LeftToRight, Tf, 11, new SolidColorBrush(C(look ? "#9db8ff" : "#c8c8cf")));
+                using (ctx.PushClip(new Rect(0, y, NamesW - (look ? 8 : dev ? 84 : 62), TrackH))) ctx.DrawText(tn, new Point(10, y + TrackH / 2 - tn.Height / 2));
+                if (!look)
+                {
+                    GlyphButton(ctx, RowPlus(r, "real"), C(!Locked ? "#2f9e57" : "#2f4a38"), "▶");
+                    GlyphButton(ctx, RowPlus(r, "sim"), C(!Locked ? "#c24444" : "#4a2f2f"), "❚❚");
+                    if (dev) GlyphButton(ctx, DevDel(r), C("#3a3b42"), "✕");
+                }
+                continue;
+            }
             if (arm)
             {
                 var an2 = new FormattedText(Rows[r]["name"]?.ToString() ?? "", CultureInfo.InvariantCulture, FlowDirection.LeftToRight, Tf, 11.5, new SolidColorBrush(C("#8f93a0")));
@@ -270,6 +338,60 @@ public sealed class TimelineControl : Control
         }
         PlusButton(ctx, RealPlus, C(RealOk && !Locked ? "#e39a3c" : "#5a4a36"));
         PlusButton(ctx, SimPlus, C(!Locked ? "#3d6ebd" : "#33405a"));
+        if (DevMode) PlusButton(ctx, DevAddRect, C(!Locked ? "#5a5b66" : "#3a3b42"));
+        ctx.FillRectangle(new SolidColorBrush(C("#1a1b20")), new Rect(0, 0, NamesW, RulerH));
+        ctx.DrawLine(new Pen(Brushes.Black, 1), new Point(NamesW - 0.5, 0), new Point(NamesW - 0.5, RulerH));
+    }
+
+    /// <summary>The ruler again over rows scrolled up under it: ticks, labels and the playhead's head.</summary>
+    void DrawRulerOnTop(DrawingContext ctx, double w, double h)
+    {
+        if (ScrollY <= 0) return;
+        ctx.FillRectangle(new SolidColorBrush(C("#1a1b20")), new Rect(LanesX, 0, LanesW, RulerH));
+        using (ctx.PushClip(new Rect(LanesX, 0, LanesW, RulerH)))
+        {
+            double step = TickStep(), lastT = XToTime(w), firstT = Math.Max(0, Math.Floor(ScrollX / step) * step);
+            for (double t = firstT; t <= lastT + step * 0.5; t = Math.Round((t + step) / step) * step)
+            {
+                double x = Math.Round(TimeToX(t)) + 0.5;
+                bool major = Math.Abs(t - Math.Round(t)) < 1e-6, tenth = Math.Abs(t / 0.1 - Math.Round(t / 0.1)) < 1e-6;
+                ctx.DrawLine(new Pen(new SolidColorBrush(C(major ? "#6a6c78" : tenth ? "#3a3b44" : "#2a2b32")), 1), new Point(x, major ? 14 : tenth ? 18 : 22), new Point(x, RulerH));
+            }
+            double ls = LabelStep();
+            for (double t = Math.Max(0, Math.Floor(ScrollX / ls) * ls); t <= lastT + 1e-9; t = Math.Round((t + ls) / ls) * ls)
+            {
+                var ft = new FormattedText(Fmt(t, ls) + "s", CultureInfo.InvariantCulture, FlowDirection.LeftToRight, Tf, 10, new SolidColorBrush(C("#d0d0d6")));
+                ctx.DrawText(ft, new Point(TimeToX(t) - ft.Width / 2, 3));
+            }
+            double px = Math.Round(TimeToX(Playhead)) + 0.5;
+            ctx.DrawLine(new Pen(new SolidColorBrush(C("#e8e8ea")), 1.5), new Point(px, 0), new Point(px, RulerH));
+            var head = new StreamGeometry();
+            using (var g = head.Open()) { g.BeginFigure(new Point(px - 6, 0), true); g.LineTo(new Point(px + 6, 0)); g.LineTo(new Point(px + 6, 8)); g.LineTo(new Point(px, 14)); g.LineTo(new Point(px - 6, 8)); g.EndFigure(true); }
+            ctx.DrawGeometry(new SolidColorBrush(C("#e8e8ea")), null, head);
+        }
+        ctx.DrawLine(new Pen(Brushes.Black, 1), new Point(0, RulerH - 0.5), new Point(w, RulerH - 0.5));
+    }
+
+    static void GlyphButton(DrawingContext ctx, Rect r, Color c, string glyph)
+    {
+        ctx.FillRectangle(new SolidColorBrush(c), r, 3);
+        var g = new FormattedText(glyph, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, Tf, 8.5, Brushes.White);
+        ctx.DrawText(g, new Point(r.Center.X - g.Width / 2, r.Center.Y - g.Height / 2));
+    }
+
+    static string LookLabel(JsonObject bar)
+    {
+        var tool = bar["tool"]?.ToString();
+        bool off = (bar["offset"] as JsonArray ?? new()).Concat(bar["pos_offset"] as JsonArray ?? new()).Any(v => Math.Abs(N(v)) > 1e-9);
+        return (bar["name"]?.ToString() ?? "") + (!string.IsNullOrEmpty(tool) ? " · " + tool : off ? " · offset" : "");
+    }
+
+    static string LookHint(JsonObject bar)
+    {
+        var ci = CultureInfo.InvariantCulture;
+        string V(JsonNode n) => string.Join(", ", (n as JsonArray ?? new()).Select(v => N(v).ToString("0.###", ci)));
+        return $"Look At {bar["name"]}\n{N(bar["t0"]).ToString("0.00", ci)} – {N(bar["t1"]).ToString("0.00", ci)} s"
+            + (string.IsNullOrEmpty(bar["tool"]?.ToString()) ? "" : $"\ntool  {bar["tool"]}") + $"\npos offset  {V(bar["pos_offset"])}\nrot offset  {V(bar["offset"])}";
     }
 
     static void PlusButton(DrawingContext ctx, Rect r, Color c)
@@ -372,7 +494,24 @@ public sealed class TimelineControl : Control
     void UpdateHint(Point p)
     {
         JsonObject hop = null;
-        if (RowAt(p) is int hr && hr >= 0 && !IsArmRow(hr))
+        if (RowAt(p) is int lkr && IsLookRow(lkr))
+        {
+            JsonObject bar = null;
+            foreach (var b in (Rows[lkr]["bars"] as JsonArray ?? new()).OfType<JsonObject>())
+            {
+                double x0 = TimeToX(N(b["t0"])), x1 = TimeToX(N(b["t1"]));
+                bool single = b["single"] is JsonNode sg && sg.GetValueKind() == System.Text.Json.JsonValueKind.True;
+                double lo = single ? x0 - 5 : Math.Min(x0, x1), hi = single ? x0 + 5 : Math.Max(Math.Max(x0, x1), lo + 18);
+                if (p.X >= lo && p.X <= hi) bar = b;
+            }
+            if (ReferenceEquals(bar, _hintHop)) return;
+            _hintHop = bar; ToolTip.SetIsOpen(this, false);
+            if (bar == null) { ToolTip.SetTip(this, null); return; }
+            ToolTip.SetTip(this, new TextBlock { Text = LookHint(bar), FontFamily = new FontFamily("Consolas, Menlo, monospace"), FontSize = 11.5 });
+            ToolTip.SetPlacement(this, PlacementMode.Pointer); ToolTip.SetIsOpen(this, true);
+            return;
+        }
+        if (RowAt(p) is int hr && hr >= 0 && !IsArmRow(hr) && !IsRecRow(hr))
         {
             if (_drag == null && !_scrubbing && RowKeyAt(hr, p) == null && RowHopAt(hr, p) is JsonObject rh) hop = rh;
             if (ReferenceEquals(hop, _hintHop)) return;
@@ -405,20 +544,30 @@ public sealed class TimelineControl : Control
     {
         Focus();
         var pt = e.GetCurrentPoint(this); var p = pt.Position;
+        if (NearNamesEdge(p) && pt.Properties.IsLeftButtonPressed) { _resizingNames = true; e.Pointer.Capture(this); return; }
         if (RowAt(p) is int ar && IsArmRow(ar)) { ArmRowClicked?.Invoke(Rows[ar]["arm"]?.ToString()); return; }
         if (p.X < NamesW)
         {
             if (RealPlus.Inflate(3).Contains(p) && RealOk && !Locked) AddWaypoint?.Invoke("real");
             else if (SimPlus.Inflate(3).Contains(p) && !Locked) AddWaypoint?.Invoke("sim");
+            else if (DevMode && !Locked && DevAddRect.Inflate(3).Contains(p)) DevTrackAdd?.Invoke();
             else if (!Locked)
                 for (int r = 0; r < Rows.Count; r++)
                 {
-                    if (IsArmRow(r)) continue;
+                    if (IsArmRow(r) || IsLookRow(r)) continue;
+                    if (IsRecRow(r))
+                    {
+                        if (RowPlus(r, "real").Inflate(3).Contains(p)) RecKeyClicked?.Invoke(Rows[r]["oid"]?.ToString(), true);
+                        else if (RowPlus(r, "sim").Inflate(3).Contains(p)) RecKeyClicked?.Invoke(Rows[r]["oid"]?.ToString(), false);
+                        else if (IsDevRow(r) && DevDel(r).Inflate(3).Contains(p)) DevTrackDelete?.Invoke(Rows[r]["oid"]?.ToString());
+                        continue;
+                    }
                     if (IsGimbalRow(r) && RowPlus(r, "real").Inflate(3).Contains(p)) RowPlusClicked?.Invoke(Rows[r]["oid"]?.ToString(), "real");
                     else if (RowPlus(r, "sim").Inflate(3).Contains(p)) RowPlusClicked?.Invoke(Rows[r]["oid"]?.ToString(), "sim");
                 }
             return;
         }
+        if (RowAt(p) is int lr && IsLookRow(lr)) return;
         if (RowAt(p) is int row && row >= 0)
         {
             string oid = Rows[row]["oid"]?.ToString();
@@ -426,7 +575,7 @@ public sealed class TimelineControl : Control
             if (pt.Properties.IsRightButtonPressed)
             {
                 if (rk is int rki && !(SelRowOid == oid && SelRowKeys.Contains(rki))) { SelRowOid = oid; SelRowKeys = new() { rki }; RowKeySelected?.Invoke(oid, rki, "replace"); }
-                ShowRowMenu(oid, XToTime(p.X), rk != null || (SelRowOid == oid && SelRowKeys.Count > 0), IsGimbalRow(row));
+                ShowRowMenu(oid, XToTime(p.X), rk != null || (SelRowOid == oid && SelRowKeys.Count > 0), IsGimbalRow(row), IsRecRow(row));
                 return;
             }
             if (rk is int ki2)
@@ -510,6 +659,8 @@ public sealed class TimelineControl : Control
     protected override void OnPointerMoved(PointerEventArgs e)
     {
         var p = e.GetPosition(this);
+        if (_resizingNames) { NamesW = Math.Clamp(p.X, 120, Math.Max(130, Math.Min(480, Bounds.Width - 120))); NamesWChanged?.Invoke(NamesW, false); InvalidateVisual(); return; }
+        Cursor = NearNamesEdge(p) ? new Cursor(StandardCursorType.SizeWestEast) : Cursor.Default;
         UpdateHint(p);
         if (_scrubbing) { PlayheadSet?.Invoke(Math.Max(0, SnapT(XToTime(p.X)))); return; }
         if (_rdrag is (string, int, int, double t0r))
@@ -541,6 +692,7 @@ public sealed class TimelineControl : Control
 
     protected override void OnPointerReleased(PointerReleasedEventArgs e)
     {
+        if (_resizingNames) { _resizingNames = false; e.Pointer.Capture(null); NamesWChanged?.Invoke(NamesW, true); return; }
         if (_drag != null && _dragMoved && Math.Abs(_dragDt) > 1e-9)
         {
             var mv = _drag.Select(d => (d.idx, Math.Round(Math.Max(0, d.t0 + _dragDt) * 100) / 100)).ToList();
@@ -563,6 +715,8 @@ public sealed class TimelineControl : Control
             AltWheel?.Invoke();
         if (e.KeyModifiers.HasFlag(KeyModifiers.Alt))
             ZoomAt(p.X < NamesW ? TimeToX(Playhead) : p.X, d > 0 ? 1.25 : 0.8);
+        else if (p.X < NamesW || e.KeyModifiers.HasFlag(KeyModifiers.Shift))
+            ScrollY = Math.Clamp(ScrollY - d * TrackH, 0, MaxScrollY);   // over the names (or Shift): the rows up / down
         else
             ScrollX = Math.Clamp(ScrollX - d * 80 / Pps, 0, Math.Max(0, ContentEnd - VisibleSeconds * 0.5));
         e.Handled = true;
@@ -600,13 +754,19 @@ public sealed class TimelineControl : Control
         else if (x < LanesX) ScrollX = Math.Max(0, Playhead - LanesW * 0.1 / Pps);
     }
 
-    void ShowRowMenu(string oid, double t, bool hasSel, bool gimbal = false)
+    void ShowRowMenu(string oid, double t, bool hasSel, bool gimbal = false, bool rec = false)
     {
         var menu = new ContextMenu();
         MenuItem Item(string text, string act, bool on) { var m = new MenuItem { Header = text, IsEnabled = on && !Locked }; m.Click += (_, _) => RowAction?.Invoke(oid, act, t); return m; }
         if (gimbal)
         {
             menu.Items.Add(Item("Edit…", "edit", SelRowOid == oid && SelRowKeys.Count == 1));
+            menu.Items.Add(new Separator());
+        }
+        else if (rec)
+        {
+            menu.Items.Add(Item("Start recording here", "rec_on", true));
+            menu.Items.Add(Item("Stop recording here", "rec_off", true));
             menu.Items.Add(new Separator());
         }
         else menu.Items.Add(Item("Insert key at playhead", "insert", true));
@@ -625,7 +785,7 @@ public sealed class TimelineControl : Control
     }
 
     /// <summary>Height the lanes need: ruler, Arm and one row per animated object.</summary>
-    public double ContentHeight => RowY(1 + Rows.Count) + 4;
+    public double ContentHeight => RowY(1 + Rows.Count) + (DevMode ? 30 : 4);
 
     static readonly (string mode, string label)[] Transitions =
     {

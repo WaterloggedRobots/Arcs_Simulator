@@ -225,6 +225,7 @@ public sealed partial class MainWindow : Window
         };
         _view.Picked += async (target, mode) =>
         {
+            if (_toolPick != null && target is string pt0 && pt0.StartsWith("obj:") && await TakeToolPick(pt0[4..])) return;
             var m = new JsonObject { ["type"] = "pick", ["target"] = target, ["mode"] = mode };
             await Locked(s => s.ViewerInput(m));
             _sceneDirty = true; await PollStatus();
@@ -317,7 +318,13 @@ public sealed partial class MainWindow : Window
             Child = new DockPanel { Children = { DockRight(_snapBtn), DockRight(mirrorBtn, new Thickness(0, 0, 6, 0)), DockRight(_tlReadout, new Thickness(0, 0, 12, 0)), T("Timeline", 13) } },
         };
         // horizontal scroll bar under the lanes (seconds; the names column stays put)
-        _tlScroll = new ScrollBar { Orientation = Orientation.Horizontal, Margin = new Thickness(TimelineControl.NamesW, 0, 0, 0), AllowAutoHide = false, Minimum = 0 };
+        _tl.NamesW = Math.Clamp(Settings.Num(Settings.Load(), "tl_names_w", 196), 120, 480);
+        _tlScroll = new ScrollBar { Orientation = Orientation.Horizontal, Margin = new Thickness(_tl.NamesW, 0, 0, 0), AllowAutoHide = false, Minimum = 0 };
+        _tl.NamesWChanged += (wd, done) =>
+        {
+            _tlScroll.Margin = new Thickness(wd, 0, 0, 0); SyncTlScroll(); UpdateReadout();
+            if (done) Settings.Save(new JsonObject { ["tl_names_w"] = Math.Round(wd) });
+        };
         _tlScroll.ValueChanged += (_, e) =>
         {
             if (_tlScrollSync) return;

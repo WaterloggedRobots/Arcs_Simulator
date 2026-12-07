@@ -29,8 +29,8 @@ public sealed class SpeedGraph : Control
 
     public JsonObject Export() => new()
     {
-        ["sim"] = new JsonArray(_pts.Select(p => (JsonNode)new JsonArray(p.t, p.sim)).ToArray()),
-        ["real"] = new JsonArray(_pts.Select(p => (JsonNode)new JsonArray(p.t, p.real)).ToArray()),
+        ["sim"] = new JsonArray(_pts.Where(p => double.IsFinite(p.sim)).Select(p => (JsonNode)new JsonObject { ["t"] = p.t, ["v"] = p.sim }).ToArray()),
+        ["real"] = new JsonArray(_pts.Where(p => double.IsFinite(p.real)).Select(p => (JsonNode)new JsonObject { ["t"] = p.t, ["v"] = p.real }).ToArray()),
     };
 
     public override void Render(DrawingContext ctx)

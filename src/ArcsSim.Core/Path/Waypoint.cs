@@ -107,6 +107,7 @@ public sealed class Hop
     public double T0, T1, Dt, LinM, Speed, Limit, Acc, AccLimit;
     public bool Over, OverVel, OverAcc;
     public int Joint, AccJoint; public double Dps, MaxDps, LinAcc;
+    public double[] Speeds, Accs;   // every joint (rad/s, rad/s²), for the overspeed report
     public JsonObject ToJson(string status) => new()
     {
         ["t0"] = T0, ["t1"] = T1, ["status"] = status, ["speed"] = Speed, ["lin_m"] = LinM,

@@ -112,6 +112,20 @@ public sealed partial class MainWindow
         return objs;
     }
 
+    /// <summary>Look At's ○ tool pick in progress: the next object clicked (3D view or list) becomes the tool.</summary>
+    Func<string, Task<bool>> _toolPick;
+
+    /// <summary>A click while ○ is waiting for a tool: true when it was taken as the tool pick.</summary>
+    async Task<bool> TakeToolPick(string id)
+    {
+        if (_toolPick == null || string.IsNullOrEmpty(id)) return false;
+        var f = _toolPick;
+        if (!await f(id)) return true;
+        _toolPick = null; _statusLine.Text = "";
+        _propKey = null; await PollStatus();
+        return true;
+    }
+
     // ------------------------------------------------------------ Look At
     void AddLookAtSection(JsonObject obj, string kind, bool simGimbal)
     {
@@ -172,7 +186,24 @@ public sealed partial class MainWindow
             int i = toolCombo.SelectedIndex - 1;
             _ = Post(new JsonObject { ["tool"] = i >= 0 ? tools[i].id : "" });
         };
-        _propsBody.Children.Add(Labelled("Tool", toolCombo));
+        // ○: pick the tool by clicking it in the 3D view or the object list (index.html #trackToolPick)
+        var pickBtn = Btn("○", _toolPick != null ? "tiny sim" : "tiny"); pickBtn.Width = 28; pickBtn.IsEnabled = tools.Count > 0;
+        ToolTip.SetTip(pickBtn, "Select the tool from the 3D view or the object list");
+        var toolIds = tools.Select(t => t.id).ToHashSet();
+        pickBtn.Click += (_, _) =>
+        {
+            if (_toolPick != null) { _toolPick = null; _statusLine.Text = ""; }
+            else
+            {
+                _toolPick = async tid => { if (!toolIds.Contains(tid)) { _statusLine.Text = "Pick an object on the Sim Arm Cursor"; return false; } await Post(new JsonObject { ["tool"] = tid }); return true; };
+                _statusLine.Text = "Click the tool in the 3D view or the object list (Esc or ○ again to cancel)";
+            }
+            _propKey = null; RenderProps(_status["object"] as JsonObject);
+        };
+        var toolRow = new DockPanel();
+        DockPanel.SetDock(pickBtn, Dock.Right); pickBtn.Margin = new Thickness(6, 0, 0, 0);
+        toolRow.Children.Add(pickBtn); toolRow.Children.Add(toolCombo);
+        _propsBody.Children.Add(Labelled("Tool", toolRow));
         if (Sim.IsPrimary(cur))
         {
             _propsBody.Children.Add(Check("Live: follow it as it moves", B(rec["live"]), on =>

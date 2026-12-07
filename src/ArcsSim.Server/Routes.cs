@@ -472,8 +472,29 @@ public static class Routes
         Post(app, "/api/clear_bake", b => { S.ClearBake(); return Ok(); });
         Both(app, "/api/tracks", (b, post) =>
         {
-            if (post && b["tracks"] is JsonArray tr) S.Tracks = (JsonArray)tr.DeepClone();
+            if (post && b["tracks"] is JsonArray tr)
+            {
+                // gimbal frames are edited only through /api/gimbal: keep the server's copy
+                var gim = S.Tracks.OfType<JsonObject>().Where(t => B(t["gimbal"])).ToDictionary(t => Str(t["id"]), t => t["keys"]?.DeepClone());
+                S.Tracks = (JsonArray)tr.DeepClone();
+                foreach (var t in S.Tracks.OfType<JsonObject>()) if (Str(t["id"]) is string id && gim.TryGetValue(id, out var k)) t["keys"] = k;
+                S.SyncCameraTracks(); Gimbals.SyncTracks(S); S.Version++;
+            }
+            S.SyncCameraTracks();
             return new JsonObject { ["ok"] = true, ["tracks"] = S.Tracks.DeepClone() };
+        });
+        // camera record keys (the camera row's ▶ / ❚❚ and the Record button)
+        Post(app, "/api/cam_rec_key", b => new JsonObject { ["ok"] = S.AddRecKey(Str(b["id"]) ?? "", D(b["t"]) ?? S.Playhead, B(b["rec"])) });
+        // keys of a camera or dev-mode track: move / delete / paste
+        Post(app, "/api/track_keys", b =>
+        {
+            var err = S.EditTrackKeys(Str(b["track"]) ?? "", Str(b["act"]) ?? "", b);
+            return new JsonObject { ["ok"] = err == null, ["error"] = err ?? "" };
+        });
+        Post(app, "/api/dev_track", b =>
+        {
+            if (Str(b["act"]) == "delete") return new JsonObject { ["ok"] = S.DeleteDevTrack(Str(b["id"]) ?? "") };
+            return new JsonObject { ["ok"] = true, ["id"] = S.AddDevTrack(Str(b["name"])) };
         });
         Post(app, "/api/point_rename", b =>
         {
@@ -619,8 +640,13 @@ public static class Routes
                 S.SavedPaths.Add(rec);
                 S.StartPreview(Str(rec["id"]));   // its video hint (path_preview.record); none when the path isn't baked
             }
-            else if (post && act is "delete" or "remove") { if (S.SavedPaths.RemoveAll(p => Str(p["id"]) == Str(b["id"])) > 0) S.DeletePreview(Str(b["id"])); }
-            else if (post && act == "rename") { rec = S.SavedPaths.FirstOrDefault(p => Str(p["id"]) == Str(b["id"])); if (rec != null) rec["name"] = Str(b["name"]); }
+            else if (post && act is "delete" or "remove")
+            {
+                if (!S.CanDeletePath(Str(b["id"]))) return new JsonObject { ["ok"] = false, ["error"] = "a Global path: make it Local first", ["paths"] = Paths() };
+                if (S.SavedPaths.RemoveAll(p => Str(p["id"]) == Str(b["id"])) > 0) S.DeletePreview(Str(b["id"]));
+            }
+            else if (post && act == "rename") { rec = S.SavedPaths.FirstOrDefault(p => Str(p["id"]) == Str(b["id"])); if (rec != null) { rec["name"] = Str(b["name"]); if (Str(rec["store"]) == "global") S.PersistGlobalPaths(); } }
+            else if (post && act == "store") rec = S.SetPathStore(Str(b["id"]), Str(b["store"]));
             else if (post && act == "select") S.SelectedPathId = Str(b["id"]);
             else if (post && act == "unwrap") return new JsonObject { ["ok"] = true, ["n"] = S.UnwrapClip(Str(b["clip_id"])) };
             else if (post && act == "place")
@@ -700,10 +726,13 @@ public static class Routes
         Post(app, "/api/file/export", b => S.Export(Str(b["title"])));
         Both(app, "/api/speed_export", (b, post) =>
         {
-            var doc = new JsonObject { ["sim"] = b["sim"]?.DeepClone(), ["real"] = b["real"]?.DeepClone(), ["bake"] = S.BakeStatus() };
+            // GET (or POST without samples) just rewrites the overspeed report
+            if (!post) return S.OverspeedReport();
+            var doc = S.SpeedExportDoc(b["sim"], b["real"]);
             var p = System.IO.Path.Combine(AppPaths.EnsureDir(AppPaths.ExportsDir), "speed_export.json");
-            File.WriteAllText(p, doc.ToJsonString());
-            return new JsonObject { ["ok"] = true, ["path"] = p, ["doc"] = doc };
+            File.WriteAllText(p, doc.ToJsonString(new System.Text.Json.JsonSerializerOptions { WriteIndented = true }));
+            return new JsonObject { ["ok"] = true, ["path"] = p, ["sim"] = (doc["sim_ee"] as JsonArray)?.Count, ["real"] = (doc["real_ee"] as JsonArray)?.Count,
+                ["gimbals"] = (doc["gimbals"] as JsonArray)?.Count, ["doc"] = doc };
         });
 
         // ---------------- controller: the window handles the pad buttons itself; the page gets none

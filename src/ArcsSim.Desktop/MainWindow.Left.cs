@@ -221,7 +221,7 @@ public sealed partial class MainWindow
         var itemVis = st["item_vis"] as JsonObject ?? new();
         var sig = string.Join("|", selKind, string.Join(",", selObjs), string.Join(",", selWps), string.Join(",", selPoses), connected, Str(st["selected_path_id"]),
             string.Join(",", objs.Select(o => $"{o["id"]}:{o["name"]}:{o["parent_id"]}:{o["kind"]}")), string.Join(",", kfs.Select(k => $"{k["t"]}:{k["status"]}")),
-            string.Join(",", poses.Select(p => $"{p["id"]}:{p["name"]}")), string.Join(",", paths.Select(p => $"{p["id"]}:{p["name"]}")), tracked.Count, itemVis.ToJsonString(),
+            string.Join(",", poses.Select(p => $"{p["id"]}:{p["name"]}")), string.Join(",", paths.Select(p => $"{p["id"]}:{p["name"]}:{p["store"]}")), tracked.Count, itemVis.ToJsonString(),
             string.Join(",", (st["arms"] as JsonArray ?? new()).OfType<JsonObject>().Select(a => $"{a["id"]}:{a["name"]}:{a["active"]}:{a["real_connected"]}")),
             (st["real_side"] as JsonObject)?["rows"]?.ToJsonString());
         if (sig == _hierSig || _dragId != null) return;
@@ -290,7 +290,7 @@ public sealed partial class MainWindow
             var id = Str(p["id"]);
             var place = Btn("Place", "tiny sim"); place.Width = 46; ToolTip.SetTip(place, "Place this path on the timeline at the playhead");
             place.Click += async (_, _) => await PlacePath(id);
-            var prow = Row(Str(p["name"]) ?? id, Str(st["selected_path_id"]) == id,
+            var prow = Row((Str(p["name"]) ?? id) + (Str(p["store"]) == "global" ? "  · global" : ""), Str(st["selected_path_id"]) == id,
                 m => { _ = Call("/api/saved_paths", new JsonObject { ["act"] = "select", ["id"] = id }); }, right: place, rightClick: () => PathMenu(p));
             AttachPathPreview(prow, id, Str(p["name"]) ?? id);
             _pathList.Children.Add(prow);
@@ -418,6 +418,7 @@ public sealed partial class MainWindow
 
     async void Select(string id, string mode = "replace")
     {
+        if (_toolPick != null && await TakeToolPick(id)) return;
         await Call("/api/select_object", new JsonObject { ["id"] = id, ["mode"] = mode });
         _sceneDirty = true; await PollStatus();
     }
@@ -504,14 +505,22 @@ public sealed partial class MainWindow
     void PathMenu(JsonObject p)
     {
         var id = Str(p["id"]);
-        Popup(_pathList,
+        bool glob = Str(p["store"]) == "global";
+        async Task Store(string mode) { await Call("/api/saved_paths", new JsonObject { ["act"] = "store", ["id"] = id, ["store"] = mode }); await PollStatus(); }
+        var items = new List<(string, Action)>
+        {
             ("Place at playhead", async () => await PlacePath(id)),
+            ("Local" + (glob ? "" : " ✓"), async () => await Store("local")),
+            ("Global" + (glob ? " ✓" : ""), async () => await Store("global")),
             ("Rename…", async () =>
             {
                 var n = await Dialogs.Dialogs.Prompt(this, "Rename", "Saved path name:", Str(p["name"]));
                 if (!string.IsNullOrWhiteSpace(n)) { await Call("/api/saved_paths", new JsonObject { ["act"] = "rename", ["id"] = id, ["name"] = n.Trim() }); await PollStatus(); }
             }),
-            ("Delete", async () => { await Call("/api/saved_paths", new JsonObject { ["act"] = "delete", ["id"] = id }); await PollStatus(); }));
+        };
+        // a Global path is shared by every file: make it Local before deleting it
+        if (!glob) items.Add(("Delete", async () => { await Call("/api/saved_paths", new JsonObject { ["act"] = "delete", ["id"] = id }); await PollStatus(); }));
+        Popup(_pathList, items.ToArray());
     }
 
     async Task PlacePath(string id)

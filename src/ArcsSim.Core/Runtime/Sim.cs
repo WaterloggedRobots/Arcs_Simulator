@@ -79,6 +79,7 @@ public sealed partial class Sim
         LoadModel(Settings.Str(st, "robot_model", "aubo_i5"));
         Robot.SetAddress(Settings.Str(st, "robot_ip", Robot.Ip), (int)Settings.Num(st, "robot_port", Robot.Port));
         SnapCursorToEe();
+        LoadGlobalPaths();
     }
 
     public void ApplySettings(JsonObject st)

@@ -211,7 +211,9 @@ view or its timeline row) makes it the active arm: the waypoint list, the
 timeline's top row, Bake and the Properties panel work on it. The other arms
 show see-through with their waypoints and path, and get a read-only row under
 the top one. Simulate, Upload, Run, Pause and Stop act on every arm at once.
-Right-click an added arm to rename or remove it. Files keep the first arm in
+Right-click an added arm to rename or remove it. The Aubo Arm base has no move
+gizmo (dragging it moved the whole arm by accident): type its pose in
+Properties. Files keep the first arm in
 the usual keys (older builds open them as one arm) and the rest under `arms`.
 
 While an arm reads its controller, whatever rides on its Sim Arm Cursor (any
@@ -224,9 +226,9 @@ side turns them off.
 
 The Offset component (switched off in the
 Python app too, `OFFSETS_ENABLED = False`); the Live stream's separate Python process
-(here the stream gets its own connection inside the app instead); camera
-record keys on the timeline and recording camera views to video files; the
-Steam Deck edition. The page shows these controls but the server answers "not
+(here the stream gets its own connection inside the app instead); recording
+camera views (sim, webcam, OpenCV) to video files; the Steam Deck edition
+(kept on its own branch). The page shows these controls but the server answers "not
 ported".
 
 Camera views: while any Camera component is enabled, a pane left of the world
@@ -240,10 +242,39 @@ or their error.
 Sony cameras: `backend/python/sony_proc.py` runs `sony_liveview.py` (the
 Python app's module, PTP over USB with `pyusb` + libusb, then Sony's
 `control` binary) in its own process. The Camera panel's Record button
-(with Manual ticked) starts and stops the camera's own movie recording; with
-"Record during real runs" ticked instead, it records while a real run (not a
-Preview) plays. The camera needs Remote Shooting / PTP mode, not USB Streaming,
+(with Manual ticked) starts and stops the camera's own movie recording;
+otherwise the camera's record keys on the timeline do, during a real run (not
+a Preview), each command sent 0.5 s before its key. The camera needs Remote Shooting / PTP mode, not USB Streaming,
 to record on its card.
+
+Timeline rows (`Sim.Tracks.cs`): under the Arm row, each Camera component gets
+a record row (`cam_<id>`): green keys start recording, red keys stop it, and
+the stretch between them is shaded. Its ▶ / ❚❚ buttons (or the Camera panel's
+▶, or right-click in the row) add a start / stop key at the playhead; keys
+select, drag (0.02 s apart), copy, cut, paste and delete like Animate keys.
+With the Sim Arm Cursor's Look At added, a **Look At** row shows a bar for
+every run of spans aimed at the same target and offset (rebuilt on Bake, hover
+for target, tool and offsets; a lone waypoint gets a thin bar). In Developer
+Mode a **+** under the names adds a free track with record keys (✕ deletes
+it). Drag the names column's right edge to resize it (kept as `tl_names_w`);
+the wheel over the names (or Shift+wheel) scrolls the rows up and down, under
+the ruler.
+
+Properties: an object's rotation shows as Euler (rad or deg) or as a
+quaternion (w, x, y, z), and ↻ at the end of the position and rotation rows
+sets them back to 0. Look At's ○ beside Tool waits for a click on the tool in
+the 3D view or the object list (Esc cancels). A Webcam camera has a Device list
+(the cameras Windows lists; ↻ lists them again) that sets its Index.
+
+Saved paths: right-click one for Local (kept in the file) or Global (kept in
+`settings.json` as `stored_paths`, shown in every file, marked "· global"); a
+Global path has to be made Local before it can be deleted.
+
+Speed Graph Export writes `exports/speed_export.json`: the Sim and Real EE
+speeds, the bake's overspeed report (every hop over a joint's speed or
+acceleration limit, also written as `exports/bake_overspeed.csv`, no .xlsx),
+each gimbal's frames and pose every 0.1 s, and `gimbal_runs` (each gimbal's last
+real run).
 
 The window matches the page. Saved paths: storing a path (Bookmarks > Saved
 Paths +) records its baked motion from the world view's camera into

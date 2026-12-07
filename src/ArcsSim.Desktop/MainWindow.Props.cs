@@ -6,6 +6,8 @@ using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
 using ArcsSim.MathUtil;
+using ArcsSim.Python;
+using Avalonia.Threading;
 using static ArcsSim.Desktop.Backend;
 
 namespace ArcsSim.Desktop;
@@ -17,6 +19,8 @@ public sealed partial class MainWindow
     TextBlock _propName;
     string _propKey;
     bool _deg = true;
+    /// <summary>Object rotation fields: Euler (rx, ry, rz) or quaternion (w, x, y, z), and Euler in degrees or radians.</summary>
+    bool _rotEuler = true, _rotDeg = true;
     readonly Dictionary<string, TextBox> _fields = new();
     readonly Dictionary<string, TextBlock> _labels = new();
     bool _syncing;
@@ -79,6 +83,18 @@ public sealed partial class MainWindow
         return g;
     }
 
+    Control Quad(string[] labels, string[] keys, Action commit)
+    {
+        var g = new Grid { ColumnDefinitions = new ColumnDefinitions("16,*,16,*,16,*,16,*"), Margin = new Thickness(10, 3) };
+        for (int i = 0; i < 4; i++)
+        {
+            var l = T(labels[i], 12, MutedB); Grid.SetColumn(l, i * 2);
+            var f = Field(keys[i], true, commit); f.Margin = new Thickness(0, 0, 3, 0); Grid.SetColumn(f, i * 2 + 1);
+            g.Children.Add(l); g.Children.Add(f);
+        }
+        return g;
+    }
+
     Control Switch(string off, string on, bool isOn, Action<bool> changed, string cls = "blue")
     {
         var sw = new ToggleSwitch { IsChecked = isOn, Margin = new Thickness(4, 0) };
@@ -93,7 +109,7 @@ public sealed partial class MainWindow
         // the name sits in the Name field (or the panel's own heading): only say when nothing is selected
         _propName.Text = "Nothing selected"; _propName.IsVisible = kind == null;
         bool camera = obj?["camera"] is JsonObject;
-        string key = $"{kind}|{Str(obj?["id"])}|{Str(obj?["index"])}|{Str(obj?["seg"])}|{camera}|{Str(obj?["space"])}|{_deg}|{CompSig(obj)}";
+        string key = $"{kind}|{Str(obj?["id"])}|{Str(obj?["index"])}|{Str(obj?["seg"])}|{camera}|{Str(obj?["space"])}|{_deg}|{CompSig(obj)}|{(camera && RecAtPlayhead(Str(obj?["kind"]) == "sim" ? "sim" : Str(obj?["id"]) ?? ""))}";
         if (key != _propKey)
         {
             _propKey = key;
@@ -147,19 +163,30 @@ public sealed partial class MainWindow
             g.Children.Add(T("Name:", 12, MutedB)); g.Children.Add(name);
             _propsBody.Children.Add(g);
         }
-        void CommitPose()
+        Quat RotFromFields()
         {
-            var p = Read("ox", "oy", "oz"); var r = Read("orx", "ory", "orz").Select(d => d * MathX.Deg).ToArray();
-            var q = Quat.FromRpy(r[0], r[1], r[2]);
+            if (!_rotEuler) { var w = Read("qw", "qx", "qy", "qz"); return Quat.From(w).Normalized(); }
+            var r = Read("orx", "ory", "orz").Select(d => _rotDeg ? d * MathX.Deg : d).ToArray();
+            return Quat.FromRpy(r[0], r[1], r[2]);
+        }
+        void Post(double[] p, Quat q)
+        {
             var body = new JsonObject { ["id"] = id, ["pos"] = new JsonArray(p.Select(v => (JsonNode)v).ToArray()), ["wxyz"] = q.ToJson() };
             if (isBot) body["kind"] = "bot";
             _ = PostProps(body);
         }
+        void CommitPose() => Post(Read("ox", "oy", "oz"), RotFromFields());
+        Control Reset(string tip, Action act) { var b = Btn("↻", "tiny"); b.Width = 26; b.Padding = new Thickness(0); ToolTip.SetTip(b, tip); b.Click += (_, _) => act(); return b; }
+        Control WithReset(Control row, Control reset) { var d = new DockPanel(); DockPanel.SetDock(reset, Dock.Right); reset.Margin = new Thickness(0, 0, 10, 0); d.Children.Add(reset); d.Children.Add(row); return d; }
         bool local = Str(obj["space"]) == "local";
         _propsBody.Children.Add(Sec("Pos", isObject ? Switch("Local", "Global", !local, on => _ = PostProps(new JsonObject { ["id"] = id, ["space"] = on ? "world" : "local" })) : null));
-        _propsBody.Children.Add(Triple(new[] { "x", "y", "z" }, new[] { "ox", "oy", "oz" }, true, CommitPose));
-        _propsBody.Children.Add(Sec("Rot (°)"));
-        _propsBody.Children.Add(Triple(new[] { "rx", "ry", "rz" }, new[] { "orx", "ory", "orz" }, true, CommitPose));
+        _propsBody.Children.Add(WithReset(Triple(new[] { "x", "y", "z" }, new[] { "ox", "oy", "oz" }, true, CommitPose), Reset("Reset position to 0", () => Post(new double[3], RotFromFields()))));
+        void Rerender() { _propKey = null; RenderProps(_status["object"] as JsonObject); }
+        var rotTools = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Children = { Switch("Quat", "Euler", _rotEuler, on => { _rotEuler = on; Rerender(); }) } };
+        if (_rotEuler) rotTools.Children.Add(Switch("rad", "deg", _rotDeg, on => { _rotDeg = on; Rerender(); }));
+        _propsBody.Children.Add(Sec("Rot", rotTools));
+        var rotRow = _rotEuler ? Triple(new[] { "rx", "ry", "rz" }, new[] { "orx", "ory", "orz" }, true, CommitPose) : Quad(new[] { "w", "x", "y", "z" }, new[] { "qw", "qx", "qy", "qz" }, CommitPose);
+        _propsBody.Children.Add(WithReset(rotRow, Reset("Reset rotation to 0", () => Post(Read("ox", "oy", "oz"), Quat.Identity))));
         if (isObject)
         {
             _propsBody.Children.Add(Sec("Scale"));
@@ -192,6 +219,7 @@ public sealed partial class MainWindow
             await Call("/api/object_props", new JsonObject { ["id"] = oid, ["camera"] = new JsonObject { ["type"] = type.SelectedItem?.ToString() } });
         };
         _propsBody.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(10, 4), Children = { T("Type", 12, MutedB), type } });
+        AddCamRecord(cam, oid);
         if (oid == "sim") return;
         var idx = Field("cv_index", true, () => _ = Call("/api/object_props", new JsonObject { ["id"] = oid, ["camera"] = new JsonObject { ["cv_index"] = (int)(Parse(_fields["cv_index"].Text) ?? 0) } }));
         idx.Width = 60;
@@ -200,29 +228,79 @@ public sealed partial class MainWindow
         var pick = Btn("Script…", "tiny"); pick.Width = 64;
         pick.Click += async (_, _) => await PickCamScript(oid);
         _propsBody.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(10, 4), Children = { T("Index", 12, MutedB), idx } });
+        if (Str(cam["type"]) == "webcam") AddWebcamDevice(cam, oid);
         _propsBody.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(10, 4), Children = { T("Script", 12, MutedB), script, pick } });
-        if (Str(cam["type"]) == "sony") AddSonyRecord(cam, oid);
+        if (B(cam["rec_on"]))
+            _propsBody.Children.Add(new TextBlock { Text = "● Recording in the camera", FontSize = 11, Foreground = Br("#e05555"), Margin = new Thickness(10, 2) });
         if (Str(cam["error"]) is { Length: > 0 } err)
             _propsBody.Children.Add(new TextBlock { Text = err, FontSize = 11, Foreground = Br("#e05555"), Margin = new Thickness(10, 4), TextWrapping = TextWrapping.Wrap });
     }
 
-    /// <summary>Sony: the camera's own movie recording (PTP), by hand (Manual + Record) or during real runs.</summary>
-    void AddSonyRecord(JsonObject cam, string oid)
+    /// <summary>The camera's record row (index.html .cam-ctrl-row): ▶ / ❚❚ adds a start / stop key on its timeline row at the
+    /// playhead, or with Manual on starts / stops recording by hand (a Sony camera's own movie recording).</summary>
+    void AddCamRecord(JsonObject cam, string oid)
     {
-        Task Set(JsonObject c) => Call("/api/object_props", new JsonObject { ["id"] = oid, ["camera"] = c });
-        bool manual = B(cam["manual"]), recording = B(cam["recording"]);
-        var rec = Btn(recording ? "■ Stop" : "● Record", recording ? "tiny real" : "tiny");
-        rec.Width = 76; rec.IsEnabled = manual;
-        ToolTip.SetTip(rec, "Start / stop the camera's own movie recording (Manual)");
-        rec.Click += async (_, _) => { await Set(new JsonObject { ["manual"] = true, ["recording"] = !recording, ["enabled"] = true }); _propKey = null; await PollStatus(); };
+        Task Set(JsonObject c) => oid == "sim"
+            ? Locked(s => { if (s.SimCamera != null) foreach (var kv in c) s.SimCamera[kv.Key] = kv.Value?.DeepClone(); s.Version++; })
+            : Call("/api/object_props", new JsonObject { ["id"] = oid, ["camera"] = c });
+        bool manual = B(cam["manual"]);
+        bool on = manual ? B(cam["recording"]) : RecAtPlayhead(oid);
+        var rec = Btn(on ? "❚❚" : "▶", on ? "tiny real" : "tiny");
+        rec.Width = 40;
+        ToolTip.SetTip(rec, manual ? "Start / stop recording now (Manual)" : on ? "Stop recording at the playhead (red key)" : "Start recording at the playhead (green key)");
+        rec.Click += async (_, _) =>
+        {
+            if (manual) await Set(new JsonObject { ["manual"] = true, ["recording"] = !on, ["enabled"] = true });
+            else await Call("/api/cam_rec_key", new JsonObject { ["id"] = oid, ["t"] = _tl.Playhead, ["rec"] = !on });
+            _propKey = null; await PollStatus();
+        };
         var man = new CheckBox { Content = "Manual", IsChecked = manual, FontSize = 12 };
+        ToolTip.SetTip(man, "Record or stop by hand, whatever the timeline's record keys say");
         man.IsCheckedChanged += async (_, _) => { if (_syncing) return; await Set(new JsonObject { ["manual"] = man.IsChecked == true, ["recording"] = false }); _propKey = null; await PollStatus(); };
-        var runs = new CheckBox { Content = "Record during real runs", IsChecked = B(cam["record_runs"]), FontSize = 12, IsEnabled = !manual };
-        runs.IsCheckedChanged += async (_, _) => { if (_syncing) return; await Set(new JsonObject { ["record_runs"] = runs.IsChecked == true }); };
         _propsBody.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Margin = new Thickness(10, 4), Children = { T("Rec", 12, MutedB), rec, man } });
-        _propsBody.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(44, 0, 10, 4), Children = { runs } });
-        if (B(cam["rec_on"]))
-            _propsBody.Children.Add(new TextBlock { Text = "● Recording in the camera", FontSize = 11, Foreground = Br("#e05555"), Margin = new Thickness(10, 2) });
+    }
+
+    /// <summary>The camera's record state at the playhead from its track's keys (cameraRecordAtPlayhead).</summary>
+    bool RecAtPlayhead(string oid)
+    {
+        var tr = (_status["tracks"] as JsonArray ?? new()).OfType<JsonObject>().FirstOrDefault(t => Str(t["id"]) == "cam_" + oid);
+        bool rec = false;
+        foreach (var k in (tr?["keys"] as JsonArray ?? new()).OfType<JsonObject>().OrderBy(k => D(k["t"])))
+            if (D(k["t"]) <= _tl.Playhead + 1e-6) rec = B(k["rec"]) || B(k["record"]) || B(k["v"]); else break;
+        return rec;
+    }
+
+    static JsonArray _webcamNames; static bool _webcamListing;
+    /// <summary>Webcam: pick the camera by the name Windows lists (sets the Index); ↻ lists them again.</summary>
+    void AddWebcamDevice(JsonObject cam, string oid)
+    {
+        var names = (_webcamNames ?? new JsonArray()).Select(n => n?.ToString() ?? "").ToList();
+        int cur = (int)D(cam["cv_index"]);
+        var items = names.Select((n, i) => $"{i}: {n}").ToList();
+        if (items.Count == 0) items.Add(_webcamListing ? "listing…" : "no cameras listed");
+        var box = new ComboBox { ItemsSource = items, SelectedIndex = names.Count == 0 ? 0 : Math.Clamp(cur, -1, names.Count - 1), Width = 190, IsEnabled = names.Count > 0 };
+        ToolTip.SetTip(box, "The cameras Windows lists; choosing one sets the Index");
+        box.SelectionChanged += async (_, _) =>
+        {
+            if (_syncing || names.Count == 0 || box.SelectedIndex < 0) return;
+            await Call("/api/object_props", new JsonObject { ["id"] = oid, ["camera"] = new JsonObject { ["cv_index"] = box.SelectedIndex } });
+            _propKey = null; await PollStatus();
+        };
+        var again = Btn("↻", "tiny"); again.Width = 30; ToolTip.SetTip(again, "List the cameras again");
+        again.Click += (_, _) => ListWebcams(true);
+        _propsBody.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(10, 4), Children = { T("Device", 12, MutedB), box, again } });
+        if (_webcamNames == null) ListWebcams(false);
+    }
+
+    void ListWebcams(bool force)
+    {
+        if (_webcamListing || (_webcamNames != null && !force)) return;
+        _webcamListing = true;
+        Task.Run(() => WebcamHost.ListDevices()).ContinueWith(t => Dispatcher.UIThread.Post(() =>
+        {
+            _webcamListing = false; _webcamNames = t.Status == TaskStatus.RanToCompletion ? t.Result : new JsonArray();
+            _propKey = null; RenderProps(_status["object"] as JsonObject);
+        }));
     }
 
     // ------------------------------------------------------------ gimbal (gimbal.py panels)
@@ -367,7 +445,9 @@ public sealed partial class MainWindow
         var p = Arr(obj["pos"]) ?? new double[3]; var w = Arr(obj["wxyz"]) ?? new double[] { 1, 0, 0, 0 };
         var rpy = Quat.From(w).ToRpy();
         SetField("ox", F4(p[0])); SetField("oy", F4(p[1])); SetField("oz", F4(p[2]));
-        SetField("orx", F2(rpy.X / MathX.Deg)); SetField("ory", F2(rpy.Y / MathX.Deg)); SetField("orz", F2(rpy.Z / MathX.Deg));
+        if (_rotDeg) { SetField("orx", F2(rpy.X / MathX.Deg)); SetField("ory", F2(rpy.Y / MathX.Deg)); SetField("orz", F2(rpy.Z / MathX.Deg)); }
+        else { SetField("orx", F4(rpy.X)); SetField("ory", F4(rpy.Y)); SetField("orz", F4(rpy.Z)); }
+        SetField("qw", F4(w[0])); SetField("qx", F4(w[1])); SetField("qy", F4(w[2])); SetField("qz", F4(w[3]));
         if (Arr(obj["scale"]) is double[] sc) { SetField("sx", F4(sc[0])); SetField("sy", F4(sc[1])); SetField("sz", F4(sc[2])); }
         SetField("name", Str(obj["name"]) ?? "");
     }

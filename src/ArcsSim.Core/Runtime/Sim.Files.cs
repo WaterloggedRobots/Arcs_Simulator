@@ -42,7 +42,7 @@ public sealed partial class Sim
             ["sim_poses"] = new JsonArray(SimPoses.Select(p => (JsonNode)p.DeepClone()).ToArray()),
             ["saved_paths"] = new JsonArray(SavedPaths.Select(p => (JsonNode)p.DeepClone()).ToArray()),
             ["objects"] = new JsonArray(Objects.Select(o => (JsonNode)o.DeepClone()).ToArray()),
-            ["sim_camera"] = SimCamera?.DeepClone(),
+            ["sim_camera"] = SimCamera?.DeepClone(), ["look_bars"] = LookBars.DeepClone(),
             ["last_save_ts"] = Session["last_save_ts"]?.DeepClone(), ["last_autosave_ts"] = Session["last_autosave_ts"]?.DeepClone(),
             ["source_path"] = Session["path"]?.DeepClone(),
             ["robot_type"] = ModelId,
@@ -112,6 +112,7 @@ public sealed partial class Sim
             o["collider"] = (doc["objects"] as JsonArray).OfType<JsonObject>().First(x => x["id"]?.ToString() == o["id"]?.ToString())["gimbal"]?["collider"]?.DeepClone();   // Python keeps the Sim gimbal's collider in gimbal.collider
         SimPoses = ((doc["sim_poses"] as JsonArray) ?? new JsonArray()).OfType<JsonObject>().Where(p => !(p["builtin"] is JsonNode b && (bool)b)).Select(p => (JsonObject)p.DeepClone()).ToList();
         SavedPaths = ((doc["saved_paths"] as JsonArray) ?? new JsonArray()).OfType<JsonObject>().Select(p => (JsonObject)p.DeepClone()).ToList();
+        LoadGlobalPaths();
         var res = ApplyArmPart(doc);
         ApplyExtraArms(doc);
         Gimbals.AfterRestore(this);
@@ -147,6 +148,7 @@ public sealed partial class Sim
         }
         _wpLabel = Waypoints.Count;
         SimCamera = doc["sim_camera"]?.DeepClone() as JsonObject;
+        LookBars = doc["look_bars"]?.DeepClone() as JsonArray ?? new JsonArray();
         SimTrack = doc["sim_track"]?.DeepClone() as JsonObject ?? NewTrack();
         BotCollider = doc["bot_collider"]?.DeepClone() as JsonObject;
         Segments.Clear(); SyncSegmentCount();

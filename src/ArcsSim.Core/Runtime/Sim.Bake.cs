@@ -187,6 +187,7 @@ public sealed partial class Sim
             int na = BakeAnims();
             if (na > 0) Log.Info($"animate: {na} spans baked");
             Gimbals.SpeedCheck();
+            UpdateLookBars();
         }
         finally { Baking = false; BakeGeneration++; Version++; }
         LastBakeError = failedAt >= 0 ? Segments[failedAt].Error ?? "IK failed" : "";
@@ -317,7 +318,7 @@ public sealed partial class Sim
                 double linAcc = prevLin == null ? 0 : Math.Abs(lin - prevLin.Value) / Math.Max(dt, 0.05);
                 var hop = new Hop
                 {
-                    LinAcc = linAcc, AccJoint = wa,
+                    LinAcc = linAcc, AccJoint = wa, Speeds = (double[])spd.Clone(), Accs = (double[])acc.Clone(),
                     T0 = a.T ?? 0, T1 = b.T ?? 0, Dt = dt, LinM = (b.Pos - a.Pos).Length,
                     Speed = double.IsFinite(spd[wv]) ? spd[wv] : 99, Limit = vmax[wv], Acc = acc[wa], AccLimit = amax[wa],
                     OverVel = ov, OverAcc = oa, Over = ov || oa, Joint = wv, Dps = spd[wv] / MathX.Deg, MaxDps = vmax[wv] / MathX.Deg,

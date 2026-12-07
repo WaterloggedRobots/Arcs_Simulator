@@ -29,7 +29,7 @@ public sealed partial class Sim
         "Segments", "LastBakeError", "SimTrack", "BotCollider", "_hulls", "_hullsFor", "DenseNote",
         "_simAimer", "_streamer", "_streamBot", "_smooth",
         "Pb", "Rp", "Robot", "Holding", "HoldArrived", "_holdMode", "_holdQ", "_playSamples", "LinSim", "LinReal", "_lastMotion",
-        "_modelVersion", "_modelFor", "_burn", "SimCamera", "_realLink",
+        "_modelVersion", "_modelFor", "_burn", "SimCamera", "_realLink", "LookBars",
     };
     static readonly FieldInfo[] PerArmFields = PerArmFieldNames
         .Select(n => typeof(Sim).GetField(n, BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)
@@ -165,6 +165,7 @@ public sealed partial class Sim
 
     void ResetArmFields(string model, Pose basePose, string ip, int? port)
     {
+        LookBars = new();
         Urdf = null; Kin = null; ModelId = model; ArmBase = basePose;
         SimQ = HomeQDeg.Select(d => d * MathX.Deg).ToArray(); RealQ = null; SimGizmo = false;
         var lim = ModelLimitsDeg.TryGetValue(model == "aubo_i7" ? "aubo_iS7" : model, out var l) ? l : ModelLimitsDeg["aubo_i5"];

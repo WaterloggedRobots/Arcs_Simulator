@@ -162,7 +162,7 @@ public sealed partial class Sim
             else if (SelKind == "object" && SelectedObjIds.Count == 1 && GimbalPart == "sim" && FindObject(SelectedObjId) is JsonObject go && go["kind"]?.ToString() == "gimbal"
                      && !Truthy((go["gimbal"] as JsonObject)?["look"]?["on"]) | !Truthy((go["gimbal"] as JsonObject)?["look"]?["added"]))
                 gizmo = new JsonObject { ["target"] = "gtwin:" + SelectedObjId, ["p"] = P(Gimbals.TwinCameraWorld(go, "sim")), ["rotate_only"] = true, ["space"] = "local" };
-            else if (SelKind == "bot") gizmo = new JsonObject { ["target"] = "bot", ["p"] = P(ArmBase) };
+            // no gizmo on the Aubo Arm base (user, 2026-12-07): dragging it moved the whole arm by accident; type its pose in Properties
             if (gizmo != null && gizmo["space"] == null) gizmo["space"] = GizmoSpace;
         }
         var realEe = RealEe;

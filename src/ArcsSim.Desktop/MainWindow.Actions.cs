@@ -90,7 +90,9 @@ public sealed partial class MainWindow
             case Key.E when !ctrl && !_view.IsFocused: _ = AddWaypoint("real"); break;
             case Key.F when !ctrl: _view.Camera.SetView("front"); _view.RequestNextFrameRendering(); break;
             case Key.Space: _ = (B((_status["sim"] as JsonObject)?["active"]) ? Call("/api/sim/pause") : Simulate()); break;
-            case Key.Escape: _ = Call("/api/select_waypoint", new JsonObject()); break;
+            case Key.Escape:
+                if (_toolPick != null) { _toolPick = null; _statusLine.Text = ""; _propKey = null; RenderProps(_status["object"] as JsonObject); break; }
+                _ = Call("/api/select_waypoint", new JsonObject()); break;
             default: return;
         }
         e.Handled = true;
@@ -140,7 +142,8 @@ public sealed partial class MainWindow
             {
                 ["kind"] = "arm", ["arm"] = Str(a["id"]), ["oid"] = "@" + Str(a["id"]), ["name"] = Str(a["name"]),
                 ["anim"] = new JsonObject { ["keys"] = a["keyframes"]?.DeepClone(), ["hops"] = a["spans"]?.DeepClone() },
-            }).Concat((st["anim_tracks"] as JsonArray ?? new()).OfType<JsonObject>()).Concat((st["gimbal_tracks"] as JsonArray ?? new()).OfType<JsonObject>()).ToList();
+            }).Concat(TrackRows(st)).Concat((st["anim_tracks"] as JsonArray ?? new()).OfType<JsonObject>()).Concat((st["gimbal_tracks"] as JsonArray ?? new()).OfType<JsonObject>()).ToList();
+            _tl.DevMode = B(st["dev_mode"]);
             if (_tl.SelRowOid != null && !_tl.Rows.Any(r => Str(r["oid"]) == _tl.SelRowOid)) { _tl.SelRowOid = null; _tl.SelRowKeys.Clear(); }
             _tl.SelectedKeys = (st["selected_wp_idxs"] as JsonArray ?? new()).Select(n => (int)D(n)).ToHashSet();
             if (Str((st["object"] as JsonObject)?["kind"]) == "waypoint" && st["selected"] != null) _tl.SelectedKeys.Add((int)D(st["selected"]));
@@ -216,6 +219,23 @@ public sealed partial class MainWindow
             await Call("/api/arm", new JsonObject { ["action"] = "activate", ["id"] = aid });
             _sceneDirty = true; _propKey = null; await PollStatus();
         };
+        _tl.RecKeyClicked += async (tid, rec) =>
+        {
+            if (tid.StartsWith("cam_")) await Call("/api/cam_rec_key", new JsonObject { ["id"] = tid[4..], ["t"] = _tl.SnapPlayhead(), ["rec"] = rec });
+            else await Call("/api/track_keys", new JsonObject { ["track"] = tid, ["act"] = "paste", ["t"] = _tl.SnapPlayhead(), ["keys"] = new JsonArray(new JsonObject { ["t"] = 0.0, ["rec"] = rec }) });
+            _propKey = null; await PollStatus();
+        };
+        _tl.DevTrackAdd += async () =>
+        {
+            var name = await Dialogs.Dialogs.Prompt(this, "Add track", "Track name:", "Track");
+            if (name == null) return;
+            await Call("/api/dev_track", new JsonObject { ["name"] = name }); await PollStatus();
+        };
+        _tl.DevTrackDelete += async tid =>
+        {
+            if (!await Dialogs.Dialogs.Confirm(this, "Delete track?", "Delete this track and its keys?")) return;
+            await Call("/api/dev_track", new JsonObject { ["act"] = "delete", ["id"] = tid }); await PollStatus();
+        };
         _tl.RowPlusClicked += async (oid, src) =>
         {
             if (GRow(oid) != null) await Gim(new JsonObject { ["id"] = oid, ["action"] = "insert_frame", ["t"] = _tl.SnapPlayhead(), ["source"] = src });
@@ -223,12 +243,19 @@ public sealed partial class MainWindow
         };
         _tl.RowKeySelected += async (oid, i, mode) =>
         {
+            if (IsTrackRow(oid)) { _tl.InvalidateVisual(); return; }   // record keys: selected on the timeline only
             if (GRow(oid) != null) { await Call("/api/select_object", new JsonObject { ["id"] = oid + "#sim" }); _propKey = null; await PollStatus(); return; }
             await Call("/api/select_object", new JsonObject { ["id"] = oid });
             await Anim(new JsonObject { ["id"] = oid, ["action"] = "select", ["index"] = i });
         };
         _tl.RowKeysMoved += async (oid, moves) =>
         {
+            if (IsTrackRow(oid))
+            {
+                var r = await Call("/api/track_keys", new JsonObject { ["track"] = oid, ["act"] = "move", ["moves"] = new JsonArray(moves.Select(m => (JsonNode)new JsonObject { ["index"] = m.index, ["t"] = m.t }).ToArray()) });
+                if (!B(r["ok"])) _statusLine.Text = Str(r["error"]);
+                _tl.SelRowKeys.Clear(); await PollStatus(); return;
+            }
             if (GRow(oid) != null)
             {
                 var keys = GKeys(oid);
@@ -241,6 +268,29 @@ public sealed partial class MainWindow
         _tl.RowSampleMoved += async (oid, seg, k, t) => await Anim(new JsonObject { ["id"] = oid, ["action"] = "move_sample", ["seg"] = seg, ["k"] = k, ["t"] = t });
         _tl.RowAction += async (oid, act, t) =>
         {
+            if (IsTrackRow(oid))
+            {
+                var keys = TrackKeys(oid); var sel = _tl.SelRowKeys.Where(i => i < keys.Count).OrderBy(i => i).ToList();
+                switch (act)
+                {
+                    case "rec_on": case "rec_off":
+                        await Call("/api/track_keys", new JsonObject { ["track"] = oid, ["act"] = "paste", ["t"] = _tl.SnapTime(t), ["keys"] = new JsonArray(new JsonObject { ["t"] = 0.0, ["rec"] = act == "rec_on" }) });
+                        break;
+                    case "copy": case "cut":
+                        if (sel.Count == 0) break;
+                        _recClip = (oid, sel.Select(i => (JsonObject)keys[i].DeepClone()).ToList());
+                        if (act == "cut") { await Call("/api/track_keys", new JsonObject { ["track"] = oid, ["act"] = "delete", ["indices"] = new JsonArray(sel.Select(i => (JsonNode)i).ToArray()) }); _tl.SelRowKeys.Clear(); }
+                        break;
+                    case "paste":
+                        if (_recClip.keys == null) break;
+                        await Call("/api/track_keys", new JsonObject { ["track"] = oid, ["act"] = "paste", ["t"] = _tl.SnapPlayhead(), ["keys"] = new JsonArray(_recClip.keys.Select(k => (JsonNode)k.DeepClone()).ToArray()) });
+                        break;
+                    case "delete":
+                        await Call("/api/track_keys", new JsonObject { ["track"] = oid, ["act"] = "delete", ["indices"] = new JsonArray(sel.Select(i => (JsonNode)i).ToArray()) }); _tl.SelRowKeys.Clear();
+                        break;
+                }
+                _propKey = null; await PollStatus(); return;
+            }
             if (GRow(oid) is JsonObject grow)
             {
                 var keys = GKeys(oid); var sel = _tl.SelRowKeys.Where(i => i < keys.Count).OrderBy(i => i).ToList();
@@ -292,6 +342,28 @@ public sealed partial class MainWindow
         _tl.AddWaypoint += async src => await AddWaypoint(src);
         _tl.Changed += UpdateReadout;
         UpdateReadout();
+    }
+
+    (string track, List<JsonObject> keys) _recClip;
+    static bool IsTrackRow(string oid) => oid != null && (oid.StartsWith("cam_") || oid.StartsWith("dev_"));
+    List<JsonObject> TrackKeys(string tid) => ((_status["tracks"] as JsonArray ?? new()).OfType<JsonObject>().FirstOrDefault(t => Str(t["id"]) == tid)?["keys"] as JsonArray ?? new())
+        .OfType<JsonObject>().OrderBy(k => D(k["t"])).ToList();
+
+    /// <summary>Timeline rows for the camera record tracks, the dev-mode tracks and the Look At track (from the status).</summary>
+    static IEnumerable<JsonObject> TrackRows(JsonObject st)
+    {
+        foreach (var tr in (st["tracks"] as JsonArray ?? new()).OfType<JsonObject>())
+        {
+            var id = Str(tr["id"]) ?? "";
+            if (id == "look_sim")
+                yield return new JsonObject { ["kind"] = "look", ["oid"] = id, ["name"] = "Look At", ["bars"] = st["look_bars"]?.DeepClone() };
+            else if (id.StartsWith("cam_") || id.StartsWith("dev_"))
+            {
+                var keys = (tr["keys"] as JsonArray ?? new()).OfType<JsonObject>().OrderBy(k => D(k["t"])).Select((k, i) => (JsonNode)new JsonObject
+                    { ["index"] = i, ["t"] = D(k["t"]), ["status"] = B(k["rec"]) || B(k["record"]) || B(k["v"]) ? "ok" : "fail" }).ToArray();
+                yield return new JsonObject { ["kind"] = "rec", ["oid"] = id, ["name"] = Str(tr["name"]), ["dev"] = id.StartsWith("dev_"), ["anim"] = new JsonObject { ["keys"] = new JsonArray(keys) } };
+            }
+        }
     }
 
     async Task TlAction(string act, double t)
@@ -521,7 +593,8 @@ public sealed partial class MainWindow
     {
         var doc = _spd.Export();
         var r = await Call("/api/speed_export", doc);
-        _statusLine.Text = B(r["ok"]) ? "Speed export written: " + Str(r["path"]) : Str(r["error"]) ?? "";
+        var ov = r["doc"]?["overspeed"];
+        _statusLine.Text = B(r["ok"]) ? $"Speed export written: {Str(r["path"])} ({D(ov?["rows"]):0} overspeed hops in bake_overspeed.csv, {D(r["gimbals"]):0} gimbal tracks)" : Str(r["error"]) ?? "";
     }
 
     // =================================================================== files

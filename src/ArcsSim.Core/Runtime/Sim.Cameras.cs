@@ -81,8 +81,8 @@ public sealed partial class Sim
             }
             else if (t == "sony")
             {
-                // USB live view (PTP); the Record button (Manual) starts the camera's own movie recording,
-                // as does a real run while "Record during runs" is on (simulatorview._tick_sony_cameras)
+                // USB live view (PTP); the Record button (Manual) starts the camera's own movie recording, and during a
+                // real run (not a preview) the camera's record keys on the timeline do (simulatorview._tick_sony_cameras)
                 int idx = cam["cv_index"] is JsonNode ci ? (int)(Num(ci) ?? -1) : -1;
                 wantSony.Add(id);
                 if (_sonys.TryGetValue(id, out var sh) && (sh.Index != idx || !sh.Alive)) { sh.Dispose(); _sonys.Remove(id); sh = null; }
@@ -90,7 +90,7 @@ public sealed partial class Sim
                 {
                     try { sh = new SonyHost(idx); _sonys[id] = sh; } catch (Exception e) { cam["error"] = "python not found: " + e.Message; continue; }
                 }
-                bool want = Truthy(cam["manual"]) ? Truthy(cam["recording"]) : Truthy(cam["record_runs"]) && Rp.Active && !Rp.Preview;
+                bool want = Truthy(cam["manual"]) ? Truthy(cam["recording"]) : Rp.Active && !Rp.Preview && CameraRecordAt(id, Rp.T);
                 sh.SetRecording(want);
                 if (sh.LastJpeg is byte[] jpg) CamFrames[id] = jpg; else CamFrames.TryRemove(id, out _);
                 cam["error"] = sh.LastJpeg == null ? sh.Error : "";
