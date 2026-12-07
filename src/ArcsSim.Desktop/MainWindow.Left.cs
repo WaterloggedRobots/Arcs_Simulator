@@ -222,7 +222,8 @@ public sealed partial class MainWindow
         var sig = string.Join("|", selKind, string.Join(",", selObjs), string.Join(",", selWps), string.Join(",", selPoses), connected, Str(st["selected_path_id"]),
             string.Join(",", objs.Select(o => $"{o["id"]}:{o["name"]}:{o["parent_id"]}:{o["kind"]}")), string.Join(",", kfs.Select(k => $"{k["t"]}:{k["status"]}")),
             string.Join(",", poses.Select(p => $"{p["id"]}:{p["name"]}")), string.Join(",", paths.Select(p => $"{p["id"]}:{p["name"]}")), tracked.Count, itemVis.ToJsonString(),
-            string.Join(",", (st["arms"] as JsonArray ?? new()).OfType<JsonObject>().Select(a => $"{a["id"]}:{a["name"]}:{a["active"]}:{a["real_connected"]}")));
+            string.Join(",", (st["arms"] as JsonArray ?? new()).OfType<JsonObject>().Select(a => $"{a["id"]}:{a["name"]}:{a["active"]}:{a["real_connected"]}")),
+            (st["real_side"] as JsonObject)?["rows"]?.ToJsonString());
         if (sig == _hierSig || _dragId != null) return;
         _hierSig = sig;
 
@@ -245,6 +246,9 @@ public sealed partial class MainWindow
             {
                 AddRow(Row("↳ Real Arm Cursor", act && selKind == "real", _ => Select(rid), 1, dot: Br("#e39a3c")), rid, null);
                 AddChildren(objs, rid, 2, selObjs, itemVis, part);
+                // real_mirror ghosts of what rides on the Sim Arm Cursor (read-only)
+                foreach (var g in ((st["real_side"] as JsonObject)?["rows"] as JsonArray ?? new()).OfType<JsonObject>().Where(g => Str(g["arm"]) == aid))
+                    _objList.Children.Add(Row("↳ " + Str(g["name"]) + " (ghost)", false, null, 2, fg: Br("#c89a6a")));
             }
             else _objList.Children.Add(Row("↳ Robot Not Connected", false, null, 1, fg: Br("#7a7a84"))); // the page's stand-in for the real side
             AddChildren(objs, bid, 1, selObjs, itemVis, part);

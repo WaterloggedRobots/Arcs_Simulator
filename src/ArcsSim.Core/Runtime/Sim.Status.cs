@@ -127,7 +127,7 @@ public sealed partial class Sim
             ["runnable"] = Sim.Truthy(tl["runnable"]) || Gimbals.SoloRealPossible() || OtherArmsAny(() => Waypoints.Count >= 2 && IsSimPlayable && RobotConnected),
             ["sim_runnable"] = Sim.Truthy(tl["sim_runnable"]) || OtherArmsAny(() => Waypoints.Count >= 2 && IsSimPlayable), ["gimbal_only_real"] = Gimbals.SoloRealPossible(),
             ["sim"] = MergedSimStatus(), ["real"] = MergedRealStatus(),
-            ["gimbal_speed"] = Gimbals.SpeedStatus(), ["real_side"] = new JsonObject { ["rows"] = new JsonArray() }, ["gimbal_speed_note"] = Gimbals.SpeedSummary(),
+            ["gimbal_speed"] = Gimbals.SpeedStatus(), ["real_side"] = new JsonObject { ["rows"] = new JsonArray(RealGhostFrame().OfType<JsonObject>().Select(g => (JsonNode)new JsonObject { ["id"] = g["id"]?.DeepClone(), ["arm"] = g["arm"]?.DeepClone(), ["name"] = g["name"]?.DeepClone() }).ToArray()) }, ["gimbal_speed_note"] = Gimbals.SpeedSummary(),
             ["out_of_span_note"] = BakeNote(),
             ["arms"] = ArmsListing(), ["active_arm"] = _activeArm, ["arm_rows"] = ArmRows(),
             ["object"] = SelectedProps(), ["move"] = HoldMoveStatus(), ["clipboard"] = new JsonObject { ["can_paste"] = Clipboard.Count > 0 },

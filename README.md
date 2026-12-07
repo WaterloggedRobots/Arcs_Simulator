@@ -214,6 +214,12 @@ the top one. Simulate, Upload, Run, Pause and Stop act on every arm at once.
 Right-click an added arm to rename or remove it. Files keep the first arm in
 the usual keys (older builds open them as one arm) and the rest under `arms`.
 
+While an arm reads its controller, whatever rides on its Sim Arm Cursor (any
+depth, gimbals aside: they have their Real Gimbal Cursor) is drawn as a
+see-through orange ghost on the Real Arm Cursor, at the same offset, and listed
+read-only under it ("(ghost)"). Preferences > Simulator > Ghosts on the real
+side turns them off.
+
 ## Not ported yet
 
 The Offset component (switched off in the

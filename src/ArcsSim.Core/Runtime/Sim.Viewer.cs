@@ -173,7 +173,7 @@ public sealed partial class Sim
             ["real"] = RealQ == null || HideRobot ? null : LinkPoses(Kin.LinkPoses(RealQ)),
             ["sim_cursor"] = P(new Pose(SimCursorPos, SimCursorWxyz)), ["sim_cursor_sel"] = SelKind == "sim",
             ["real_cursor"] = realEe is Pose re ? P(CursorFromEe(re)) : null,
-            ["waypoints"] = wps, ["paths"] = paths, ["dots"] = dots, ["ctrls"] = ctrls, ["objects"] = objs,
+            ["waypoints"] = wps, ["paths"] = paths, ["dots"] = dots, ["ctrls"] = ctrls, ["objects"] = objs, ["ghosts"] = RealGhostFrame(),
             ["poses"] = ShowPoseMarkers ? new JsonArray(SimPoses.Where(p => p["pos"] != null).Select(p => (JsonNode)new JsonObject
                 { ["id"] = p["id"]?.DeepClone(), ["name"] = p["name"]?.DeepClone(), ["p"] = p["pos"]?.DeepClone(), ["sel"] = SelectedPoseIds.Contains(p["id"]?.ToString()) }).ToArray()) : new JsonArray(),
             ["gizmo"] = gizmo, ["measure"] = Measure(), ["colliders"] = ColliderFrame(), ["collider_hits"] = new JsonArray(CollisionHits.Select(h => (JsonNode)h).ToArray()), ["tracked"] = TrackedPoints(),

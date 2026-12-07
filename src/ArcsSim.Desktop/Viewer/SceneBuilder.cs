@@ -219,6 +219,8 @@ public static class SceneBuilder
         }
         // scene objects
         foreach (var o in (f["objects"] as JsonArray ?? new()).OfType<JsonObject>()) AddObject(s, o, userMesh, hits.Contains(o["id"]?.ToString()));
+        // real_mirror ghosts: see-through orange copies on the Real Arm Cursor, not pickable
+        foreach (var o in (f["ghosts"] as JsonArray ?? new()).OfType<JsonObject>()) AddObject(s, o, userMesh, ghost: true);
         // saved points
         foreach (var p in (f["poses"] as JsonArray ?? new()).OfType<JsonObject>())
         {
@@ -271,16 +273,16 @@ public static class SceneBuilder
         Arrow(s, m, Vector3.UnitX, 0.05f, Hex(0xd24a4a), pick);
     }
 
-    static void AddObject(RenderScene s, JsonObject o, Func<string, MeshData> userMesh, bool hit = false)
+    static void AddObject(RenderScene s, JsonObject o, Func<string, MeshData> userMesh, bool hit = false, bool ghost = false)
     {
-        var id = "obj:" + o["id"];
-        s.Names[id] = o["name"]?.ToString() ?? id;
+        var id = ghost ? null : "obj:" + o["id"];
+        if (!ghost) s.Names[id] = o["name"]?.ToString() ?? id;
         var m = PoseM(o["p"]);
         var sc = o["scale"] as JsonArray;
         var scale = sc != null && sc.Count >= 3 ? Matrix4x4.CreateScale((float)N(sc[0]), (float)N(sc[1]), (float)N(sc[2])) : Matrix4x4.Identity;
         var world = scale * m;
         bool sel = o["sel"] is JsonNode sn && (bool)sn;
-        var col = Hex(hit ? 0xe62828 : sel ? 0xffd34d : 0x9fb3c8, 0.9f);
+        var col = ghost ? Hex(0xe39a3c, 0.4f) : Hex(hit ? 0xe62828 : sel ? 0xffd34d : 0x9fb3c8, 0.9f);
         switch (o["kind"]?.ToString())
         {
             case "cube": Add(s, Box, Matrix4x4.CreateScale(0.1f) * world, col, id); break;
@@ -291,13 +293,13 @@ public static class SceneBuilder
                 break;
             case "mesh":
                 var mesh = userMesh(o["mesh_path"]?.ToString());
-                if (mesh != null) Add(s, mesh, world, Hex(hit ? 0xe62828 : sel ? 0xffd34d : 0x9fb3c8, 0.95f), id);
+                if (mesh != null) Add(s, mesh, world, ghost ? col : Hex(hit ? 0xe62828 : sel ? 0xffd34d : 0x9fb3c8, 0.95f), id);
                 else Axes(s, world, 0.08f);
                 break;
             default:
                 Axes(s, world, 0.08f);
                 // an invisible ball so an Empty can be clicked
-                s.Transparent.Add(new DrawItem { Mesh = SmallSphere, Model = Matrix4x4.CreateScale(0.015f) * world, Color = Hex(sel ? 0xffd34d : 0x9fb3c8, sel ? 0.9f : 0.35f), Pick = id, Lit = false });
+                if (!ghost) s.Transparent.Add(new DrawItem { Mesh = SmallSphere, Model = Matrix4x4.CreateScale(0.015f) * world, Color = Hex(sel ? 0xffd34d : 0x9fb3c8, sel ? 0.9f : 0.35f), Pick = id, Lit = false });
                 break;
         }
         if (o["camera"] is JsonNode cn && (bool)cn)
@@ -305,7 +307,7 @@ public static class SceneBuilder
             // a camera looks along its -z, y up; the frustum is drawn 21x the old 8 cm (too small to see)
             Vector3[] f = { new(0, 0, 0), new(-0.04f, -0.03f, -0.08f), new(0, 0, 0), new(0.04f, -0.03f, -0.08f), new(0, 0, 0), new(0.04f, 0.03f, -0.08f), new(0, 0, 0), new(-0.04f, 0.03f, -0.08f),
                 new(-0.04f, -0.03f, -0.08f), new(0.04f, -0.03f, -0.08f), new(0.04f, -0.03f, -0.08f), new(0.04f, 0.03f, -0.08f), new(0.04f, 0.03f, -0.08f), new(-0.04f, 0.03f, -0.08f), new(-0.04f, 0.03f, -0.08f), new(-0.04f, -0.03f, -0.08f) };
-            s.Lines.Add(new LineBatch { Pts = f.SelectMany(p => { var w = Vector3.Transform(p * 21f, world); return new[] { w.X, w.Y, w.Z }; }).ToArray(), Color = Hex(0x66d9ef), Owner = id });
+            s.Lines.Add(new LineBatch { Pts = f.SelectMany(p => { var w = Vector3.Transform(p * 21f, world); return new[] { w.X, w.Y, w.Z }; }).ToArray(), Color = ghost ? Hex(0xe39a3c, 0.6f) : Hex(0x66d9ef), Owner = id });
         }
     }
 
