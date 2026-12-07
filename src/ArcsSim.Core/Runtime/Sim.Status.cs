@@ -32,7 +32,7 @@ public sealed partial class Sim
             {
                 ["index"] = i, ["track"] = "arm", ["kind"] = "key", ["t"] = w.T, ["pos"] = w.Pos.ToJson(), ["wxyz"] = w.Wxyz.ToJson(),
                 ["q"] = w.Q == null ? null : A(w.Q), ["status"] = KeyStatus(i), ["mode"] = w.Mode, ["force_fk"] = w.ForceFk,
-                ["smooth"] = w.Smooth?.DeepClone(), ["clip_id"] = w.ClipId, ["clip_name"] = w.ClipName, ["clip_locked"] = w.ClipLocked, ["clip_path"] = w.ClipPath,
+                ["smooth"] = w.Smooth?.DeepClone(), ["transition"] = w.Transition ?? "linear", ["clip_id"] = w.ClipId, ["clip_name"] = w.ClipName, ["clip_locked"] = w.ClipLocked, ["clip_path"] = w.ClipPath,
             });
         }
         var samples = new JsonArray(); var spans = new JsonArray();

@@ -8,7 +8,7 @@ namespace ArcsSim.Desktop.Dialogs;
 /// <summary>The page's small modal cards (.tr-card): a title, a line of text, buttons.</summary>
 public static class Dialogs
 {
-    static Window Card(string title, Control body, params (string text, string cls, object result)[] buttons)
+    internal static Window Card(string title, Control body, params (string text, string cls, object result)[] buttons)
     {
         var w = new Window
         {
@@ -31,7 +31,7 @@ public static class Dialogs
         return w;
     }
 
-    static TextBlock Note(string text) => new() { Text = text, TextWrapping = TextWrapping.Wrap, MaxWidth = 300, FontSize = 12, Foreground = new SolidColorBrush(Color.Parse("#bbbbbb")) };
+    internal static TextBlock Note(string text) => new() { Text = text, TextWrapping = TextWrapping.Wrap, MaxWidth = 300, FontSize = 12, Foreground = new SolidColorBrush(Color.Parse("#bbbbbb")) };
 
     public static async Task<bool> Confirm(Window owner, string title, string text, string ok = "OK", string cancel = "Cancel")
     {

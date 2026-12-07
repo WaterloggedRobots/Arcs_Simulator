@@ -19,6 +19,8 @@ public sealed class Waypoint
     public JsonObject TrackObject;
     public string ClipId, ClipName, ClipPath; public bool ClipLocked, ClipHead;
     public string Transition; public JsonNode TransC1, TransC2, Smooth; public double? LinSpeed;
+    /// <summary>Sample frames of the span from here whose time was set by hand (drag, Smooth): (arc fraction u, time fraction of the span).</summary>
+    public List<(double u, double f)> SampleLocks = new();
 
     public Waypoint Clone()
     {
@@ -26,6 +28,7 @@ public sealed class Waypoint
         w.Q = MathX.Copy(Q);
         w.TrackObject = TrackObject?.DeepClone() as JsonObject;
         w.TransC1 = TransC1?.DeepClone(); w.TransC2 = TransC2?.DeepClone(); w.Smooth = Smooth?.DeepClone();
+        w.SampleLocks = new List<(double u, double f)>(SampleLocks);
         return w;
     }
 
@@ -55,6 +58,7 @@ public sealed class Waypoint
         ["clip_locked"] = ClipLocked, ["clip_head"] = ClipHead,
         ["transition"] = Transition, ["lin_speed"] = LinSpeed, ["smooth"] = Smooth?.DeepClone(),
         ["trans_c1"] = TransC1?.DeepClone(), ["trans_c2"] = TransC2?.DeepClone(),
+        ["sample_locks"] = SampleLocks.Count == 0 ? null : new JsonArray(SampleLocks.Select(l => (JsonNode)new JsonArray(l.u, l.f)).ToArray()),
     };
 
     static double[] D(JsonNode n) => n is JsonArray a ? a.Select(x => ArcsSim.Runtime.Sim.Num(x) ?? 0.0).ToArray() : null;
@@ -79,6 +83,8 @@ public sealed class Waypoint
             Transition = S(o["transition"]), LinSpeed = o["lin_speed"] is JsonNode ls ? (double)ls : null,
             Smooth = o["smooth"]?.DeepClone(), TransC1 = o["trans_c1"]?.DeepClone(), TransC2 = o["trans_c2"]?.DeepClone(),
         };
+        if (o["sample_locks"] is JsonArray sl)
+            foreach (var l in sl) if (D(l) is double[] uf && uf.Length >= 2) w.SampleLocks.Add((uf[0], uf[1]));
         if (D(o["out_ctrl_pos"]) is double[] oc) w.OutCtrl = Vec3.From(oc);
         if (D(o["in_ctrl_pos"]) is double[] ic) w.InCtrl = Vec3.From(ic);
         return w;

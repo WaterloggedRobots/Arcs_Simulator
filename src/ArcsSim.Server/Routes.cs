@@ -197,7 +197,20 @@ public static class Routes
 
         // ---------------- selection
         Post(app, "/api/select_object", b => { S.SelectObject(Str(b["id"]), Str(b["mode"]) ?? "replace"); return Ok(); });
-        Post(app, "/api/select_waypoint", b => { if (I(b["index"]) is int i) S.SelectWaypoint(i, Str(b["mode"]) ?? "replace"); else S.DeselectAll(); return Ok(); });
+        Post(app, "/api/select_waypoint", b =>
+        {
+            if (b["indices"] is JsonArray ia && ia.Count > 0)
+            {
+                // a clip's keyframes, selected together (index first)
+                var ids = ia.Select(n => I(n) ?? -1).Where(i => i >= 0 && i < S.Waypoints.Count).ToList();
+                if (ids.Count == 0) return Ok();
+                S.SelectWaypoint(I(b["index"]) ?? ids[0], "replace");
+                foreach (var i in ids) if (!S.SelectedWpIdxs.Contains(i)) S.SelectedWpIdxs.Add(i);
+                return Ok();
+            }
+            if (I(b["index"]) is int i0) S.SelectWaypoint(i0, Str(b["mode"]) ?? "replace"); else S.DeselectAll();
+            return Ok();
+        });
         Post(app, "/api/select_sample", b => { if (I(b["seg"]) is int s && I(b["index"]) is int k) S.SelectSample(s, k); return Ok(); });
         Post(app, "/api/select_pose", b =>
         {
@@ -462,6 +475,31 @@ public static class Routes
         });
         Post(app, "/api/move_release", b => { S.StopHoldMove(); return Ok(); });
         Post(app, "/api/level_ee", b => S.EditsLocked ? new JsonObject { ["ok"] = false, ["error"] = "stop Simulate / the run before levelling" } : S.LevelRealArm());
+        // ---------------- timeline edits (timeline.py)
+        Post(app, "/api/transition", b => S.SetTransition(I(b["index"]) ?? -1, Str(b["mode"]), Arr(b["c1"]), Arr(b["c2"])));
+        Both(app, "/api/custom_curve", (b, post) =>
+        {
+            int i = I(b["index"]) ?? S.SelectedIdx ?? 0; var (c1, c2) = S.CustomCurve(i);
+            return new JsonObject { ["ok"] = true, ["c1"] = new JsonArray(c1[0], c1[1]), ["c2"] = new JsonArray(c2[0], c2[1]), ["mode"] = i >= 0 && i < S.Waypoints.Count ? S.Waypoints[i].Transition ?? "linear" : "linear" };
+        });
+        Post(app, "/api/sample_time", b =>
+        {
+            var moves = (b["moves"] as JsonArray ?? new JsonArray(b.DeepClone())).OfType<JsonNode>()
+                .Select(m => m is JsonArray a ? (I(a[0]) ?? -1, I(a[1]) ?? -1, D(a[2]) ?? 0) : (I(m["seg"]) ?? -1, I(m["index"]) ?? -1, D(m["t"]) ?? 0)).ToList();
+            return new JsonObject { ["ok"] = true, ["moves"] = S.SetSampleTimes(moves) };
+        });
+        Post(app, "/api/smooth_key", b =>
+        {
+            var o = S.SmoothKeyframe(I(b["index"]) ?? -1, D(b["range"]) ?? 0.5, D(b["strength"]) ?? 1.0, D(b["grid"]), B(b["apply"]));
+            if (B(o["applied"])) o["timeline"] = S.TimelinePayload();
+            return o;
+        });
+        Post(app, "/api/force_fk", b => S.ToggleForceFk(I(b["index"]) ?? S.SelectedIdx ?? -1));
+        Post(app, "/api/merge", b => S.MergeKeyframes(I(b["i"] ?? b["a"]) ?? -1, I(b["j"] ?? b["b"]) ?? -1));
+        Post(app, "/api/arm_move_choice", b => Ok());   // the Python app never asks either (no resolve_arm_move): kept for the page
+        Post(app, "/api/optomise", b => Ok());          // a no-op in webui.py too; Auto Sample is the bake setting
+        Get(app, "/api/blend_report", r => new JsonObject { ["ok"] = true, ["blends"] = S.BlendReport() });
+
         Post(app, "/api/sim_go", b => { if (S.FirstPathQ() is double[] q) S.SetSimQ(q); return Ok(); });
 
         // ---------------- saved points / paths
@@ -499,6 +537,7 @@ public static class Routes
             else if (post && act is "delete" or "remove") S.SavedPaths.RemoveAll(p => Str(p["id"]) == Str(b["id"]));
             else if (post && act == "rename") { rec = S.SavedPaths.FirstOrDefault(p => Str(p["id"]) == Str(b["id"])); if (rec != null) rec["name"] = Str(b["name"]); }
             else if (post && act == "select") S.SelectedPathId = Str(b["id"]);
+            else if (post && act == "unwrap") return new JsonObject { ["ok"] = true, ["n"] = S.UnwrapClip(Str(b["clip_id"])) };
             else if (post && act == "place")
             {
                 rec = S.SavedPaths.FirstOrDefault(p => Str(p["id"]) == Str(b["id"]));
@@ -513,7 +552,7 @@ public static class Routes
                     S.PushHistory();
                     foreach (var w in list)
                     {
-                        w.T = Math.Round((t0 + (w.T ?? 0) - first) * 100) / 100; w.ClipId = clip; w.ClipName = Str(rec["name"]); w.ClipPath = Str(rec["id"]);
+                        w.T = Math.Round((t0 + (w.T ?? 0) - first) * 100) / 100; w.ClipId = clip; w.ClipName = Str(rec["name"]); w.ClipPath = Str(rec["id"]); w.ClipLocked = true; w.ClipHead = w == list[0];
                         int idx = S.Waypoints.FindIndex(x => (x.T ?? 0) > w.T); if (idx < 0) idx = S.Waypoints.Count;
                         S.Waypoints.Insert(idx, w);
                     }

@@ -33,6 +33,9 @@ public sealed class TimelineControl : Control
     public event Action<int, string> KeySelected;                // index, mode
     public event Action<int, int> SampleSelected;
     public event Action<List<(int index, double t)>> KeysMoved;  // on release
+    public event Action<List<int>, int> GroupSelected;            // a clip's keyframes (all, the one clicked)
+    public event Action<int, int, double> SampleMoved;            // seg, index, new time (sample frame dragged)
+    public string MenuClip;                                        // the clip under the last right-click
     public event Action<string, double> ContextAction;            // copy / cut / paste / delete, at time
     public event Action<string> AddWaypoint;                      // "sim" / "real"
     public event Action AltWheel;                                  // Alt+wheel zoom (the window keeps the menu shut)
@@ -67,6 +70,7 @@ public sealed class TimelineControl : Control
     // drag state
     List<(int idx, double t0)> _drag; double _dragX0; bool _dragMoved; double _dragDt;
     bool _scrubbing;
+    (int seg, int k, double t0)? _sdrag; double _sdragT, _sdragX0; bool _sdragMoved;
 
     public override void Render(DrawingContext ctx)
     {
@@ -110,13 +114,25 @@ public sealed class TimelineControl : Control
                 foreach (var sm in Samples.OfType<JsonObject>())
                 {
                     if (sm["t"] == null) continue;
-                    double x = TimeToX(N(sm["t"]));
+                    double x = TimeToX(_sdrag is (int ds, int dk, _) && ds == (int)N(sm["seg"]) && dk == (int)N(sm["index"]) ? _sdragT : N(sm["t"]));
                     if (x < LanesX - 10 || x > w + 10) continue;
                     var st = sm["status"]?.ToString() ?? "ok";
                     var col = Locked ? C("#555555") : KfColor.GetValueOrDefault(st, C("#888888"));
                     bool sel = SelectedSample is (int s, int k) && (int)N(sm["seg"]) == s && (int)N(sm["index"]) == k;
                     ctx.DrawEllipse(new SolidColorBrush(col), sel ? new Pen(Brushes.White, 2) : null, new Point(x, cy), 4.5, 4.5);
                 }
+            // placed saved paths (clips): a rounded bar from the clip's first to last keyframe, with its name
+            foreach (var (cid, grp) in ClipGroups())
+            {
+                var r = ClipRect(grp);
+                string st = grp.All(k => k["status"]?.ToString() == "ok") ? "ok" : grp.Any(k => k["status"]?.ToString() == "fail") ? "fail"
+                    : grp.Any(k => k["status"]?.ToString() == "too_fast") ? "too_fast" : "unbaked";
+                var col = KfColor.GetValueOrDefault(st, C("#c8c8ce")); if (st == "unbaked") col = C("#c8c8ce");
+                bool sel = grp.Any(k => SelectedKeys.Contains((int)N(k["index"])));
+                ctx.DrawRectangle(new SolidColorBrush(col, 0.55), sel ? new Pen(Brushes.White, 2) : null, r, 6, 6);
+                var cname = new FormattedText(grp[0]["clip_name"]?.ToString() ?? "path", CultureInfo.InvariantCulture, FlowDirection.LeftToRight, Tf, 10, new SolidColorBrush(C("#2a2b31")));
+                using (ctx.PushClip(r)) ctx.DrawText(cname, new Point(r.X + 6, cy - cname.Height / 2));
+            }
             // keyframes
             foreach (var kf in Keyframes.OfType<JsonObject>())
             {
@@ -159,6 +175,34 @@ public sealed class TimelineControl : Control
     }
 
     static string Fmt(double t, double step) => step >= 1 ? t.ToString("0", CultureInfo.InvariantCulture) : step >= 0.1 ? t.ToString("0.0", CultureInfo.InvariantCulture) : t.ToString("0.00", CultureInfo.InvariantCulture);
+
+    List<(string cid, List<JsonObject> grp)> ClipGroups() => Keyframes.OfType<JsonObject>()
+        .Where(k => !string.IsNullOrEmpty(k["clip_id"]?.ToString()) && k["t"] != null)
+        .GroupBy(k => k["clip_id"].ToString()).Select(g => (g.Key, g.OrderBy(k => N(k["t"])).ToList())).ToList();
+
+    Rect ClipRect(List<JsonObject> grp)
+    {
+        double Tk(JsonObject k) { int i = (int)N(k["index"]); double t = N(k["t"]); return _drag != null && _drag.Any(d => d.idx == i) ? Math.Max(0, _drag.First(d => d.idx == i).t0 + _dragDt) : t; }
+        double x0 = TimeToX(Tk(grp[0])), x1 = TimeToX(Tk(grp[^1]));
+        return new Rect(Math.Min(x0, x1), ArmCy - 11, Math.Max(18, Math.Abs(x1 - x0)), 22);
+    }
+
+    string ClipAt(Point p) => ClipGroups().FirstOrDefault(g => ClipRect(g.grp).Contains(p)).cid;
+
+    JsonObject KeyJson(int idx) => Keyframes.OfType<JsonObject>().FirstOrDefault(k => (int)N(k["index"]) == idx);
+
+    void StartGroupDrag(string cid, int idx, Point p, IPointer ptr)
+    {
+        var grp = Keyframes.OfType<JsonObject>().Where(k => k["clip_id"]?.ToString() == cid && k["t"] != null).ToList();
+        var ids = grp.Select(k => (int)N(k["index"])).ToList();
+        GroupSelected?.Invoke(ids, idx);
+        SelectedKeys = ids.ToHashSet();
+        if (Locked) return;
+        _drag = grp.Select(k => ((int)N(k["index"]), N(k["t"]))).ToList();
+        _dragX0 = p.X; _dragMoved = false; _dragDt = 0;
+        ptr.Capture(this);
+        InvalidateVisual();
+    }
 
     int? KeyAt(Point p)
     {
@@ -248,12 +292,26 @@ public sealed class TimelineControl : Control
         if (pt.Properties.IsRightButtonPressed)
         {
             var k = KeyAt(p);
+            MenuClip = ClipAt(p) ?? (k is int kc ? KeyJson(kc)?["clip_id"]?.ToString() : null);
             if (k is int ki && !SelectedKeys.Contains(ki)) KeySelected?.Invoke(ki, "replace");
-            ShowMenu(p, XToTime(p.X), k != null || SelectedKeys.Count > 0);
+            else if (k == null && MenuClip != null)
+            {
+                var ids = Keyframes.OfType<JsonObject>().Where(x => x["clip_id"]?.ToString() == MenuClip).Select(x => (int)N(x["index"])).ToList();
+                GroupSelected?.Invoke(ids, ids[0]); SelectedKeys = ids.ToHashSet();
+            }
+            ShowMenu(p, XToTime(p.X), k != null || SelectedKeys.Count > 0, k ?? (SelectedKeys.Count > 0 ? SelectedKeys.Min() : null));
             return;
         }
         if (p.Y < RulerH) { _scrubbing = true; e.Pointer.Capture(this); PlayheadSet?.Invoke(Math.Max(0, SnapT(XToTime(p.X)))); return; }
-        if (KeyAt(p) is int idx)
+        var hitKey = KeyAt(p); var hitClip = ClipAt(p);
+        var hitKj = hitKey is int hk ? KeyJson(hk) : null;
+        if (hitClip != null && !(hitKj != null && hitKj["clip_id"]?.ToString() == hitClip && !Backend.B(hitKj["clip_locked"])))
+        {
+            // a placed path's bar (or one of its locked keyframes): the whole clip, dragged as one
+            StartGroupDrag(hitClip, hitKey ?? (int)N(Keyframes.OfType<JsonObject>().First(x => x["clip_id"]?.ToString() == hitClip)["index"]), p, e.Pointer);
+            return;
+        }
+        if (hitKey is int idx)
         {
             var mods = e.KeyModifiers;
             string mode = mods.HasFlag(KeyModifiers.Control) || mods.HasFlag(KeyModifiers.Meta) ? "add" : mods.HasFlag(KeyModifiers.Shift) ? "range" : "replace";
@@ -265,7 +323,18 @@ public sealed class TimelineControl : Control
             e.Pointer.Capture(this);
             return;
         }
-        if (SampleAt(p) is (int s, int kk)) { SampleSelected?.Invoke(s, kk); return; }
+        if (SampleAt(p) is (int s, int kk))
+        {
+            SampleSelected?.Invoke(s, kk);
+            SelectedSample = (s, kk);
+            if (!Locked)
+            {
+                double t0 = N(Samples.OfType<JsonObject>().First(x => (int)N(x["seg"]) == s && (int)N(x["index"]) == kk)["t"]);
+                _sdrag = (s, kk, t0); _sdragT = t0; _sdragX0 = p.X; _sdragMoved = false;
+                e.Pointer.Capture(this);
+            }
+            return;
+        }
         _scrubbing = true; e.Pointer.Capture(this);
         PlayheadSet?.Invoke(Math.Max(0, SnapT(XToTime(p.X))));
     }
@@ -275,6 +344,14 @@ public sealed class TimelineControl : Control
         var p = e.GetPosition(this);
         UpdateHint(p);
         if (_scrubbing) { PlayheadSet?.Invoke(Math.Max(0, SnapT(XToTime(p.X)))); return; }
+        if (_sdrag is (int, int, double t0s))
+        {
+            if (Math.Abs(p.X - _sdragX0) > 3) _sdragMoved = true;
+            if (!_sdragMoved) return;
+            _sdragT = Math.Max(0, SnapT(t0s + (p.X - _sdragX0) / Pps));
+            InvalidateVisual();
+            return;
+        }
         if (_drag != null)
         {
             double dt = (p.X - _dragX0) / Pps;
@@ -292,7 +369,8 @@ public sealed class TimelineControl : Control
     {
         if (_drag != null && _dragMoved && Math.Abs(_dragDt) > 1e-9)
             KeysMoved?.Invoke(_drag.Select(d => (d.idx, Math.Round(Math.Max(0, d.t0 + _dragDt) * 100) / 100)).ToList());
-        _drag = null; _scrubbing = false;
+        if (_sdrag is (int ss, int sk, double st0) && _sdragMoved && Math.Abs(_sdragT - st0) > 1e-9) SampleMoved?.Invoke(ss, sk, Math.Round(_sdragT * 100) / 100);
+        _drag = null; _scrubbing = false; _sdrag = null;
         e.Pointer.Capture(null);
         InvalidateVisual();
     }
@@ -343,14 +421,52 @@ public sealed class TimelineControl : Control
         else if (x < LanesX) ScrollX = Math.Max(0, Playhead - LanesW * 0.1 / Pps);
     }
 
-    void ShowMenu(Point p, double t, bool hasSel)
+    static readonly (string mode, string label)[] Transitions =
+    {
+        ("linear", "Linear"), ("ease_in", "Ease in"), ("ease_out", "Ease out"), ("ease_in_out", "Ease in-out"), ("sine_in", "Sine in"), ("sine_out", "Sine out"),
+        ("sine_in_out", "Sine in-out"), ("cubic_in", "Cubic in"), ("cubic_out", "Cubic out"), ("cubic_in_out", "Cubic in-out"),
+    };
+
+    static bool PosesClose(JsonObject a, JsonObject b)
+    {
+        if (a?["pos"] is not JsonArray pa || b?["pos"] is not JsonArray pb) return false;
+        double d = 0; for (int i = 0; i < 3; i++) d += Math.Pow(N(pa[i]) - N(pb[i]), 2);
+        if (Math.Sqrt(d) >= 1e-4) return false;
+        var qa = a["wxyz"] as JsonArray; var qb = b["wxyz"] as JsonArray; double s = 0;
+        for (int i = 0; i < 4; i++) s += Math.Pow(N(qa?[i]) - N(qb?[i]), 2);
+        return Math.Sqrt(s) < 1e-3;
+    }
+
+    /// <summary>The keyframe menu (index.html #kfMenu): clipboard, Unwrap path, Merge, Force FK, the span's transition, Smooth, Linear speed.</summary>
+    void ShowMenu(Point p, double t, bool hasSel, int? key)
     {
         var menu = new ContextMenu();
-        MenuItem Item(string text, string act, bool on) { var m = new MenuItem { Header = text, IsEnabled = on && !Locked }; m.Click += (_, _) => ContextAction?.Invoke(act, t); return m; }
+        MenuItem Item(string text, string act, bool on, bool tick = false)
+        {
+            var m = new MenuItem { Header = text, IsEnabled = on && !Locked };
+            if (tick) m.Icon = new TextBlock { Text = "✓" };
+            m.Click += (_, _) => ContextAction?.Invoke(act, t);
+            return m;
+        }
+        var kj = key is int ki ? KeyJson(ki) : null;
+        int n = Keyframes.Count;
+        bool span = key is int k0 && n >= 2;
+        var next = key is int k1 ? KeyJson(k1 + 1) : null;
+        string mode = kj?["transition"]?.ToString() ?? "linear";
         menu.Items.Add(Item("Copy", "copy", hasSel));
         menu.Items.Add(Item("Cut", "cut", hasSel));
         menu.Items.Add(Item("Paste", "paste", true));
         menu.Items.Add(Item("Delete", "delete", hasSel));
+        menu.Items.Add(new Separator());
+        if (MenuClip != null) menu.Items.Add(Item("Unwrap path", "unwrap", true));
+        menu.Items.Add(Item("Merge", "merge", kj != null && next != null && PosesClose(kj, next)));
+        menu.Items.Add(Item("Force FK", "force_fk", span, Backend.B(kj?["force_fk"])));
+        // the span's transition, listed flat as on the page
+        menu.Items.Add(new MenuItem { Header = "Transition", IsEnabled = false, FontSize = 11 });
+        foreach (var (m, label) in Transitions) menu.Items.Add(Item("   " + label, "tr-" + m, span && next != null, mode == m));
+        menu.Items.Add(Item("   Custom…", "tr-custom", span && next != null, mode == "custom"));
+        menu.Items.Add(Item("Smooth…", "tr-smooth", key is int k2 && k2 > 0 && k2 < n - 1));
+        menu.Items.Add(Item("Linear speed…", "lin_speed", span));
         menu.PlacementTarget = this;
         menu.Placement = PlacementMode.Pointer;
         menu.Open(this);

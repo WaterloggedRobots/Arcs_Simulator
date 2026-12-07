@@ -140,8 +140,7 @@ At target (the target is saved); the Live stream's separate Python process
 (here the stream gets its own connection inside the app instead); Bezier curves, speed limits and timeline rows
 for Animate keys; more than one box per collider, mesh-shaped colliders;
 gimbal frames, run drive, model files and calibration (reading and plain
-moves work); keyframe Smooth, transitions other than linear,
-CineRobo import; saved path GIF previews; Sony live view; FBX
+moves work); CineRobo import; saved path GIF previews; Sony live view; FBX
 import; the Steam Deck edition. The page shows these
 controls but the server answers "not ported".
 
@@ -186,6 +185,16 @@ Ported with those settings (`Sim.Dense.cs`, `Sim.Pad.cs`, `Sim.Live.cs`,
   waypoint, B deletes, X bakes, Y runs the sim / real flow, D-pad moves the
   playhead / zooms, BACK holds the sim arm to the real one, START toggles
   sim / real. The HUD shows the device and mode.
+- **Timeline edits** (`Sim.Timeline.cs`, right-click a keyframe): Merge (two
+  keyframes at one pose), Force FK (the span moves in joint space; only its
+  keyframes are solved), the span's Transition (linear, ease / sine / cubic in,
+  out, in-out, or Custom… with a two-handle curve), Smooth… (strength and range;
+  re-times the frames either side of the keyframe and blends the joints across
+  it with a quintic, previewed as a joint-speed graph), Linear speed… and, on a
+  placed saved path, Unwrap path. Interior sample frames drag in time (they
+  keep their place as a fraction of the span when keyframes move, saved as
+  `sample_locks`). Placed saved paths show as a named bar; clicking the bar or
+  one of its keyframes selects and drags the whole clip.
 - **Look At Live** (Real Time Motion tab): pick "Primary target" (the camera
   script's primary target) as a Look At target and tick Live. Spans whose two
   waypoints both look at it are re-aimed at the target where it is now: in

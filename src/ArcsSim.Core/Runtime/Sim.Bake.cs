@@ -65,7 +65,7 @@ public sealed partial class Sim
         var a = Waypoints[i]; var b = Waypoints[i + 1];
         var (c1, c2) = Handles(i);
         return string.Join(",", new[] { a.Pos.X, a.Pos.Y, a.Pos.Z, b.Pos.X, b.Pos.Y, b.Pos.Z, a.Wxyz.W, a.Wxyz.X, a.Wxyz.Y, a.Wxyz.Z,
-            b.Wxyz.W, b.Wxyz.X, b.Wxyz.Y, b.Wxyz.Z, c1.X, c1.Y, c1.Z, c2.X, c2.Y, c2.Z, Spacing, AutoSample ? 1 : 0 }.Select(v => v.ToString("F5")));
+            b.Wxyz.W, b.Wxyz.X, b.Wxyz.Y, b.Wxyz.Z, c1.X, c1.Y, c1.Z, c2.X, c2.Y, c2.Z, Spacing, AutoSample ? 1 : 0, a.ForceFk ? 1 : 0 }.Select(v => v.ToString("F5")));
     }
 
     (Vec3 c1, Vec3 c2) Handles(int i)
@@ -196,6 +196,7 @@ public sealed partial class Sim
 
     Segment BakeSegment(int i)
     {
+        if (Waypoints[i].ForceFk) return BakeForceFk(i);
         if (!AutoSample) return BakeSegment(i, null);
         // Auto Sample (path_bake.run_optomise): the fewest frames that still IK, one more after each failure
         int nMax = SpacingCount(i), nMin = Math.Min(CurvatureMinCount(i), nMax);
@@ -263,11 +264,8 @@ public sealed partial class Sim
             if (s.Samples.Count < 2) continue;
             double t0 = Waypoints[i].T ?? i, t1 = Waypoints[i + 1].T ?? i + 1;
             bool easeIn = FlowTiming && i == 0, easeOut = FlowTiming && i == n - 1;
-            foreach (var sm in s.Samples)
-            {
-                double tau = InvertProfile(sm.U, easeIn, easeOut);
-                sm.T = t0 + (t1 - t0) * tau;
-            }
+            var fr = SpanFracs(i, s, easeIn, easeOut);
+            for (int k = 0; k < s.Samples.Count; k++) s.Samples[k].T = t0 + (t1 - t0) * fr[k];
             s.Samples[0].T = t0; s.Samples[^1].T = t1;
         }
     }

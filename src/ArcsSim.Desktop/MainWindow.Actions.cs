@@ -191,6 +191,16 @@ public sealed partial class MainWindow
             await PollStatus();
         };
         _tl.ContextAction += async (act, t) => await TlAction(act, t);
+        _tl.GroupSelected += async (ids, first) =>
+        {
+            await Call("/api/select_waypoint", new JsonObject { ["index"] = first, ["indices"] = new JsonArray(ids.Select(i => (JsonNode)i).ToArray()) });
+            await PollStatus();
+        };
+        _tl.SampleMoved += async (seg, k, t) =>
+        {
+            var r = await Call("/api/sample_time", new JsonObject { ["moves"] = new JsonArray(new JsonObject { ["seg"] = seg, ["index"] = k, ["t"] = t }) });
+            _sceneDirty = true; await PollStatus();
+        };
         _tl.AddWaypoint += async src => await AddWaypoint(src);
         _tl.Changed += UpdateReadout;
         UpdateReadout();
@@ -208,6 +218,41 @@ public sealed partial class MainWindow
                 if (!B(r["ok"])) _statusLine.Text = Str(r["error"]) ?? "";
                 break;
             case "delete": await Call("/api/delete_keyframes", new JsonObject { ["indices"] = sel }); break;
+            case "unwrap":
+                if (_tl.MenuClip != null) await Call("/api/saved_paths", new JsonObject { ["act"] = "unwrap", ["clip_id"] = _tl.MenuClip });
+                break;
+            case "merge":
+                if (_tl.SelectedKeys.Count > 0)
+                {
+                    int i0 = _tl.SelectedKeys.Min();
+                    var mr = await Call("/api/merge", new JsonObject { ["i"] = i0, ["j"] = i0 + 1 });
+                    _statusLine.Text = B(mr["ok"]) ? "Merged" : "Merge failed: " + Str(mr["error"]);
+                    _sceneDirty = true;
+                }
+                break;
+            case "force_fk":
+                if (_tl.SelectedKeys.Count > 0)
+                {
+                    var fr = await Call("/api/force_fk", new JsonObject { ["index"] = _tl.SelectedKeys.Min() });
+                    _statusLine.Text = (B(fr["force_fk"]) ? "Force FK on #" : "Force FK off #") + D(fr["index"]);
+                }
+                break;
+            case "tr-custom":
+                if (_tl.SelectedKeys.Count > 0 && await Dialogs.TimelineDialogs.CustomTransition(this, _tl.SelectedKeys.Min())) _sceneDirty = true;
+                break;
+            case "tr-smooth":
+                if (_tl.SelectedKeys.Count > 0 && await Dialogs.TimelineDialogs.Smooth(this, _tl.SelectedKeys.Min(), _tl.Snap ? _tl.Grid : null)) _sceneDirty = true;
+                break;
+            case "lin_speed":
+                await LinearSpeed();
+                break;
+            case var tr when tr.StartsWith("tr-"):
+                if (_tl.SelectedKeys.Count > 0)
+                {
+                    var r2 = await Call("/api/transition", new JsonObject { ["index"] = _tl.SelectedKeys.Min(), ["mode"] = tr[3..] });
+                    if (!B(r2["ok"])) _statusLine.Text = Str(r2["error"]) ?? "";
+                }
+                break;
             case "mirror":
                 var m = await Call("/api/mirror_path", new JsonObject { ["t"] = t, ["indices"] = sel });
                 if (!B(m["ok"])) await Dialogs.Dialogs.Info(this, "Mirror", Str(m["error"]) ?? "Mirror failed");
@@ -215,6 +260,30 @@ public sealed partial class MainWindow
                 break;
         }
         await PollStatus();
+    }
+
+    /// <summary>Linear speed…: each selected span takes distance / speed seconds; later keyframes shift with it (index.html linSpeedOk).</summary>
+    async Task LinearSpeed()
+    {
+        var v = await Dialogs.Dialogs.Prompt(this, "Linear speed", "Tool speed for the selected spans (m/s). The keyframes after them move to fit.", "0.1");
+        if (v == null) return;
+        if (!double.TryParse(v.Replace(',', '.'), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var mps) || mps <= 0)
+        { _statusLine.Text = "Linear speed must be > 0"; return; }
+        var kfs = _tl.Keyframes.OfType<JsonObject>().Where(k => k["t"] != null).ToDictionary(k => (int)D(k["index"]), k => (JsonObject)k.DeepClone());
+        if (kfs.Count < 2) return;
+        int maxI = kfs.Keys.Max();
+        var ids = _tl.SelectedKeys.Select(i => i >= maxI ? Math.Max(0, maxI - 1) : i).Distinct().OrderBy(i => i).ToList();
+        foreach (var i in ids)
+        {
+            if (!kfs.TryGetValue(i, out var a) || !kfs.TryGetValue(i + 1, out var b)) continue;
+            var pa = Arr(a["pos"]) ?? new double[3]; var pb = Arr(b["pos"]) ?? new double[3];
+            double dist = Math.Sqrt(Enumerable.Range(0, 3).Sum(j => (pa[j] - pb[j]) * (pa[j] - pb[j])));
+            double shift = D(a["t"]) + Math.Max(0.01, dist / mps) - D(b["t"]);
+            foreach (var kv in kfs) if (kv.Key > i) kv.Value["t"] = Math.Max(0, D(kv.Value["t"]) + shift);
+        }
+        var moves = new JsonArray(kfs.Select(kv => (JsonNode)new JsonObject { ["index"] = kv.Key, ["t"] = Math.Round(D(kv.Value["t"]) * 100) / 100 }).ToArray());
+        await Call("/api/keyframe_time", new JsonObject { ["moves"] = moves, ["released"] = true });
+        _statusLine.Text = $"Linear speed {mps} m/s";
     }
 
     async Task DeleteSelection()

@@ -133,7 +133,16 @@ public sealed partial class Sim
     }
 
     /// <summary>Execution frames (Simulate, upload, export): baked frames with each current dense span's points in their place.</summary>
+    /// <summary>What Simulate, Upload and Export run: the baked frames (dense where solved) with the keyframe blends (Smooth).</summary>
     public List<(double t, double[] q, Vec3 pos, Quat wxyz)> ExecSamples()
+    {
+        var recs = ExecSamplesUnblended();
+        var win = BlendWindows();
+        if (win.Count == 0) return recs;
+        try { return ApplyBlends(recs, win); } catch (Exception e) { Log.Info("blend failed: " + e.Message); return recs; }
+    }
+
+    public List<(double t, double[] q, Vec3 pos, Quat wxyz)> ExecSamplesUnblended()
     {
         var recs = TimedSamples();
         if (!DenseIk) return recs;
