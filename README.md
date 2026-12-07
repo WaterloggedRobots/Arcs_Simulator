@@ -135,14 +135,14 @@ removes it.
 
 ## Not ported yet
 
-Multiple arms; Live aim / streaming (`live_aim`, `stream_run`); Real Time
-Motion tuning; Look At tools, live Look At and the gimbal aiming at its Look
-At target (the target is saved); Bezier curves, speed limits and timeline rows
+Multiple arms; Look At tools and the gimbal aiming at its Look
+At target (the target is saved); the Live stream's separate Python process
+(here the stream gets its own connection inside the app instead); Bezier curves, speed limits and timeline rows
 for Animate keys; more than one box per collider, mesh-shaped colliders;
 gimbal frames, run drive, model files and calibration (reading and plain
-moves work); keyframe Smooth, transitions other than linear, dense IK,
-CineRobo import, Preview upload; saved path GIF previews; Sony live view; FBX
-import; game controller; the Steam Deck edition. The page shows these
+moves work); keyframe Smooth, transitions other than linear,
+CineRobo import; saved path GIF previews; Sony live view; FBX
+import; the Steam Deck edition. The page shows these
 controls but the server answers "not ported".
 
 Camera views: while any Camera component is enabled, a pane left of the world
@@ -153,7 +153,7 @@ sample dots or Bezier handles
 along the tool's +z); webcam / OpenCV / Sony cameras show their latest frame,
 or their error.
 
-Native window, not yet: Path Window,
+Native window, not yet:
 gimbal frame editing on the timeline, clip bars and saved-path hover
 previews, the measure tool's drag. The rest of the window matches the page.
 
@@ -164,10 +164,38 @@ Motion as `live_tuning`, clamped to the page's ranges, each value with the page'
 "Higher:" / "This choice:" line of green and red arrows). Timeline grid spacing
 sets the snap step. Language switches the whole window at once
 (`Desktop/I18n.cs`, the page's `wwwroot/i18n/*.json` dictionaries; names you
-typed stay as typed) and is applied again at start. Fields for features not
-in this edition (Path Window radius, afterburner, Auto Sample, dense IK, game
-controller, Real Time Motion while Live aim is not ported) are kept for the
-Python app and say so.
+typed stay as typed) and is applied again at start. Every tab's settings work in this edition.
+
+Ported with those settings (`Sim.Dense.cs`, `Sim.Pad.cs`, `Sim.Live.cs`,
+`LiveAim.cs`, `Desktop/Gamepad.cs`):
+
+- **Timeline hints**: hovering a baked bar between two keyframes shows the
+  hop's max linear speed and acceleration and the joint speed / acceleration
+  nearest its limit (as % of the limit).
+- **Auto Sample** (Path Bake): each span is baked with the fewest samples that
+  pass, from the curvature minimum up to the spacing count. **Dense IK**:
+  after a bake, a second pass solves IK every 10 ms along the curve (Hermite
+  position, slerp rotation); Simulate, Upload and Export use it when at least
+  half the points solve without a joint jump.
+- **Path Window** (switch in the 3D view, radius in Simulator): hides the
+  waypoints, spans and sample dots within that many seconds of the playhead.
+  **Afterburner**: the real tool's trail (purple) over the last Burner duration.
+- **Game controller** (Controller tab): Xbox / PlayStation through SDL2
+  (bundled). Sticks jog the sim cursor along base axes, or the real arm
+  (servoJoint stream, speedLine or speedJoint, with the ramp time); A adds a
+  waypoint, B deletes, X bakes, Y runs the sim / real flow, D-pad moves the
+  playhead / zooms, BACK holds the sim arm to the real one, START toggles
+  sim / real. The HUD shows the device and mode.
+- **Look At Live** (Real Time Motion tab): pick "Primary target" (the camera
+  script's primary target) as a Look At target and tick Live. Spans whose two
+  waypoints both look at it are re-aimed at the target where it is now: in
+  Simulate by an aimer on the baked joints, and on the real arm by streaming
+  the path from the app (`trackJoint` every 20 ms, kept a few points ahead
+  using `getTrajectoryQueueSize`) instead of the controller's path buffer.
+  Upload opens the stream's own connection when Sender is "Own connection";
+  Start needs the arm on the first point; Pause stops a stream; Repeat plays
+  once. The Look At panel shows how far the aim turned from the bake and how
+  far it lags. Checked against a fake controller only.
 
 Native window controls: left drag orbits the 3D view, right / middle drag pans,
 the wheel zooms. The move gizmo has a small square between each pair of

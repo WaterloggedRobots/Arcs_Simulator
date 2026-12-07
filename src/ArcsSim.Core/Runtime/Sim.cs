@@ -95,6 +95,7 @@ public sealed partial class Sim
         IkPref = Settings.Str(st, "ik_pref", "backup");
         GridSpacing = Math.Max(0.001, Settings.Num(st, "grid_spacing", 0.01));
         ApplyPadSettings(st);
+        if (st["live_tuning"] is JsonObject lt) { var o = Settings.LiveTuningDefaults(); foreach (var kv in lt) if (o.ContainsKey(kv.Key) && Num(kv.Value) is double v) o[kv.Key] = v; LiveTuning = o; }
         PathWinOn = Settings.Bool(st, "path_window_on", false);
         PathWinR = Math.Max(0, Settings.Num(st, "path_window_radius", 1.0));
         BurnerDuration = Math.Max(0.05, Settings.Num(st, "burner_duration", 2.0));

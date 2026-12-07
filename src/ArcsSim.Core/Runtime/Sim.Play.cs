@@ -17,7 +17,7 @@ public sealed class PlayState
 
 public sealed class RealRunState
 {
-    public bool Active, Paused, Uploading, Uploaded, Preview;
+    public bool Active, Paused, Uploading, Uploaded, Preview, Live;
     public string Phase = "", Error;
     public double T, TEnd;
     public int LoopsLeft; public double LoopDelay;
@@ -50,6 +50,7 @@ public sealed partial class Sim
         Pb.LoopsLeft = loops; Pb.LoopDelay = Math.Max(0, delay);
         Pb.WallTicks = Stopwatch.GetTimestamp(); Pb.OriginT = 0;
         SimGizmo = false;
+        LiveSimStart();
         ApplySimQAt(0);
         Log.Info($"sim mode on t_end {Pb.TEnd:F2} n {ts.Count}");
         return true;
@@ -59,7 +60,7 @@ public sealed partial class Sim
     public void ExitSimulation(bool restore = true)
     {
         if (!Pb.Active) return;
-        Pb.Active = false; Pb.Paused = false;
+        Pb.Active = false; Pb.Paused = false; _simAimer = null;
         if (restore && Pb.SavedQ != null) { SimQ = Pb.SavedQ; SnapCursorToEe(); }
         Playhead = Pb.PlayheadRestore;
         Version++;
@@ -77,6 +78,7 @@ public sealed partial class Sim
     {
         var q = QAt(t, _playSamples);
         if (q == null) return;
+        q = LiveSimQ(t, q);
         var prevEe = SimEe.P;
         SimQ = q;
         var c = CursorFromEe(SimEe); SimCursorPos = c.P; SimCursorWxyz = c.Q;
@@ -246,6 +248,9 @@ public sealed partial class Sim
         if (preview) s = PreviewSamples(s);
         Rp.Samples = s; Rp.Uploading = true; Rp.Uploaded = false; Rp.Preview = preview; Rp.Phase = "uploading"; Rp.Error = null;
         Rp.LoopsLeft = loops; Rp.LoopDelay = delay; Rp.TEnd = s[^1].t; Rp.T = 0;
+        Rp.Live = LiveEnabled && !preview && LiveSpecs().Count > 0;
+        if (LiveEnabled && !preview && !Rp.Live) Log.Info("real run: Live is on but the path has no Look At spans at the Primary target: using the controller's path buffer");
+        if (Rp.Live) { PrepareLiveStream(); return true; }
         var pts = s.Select(x => x.q).ToList(); var ts = s.Select(x => x.t).ToList();
         var vmax = VmaxRad; var amax = AmaxRad;
         new Thread(() =>
@@ -262,10 +267,44 @@ public sealed partial class Sim
         return true;
     }
 
+    /// <summary>A Live run: no upload, the app streams the path at Fire. With Real Time Motion "stream_process"
+    /// the stream gets its own controller connection, opened now.</summary>
+    void PrepareLiveStream()
+    {
+        LiveStreamStop();
+        bool own = Tune("stream_process") >= 0.5;
+        string ip = Robot.Ip; int port = Robot.Port;
+        new Thread(() =>
+        {
+            RobotArcs bot = null;
+            if (own)
+            {
+                try { bot = new RobotArcs(ip, port); if (!bot.Connect(3000)) { bot = null; Log.Info("live run: second connection failed, streaming from the app's"); } }
+                catch (Exception e) { bot = null; Log.Info("live run: second connection failed: " + e.Message); }
+            }
+            lock (Lock)
+            {
+                if (!Rp.Uploading) { bot?.Close(); return; }   // stopped meanwhile
+                _streamBot = bot; Rp.Uploading = false; Rp.Uploaded = true; Rp.Phase = "ready to stream";
+            }
+            Log.Info("real path ready to stream (Live Look At), n " + Rp.Samples.Count + ", sender " + (bot != null ? "own connection" : "app"));
+        }) { IsBackground = true, Name = "live_prepare" }.Start();
+    }
+
     public string FireRealPath()
     {
         if (!Rp.Uploaded) return "not uploaded";
         if (!RealAtStart()) return "not at start pose";
+        if (Rp.Live)
+        {
+            if (Rp.LoopsLeft != 0) { Log.Info("live run: Repeat is not supported, playing once"); Rp.LoopsLeft = 0; }
+            var bot = _streamBot ?? Robot; bool own = _streamBot != null; _streamBot = null;
+            _streamer = new Streamer(this, bot, own, Rp.Samples.Select(x => (x.t, x.q)).ToList());
+            try { _streamer.Start(); } catch (Exception e) { _streamer = null; return e.Message; }
+            Rp.Active = true; Rp.Paused = false; Rp.Phase = "streaming"; Rp.T = 0; Rp.StartTicks = Stopwatch.GetTimestamp();
+            Log.Info("live run start (" + _streamer.Sender + ")");
+            return null;
+        }
         try { Robot.RunPathBuffer("rec"); }
         catch (Exception e) { return e.Message; }
         Rp.Active = true; Rp.Paused = false; Rp.Phase = "running"; Rp.T = 0; Rp.StartTicks = Stopwatch.GetTimestamp();
@@ -276,6 +315,7 @@ public sealed partial class Sim
     public void PauseRealPath()
     {
         if (!Rp.Active) return;
+        if (Rp.Live) { StopRealPath(); return; }   // a stream cannot pause: stop it
         Robot.PauseMove(); Rp.Active = false; Rp.Paused = true; Rp.Phase = "paused";
     }
 
@@ -283,6 +323,7 @@ public sealed partial class Sim
     {
         bool had = Rp.Active || Rp.Uploaded || Rp.Uploading;
         Rp.Active = false; Rp.Paused = false; Rp.Uploaded = false; Rp.Phase = had ? "stopped" : "";
+        if (Rp.Live) { Rp.Uploading = false; LiveStreamStop(); return; }
         ThreadPool.QueueUserWorkItem(_ => Robot.AbortPathBuffer("rec"));
     }
 
@@ -298,6 +339,15 @@ public sealed partial class Sim
         if (!Rp.Active) return;
         Rp.T = (Stopwatch.GetTimestamp() - Rp.StartTicks) / (double)Stopwatch.Frequency;
         if (!Rp.Preview) Playhead = Math.Min(Rp.T, Rp.TEnd);
+        if (Rp.Live)
+        {
+            var st = _streamer;
+            if (st == null) { Rp.Active = false; return; }
+            if (st.QLast is double[] ql) { SimQ = Kin.Clamp(ql.Take(Kin.Dof).ToArray()); var c = CursorFromEe(SimEe); SimCursorPos = c.P; SimCursorWxyz = c.Q; Version++; }
+            if (!string.IsNullOrEmpty(st.Error)) { Rp.Active = false; Rp.Uploaded = false; Rp.Phase = "stream stopped: " + st.Error; Rp.Error = st.Error; LiveStreamStop(); }
+            else if (st.Done || !st.Running) { Rp.Active = false; Rp.Uploaded = false; Rp.Phase = "done"; LiveStreamStop(); Log.Info("real run finished (streamed)"); }
+            return;
+        }
         if (Rp.T > Rp.TEnd + 0.5 && Robot.GetExecId() == -1)
         {
             if (Rp.LoopsLeft != 0 && RealAtStart())

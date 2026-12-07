@@ -89,7 +89,7 @@ public sealed partial class Sim
     public JsonObject SimStatus() => new()
     {
         ["active"] = Pb.Active, ["paused"] = Pb.Paused, ["t"] = Pb.T, ["t_end"] = Pb.TEnd, ["lin_mps"] = LinSim,
-        ["playhead_restore"] = Pb.Active ? Pb.PlayheadRestore : null, ["live"] = null,
+        ["playhead_restore"] = Pb.Active ? Pb.PlayheadRestore : null, ["live"] = LiveSimStatus(),
     };
 
     public JsonObject RealStatus() => new()
@@ -97,7 +97,7 @@ public sealed partial class Sim
         ["active"] = Rp.Active, ["paused"] = Rp.Paused, ["armed"] = false, ["uploading"] = Rp.Uploading, ["uploaded"] = Rp.Uploaded,
         ["phase"] = Rp.Phase ?? "", ["t"] = Rp.T, ["t_end"] = Rp.TEnd, ["at_start"] = RealAtStart(), ["gimbal_start"] = "",
         ["locked"] = EditsLocked, ["start_q"] = FirstPathQ() is double[] q ? A(q) : null, ["speed"] = HoldMoveLimits().jvel,
-        ["connected"] = RobotConnected, ["ik_pref"] = IkPref, ["ik_ok"] = true, ["live"] = null, ["mode"] = Rp.Uploaded || Rp.Active ? "buffer" : "",
+        ["connected"] = RobotConnected, ["ik_pref"] = IkPref, ["ik_ok"] = true, ["live"] = LiveStreamStatus(), ["mode"] = Rp.Uploaded || Rp.Active ? (Rp.Live ? "stream" : "buffer") : "",
         ["preview"] = Rp.Preview, ["preview_mps"] = PreviewMps,
     };
 

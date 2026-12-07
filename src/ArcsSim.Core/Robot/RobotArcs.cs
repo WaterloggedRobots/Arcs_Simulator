@@ -139,6 +139,7 @@ public sealed class RobotArcs
     }
     public void PauseMove() => Try(M("stopMove"), new JsonObject { ["quick"] = true, ["all_tasks"] = true });
     public void StartMove() { Try(M("clearPath")); Try(M("startMove")); }
+    public void ClearPath() => Try(M("clearPath"));
 
     public void AbortPathBuffer(string name = "rec")
     {

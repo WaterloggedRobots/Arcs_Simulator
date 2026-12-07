@@ -31,6 +31,7 @@ public sealed partial class Sim
     public Vec3? TrackTargetPos(string name)
     {
         if (string.IsNullOrEmpty(name)) return null;
+        if (IsPrimary(name)) return PrimaryTargetPos();
         var o = FindObject(name) ?? Objects.FirstOrDefault(x => x["name"]?.ToString() == name);
         return o == null ? null : V(o["pos"]);
     }
@@ -57,7 +58,8 @@ public sealed partial class Sim
         var tgt = TrackTargetPos(o["name"]?.ToString());
         o["valid"] = tgt != null;
         o["pos"] = tgt?.ToJson();
-        o["error"] = Truthy(o["on"]) && !string.IsNullOrEmpty(o["name"]?.ToString()) && tgt == null;
+        o["error"] = Truthy(o["on"]) && !string.IsNullOrEmpty(o["name"]?.ToString()) && tgt == null && !IsPrimary(o["name"]?.ToString());
+        o["live"] = LiveEnabled;
         return o;
     }
 
@@ -77,6 +79,7 @@ public sealed partial class Sim
         else rec = SimTrack;
         foreach (var key in new[] { "added", "on", "name", "offset", "pos_offset" })
             if (b[key] != null) rec[key] = b[key].DeepClone();
+        if (b["live"] != null) SimTrack["live"] = Truthy(b["live"]);   // Live is one switch for the whole path (robot_runtime _track["live"])
         if (b["remove"] is JsonNode rm && Truthy(rm)) { foreach (var kv in NewTrack()) rec[kv.Key] = kv.Value?.DeepClone(); }
         if (idx is int wi) AimWaypoint(wi);
         else TickTrack();
@@ -106,7 +109,7 @@ public sealed partial class Sim
     void TickTrack()
     {
         if (Pb.Active || Rp.Active || !Truthy(SimTrack["added"]) || !Truthy(SimTrack["on"])) return;
-        if (TrackTargetPos(SimTrack["name"]?.ToString()) is not Vec3 tgt) return;
+        if (SmoothTarget("cursor", TrackTargetPos(SimTrack["name"]?.ToString())) is not Vec3 tgt) return;   // held in the deadband, low-passed (Real Time Motion)
         var q = AimWxyz(SimCursorPos, tgt, Arr(SimTrack["offset"]), Arr(SimTrack["pos_offset"]));
         if (q.AngleTo(SimCursorWxyz) > 1e-4) SetSimCursor(SimCursorPos, q);
     }

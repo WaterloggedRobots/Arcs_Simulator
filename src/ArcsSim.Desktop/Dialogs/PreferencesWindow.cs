@@ -294,7 +294,7 @@ public sealed class PreferencesWindow : Window
             ("joint_acc", "Joint acceleration cap (°/s²)", "Acceleration of that change.", null) }),
         ("Streamed Run (trackJoint)", new[] {
             ("aim_hz", "Aim answers per second", "How many times per second of path the aim is solved, at evenly spaced times; the joints follow a smooth curve through the answers. Higher reacts sooner but computes more (which can slow the points going out).", (string[])null),
-            ("stream_process", "Sender", "Send the points from a program of its own, with its own connection to the controller (a second TCP session over the same cable): inside the app the sender shares Python with the 3D view, the camera and the aiming and manages only ~14 points a second. Falls back to the app if it can't start or connect. Takes effect at the next Upload.", new[] { "In the app", "Own process" }),
+            ("stream_process", "Sender", "Send the points over a connection of their own to the controller (a second TCP session over the same cable), so the app's joint reads and moves never queue behind them. Falls back to the app's connection if it can't connect. Takes effect at the next Upload.", new[] { "In the app", "Own connection" }),
             ("track_smooth", "trackJoint smooth scale", "trackJoint's smooth_scale (0 to 1).", null),
             ("track_delay", "trackJoint delay scale", "trackJoint's delay_scale (lower = less controller lag).", null) }),
     };

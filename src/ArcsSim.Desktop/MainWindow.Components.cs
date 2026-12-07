@@ -4,6 +4,7 @@ using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Media;
 using ArcsSim.MathUtil;
+using ArcsSim.Runtime;
 using static ArcsSim.Desktop.Backend;
 
 namespace ArcsSim.Desktop;
@@ -140,6 +141,7 @@ public sealed partial class MainWindow
 
         string tkey = simGimbal ? "target" : "name";
         var targets = TargetObjects(simGimbal ? oid?.Split('#')[0] : null);
+        if (!simGimbal) targets.Insert(0, (Sim.PrimaryTargetName, Sim.PrimaryTargetName));   // the camera script's moving target
         var names = new List<string> { "(none)" }; names.AddRange(targets.Select(t => t.name));
         var cur = Str(rec[tkey]) ?? "";
         int sel = targets.FindIndex(t => t.id == cur || t.name == cur);
@@ -157,6 +159,17 @@ public sealed partial class MainWindow
             return;
         }
         if (B(rec["error"])) _propsBody.Children.Add(Note("The target is gone: pick another one.", "#e05555"));
+        if (Sim.IsPrimary(cur))
+        {
+            _propsBody.Children.Add(Check("Live: follow it as it moves", B(rec["live"]), on =>
+                _ = Call("/api/track_object", new JsonObject { ["live"] = on }).ContinueWith(_ => { _propKey = null; })));
+            var lv = (_status?["sim"] as JsonObject)?["live"] as JsonObject ?? (_status?["real"] as JsonObject)?["live"] as JsonObject;
+            if (B(rec["live"]))
+                _propsBody.Children.Add(Note(lv != null && lv["dev_deg"] != null
+                    ? $"Aim turned {D(lv["dev_deg"]):F1}° from the bake, {D(lv["lag_deg"]):F1}° behind the target." + (Str(lv["err"]) is string le && le != "" ? " " + le : "")
+                    : "Simulate and Run re-aim the baked path at the Primary target where it is now (Real Time Motion in Preferences). A real run streams the path from the app."));
+            else if (!B(rec["valid"])) _propsBody.Children.Add(Note("No camera script is reporting a primary target right now."));
+        }
 
         void CommitOffsets()
         {
