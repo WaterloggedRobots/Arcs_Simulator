@@ -199,6 +199,14 @@ public sealed partial class MainWindow
             _tl.Playhead = t; _tl.InvalidateVisual(); UpdateReadout();
             _ = Call("/api/playhead", new JsonObject { ["t"] = t });
         };
+        // the speed graph's playhead moves the timeline's (snapped like it)
+        _spd.PlayheadSet += t =>
+        {
+            if (_playing) return;
+            t = _tl.SnapTime(t);
+            _tl.Playhead = t; _spd.Playhead = t; _tl.InvalidateVisual(); _spd.InvalidateVisual(); UpdateReadout();
+            _ = Call("/api/playhead", new JsonObject { ["t"] = t });
+        };
         _tl.KeySelected += async (i, mode) => { await Call("/api/select_waypoint", new JsonObject { ["index"] = i, ["mode"] = mode }); await PollStatus(); };
         _tl.SampleSelected += async (s, k) => { await Call("/api/select_sample", new JsonObject { ["seg"] = s, ["index"] = k }); await PollStatus(); };
         _tl.KeysMoved += async moves =>

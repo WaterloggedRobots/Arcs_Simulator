@@ -280,7 +280,8 @@ Saved paths: right-click one for Local (kept in the file) or Global (kept in
 `settings.json` as `stored_paths`, shown in every file, marked "· global"); a
 Global path has to be made Local before it can be deleted.
 
-The speed graph shows the playhead as a white cursor line with its time;
+The speed graph shows the timeline's playhead (white line with a head and its
+time; click or drag on the graph to move it, snapped like the timeline's);
 hovering it puts a dot on the Sim and the Real (actual) speed lines at the
 pointer's time, with both speeds in a hint.
 

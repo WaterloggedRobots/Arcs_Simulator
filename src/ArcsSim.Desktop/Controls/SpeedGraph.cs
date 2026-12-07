@@ -17,11 +17,26 @@ public sealed class SpeedGraph : Control
     public double Window = 12;   // seconds shown
     /// <summary>The timeline's playhead: drawn as the graph's cursor (a white line with its time).</summary>
     public double Playhead;
-    double? _hoverX;
+    double? _hoverX; bool _scrub;
+    /// <summary>Click or drag on the graph: move the playhead there.</summary>
+    public event Action<double> PlayheadSet;
 
     public SpeedGraph()
     {
-        PointerMoved += (_, e) => { _hoverX = e.GetPosition(this).X; InvalidateVisual(); UpdateTip(); };
+        PointerMoved += (_, e) =>
+        {
+            _hoverX = e.GetPosition(this).X;
+            if (_scrub) PlayheadSet?.Invoke(Math.Max(0, TimeAtX(_hoverX.Value)));
+            InvalidateVisual(); UpdateTip();
+        };
+        PointerPressed += (_, e) =>
+        {
+            var x = e.GetPosition(this).X;
+            if (x < _left || !e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) return;
+            _scrub = true; e.Pointer.Capture(this);
+            PlayheadSet?.Invoke(Math.Max(0, TimeAtX(x)));
+        };
+        PointerReleased += (_, e) => { _scrub = false; e.Pointer.Capture(null); };
         PointerExited += (_, _) => { _hoverX = null; ToolTip.SetIsOpen(this, false); InvalidateVisual(); };
     }
 
@@ -115,7 +130,11 @@ public sealed class SpeedGraph : Control
         if (Playhead >= t0 - 1e-9 && Playhead <= t1 + 1e-9)
         {
             double px = Math.Round(X(Playhead)) + 0.5;
-            ctx.DrawLine(new Pen(new SolidColorBrush(Color.Parse("#e8e8ea")), 1), new Point(px, top), new Point(px, bottom));
+            var phB = new SolidColorBrush(Color.Parse("#e8e8ea"));
+            ctx.DrawLine(new Pen(phB, 1.5), new Point(px, 0), new Point(px, bottom));
+            var head = new StreamGeometry();
+            using (var g = head.Open()) { g.BeginFigure(new Point(px - 6, 0), true); g.LineTo(new Point(px + 6, 0)); g.LineTo(new Point(px + 6, 8)); g.LineTo(new Point(px, 14)); g.LineTo(new Point(px - 6, 8)); g.EndFigure(true); }
+            ctx.DrawGeometry(phB, null, head);
             var pl = new FormattedText($"{Playhead:0.00}s", CultureInfo.InvariantCulture, FlowDirection.LeftToRight, Tf, 9.5, new SolidColorBrush(Color.Parse("#c8c8c8")));
             ctx.DrawText(pl, new Point(Math.Min(w - pl.Width - 4, Math.Max(left + 40, px - pl.Width / 2)), bottom + 3));
         }
