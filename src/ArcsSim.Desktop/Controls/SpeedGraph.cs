@@ -98,7 +98,7 @@ public sealed class SpeedGraph : Control
             ctx.DrawLine(grid, new Point(left, y), new Point(w - 6, y));
             var s = f == 1 ? $"{vmax:0.00} m/s" : (vmax * f).ToString(f == 0 ? "0" : "0.00", CultureInfo.InvariantCulture);
             var ft = new FormattedText(s, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, Tf, 9.5, lbl);
-            ctx.DrawText(ft, new Point(4, y - ft.Height / 2));
+            ctx.DrawText(ft, new Point(Math.Max(4, left - 6 - ft.Width), y - ft.Height / 2)); // right-aligned against the axis
         }
         double X(double t) => MapX != null ? MapX(t) : left + (t - t0) / Math.Max(1e-6, t1 - t0) * (w - 6 - left);
         double Y(double v) => bottom - (bottom - top) * Math.Min(1, v / vmax);
