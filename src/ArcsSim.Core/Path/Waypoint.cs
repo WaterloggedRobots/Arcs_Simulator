@@ -91,7 +91,7 @@ public sealed class Waypoint
             TrackObject = o["track_object"]?.DeepClone() as JsonObject,
             ClipId = S(o["clip_id"]), ClipName = S(o["clip_name"]), ClipPath = S(o["clip_path"]),
             ClipLocked = o["clip_locked"] is JsonNode cl && (bool)cl, ClipHead = o["clip_head"] is JsonNode ch && (bool)ch,
-            Transition = S(o["transition"]), LinSpeed = o["lin_speed"] is JsonNode ls ? (double)ls : null,
+            Transition = S(o["transition"]), LinSpeed = Runtime.Sim.Num(o["lin_speed"]),
             Smooth = o["smooth"]?.DeepClone(), TransC1 = o["trans_c1"]?.DeepClone(), TransC2 = o["trans_c2"]?.DeepClone(),
         };
         if (o["sample_locks"] is JsonArray sl)

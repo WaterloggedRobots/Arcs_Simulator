@@ -86,7 +86,7 @@ public sealed partial class Sim
             foreach (var n in (so["samples"] as JsonArray) ?? new JsonArray())
             {
                 if (n is not JsonObject sm) continue;
-                seg.Samples.Add(new Sample { T = sm["t"] is JsonNode t ? (double)t : null, U = sm["u"] is JsonNode u ? (double)u : 0,
+                seg.Samples.Add(new Sample { T = Num(sm["t"]), U = Num(sm["u"]) ?? 0,
                     Pos = Vec3.From(Arr(sm["pos"])), Wxyz = Quat.From(Arr(sm["wxyz"])), Q = Arr(sm["q"]) });
             }
             if (seg.Status == "ok" && (seg.Samples.Count < 2 || seg.Samples.Any(x => x.Q == null))) seg.Status = "pending";
@@ -232,7 +232,7 @@ public sealed partial class Sim
         if (!File.Exists(p)) return new JsonObject { ["offer"] = false };
         JsonObject d; try { d = JsonNode.Parse(File.ReadAllText(p)) as JsonObject; } catch { return new JsonObject { ["offer"] = false }; }
         if (d == null || ((d["waypoints"] as JsonArray)?.Count ?? 0) == 0 && ((d["objects"] as JsonArray)?.Count ?? 0) == 0) return new JsonObject { ["offer"] = false };
-        double auto = d["last_autosave_ts"] is JsonNode a ? (double)a : 0, man = d["last_save_ts"] is JsonNode m ? (double)m : 0;
+        double auto = Num(d["last_autosave_ts"]) ?? 0, man = Num(d["last_save_ts"]) ?? 0;
         bool never = man <= 0;
         if (!never && auto <= man + 0.5) return new JsonObject { ["offer"] = false };
         return new JsonObject { ["offer"] = true, ["never_saved"] = never, ["auto_path"] = p, ["source_path"] = d["source_path"]?.DeepClone(),

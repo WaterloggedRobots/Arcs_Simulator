@@ -70,7 +70,7 @@ public sealed partial class Sim
             }
             else if (t == "webcam")
             {
-                int idx = cam["cv_index"] is JsonNode ci ? (int)(double)ci : 0;
+                int idx = (int)(Num(cam["cv_index"]) ?? 0);
                 wantCams.Add(idx);
                 if (!_webcams.TryGetValue(idx, out var w))
                 {

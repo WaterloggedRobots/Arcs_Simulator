@@ -48,9 +48,9 @@ public sealed class CameraMarkers : Control
         switch (_type)
         {
             case "crosshair":
-                double a = Math.Min(r.Width, r.Height) * 0.06, gap = a * 0.25;
-                L(new(c.X - a, c.Y), new(c.X - gap, c.Y)); L(new(c.X + gap, c.Y), new(c.X + a, c.Y));
-                L(new(c.X, c.Y - a), new(c.X, c.Y - gap)); L(new(c.X, c.Y + gap), new(c.X, c.Y + a));
+                double a = Math.Min(r.Width, r.Height) * 0.03;
+                L(new(c.X - a, c.Y), new(c.X + a, c.Y));
+                L(new(c.X, c.Y - a), new(c.X, c.Y + a));
                 break;
             case "dot":
                 ctx.DrawEllipse(new SolidColorBrush(Color.FromArgb(220, 255, 255, 255)), dark, c, 3, 3);
