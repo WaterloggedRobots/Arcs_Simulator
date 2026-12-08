@@ -168,7 +168,11 @@ public sealed partial class PreferencesWindow
                 // the same combo on two actions (gizmo keys only work with the 3D view focused, so they may share)
                 var clash = c == "" ? new List<string>() : _pk.Where(x => x.Key != id && x.Value == c && x.Key.StartsWith("gizmo_") == id.StartsWith("gizmo_"))
                     .Select(x => I18n.T(Keymap.ById[x.Key].Label)).ToList();
-                b.Foreground = Br(clash.Count > 0 ? "#e39a3c" : c == "" ? "#6a6b72" : "#e8e8ea");
+                b.Foreground = Br(c == "" ? "#6a6b72" : "#e8e8ea");
+                // the same combo on another action: filled red (hovered / pressed too)
+                b.Background = Br(clash.Count > 0 ? "#b83a3a" : "#1c1d22");
+                b.Resources["ButtonBackgroundPointerOver"] = Br(clash.Count > 0 ? "#c94848" : "#2a2b33");
+                b.Resources["ButtonBackgroundPressed"] = Br(clash.Count > 0 ? "#a83232" : "#33343c");
                 ToolTip.SetTip(b, clash.Count > 0 ? I18n.T("Also used by:") + " " + string.Join(", ", clash) : null);
             }
         };

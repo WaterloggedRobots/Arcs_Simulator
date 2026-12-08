@@ -1028,7 +1028,8 @@
     "Which bot the arm jog keys and the game controller move (Preferences > Keymapping)": "机械臂点动按键和游戏手柄移动哪个机器人(首选项 > 按键映射)",
     "Linear acceleration (m/s²)": "线加速度 (m/s²)",
     "Rotation acceleration (°/s²)": "旋转加速度 (°/s²)",
-    "For the arm jog keys and the game controller. Top speed is the Move to Pose speed % (the blue slider under Move) of 0.25 m/s and 60°/s; a key or button goes at the top speed, a stick from 0 to it with how far it is pushed. The speed changes no faster than these accelerations (a stick moved more gently is followed as it is). The Jog Control switch in the 3D view picks the bot they move.": "用于机械臂点动按键和游戏手柄。最高速度为“移动到姿态”速度 %(移动按钮下的蓝色滑块)乘以 0.25 m/s 和 60°/s;按键或按钮以最高速度移动,摇杆按推动幅度从 0 到最高速度。速度变化不超过这些加速度(摇杆推得更缓时按原样跟随)。3D 视图中的点动控制开关决定移动哪个机器人。"
+    "For the arm jog keys and the game controller. Top speed is the Move to Pose speed % (the blue slider under Move) of 0.25 m/s and 60°/s; a key or button goes at the top speed, a stick from 0 to it with how far it is pushed. The speed changes no faster than these accelerations (a stick moved more gently is followed as it is). The Jog Control switch in the 3D view picks the bot they move.": "用于机械臂点动按键和游戏手柄。最高速度为“移动到姿态”速度 %(移动按钮下的蓝色滑块)乘以 0.25 m/s 和 60°/s;按键或按钮以最高速度移动,摇杆按推动幅度从 0 到最高速度。速度变化不超过这些加速度(摇杆推得更缓时按原样跟随)。3D 视图中的点动控制开关决定移动哪个机器人。",
+    "Program Settings": "程序设置"
   },
   "skip": []
 }

@@ -36,7 +36,7 @@ public partial class MainWindow
             var r = await Call("/api/controller", new JsonObject { ["target"] = _padSwitch.IsChecked == true ? "real" : "sim" });
             if (!B(r["ok"])) PadSay(Str(r["error"]));
         };
-        _padRow = hudRow("Jog Control", "Sim", _padSwitch, "Real");
+        _padRow = hudRow("", "Sim", _padSwitch, "Real");
         _padInfo = new TextBlock { FontSize = 11, Foreground = Br("#9a9aa3"), IsVisible = false, MaxWidth = 230, TextWrapping = TextWrapping.Wrap };
         _padInfo.Classes.Add("noi18n");
         var timer = new DispatcherTimer(TimeSpan.FromMilliseconds(400), DispatcherPriority.Background, (_, _) => SyncPadHud());

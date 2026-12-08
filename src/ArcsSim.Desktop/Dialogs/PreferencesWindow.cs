@@ -30,7 +30,7 @@ public sealed partial class PreferencesWindow : Window
     void Build()
     {
         var side = new StackPanel { Width = 170, Spacing = 2, Margin = new Thickness(0, 0, 12, 0) };
-        foreach (var (id, label, pane) in new[] { ("robot", "Robot Settings", RobotPane()), ("sim", "Simulator", SimPane()), ("bake", "Path Bake", BakePane()), ("keys", "Keymapping", KeysPane()), ("rtm", "Real Time Motion", RtmPane()), ("app", "App", AppPane()), ("lang", "Language", LangPane()), ("dev", "Developer Mode", DevPane()) })
+        foreach (var (id, label, pane) in new[] { ("robot", "Robot Settings", RobotPane()), ("sim", "Simulator", SimPane()), ("bake", "Path Bake", BakePane()), ("keys", "Keymapping", KeysPane()), ("rtm", "Real Time Motion", RtmPane()), ("app", "Program Settings", AppPane()), ("lang", "Language", LangPane()), ("dev", "Developer Mode", DevPane()) })
         {
             object content = label;
             if (id == "lang")

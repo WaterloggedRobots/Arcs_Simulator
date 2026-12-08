@@ -318,7 +318,7 @@ shows their x / y / z offset and distance over a dotted yellow line,
 following them while either is dragged.
 
 Preferences (Edit > Preferences) has eight tabs: Robot Settings, Simulator,
-Path Bake, Keymapping, Real Time Motion, App, Language and Developer Mode (the
+Path Bake, Keymapping, Real Time Motion, Program Settings, Language and Developer Mode (the
 page's Timeline tab is a Timeline section at the bottom of Path Bake). Path
 Bake > Smoothen Speed > Smooth blocks (`smooth_blocks`) turns the speed
 track's Smooth blocks on or off: off hides them and smooths no keyframe (each
@@ -368,14 +368,14 @@ Ported with those settings (`Sim.Dense.cs`, `Sim.Pad.cs`, `Sim.Live.cs`,
   (bottom right of the tab; Defaults puts them all back). *Keyboard* lists the
   binds by group; click one and press the new key or keys (a combo, shown as
   `Ctrl + Shift + S`) under a dark "Press New Key Bind Button(s)" cover over the
-  whole app; Esc alone cancels, × clears. Two actions on one combo turn orange
+  whole app; Esc alone cancels, × clears. Two actions on one combo are filled red
   (the gizmo keys, unbound by default, may share with others: they only work
-  with the 3D view focused). Defaults: arm jog T / G (±x), Y / H (±y), U / J (±z), I / K (±roll),
-  O / L (±pitch), P / ; (±yaw); R / E add a waypoint at the sim / real cursor;
+  with the 3D view focused). Defaults: arm jog Y / H (±x), G / J (±y), T / U (±z), O / L (±roll),
+  K / ; (±pitch), I / P (±yaw), only while the jog safety key M is held; R / E add a waypoint at the sim / real cursor;
   Delete; Ctrl+B bake; Space Simulate / Pause; Tab switches Jog Control
-  between Sim and Real; F front view; F11 fullscreen. Left empty for now: **Jog safety
-  key** (when set, the 12 arm keys only jog while it is held; the controller
-  needs none), **Speed override** (hold: the teach pendant's speed % and the jog
+  between Sim and Real; F front view; F11 fullscreen. **Jog safety key** (M; when set, the
+  12 arm keys only jog while it is held; the controller needs none). Left empty
+  for now: **Speed override** (hold: the teach pendant's speed % and the jog
   speed go to Robot Settings > Speed override (%), the Move to Pose slider
   turns red at that value, letting go puts the old % back) and **3D view: back
   to the start view**. Jog speed has no setting of its own: full input is the
@@ -388,9 +388,9 @@ Ported with those settings (`Sim.Dense.cs`, `Sim.Pad.cs`, `Sim.Live.cs`,
   *Controller* (the window widens for it and goes back to its size on leaving):
   Xbox / PS4 menu (PS4 is empty for now); the Xbox picture has a menu for each
   button with a line to it. Sticks stay on x / y and roll / pitch.
-- **Jog Control** (switch in the 3D view, always shown): which bot the jog keys
+- **Jog Control** (the unlabelled Sim / Real switch in the 3D view, always shown, Tab): which bot the jog keys
   and the controller move. Keys and controller feed one jog loop
-  (`Sim.PadStep`, every 30 ms): the sim cursor along base axes, or the real arm
+  (`Sim.PadStep`, 100 Hz on a steady clock): the sim cursor along base axes, or the real arm
   (servoJoint stream, speedLine or speedJoint).
 - **Game controller**: Xbox / PlayStation through SDL2 (bundled); buttons run
   whatever Keymapping > Controller puts on them (defaults: A add waypoint, B
@@ -514,7 +514,7 @@ reading, Real) Gimbal Cursor, and dragging a row onto another parents it to
 that row (onto empty space: no parent). Over the timeline the wheel scrolls sideways and Alt+wheel
 zooms; the bar under the lanes scrolls too. The bars above the timeline and the
 speed graph resize the panel below them. Until its bar is dragged, the timeline's
-top stays level with the top of the control panel on the left (it grows or
+top stays level with the bottom of the robot status row on the left (it grows or
 shrinks with the window and the speed graph). Timeline Mirror (⇋ in the timeline
 header) appends the path, or the selected keyframes, played back from the
 playhead (`/api/mirror_path`; the copies bake again rather than carrying

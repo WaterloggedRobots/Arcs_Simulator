@@ -694,6 +694,7 @@ public sealed partial class MainWindow
         });
         sp.Children.Add(new TextBlock { Text = "v_beta10.06 · C# native", FontSize = 11, Foreground = Br("#8a8a93"), Margin = new Thickness(-6, 22, 0, 0) });
         var col = new DockPanel { Children = { BuildArmStatusRow(), sp } };
+        _armRow.SizeChanged += (_, _) => AlignTimeline();
         DockPanel.SetDock(col.Children[0], Dock.Top);
         return new Border { Background = PanelB, Child = col };
     }

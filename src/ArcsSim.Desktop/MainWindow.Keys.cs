@@ -12,7 +12,7 @@ namespace ArcsSim.Desktop;
 
 /// <summary>
 /// Keyboard side of Preferences › Keymapping: key combos run Keymap actions, the 12 arm jog keys (with the optional
-/// safety key) and the controller's sticks / jog buttons drive Sim.PadStep from one jog loop, and the speed override
+/// safety key) and the controller's sticks / jog buttons drive Sim.PadStep from one jog loop (100 Hz), and the speed override
 /// holds the teach pendant's speed % at its setting (the Move to Pose slider turns red) until it is let go.
 /// Ctrl+C / X / V / Z / Y, Ctrl+O / S / Shift+S, Backspace and Escape stay fixed (OnKey).
 /// </summary>
@@ -130,13 +130,14 @@ public partial class MainWindow
     }
 
     /// <summary>One loop for every jog source (keys, sticks, controller buttons bound to jog actions): Sim.PadStep
-    /// every 30 ms while any is held, and once with nulls when all are let go.</summary>
+    /// every 10 ms while any is held, and once with nulls when all are let go.</summary>
     void StartJogLoop()
     {
         new System.Threading.Thread(() =>
         {
+            if (OperatingSystem.IsWindows()) try { TimeBeginPeriod(1); } catch { }   // 1 ms sleeps for the steady 100 Hz
             var sw = System.Diagnostics.Stopwatch.StartNew();
-            double last = 0; bool moving = false;
+            double last = 0, next = 0; bool moving = false;
             while (true)
             {
                 double now = sw.Elapsed.TotalSeconds, dt = Math.Min(0.1, now - last);
@@ -155,10 +156,15 @@ public partial class MainWindow
                     else if (moving) { S.PadStep(null, null, 0); moving = false; }
                 }
                 catch (Exception e) { Log.Error("jog step", e); System.Threading.Thread.Sleep(500); }
-                System.Threading.Thread.Sleep(30);
+                // 100 Hz on a steady clock: Sleep(30) ran at Windows' 15.6 ms timer steps, so the steps came unevenly against the 60 Hz redraw
+                next += 0.01;
+                if (sw.Elapsed.TotalSeconds - next > 0.05) next = sw.Elapsed.TotalSeconds;
+                while (sw.Elapsed.TotalSeconds < next) { if (next - sw.Elapsed.TotalSeconds > 0.002) System.Threading.Thread.Sleep(1); else System.Threading.Thread.SpinWait(50); }
             }
         }) { IsBackground = true, Name = "jog" }.Start();
     }
+
+    [System.Runtime.InteropServices.DllImport("winmm.dll", EntryPoint = "timeBeginPeriod")] static extern uint TimeBeginPeriod(uint ms);
 
     // ------------------------------------------------------------------ speed override (hold)
     bool _override; double _overrideSaved;
