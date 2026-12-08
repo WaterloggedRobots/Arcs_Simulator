@@ -132,7 +132,7 @@ public partial class MainWindow
                 // Real: Upload -> (hold) Move to the start -> Run; Stop while running
                 if (B(real["active"])) { await Call("/api/real/stop"); await PollStatus(); return; }
                 if (B(real["uploading"])) { PadSay("uploading…"); return; }
-                if (!B(real["uploaded"])) { await Upload(false); PadSay("uploading… (press again once it's on the controller)"); return; }
+                if (!B(real["uploaded"])) { await Upload(Preview); PadSay("uploading… (press again once it's on the controller)"); return; }
                 if (!B(real["at_start"]))
                 {
                     if (_actHolds.ContainsKey(id)) return;

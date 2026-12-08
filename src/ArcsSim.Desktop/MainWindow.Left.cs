@@ -17,7 +17,7 @@ public sealed partial class MainWindow
     readonly Dictionary<string, Control> _hsecs = new();
     StackPanel _objList, _wpList, _poseList, _pathList, _trackList;
     TextBlock _objCount, _wpCount, _poseCount, _pathCount, _trackCount;
-    Button _moveBtn, _bakeBtn, _clearBakeBtn, _simBtn, _previewBtn, _uploadBtn, _runBtn, _clearUpBtn, _simToggle, _simStop, _realStop, _addSimBtn, _addRealBtn;
+    Button _moveBtn, _bakeBtn, _clearBakeBtn, _simBtn, _uploadBtn, _runBtn, _clearUpBtn, _simToggle, _simStop, _realStop, _addSimBtn, _addRealBtn;
     TextBlock _bakeHint, _statusLine;
     TextBox _repeat, _delay;
     Button _infBtn;
@@ -663,9 +663,7 @@ public sealed partial class MainWindow
         sp.Children.Add(_bakeHint); sp.Children.Add(_statusLine);
 
         _simBtn = Btn("Simulate", "act play"); _simBtn.Click += async (_, _) => await Simulate();
-        _previewBtn = Btn("Preview", "act real"); _previewBtn.Click += async (_, _) => await Upload(true);
-        ToolTip.SetTip(_previewBtn, "Upload a preview of the path: the whole path at the Preview speed, without its pauses");
-        _uploadBtn = Btn("Upload", "act real"); _uploadBtn.Click += async (_, _) => await Upload(false);
+        _uploadBtn = Btn("Upload", "act real"); _uploadBtn.Click += async (_, _) => await Upload(Preview);
         _runBtn = Btn("Move", "act real");
         _runBtn.AddHandler(PointerPressedEvent, async (_, e) =>
         {
@@ -680,7 +678,11 @@ public sealed partial class MainWindow
         _simToggle = Btn("❚❚ Pause", "act play"); _simToggle.Click += async (_, _) => { await Call("/api/sim/pause"); await PollStatus(); };
         _simStop = Btn("Stop", "act stop"); _simStop.Click += async (_, _) => { await Call("/api/halt"); await PollStatus(); };
         _realStop = Btn("Stop", "act stop"); _realStop.Click += async (_, _) => { await Call("/api/halt"); await PollStatus(); };
-        _playRow = new Grid { ColumnDefinitions = new ColumnDefinitions("*,8,*,8,*") };
+        // Preview: Simulate / Upload play the path at the Preview speed (Robot Settings), without its pauses
+        _previewChk = new CheckBox { Content = "Preview", Margin = new Thickness(0, 0, 0, 4) };
+        ToolTip.SetTip(_previewChk, "Runs path at constant speed with no pauses");
+        sp.Children.Add(_previewChk);
+        _playRow = new Grid { ColumnDefinitions = new ColumnDefinitions("*,8,*") };
         sp.Children.Add(_playRow);
 
         _repeat = new TextBox { Text = "0", Width = 52, Classes = { "big" } };
@@ -698,7 +700,8 @@ public sealed partial class MainWindow
         DockPanel.SetDock(col.Children[0], Dock.Top);
         return new Border { Background = PanelB, Child = col };
     }
-    Grid _playRow; bool _runIsRun, _holdingRun;
+    Grid _playRow; bool _runIsRun, _holdingRun; CheckBox _previewChk;
+    bool Preview => _previewChk?.IsChecked == true;
 
     Button _levelBtn; string _note = ""; DateTime _noteUntil;
 
@@ -776,12 +779,11 @@ public sealed partial class MainWindow
         if (simRun && !realRun) SetPlayRow(_simToggle, _simStop);
         else if (realRun) SetPlayRow(_realStop);
         else if (uploaded) SetPlayRow(_runBtn, _clearUpBtn);
-        else SetPlayRow(_simBtn, _previewBtn, _uploadBtn);
+        else SetPlayRow(_simBtn, _uploadBtn);
         _simToggle.Content = B(sim["paused"]) ? "▶ Resume" : "❚❚ Pause";
         _simBtn.IsEnabled = simRunnable && !playing && !baking;
         _uploadBtn.Content = uploading ? "Uploading…" : "Upload";
         _uploadBtn.IsEnabled = !uploading && !playing && runnable && !baking && connected;
-        _previewBtn.IsEnabled = _uploadBtn.IsEnabled;
         _runIsRun = atStart;
         _runBtn.Content = atStart ? "Run" : "Move";
         _runBtn.IsEnabled = !baking && connected && (!atStart || runnable);

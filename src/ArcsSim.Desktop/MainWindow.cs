@@ -195,7 +195,7 @@ public sealed partial class MainWindow : Window
         Control HudRow(string label, string off, ToggleSwitch sw, string on) => new StackPanel
         {
             Orientation = Orientation.Horizontal, Spacing = 4,
-            Children = { new TextBlock { Text = label, FontSize = 12, Width = 78, VerticalAlignment = VerticalAlignment.Center }, T(off, 12, Br("#e39a3c")), sw, T(on, 12) },
+            Children = { new TextBlock { Text = label, FontSize = 12, Width = 78, VerticalAlignment = VerticalAlignment.Center }, T(off, 12), sw, T(on, 12) },
         };
         var hud = new Border
         {

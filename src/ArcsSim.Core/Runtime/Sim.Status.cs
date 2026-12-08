@@ -90,7 +90,7 @@ public sealed partial class Sim
 
     public JsonObject SimStatus() => new()
     {
-        ["active"] = Pb.Active, ["paused"] = Pb.Paused, ["t"] = Pb.T, ["t_end"] = Pb.TEnd, ["lin_mps"] = LinSim,
+        ["active"] = Pb.Active, ["paused"] = Pb.Paused, ["preview"] = Pb.Preview, ["t"] = Pb.T, ["t_end"] = Pb.TEnd, ["lin_mps"] = LinSim,
         ["playhead_restore"] = Pb.Active ? Pb.PlayheadRestore : null, ["live"] = LiveSimStatus(),
     };
 

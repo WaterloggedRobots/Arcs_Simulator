@@ -543,8 +543,8 @@ public static class Routes
         // ---------------- Simulate (every arm with a path plays; the active one also plays animations / gimbals alone)
         Post(app, "/api/simulate", b =>
         {
-            int loops = I(b["loops"] ?? b["repeat"]) ?? 0; double delay = D(b["delay"]) ?? 0;
-            var res = S.EachArm(() => S.LoadedArm == S.ActiveArm || S.Waypoints.Count >= 2 ? S.EnterSimulation(loops, delay) : false);
+            int loops = I(b["loops"] ?? b["repeat"]) ?? 0; double delay = D(b["delay"]) ?? 0; bool preview = B(b["preview"]);
+            var res = S.EachArm(() => S.LoadedArm == S.ActiveArm || S.Waypoints.Count >= 2 ? S.EnterSimulation(loops, delay, preview) : false);
             return new JsonObject { ["ok"] = res.Any(r => r.r), ["sim"] = S.SimStatus() };
         });
         Post(app, "/api/sim/pause", b =>

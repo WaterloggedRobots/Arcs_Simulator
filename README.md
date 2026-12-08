@@ -518,6 +518,12 @@ header) appends the path, or the selected keyframes, played back from the
 playhead (`/api/mirror_path`; the copies bake again rather than carrying
 mirrored frames).
 
+**Preview** (checkbox above Simulate / Upload; hint "Runs path at constant
+speed with no pauses"): ticked, Simulate plays and Upload sends the arm's path
+at Robot Settings > Preview speed, without its pauses. A sim preview leaves the
+playhead, animations, gimbals and Live aim alone, as their times no longer
+match the path. The switch labels in the 3D view's top right box are all white.
+
 Move Robot to Pose (hold) sends one `moveJoint` at AUBO's own defaults (60°/s,
 80°/s²), scaled by the controller's speed fraction, which is the teach pendant's
 speed %. The blue slider under Move shows and sets that same % (`/api/speed_fraction`,

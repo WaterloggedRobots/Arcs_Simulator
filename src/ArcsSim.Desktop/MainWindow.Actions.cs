@@ -704,7 +704,7 @@ public sealed partial class MainWindow
 
     async Task Simulate()
     {
-        var r = await Call("/api/simulate", new JsonObject { ["loops"] = Loops(), ["delay"] = Delay() });
+        var r = await Call("/api/simulate", new JsonObject { ["loops"] = Loops(), ["delay"] = Delay(), ["preview"] = Preview });
         if (!B(r["ok"])) _statusLine.Text = "Simulate needs a baked path (Bake first).";
         await PollStatus();
     }

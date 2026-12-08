@@ -8,6 +8,9 @@ namespace ArcsSim.Runtime;
 public sealed class PlayState
 {
     public bool Active, Paused;
+    /// <summary>Preview: the arm's path at the Preview speed, without its pauses (animations, gimbals, Live and
+    /// the playhead are left out, as their times no longer match).</summary>
+    public bool Preview;
     public double T, TEnd, PlayheadRestore;
     public int LoopsLeft; public double LoopDelay;
     public double[] SavedQ;
@@ -43,8 +46,9 @@ public sealed partial class Sim
     public bool RobotConnected => Robot.HasConnected && RealQ != null;
 
     // ------------------------------------------------------------ Simulate
-    public bool EnterSimulation(int loops, double delay)
+    public bool EnterSimulation(int loops, double delay, bool preview = false)
     {
+        if (preview && Waypoints.Count < 2) { Log.Info("simulate preview: the arm has no path"); return false; }
         var ts = new List<(double t, double[] q, Vec3 pos, Quat wxyz)>();
         if (Waypoints.Count >= 2 || (AnimTEnd() == null && Gimbals.TEnd() == null))
         {
@@ -53,16 +57,18 @@ public sealed partial class Sim
             if (ts.Count < 2) return false;
         }
         else if (!SoloPlayable) { Log.Info("simulate: bake first (an animation span or the gimbal frames changed since the bake)"); return false; }
+        if (preview) ts = PreviewSamples(ts);
         _playSamples = ts;
         Pb.SavedQ = MathX.Copy(SimQ);
         Pb.PlayheadRestore = Playhead;
-        Pb.T = 0; Pb.TEnd = Math.Max(Math.Max(ts.Count > 0 ? ts[^1].t : 0, AnimTEnd() ?? 0), Gimbals.TEnd() ?? 0); Pb.Active = true; Pb.Paused = false;
+        Pb.Preview = preview;
+        Pb.T = 0; Pb.TEnd = preview ? ts[^1].t : Math.Max(Math.Max(ts.Count > 0 ? ts[^1].t : 0, AnimTEnd() ?? 0), Gimbals.TEnd() ?? 0); Pb.Active = true; Pb.Paused = false;
         Pb.LoopsLeft = loops; Pb.LoopDelay = Math.Max(0, delay);
         Pb.WallTicks = Stopwatch.GetTimestamp(); Pb.OriginT = 0;
         SimGizmo = false;
-        LiveSimStart();
+        if (!preview) LiveSimStart();
         ApplySimQAt(0);
-        Log.Info($"sim mode on t_end {Pb.TEnd:F2} n {ts.Count}");
+        Log.Info($"sim mode on{(preview ? " (preview)" : "")} t_end {Pb.TEnd:F2} n {ts.Count}");
         return true;
     }
     List<(double t, double[] q, Vec3 pos, Quat wxyz)> _playSamples;
@@ -91,7 +97,7 @@ public sealed partial class Sim
     {
         var q = QAt(t, _playSamples);
         if (q == null) return;
-        q = LiveSimQ(t, q);
+        if (!Pb.Preview) q = LiveSimQ(t, q);
         var prevEe = SimEe.P;
         SimQ = q;
         var c = CursorFromEe(SimEe); SimCursorPos = c.P; SimCursorWxyz = c.Q;
@@ -115,7 +121,7 @@ public sealed partial class Sim
             else { Pb.T = Pb.TEnd; ApplySimQAt(Pb.TEnd); ExitSimulation(false); return; }
         }
         Pb.T = Math.Min(t, Pb.TEnd);
-        Playhead = Pb.T;
+        if (!Pb.Preview) Playhead = Pb.T;
         ApplySimQAt(Pb.T);
     }
 
@@ -132,7 +138,7 @@ public sealed partial class Sim
         Version++;
     }
 
-    public double? PlayheadNow() => Pb.Active ? Pb.T : Rp.Active ? Rp.T : Playhead;
+    public double? PlayheadNow() => Pb.Active && !Pb.Preview ? Pb.T : Rp.Active ? Rp.T : Playhead;
 
     // ------------------------------------------------------------ speed graph
     Dictionary<string, (Vec3 p, double t)?> _lastMotion = new() { ["sim"] = null, ["real"] = null };
