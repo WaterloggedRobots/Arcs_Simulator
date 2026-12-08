@@ -400,7 +400,9 @@ Ported with those settings (`Sim.Dense.cs`, `Sim.Pad.cs`, `Sim.Live.cs`,
   far it lags. Checked against a fake controller only.
 
 Native window controls: left drag orbits the 3D view, right / middle drag pans,
-the wheel zooms. The move gizmo has a small square between each pair of
+the wheel zooms. The real arm is drawn in its meshes' own Collada colours
+(AUBO orange and black, as Viser showed it); the Sim arm stays see-through
+blue. The move gizmo has a small square between each pair of
 arrows to drag on that plane. In Objects, the Aubo Arm lists its Sim / Real
 Arm Cursors (↳, "Robot Not Connected" while offline) and what rides on them, a gimbal lists its Sim (and, while
 reading, Real) Gimbal Cursor, and dragging a row onto another parents it to

@@ -11,6 +11,8 @@ public sealed class MeshData
 {
     public float[] Verts;            // x y z nx ny nz, 3 vertices a triangle
     public Vector3 Min, Max;
+    /// <summary>The file's own material colours (Collada), one sub-mesh per colour; null when it has none.</summary>
+    public List<(MeshData mesh, Vector4 rgba)> Parts;
     public int VertexCount => Verts.Length / 6;
 
     public MeshData(float[] verts) { Verts = verts; Bounds(); }
@@ -178,8 +180,8 @@ public static class MeshLoader
     // ------------------------------------------------------------------ Collada
     /// <summary>
     /// Enough of Collada 1.4 for the AUBO meshes: geometry triangles / polylist (positions,
-    /// normals), placed by the visual scene's node matrices and the unit scale. Materials are
-    /// not read: the viewer colours robots by the URDF (as the web view did).
+    /// normals), placed by the visual scene's node matrices and the unit scale. Material diffuse
+    /// colours go into <see cref="MeshData.Parts"/> (the Real arm is drawn in them, as Viser did).
     /// </summary>
     public static MeshData LoadDae(string path)
     {
@@ -190,7 +192,18 @@ public static class MeshLoader
         var u = root.Element(ns + "asset")?.Element(ns + "unit")?.Attribute("meter")?.Value;
         if (u != null) unit = F(u);
 
-        var geoms = new Dictionary<string, (List<Vector3> p, List<Vector3> n)>();
+        // material id -> diffuse colour
+        var fx = new Dictionary<string, Vector4>();
+        foreach (var e in root.Descendants(ns + "effect"))
+        {
+            var c = e.Descendants(ns + "diffuse").FirstOrDefault()?.Element(ns + "color")?.Value;
+            var f = c != null ? Floats(c) : null;
+            if (f != null && f.Length >= 3) fx[(string)e.Attribute("id") ?? ""] = new Vector4(f[0], f[1], f[2], 1);
+        }
+        var mats = new Dictionary<string, Vector4>();
+        foreach (var m in root.Descendants(ns + "material"))
+            if (fx.TryGetValue(Ref2(m.Element(ns + "instance_effect")?.Attribute("url")) ?? "", out var col)) mats[(string)m.Attribute("id") ?? ""] = col;
+        var geoms = new Dictionary<string, (List<Vector3> p, List<Vector3> n, List<string> m)>();
         foreach (var g in root.Descendants(ns + "geometry"))
         {
             var mesh = g.Element(ns + "mesh"); if (mesh == null) continue;
@@ -199,7 +212,7 @@ public static class MeshLoader
             string vertId = (string)verts?.Attribute("id");
             string posSrc = Ref(verts?.Elements(ns + "input").FirstOrDefault(i => (string)i.Attribute("semantic") == "POSITION"));
             string vNrmSrc = Ref(verts?.Elements(ns + "input").FirstOrDefault(i => (string)i.Attribute("semantic") == "NORMAL"));
-            var P = new List<Vector3>(); var N = new List<Vector3>();
+            var P = new List<Vector3>(); var N = new List<Vector3>(); var M = new List<string>();
             foreach (var prim in mesh.Elements().Where(e => e.Name.LocalName is "triangles" or "polylist"))
             {
                 var inputs = prim.Elements(ns + "input").ToList();
@@ -214,8 +227,10 @@ public static class MeshLoader
                 sources.TryGetValue(nSrc ?? "", out var na);
                 var idx = Ints(prim.Element(ns + "p")?.Value);
                 var vcount = prim.Name.LocalName == "polylist" ? Ints(prim.Element(ns + "vcount")?.Value) : null;
+                string sym = (string)prim.Attribute("material") ?? "";
                 void Emit(int corner)
                 {
+                    M.Add(sym);
                     int pi = idx[corner * stride + vOff];
                     P.Add(new Vector3(pa[pi * 3], pa[pi * 3 + 1], pa[pi * 3 + 2]));
                     if (na != null && nOff >= 0) { int ni = idx[corner * stride + nOff]; N.Add(ni * 3 + 2 < na.Length ? new Vector3(na[ni * 3], na[ni * 3 + 1], na[ni * 3 + 2]) : Vector3.Zero); }
@@ -236,10 +251,10 @@ public static class MeshLoader
                     }
                 }
             }
-            geoms[(string)g.Attribute("id") ?? ""] = (P, N);
+            geoms[(string)g.Attribute("id") ?? ""] = (P, N, M);
         }
 
-        var outP = new List<Vector3>(); var outN = new List<Vector3>();
+        var outP = new List<Vector3>(); var outN = new List<Vector3>(); var outC = new List<Vector4?>();
         var scene = root.Element(ns + "library_visual_scenes")?.Elements(ns + "visual_scene").FirstOrDefault();
         void Walk(XElement node, Matrix4x4 parent)
         {
@@ -249,19 +264,35 @@ public static class MeshLoader
                 var id = ((string)ig.Attribute("url") ?? "").TrimStart('#');
                 if (!geoms.TryGetValue(id, out var g)) continue;
                 Matrix4x4.Invert(m, out var inv); var nm = Matrix4x4.Transpose(inv);
+                // material symbol -> material id (bind_material), else the symbol is the id
+                var bind = ig.Descendants(ns + "instance_material").ToDictionary(im => (string)im.Attribute("symbol") ?? "", im => Ref2(im.Attribute("target")) ?? "");
                 for (int i = 0; i < g.p.Count; i++)
                 {
                     outP.Add(Vector3.Transform(g.p[i], m) * unit);
                     outN.Add(Vector3.TransformNormal(g.n[i], nm));
+                    var sym = g.m[i];
+                    outC.Add(mats.TryGetValue(bind.TryGetValue(sym, out var mid) ? mid : sym, out var col) ? col : null);
                 }
             }
             foreach (var c in node.Elements(ns + "node")) Walk(c, m);
         }
         if (scene != null) foreach (var n in scene.Elements(ns + "node")) Walk(n, Matrix4x4.Identity);
-        else foreach (var g in geoms.Values) { outP.AddRange(g.p.Select(p => p * unit)); outN.AddRange(g.n); }
-        return MeshData.FromTriangles(outP, outN);
+        else foreach (var g in geoms.Values) { outP.AddRange(g.p.Select(p => p * unit)); outN.AddRange(g.n); outC.AddRange(g.m.Select(sym => mats.TryGetValue(sym, out var col) ? (Vector4?)col : null)); }
+        var whole = MeshData.FromTriangles(outP, outN);
+        if (outC.Any(c => c != null))
+        {
+            whole.Parts = new();
+            foreach (var grp in Enumerable.Range(0, outP.Count / 3).GroupBy(t => outC[t * 3] ?? new Vector4(0.85f, 0.85f, 0.85f, 1)))
+            {
+                var pp = new List<Vector3>(); var nn = new List<Vector3>();
+                foreach (var t in grp) for (int k = 0; k < 3; k++) { pp.Add(outP[t * 3 + k]); nn.Add(outN[t * 3 + k]); }
+                whole.Parts.Add((MeshData.FromTriangles(pp, nn), grp.Key));
+            }
+        }
+        return whole;
     }
 
+    static string Ref2(XAttribute a) => ((string)a)?.TrimStart('#');
     static string Ref(XElement input) => ((string)input?.Attribute("source"))?.TrimStart('#');
 
     /// <summary>A node's transform in System.Numerics row-vector form (v * M).</summary>

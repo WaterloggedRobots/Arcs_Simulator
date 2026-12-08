@@ -260,11 +260,21 @@ public static class SceneBuilder
         foreach (var v in vis)
         {
             if (v.Mesh == null || v.Link == null || poses[v.Link] is not JsonArray lp) continue;
+            // the Real arm keeps the meshes' own colours (orange / black AUBO shells), as in Viser
+            if (tint == null && pick.StartsWith("real") && v.Mesh.Parts is { Count: > 0 } parts)
+            {
+                foreach (var (pm, pc) in parts)
+                    s.Opaque.Add(new DrawItem { Mesh = pm, Model = v.Origin * PoseM(lp), Color = Lift(pc), Pick = pick });
+                continue;
+            }
             var col = tint ?? (v.Rgba.X >= 0.999f && v.Rgba.Y >= 0.999f && v.Rgba.Z >= 0.999f ? Hex(0xd8d8d8) : v.Rgba);
             var item = new DrawItem { Mesh = v.Mesh, Model = v.Origin * PoseM(lp), Color = col, Pick = pick, NoDepthWrite = tint != null };
             (col.W < 1 ? s.Transparent : s.Opaque).Add(item);
         }
     }
+
+    // pure-black shells would lose all shading: keep a little floor
+    static Vector4 Lift(Vector4 c) => new(Math.Max(c.X, 0.09f), Math.Max(c.Y, 0.09f), Math.Max(c.Z, 0.09f), 1);
 
     static void AddCursor(RenderScene s, Matrix4x4 m, long ball, long arrow, string pick)
     {
