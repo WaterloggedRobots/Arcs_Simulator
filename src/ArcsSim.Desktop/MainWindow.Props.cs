@@ -212,11 +212,17 @@ public sealed partial class MainWindow
         };
         _propsBody.Children.Add(new Border { Height = 1, Background = Br("#2a2b31"), Margin = new Thickness(10, 14, 10, 0) });
         _propsBody.Children.Add(Sec("Camera", rm));
-        var type = new ComboBox { ItemsSource = new[] { "sim", "webcam", "opencv", "sony" }, SelectedItem = Str(cam["type"]) ?? "sim", Width = 140 };
+        // stored type ids stay as before ("webcam" = USB); Sony is hidden unless a camera already uses it
+        var curType = Str(cam["type"]) ?? "sim";
+        var typeIds = new List<string> { "sim", "webcam", "opencv" };
+        if (curType == "sony") typeIds.Add("sony");
+        string TypeLabel(string t) => t switch { "sim" => "Sim", "webcam" => "USB", "opencv" => "OpenCV", "sony" => "Sony", _ => t };
+        var type = new ComboBox { ItemsSource = typeIds.Select(TypeLabel).ToList(), SelectedIndex = Math.Max(0, typeIds.IndexOf(curType)), Width = 140 };
+        ToolTip.SetTip(type, "Sim: renders the scene from the camera. USB: any camera Windows lists (webcams, HDMI-to-USB dongles, capture cards). OpenCV: a camera script.");
         type.SelectionChanged += async (_, _) =>
         {
-            if (_syncing || oid == "sim") return;
-            await Call("/api/object_props", new JsonObject { ["id"] = oid, ["camera"] = new JsonObject { ["type"] = type.SelectedItem?.ToString() } });
+            if (_syncing || oid == "sim" || type.SelectedIndex < 0) return;
+            await Call("/api/object_props", new JsonObject { ["id"] = oid, ["camera"] = new JsonObject { ["type"] = typeIds[type.SelectedIndex] } });
         };
         _propsBody.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(10, 4), Children = { T("Type", 12, MutedB), type } });
         AddCamMarker(cam, oid);

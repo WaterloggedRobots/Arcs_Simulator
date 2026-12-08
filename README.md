@@ -273,8 +273,16 @@ the ruler.
 Properties: an object's rotation shows as Euler (rad or deg) or as a
 quaternion (w, x, y, z), and ↻ at the end of the position and rotation rows
 sets them back to 0. Look At's ○ beside Tool waits for a click on the tool in
-the 3D view or the object list (Esc cancels). A Webcam camera has a Device list
+the 3D view or the object list (Esc cancels). A USB camera has a Device list
 (the cameras Windows lists; ↻ lists them again) that sets its Index.
+
+Camera types in the Camera component: Sim, USB, OpenCV. USB (stored as
+`webcam`) is any DirectShow video device: webcams, HDMI-to-USB dongles and
+capture cards (Elgato, Magewell, and Blackmagic with Desktop Video, which ship
+DirectShow drivers), so there is no separate Capture Card type. `webcam_proc.py`
+asks for 1920 x 1080 (MJPG first, then the device's raw format) instead of
+DirectShow's 640 x 480 default. Sony is hidden from the list (a camera that
+already uses it keeps it).
 
 Saved paths: right-click one for Local (kept in the file) or Global (kept in
 `settings.json` as `stored_paths`, shown in every file, marked "· global"); a
@@ -407,7 +415,7 @@ The floor and its grid are left out while the eye is under them: the world
 view checks only when its camera moves (orbit, pan, zoom, view cube), a camera
 pane only when that camera moves.
 
-Every Camera component (sim, webcam, OpenCV, Sony) has a Marker list: None,
+Every Camera component (Sim, USB, OpenCV, Sony) has a Marker list: None,
 Crosshair, Centre dot, 2x2, 3x3 (thirds), 4x4, Golden ratio, Diagonals, Safe
 areas (90% / 80%). The marks are drawn over that camera's view in the camera
 pane, fitted to the picture (`Controls/CameraMarkers.cs`, camera key `marker`).

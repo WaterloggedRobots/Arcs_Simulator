@@ -18,6 +18,9 @@ import sys
 import time
 
 JPEG_QUALITY = 80
+# Ask for 1080p: DirectShow opens at 640x480 unless told otherwise, which would waste
+# an HDMI capture dongle / card. Devices that can't do it fall back to their default.
+WANT_W, WANT_H = 1920, 1080
 MAX_FPS = 30.0
 OPEN_RETRY_S = 2.0
 
@@ -51,7 +54,29 @@ def list_devices():
         return []
 
 
+def _size(cv2, cap):
+    """Ask for WANT_W x WANT_H (MJPG first, which most USB devices need for 1080p at full rate)."""
+    try:
+        cap.set(cv2.CAP_PROP_FOURCC, cv2.VideoWriter_fourcc(*"MJPG"))
+        cap.set(cv2.CAP_PROP_FRAME_WIDTH, WANT_W)
+        cap.set(cv2.CAP_PROP_FRAME_HEIGHT, WANT_H)
+        ok, f = cap.read()
+        if not ok or f is None:
+            # some capture cards only offer raw formats (YUY2 / NV12): drop the MJPG request
+            cap.set(cv2.CAP_PROP_FOURCC, 0)
+            cap.set(cv2.CAP_PROP_FRAME_WIDTH, WANT_W)
+            cap.set(cv2.CAP_PROP_FRAME_HEIGHT, WANT_H)
+    except Exception:
+        pass
+    return cap
+
+
 def _open(cv2, index):
+    cap = _open_raw(cv2, index)
+    return _size(cv2, cap) if cap is not None else None
+
+
+def _open_raw(cv2, index):
     if os.name == "nt":
         cap = cv2.VideoCapture(index, cv2.CAP_DSHOW)
         if cap is not None and cap.isOpened():
