@@ -419,9 +419,9 @@ public sealed partial class TimelineControl
                 m.Click += (_, _) => ContextAction?.Invoke(act, t);
                 return m;
             }
-            foreach (var (m, label) in Transitions) menu.Items.Add(Item("   " + label, "tr-" + m, mode == m));
-            if (mode == "speed") menu.Items.Add(Item("   Speed points (arrowheads)", "tr-speed", true));
-            menu.Items.Add(Item("   Custom…", "tr-custom", mode == "custom"));
+            foreach (var (m, label) in Transitions) menu.Items.Add(Item(label, "tr-" + m, mode == m));
+            if (mode == "speed") menu.Items.Add(Item("Speed points (arrowheads)", "tr-speed", true));
+            menu.Items.Add(Item("Custom…", "tr-custom", mode == "custom"));
             menu.Items.Add(new Separator());
             menu.Items.Add(Item("Linear speed…", "lin_speed", false));
         }
@@ -429,12 +429,12 @@ public sealed partial class TimelineControl
         {
             foreach (var (m, label) in AnimTransitions)
             {
-                var mi = new MenuItem { Header = "   " + label, IsEnabled = !Locked };
+                var mi = new MenuItem { Header = label, IsEnabled = !Locked };
                 if (mode == m) mi.Icon = new TextBlock { Text = "✓" };
                 string mm = m; mi.Click += (_, _) => SpanProfileSet?.Invoke(s.Oid, s.Seg, mm);
                 menu.Items.Add(mi);
             }
-            if (mode == "speed") menu.Items.Add(new MenuItem { Header = "   Speed points (arrowheads)", IsEnabled = false, Icon = new TextBlock { Text = "✓" } });
+            if (mode == "speed") menu.Items.Add(new MenuItem { Header = "Speed points (arrowheads)", IsEnabled = false, Icon = new TextBlock { Text = "✓" } });
         }
         menu.PlacementTarget = this; menu.Placement = PlacementMode.Pointer;
         menu.Open(this);

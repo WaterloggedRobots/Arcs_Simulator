@@ -411,9 +411,13 @@ Bookmarks › Saved Points always starts with two built-in points that can't be
 removed: **Real pose** (orange; Go (→) moves the sim arm to the real arm's current
 reading, greyed out while offline) and **Home**.
 
-The floor and its grid are left out while the eye is under them: the world
-view checks only when its camera moves (orbit, pan, zoom, view cube), a camera
-pane only when that camera moves.
+The floor and its grid are left out while the eye is under them (a white
+outline of the floor shows instead): the world view checks only when its camera
+moves (orbit, pan, zoom, view cube), a camera pane only when that camera moves.
+
+A placed saved path is a solid block with its name on the Arm track; hovering it
+(or dragging / selecting it) opens it up see-through to show its keyframes and
+frames.
 
 View › Fullscreen (F11; Esc or F11 leaves) is true fullscreen: it covers the
 Windows taskbar and the title bar. View › All collision boxes outlines every

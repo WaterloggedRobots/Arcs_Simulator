@@ -216,18 +216,8 @@ public sealed partial class TimelineControl : Control
                     bool sel = SelectedSample is (int s, int k) && (int)N(sm["seg"]) == s && (int)N(sm["index"]) == k;
                     ctx.DrawEllipse(new SolidColorBrush(col), sel ? new Pen(Brushes.White, 2) : null, new Point(x, cy), 4.5, 4.5);
                 }
-            // placed saved paths (clips): a rounded bar from the clip's first to last keyframe, with its name
-            foreach (var (cid, grp) in ClipGroups())
-            {
-                var r = ClipRect(grp);
-                string st = grp.All(k => k["status"]?.ToString() == "ok") ? "ok" : grp.Any(k => k["status"]?.ToString() == "fail") ? "fail"
-                    : grp.Any(k => k["status"]?.ToString() == "too_fast") ? "too_fast" : "unbaked";
-                var col = KfColor.GetValueOrDefault(st, C("#c8c8ce")); if (st == "unbaked") col = C("#c8c8ce");
-                bool sel = grp.Any(k => SelectedKeys.Contains((int)N(k["index"])));
-                ctx.DrawRectangle(new SolidColorBrush(col, 0.55), sel ? new Pen(Brushes.White, 2) : null, r, 6, 6);
-                var cname = new FormattedText(grp[0]["clip_name"]?.ToString() ?? "path", CultureInfo.InvariantCulture, FlowDirection.LeftToRight, Tf, 10, new SolidColorBrush(C("#2a2b31")));
-                using (ctx.PushClip(r)) ctx.DrawText(cname, new Point(r.X + 6, cy - cname.Height / 2));
-            }
+            // placed saved paths (clips) under the pointer: a see-through bar, its keyframes and frames on top
+            DrawClips(ctx, true);
             // keyframes
             foreach (var kf in Keyframes.OfType<JsonObject>())
             {
@@ -243,6 +233,8 @@ public sealed partial class TimelineControl : Control
                 Pen pen = SelectedKeys.Contains(idx) ? new Pen(new SolidColorBrush(C("#ffd84a")), 3) : Math.Abs(t - Playhead) < 1e-4 ? new Pen(Brushes.White, 2) : null;
                 ctx.DrawGeometry(new SolidColorBrush(col), pen, geo);
             }
+            // the other clips: solid blocks covering their keyframes and frames
+            DrawClips(ctx, false);
             // Animate rows
             for (int r = 0; r < Rows.Count; r++)
             {
@@ -428,6 +420,29 @@ public sealed partial class TimelineControl : Control
         return new Rect(Math.Min(x0, x1), ArmCy - 11, Math.Max(18, Math.Abs(x1 - x0)), 22);
     }
 
+    /// <summary>Placed saved paths: a solid block with the path's name by default; the one under the pointer (or being
+    /// dragged / selected) opens up, see-through, so its keyframes and frames show.</summary>
+    void DrawClips(DrawingContext ctx, bool open)
+    {
+        double cy = ArmCy;
+        foreach (var (cid, grp) in ClipGroups())
+        {
+            bool isOpen = cid == _hoverClip || (_drag != null && grp.Any(k => _drag.Any(d => d.idx == (int)N(k["index"]))));
+            if (isOpen != open) continue;
+            var r = ClipRect(grp);
+            string st = grp.All(k => k["status"]?.ToString() == "ok") ? "ok" : grp.Any(k => k["status"]?.ToString() == "fail") ? "fail"
+                : grp.Any(k => k["status"]?.ToString() == "too_fast") ? "too_fast" : "unbaked";
+            var col = KfColor.GetValueOrDefault(st, C("#c8c8ce")); if (st == "unbaked") col = C("#c8c8ce");
+            if (Locked) col = C("#666666");
+            bool sel = grp.Any(k => SelectedKeys.Contains((int)N(k["index"])));
+            if (!open) r = new Rect(r.X - 12, cy - 13, r.Width + 24, 26);   // cover the end keyframes' diamonds too
+            ctx.DrawRectangle(new SolidColorBrush(col, open ? 0.55 : 1.0), sel ? new Pen(new SolidColorBrush(C("#ffd84a")), 2) : null, r, 6, 6);
+            var cname = new FormattedText(grp[0]["clip_name"]?.ToString() ?? "path", CultureInfo.InvariantCulture, FlowDirection.LeftToRight, Tf, 10.5, new SolidColorBrush(C("#1d1e23")));
+            using (ctx.PushClip(r)) ctx.DrawText(cname, new Point(r.X + 8, cy - cname.Height / 2));
+        }
+    }
+    string _hoverClip;
+
     string ClipAt(Point p) => ClipGroups().FirstOrDefault(g => ClipRect(g.grp).Contains(p)).cid;
 
     JsonObject KeyJson(int idx) => Keyframes.OfType<JsonObject>().FirstOrDefault(k => (int)N(k["index"]) == idx);
@@ -550,7 +565,7 @@ public sealed partial class TimelineControl : Control
         ToolTip.SetIsOpen(this, true);
     }
 
-    protected override void OnPointerExited(PointerEventArgs e) { base.OnPointerExited(e); _hintHop = null; ToolTip.SetIsOpen(this, false); ToolTip.SetTip(this, null); }
+    protected override void OnPointerExited(PointerEventArgs e) { base.OnPointerExited(e); if (_hoverClip != null) { _hoverClip = null; InvalidateVisual(); } _hintHop = null; ToolTip.SetIsOpen(this, false); ToolTip.SetTip(this, null); }
 
     double SnapT(double t) => SnapTime(t);
 
@@ -677,6 +692,8 @@ public sealed partial class TimelineControl : Control
         var p = e.GetPosition(this);
         if (_resizingNames) { NamesW = Math.Clamp(p.X, 120, Math.Max(130, Math.Min(480, Bounds.Width - 120))); NamesWChanged?.Invoke(NamesW, false); InvalidateVisual(); return; }
         Cursor = NearNamesEdge(p) ? new Cursor(StandardCursorType.SizeWestEast) : Cursor.Default;
+        var hc = p.Y >= RowY(0) && p.Y < RowY(0) + TrackH ? ClipGroups().FirstOrDefault(g => { var r = ClipRect(g.grp); return p.X >= r.X - 12 && p.X <= r.Right + 12; }).cid : null;
+        if (hc != _hoverClip) { _hoverClip = hc; InvalidateVisual(); }
         UpdateHint(p);
         if (SpeedMoved(p)) return;
         if (_scrubbing) { PlayheadSet?.Invoke(Math.Max(0, SnapT(XToTime(p.X)))); return; }

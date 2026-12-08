@@ -271,6 +271,7 @@ void main() {
     }
 
     Vector3 _povEye = new(float.NaN); bool _povUnder;
+    static readonly float[] FloorOutline = { -2, -2, 0, 2, -2, 0, 2, -2, 0, 2, 2, 0, 2, 2, 0, -2, 2, 0, -2, 2, 0, -2, -2, 0 };
 
     void RenderAll(RenderScene s, int w, int h, Matrix4x4 vp, Vector3 eye, bool povMode, bool gizmo, bool floor = true)
     {
@@ -292,6 +293,7 @@ void main() {
             Draw(new DrawItem { Mesh = _floor, Model = Matrix4x4.CreateScale(4, 4, 0.004f) * Matrix4x4.CreateTranslation(0, 0, -0.002f), Color = SceneBuilder.Hex(0x5a5a5a) });
             DrawLines(_gridPts, SceneBuilder.Hex(0x484848));
         }
+        else DrawLines(FloorOutline, SceneBuilder.Hex(0xffffff));   // hidden floor: its white outline shows where it is
         DrawLines(SceneBuilder.Seg(new(0, 0, 0.002f), new(0.15f, 0, 0.002f)), SceneBuilder.Hex(0xff3030));
         DrawLines(SceneBuilder.Seg(new(0, 0, 0.002f), new(0, 0.15f, 0.002f)), SceneBuilder.Hex(0x30e030));
         DrawLines(SceneBuilder.Seg(new(0, 0, 0.002f), new(0, 0, 0.15f)), SceneBuilder.Hex(0x3070ff));
