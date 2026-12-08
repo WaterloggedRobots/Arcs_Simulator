@@ -293,13 +293,17 @@ time; click or drag on the graph to move it, snapped like the timeline's);
 hovering it puts a dot on the Sim and the Real (actual) speed lines at the
 pointer's time, with both speeds in a hint box drawn beside the pointer. Its
 time axis is the timeline's: zooming or scrolling the timeline zooms and
-scrolls the graph, so the two playheads always line up.
+scrolls the graph, so the two playheads always line up. During a real run the
+sim arm plays the uploaded points on the run's clock, so the graph draws the
+planned (Sim) and measured (Real) speeds together.
 
 Speed Graph Export writes `exports/speed_export.json`: the Sim and Real EE
 speeds, the bake's overspeed report (every hop over a joint's speed or
 acceleration limit, also written as `exports/bake_overspeed.csv`, no .xlsx),
-each gimbal's frames and pose every 0.1 s, and `gimbal_runs` (each gimbal's last
-real run).
+each gimbal's frames and pose every 0.1 s, `gimbal_runs` (each gimbal's last
+real run), `plan` (every point the arm is sent: time, tool speed, joints in
+degrees), `real_joints` (the real arm's joints read during the last run, about
+25 a second), the waypoints and the bake / upload settings.
 
 The window matches the page. Saved paths: storing a path (Bookmarks > Saved
 Paths +) records its baked motion from the world view's camera into

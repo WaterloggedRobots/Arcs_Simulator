@@ -405,10 +405,18 @@ public sealed partial class Sim
         {
             var st = _streamer;
             if (st == null) { Rp.Active = false; return; }
-            if (st.QLast is double[] ql) { SimQ = Kin.Clamp(ql.Take(Kin.Dof).ToArray()); var c = CursorFromEe(SimEe); SimCursorPos = c.P; SimCursorWxyz = c.Q; Version++; }
+            if (st.QLast is double[] ql) { var pe = SimEe.P; SimQ = Kin.Clamp(ql.Take(Kin.Dof).ToArray()); var c = CursorFromEe(SimEe); SimCursorPos = c.P; SimCursorWxyz = c.Q; NoteMotion("sim", pe, SimEe.P, Rp.T); Version++; }
             if (!string.IsNullOrEmpty(st.Error)) { Rp.Active = false; Rp.Uploaded = false; Rp.Phase = "stream stopped: " + st.Error; Rp.Error = st.Error; LiveStreamStop(); }
             else if (st.Done || !st.Running) { Rp.Active = false; Rp.Uploaded = false; Rp.Phase = "done"; LiveStreamStop(); Log.Info("real run finished (streamed)"); }
             return;
+        }
+        // the sim arm plays the uploaded points on the run's clock, so the speed graph draws planned and real side by side
+        if (Rp.Samples is { Count: >= 2 } rs && QAt(Math.Min(Rp.T, Rp.TEnd), rs) is double[] sq)
+        {
+            var pe = SimEe.P;
+            SimQ = sq; var c = CursorFromEe(SimEe); SimCursorPos = c.P; SimCursorWxyz = c.Q; MoveCursorChildren();
+            NoteMotion("sim", pe, SimEe.P, Rp.T);
+            Version++;
         }
         if (Rp.T > Rp.TEnd + 0.5 && Robot.GetExecId() == -1)
         {
