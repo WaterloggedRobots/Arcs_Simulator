@@ -565,7 +565,8 @@ public sealed partial class MainWindow
         DragDrop.SetAllowDrop(_tl, true);
         _tl.AddHandler(DragDrop.DragOverEvent, (_, e) =>
         {
-            if (!e.Data.Contains(PathDragFormat) || B((_status["real"] as JsonObject)?["locked"])) { e.DragEffects = DragDropEffects.None; return; }
+            bool mp3 = e.Data.Contains(DataFormats.Files) && (e.Data.GetFiles() ?? Enumerable.Empty<Avalonia.Platform.Storage.IStorageItem>()).Any(f => f.Name.EndsWith(".mp3", StringComparison.OrdinalIgnoreCase));
+            if ((!e.Data.Contains(PathDragFormat) && !mp3) || B((_status["real"] as JsonObject)?["locked"])) { e.DragEffects = DragDropEffects.None; return; }
             e.DragEffects = DragDropEffects.Copy;
             _tl.DropHint = Math.Max(0, _tl.SnapTime(_tl.XToTime(e.GetPosition(_tl).X))); _tl.InvalidateVisual();
         });
@@ -573,8 +574,11 @@ public sealed partial class MainWindow
         _tl.AddHandler(DragDrop.DropEvent, async (_, e) =>
         {
             _tl.DropHint = null; _tl.InvalidateVisual();
-            if (e.Data.Get(PathDragFormat) is not string id) return;
             double t = Math.Max(0, _tl.SnapTime(_tl.XToTime(e.GetPosition(_tl).X)));
+            // .mp3 files: onto the audio track under the pointer (a new one when there's none)
+            var mp3s = (e.Data.GetFiles() ?? Enumerable.Empty<Avalonia.Platform.Storage.IStorageItem>()).Select(f => f.Path?.LocalPath).Where(p => p != null && p.EndsWith(".mp3", StringComparison.OrdinalIgnoreCase)).ToList();
+            if (mp3s.Count > 0) { await AudioAddFiles(_tl.AudioTrackAt(e.GetPosition(_tl)), mp3s, t); return; }
+            if (e.Data.Get(PathDragFormat) is not string id) return;
             await PlacePath(id, t);
         });
     }

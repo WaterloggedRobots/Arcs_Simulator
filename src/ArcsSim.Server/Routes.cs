@@ -318,6 +318,7 @@ public static class Routes
             return new JsonObject { ["ok"] = true, ["viewer"] = S.ShowViewerSamples, ["timeline"] = S.ShowTlSamples };
         });
         Post(app, "/api/hide_robot", b => { S.HideRobot = B(b["hide"] ?? b["hidden"]); S.Version++; return new JsonObject { ["ok"] = true, ["hidden"] = S.HideRobot }; });
+        Post(app, "/api/audio", b => S.AudioAct(b));
         Post(app, "/api/show_colliders", b => { S.ShowAllColliders = B(b["on"]); S.Version++; return new JsonObject { ["ok"] = true, ["on"] = S.ShowAllColliders }; });
         Post(app, "/api/pose_markers", b => { S.ShowPoseMarkers = B(b["on"], true); S.Version++; return Ok(); });
         Post(app, "/api/camera", b =>

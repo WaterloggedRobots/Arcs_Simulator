@@ -47,6 +47,8 @@ public sealed partial class MainWindow
         var add = new MenuItem { Header = "Add" };
         foreach (var (label, kind) in new[] { ("Empty object", "empty"), ("Sphere", "sphere"), ("Cube", "cube"), ("Camera", "camera"), ("Gimbal", "gimbal"), ("Import object (.stl, .fbx…)", "import"), ("Aubo Arm", "aubo_arm") })
             add.Items.Add(Item(label, async () => await AddObject(kind)));
+        add.Items.Add(new Separator());
+        add.Items.Add(Item("Audio Track", async () => await AudioDo(new JsonObject { ["act"] = "add_track" })));
         var view = new MenuItem { Header = "View" };
         view.Items.Add(Item("Console", () => ConsoleWindow.ShowFor(this)));
         _realRobotMenu = Item("Real Robot ✓", async () => { var r = await Call("/api/hide_robot", new JsonObject { ["hide"] = !_hideRobot }); _hideRobot = B(r["hidden"]); _realRobotMenu.Header = _hideRobot ? "Real Robot" : "Real Robot ✓"; });
@@ -209,6 +211,8 @@ public sealed partial class MainWindow
     // =================================================================== timeline
     void WireTimeline()
     {
+        _tl.AudioAction += async b => await AudioDo(b);
+        _tl.AudioAddFile += async track => await AudioPick(track);
         _tl.PlayheadSet += t =>
         {
             _tl.Playhead = t; _tl.InvalidateVisual(); UpdateReadout();
@@ -422,6 +426,8 @@ public sealed partial class MainWindow
             var id = Str(tr["id"]) ?? "";
             if (id == "look_sim")
                 yield return new JsonObject { ["kind"] = "look", ["oid"] = id, ["name"] = "Look At", ["bars"] = st["look_bars"]?.DeepClone() };
+            else if (id.StartsWith("aud_"))
+                yield return new JsonObject { ["kind"] = "audio", ["oid"] = id, ["name"] = Str(tr["name"]), ["clips"] = tr["clips"]?.DeepClone() };
             else if (id.StartsWith("cam_") || id.StartsWith("dev_"))
             {
                 var keys = (tr["keys"] as JsonArray ?? new()).OfType<JsonObject>().OrderBy(k => D(k["t"])).Select((k, i) => (JsonNode)new JsonObject
@@ -547,6 +553,42 @@ public sealed partial class MainWindow
     }
 
     List<JsonObject> _gimClip;
+
+    // ------------------------------------------------------------------ audio tracks
+    async Task AudioDo(JsonObject body)
+    {
+        var r = await Call("/api/audio", body);
+        if (!B(r["ok"])) SetNote("Audio: " + (Str(r["error"]) ?? "failed"));
+        if (Str(body["act"]) is "copy" or "cut") _tl.AudioClipboard = B(r["ok"]) || _tl.AudioClipboard;
+        await PollStatus();
+    }
+
+    /// <summary>+ on an audio track (or its menu): pick .mp3 files, placed one after another from the playhead.</summary>
+    async Task AudioPick(string track)
+    {
+        var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        {
+            Title = "Add audio", AllowMultiple = true,
+            FileTypeFilter = new[] { new FilePickerFileType("MP3 audio") { Patterns = new[] { "*.mp3", "*.MP3" } } },
+        });
+        await AudioAddFiles(track, files.Select(f => f.TryGetLocalPath()).Where(p => p != null).ToList(), _tl.Playhead);
+    }
+
+    async Task AudioAddFiles(string track, List<string> paths, double t)
+    {
+        foreach (var p in paths)
+        {
+            var r = await Call("/api/audio", new JsonObject { ["act"] = "add_clip", ["track"] = track, ["path"] = p, ["t"] = t });
+            if (!B(r["ok"])) { SetNote("Audio: " + System.IO.Path.GetFileName(p) + ": " + (Str(r["error"]) ?? "failed")); continue; }
+            track = Str(r["track"]) ?? track;
+            // the next file goes after this one
+            await PollStatus();
+            var c = (_status["tracks"] as JsonArray ?? new()).OfType<JsonObject>().FirstOrDefault(x => Str(x["id"]) == track)?["clips"] as JsonArray;
+            var added = c?.OfType<JsonObject>().FirstOrDefault(x => Str(x["id"]) == Str(r["clip"]));
+            if (added != null) t = D(added["t"]) + D(added["len"]);
+        }
+        await PollStatus();
+    }
 
     async Task AddObject(string kind)
     {

@@ -415,6 +415,18 @@ The floor and its grid are left out while the eye is under them (a white
 outline of the floor shows instead): the world view checks only when its camera
 moves (orbit, pan, zoom, view cube), a camera pane only when that camera moves.
 
+Audio tracks: Add › Audio Track adds one under the timeline's rows (♪ Audio N;
+✕ removes it, + adds .mp3 files at the playhead, one after another). Dropping
+.mp3 files from Explorer onto the timeline puts them where they are dropped, on
+the audio track under the pointer (a new track when there's none). Each clip is
+a block showing its waveform (decoded with NLayer, scaled to the file's loudest
+peak): drag it to move it (also onto another audio track), drag its ends to trim
+it (never past the file's length), right-click for Copy / Cut / Paste / Delete.
+Clips snap to the grid. Imported files are copied into `user_files/audio`; the
+tracks live in the document's `tracks` (`aud_...`, clips {t, start, len, dur}),
+so they save, load and undo with it (`/api/audio`, `Sim.Audio.cs`). The audio is
+not played back yet.
+
 A placed saved path is a solid block with its name on the Arm track; hovering it
 (or dragging / selecting it) opens it up see-through to show its keyframes and
 frames.

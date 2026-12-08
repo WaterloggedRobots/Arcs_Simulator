@@ -78,7 +78,7 @@ public sealed partial class TimelineControl : Control
     public double XToTime(double x) => (x - T0X) / Pps + ScrollX;
     double RowY(int row) { double y = RulerH - ScrollY; for (int j = 0; j < row; j++) y += RowH(j); return y; }
     /// <summary>Row 0 (the Arm) and Animate rows are two lanes high: the keys and, under them, the speed track.</summary>
-    double RowH(int row) => HasSpeedLane(row) ? 2 * TrackH : TrackH;
+    double RowH(int row) => HasSpeedLane(row) || (row > 0 && IsAudioRow(row - 1)) ? 2 * TrackH : TrackH;
     /// <summary>Rows scrolled up under the ruler (the ruler stays on top); the wheel over the names scrolls them.</summary>
     public double ScrollY;
     double MaxScrollY => Math.Max(0, RowY(1 + Rows.Count) + ScrollY + (DevMode ? 30 : 4) - Bounds.Height);
@@ -240,6 +240,7 @@ public sealed partial class TimelineControl : Control
             {
                 double ly = RowY(r + 1) + TrackH / 2;
                 if (IsLookRow(r)) { DrawLookRow(ctx, r, ly); continue; }
+                if (IsAudioRow(r)) { DrawAudioRow(ctx, r); continue; }
                 if (IsRecRow(r))
                 {
                     // shaded where the camera records: from a start key to the next stop key (or the end)
@@ -314,6 +315,7 @@ public sealed partial class TimelineControl : Control
             ctx.FillRectangle(new SolidColorBrush(C(r % 2 == 0 ? "#1d1e23" : "#202127")), new Rect(0, y, NamesW, rh));
             ctx.DrawLine(new Pen(Brushes.Black, 1), new Point(0, y + rh + 0.5), new Point(NamesW, y + rh + 0.5));
             bool gim = IsGimbalRow(r), arm = IsArmRow(r);
+            if (IsAudioRow(r)) { DrawAudioName(ctx, r, y); continue; }
             if (IsLookRow(r) || IsRecRow(r))
             {
                 bool dev = IsDevRow(r), look = IsLookRow(r);
@@ -577,6 +579,7 @@ public sealed partial class TimelineControl : Control
         if (RowAt(p) is int ar && IsArmRow(ar)) { ArmRowClicked?.Invoke(Rows[ar]["arm"]?.ToString()); return; }
         if (p.X < NamesW)
         {
+            if (AudioNamePressed(p)) return;
             if (RealPlus.Inflate(3).Contains(p) && RealOk && !Locked) AddWaypoint?.Invoke("real");
             else if (SimPlus.Inflate(3).Contains(p) && !Locked) AddWaypoint?.Invoke("sim");
             else if (DevMode && !Locked && DevAddRect.Inflate(3).Contains(p)) DevTrackAdd?.Invoke();
@@ -597,6 +600,7 @@ public sealed partial class TimelineControl : Control
             return;
         }
         if (SpeedPressed(p, pt, e)) return;
+        if (AudioPressed(RowAt(p), p, pt, e)) return;
         if (RowAt(p) is int lr && IsLookRow(lr)) { LookPressed(lr, p, pt, e); return; }
         if (RowAt(p) is int row && row >= 0)
         {
@@ -696,6 +700,7 @@ public sealed partial class TimelineControl : Control
         if (hc != _hoverClip) { _hoverClip = hc; InvalidateVisual(); }
         UpdateHint(p);
         if (SpeedMoved(p)) return;
+        if (AudioMoved(p)) return;
         if (_scrubbing) { PlayheadSet?.Invoke(Math.Max(0, SnapT(XToTime(p.X)))); return; }
         if (_rdrag is (string, int, int, double t0r))
         {
@@ -728,6 +733,7 @@ public sealed partial class TimelineControl : Control
     {
         if (_resizingNames) { _resizingNames = false; e.Pointer.Capture(null); NamesWChanged?.Invoke(NamesW, true); return; }
         if (SpeedReleased(e)) return;
+        if (AudioReleased(e)) return;
         if (_drag != null && _dragMoved && Math.Abs(_dragDt) > 1e-9)
         {
             var mv = _drag.Select(d => (d.idx, Math.Round(Math.Max(0, d.t0 + _dragDt) * 100) / 100)).ToList();
