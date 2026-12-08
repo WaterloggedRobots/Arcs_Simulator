@@ -23,7 +23,7 @@ public partial class MainWindow
     readonly List<string> _held = new();            // key names held, in press order
     readonly HashSet<string> _keyHolds = new();     // hold actions a key combo started
     volatile double[] _keyJog = new double[6];
-    volatile float _jogScale = 1;
+    volatile float _lastFraction = 1;   // the pendant's % last seen, for the sim jog while disconnected
     Border _keyOverlay;
 
     /// <summary>True while Preferences records a new key bind: the window then leaves keys alone.</summary>
@@ -147,9 +147,10 @@ public partial class MainWindow
                     for (int i = 0; i < 6; i++) v[i] = k[i] + p[i];
                     foreach (var b in Gamepad.Held)
                         if (Keymap.ActionForPad(b) is string id && JogAxes.TryGetValue(id, out var ax)) v[ax.axis] += ax.sign;
-                    float scale = _jogScale;
-                    for (int i = 0; i < 6; i++) v[i] = Math.Clamp(v[i], -1, 1) * scale;
-                    if (v.Any(x => Math.Abs(x) > 0)) { S.PadStep(v[..3], v[3..], dt); moving = true; }
+                    for (int i = 0; i < 6; i++) v[i] = Math.Clamp(v[i], -1, 1);
+                    // full input = the Move to Pose speed: the pendant's % (kept while a jog forces 100%), or the held override
+                    S.PadFraction = _override ? (float)(Keymap.SpeedOverridePct / 100.0) : (float)(S.Robot?.Fraction ?? _lastFraction);
+                    if (v.Any(x => Math.Abs(x) > 0) || S.PadCoasting) { S.PadStep(v[..3], v[3..], dt); moving = true; }
                     else if (moving) { S.PadStep(null, null, 0); moving = false; }
                 }
                 catch (Exception e) { Log.Error("jog step", e); System.Threading.Thread.Sleep(500); }
@@ -169,7 +170,7 @@ public partial class MainWindow
         _speedPct.Foreground = br;
     }
 
-    /// <summary>Held: the pendant speed % (and the jog speed) at Preferences › Robot Settings › Speed override; let go: back.</summary>
+    /// <summary>Held: the pendant speed % (which also sets the jog speed) at Preferences › Robot Settings › Speed override; let go: back.</summary>
     void SpeedOverride(bool on)
     {
         if (on == _override || _speedSlider == null) return;
@@ -178,7 +179,6 @@ public partial class MainWindow
         double pct = on ? Keymap.SpeedOverridePct : _overrideSaved;
         if (on) _overrideSaved = _speedSlider.Value;
         SetSpeedColour(on ? "#e04848" : "#3d7be0");
-        _jogScale = on ? (float)(Keymap.SpeedOverridePct / 100.0) : 1;
         _speedSync = true; try { _speedSlider.Value = pct; } finally { _speedSync = false; }
         _speedPct.Text = $"{pct:0}%";
         _speedEdited = DateTime.UtcNow;

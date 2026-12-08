@@ -377,15 +377,20 @@ Ported with those settings (`Sim.Dense.cs`, `Sim.Pad.cs`, `Sim.Live.cs`,
   needs none), **Speed override** (hold: the teach pendant's speed % and the jog
   speed go to Robot Settings > Speed override (%), the Move to Pose slider
   turns red at that value, letting go puts the old % back) and **3D view: back
-  to the start view**. The Arm jog speed fields (linear, rotation, real ramp
-  time, real jog command, shared with the controller) are on this tab too.
+  to the start view**. Jog speed has no setting of its own: full input is the
+  Move to Pose speed % (the pendant's %, or the held override) of 0.25 m/s and
+  60°/s. Keys and buttons go at that speed; a stick goes from 0 to it with how
+  far it is pushed. The speed changes no faster than Arm jog speed > Linear /
+  Rotation acceleration (`jog_lin_acc`, `jog_rot_acc`), so a stick moved more
+  gently is followed as it is (sim cursor and real arm both ramp, and slow to a
+  stop when let go). Real jog command is on this tab too.
   *Controller* (the window widens for it and goes back to its size on leaving):
   Xbox / PS4 menu (PS4 is empty for now); the Xbox picture has a menu for each
   button with a line to it. Sticks stay on x / y and roll / pitch.
 - **Jog Control** (switch in the 3D view, always shown): which bot the jog keys
   and the controller move. Keys and controller feed one jog loop
   (`Sim.PadStep`, every 30 ms): the sim cursor along base axes, or the real arm
-  (servoJoint stream, speedLine or speedJoint, with the ramp time).
+  (servoJoint stream, speedLine or speedJoint).
 - **Game controller**: Xbox / PlayStation through SDL2 (bundled); buttons run
   whatever Keymapping > Controller puts on them (defaults: A add waypoint, B
   delete, X bake, Y sim / real run flow, D-pad playhead / zoom (held: repeat),

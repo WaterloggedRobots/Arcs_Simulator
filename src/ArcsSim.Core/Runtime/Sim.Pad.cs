@@ -14,8 +14,16 @@ namespace ArcsSim.Runtime;
 /// </summary>
 public sealed partial class Sim
 {
-    public const double PadLinMax = 0.5;
-    public double PadLinMps = 0.1, PadRotDps = 20, PadRampS = 0.5;
+    /// <summary>Jog speed at full input and 100%: AUBO's moveLine default (0.25 m/s) and Move to Pose's joint speed (60°/s).
+    /// Scaled by PadFraction, the Move to Pose speed % (the teach pendant's %, or the held speed override).</summary>
+    public const double JogLinTop = 0.25, JogRotTopDps = 60;
+    public volatile float PadFraction = 1;
+    public double PadLinAcc = 0.5, PadRotAccDps = 90;
+    double PadLinMps => JogLinTop * Math.Clamp(PadFraction, 0.01, 1);
+    double PadRotDps => JogRotTopDps * Math.Clamp(PadFraction, 0.01, 1);
+    double[] _simV = new double[6];
+    /// <summary>The sim cursor is still slowing down after the inputs were let go (keep calling PadStep with zeros).</summary>
+    public volatile bool PadCoasting;
     public string PadRealMethod = "servoJoint";
     public static readonly string[] PadRealMethods = { "servoJoint", "speedLine", "speedJoint" };
     public string PadTarget = "sim", PadError = "";
@@ -26,9 +34,8 @@ public sealed partial class Sim
 
     void ApplyPadSettings(JsonObject st)
     {
-        PadLinMps = Math.Clamp(Settings.Num(st, "deck_lin_mps", 0.1), 0.001, PadLinMax);
-        PadRotDps = Math.Max(0.1, Settings.Num(st, "deck_rot_dps", 20));
-        PadRampS = Math.Clamp(Settings.Num(st, "deck_ramp_s", 0.5), 0.05, 3.0);
+        PadLinAcc = Math.Clamp(Settings.Num(st, "jog_lin_acc", 0.5), 0.01, 10);
+        PadRotAccDps = Math.Clamp(Settings.Num(st, "jog_rot_acc", 90), 1, 2000);
         var m = Settings.Str(st, "deck_real_jog", "servoJoint");
         PadRealMethod = PadRealMethods.Contains(m) ? m : "servoJoint";
     }
@@ -50,31 +57,38 @@ public sealed partial class Sim
         return mode;
     }
 
-    /// <summary>One pad tick: lin / rot in -1..1, or null once when every control is let go.</summary>
+    /// <summary>One jog tick: lin / rot in -1..1 (the speed is that fraction of the Move to Pose speed; the
+    /// speed moves toward it at no more than the jog accelerations), or null once when everything has stopped.</summary>
     public void PadStep(double[] lin, double[] rot, double dt)
     {
-        if (PadTarget == "real" || _jog.Jogging) { RealStep(lin, rot, dt); return; }
+        if (PadTarget == "real" || _jog.Jogging) { _simV = new double[6]; PadCoasting = false; RealStep(lin, rot, dt); return; }
         lock (Lock)
         {
             if (lin == null)
             {
                 // let go: the real arm (while Hold to move is held) goes to where the sim cursor stopped
+                _simV = new double[6]; PadCoasting = false;
                 PadIkFail = false;
                 FollowReal(true);
                 return;
             }
-            if (EditsLocked) return;
-            bool ok = JogSimCursor(lin, rot, dt);
+            if (EditsLocked) { _simV = new double[6]; PadCoasting = false; return; }
+            var v = RampTo(_simV, Twist(lin, rot), dt);
+            bool moving = v.Any(x => Math.Abs(x) > 1e-6);
+            PadCoasting = moving;
+            if (!moving) { _simV = v; return; }
+            bool ok = JogSimCursor(v, dt);
             PadIkFail = !ok;
+            _simV = ok ? v : new double[6];
             if (ok) { _padDirty = true; FollowReal(false); }
         }
     }
 
-    bool JogSimCursor(double[] lin, double[] rot, double dt)
+    bool JogSimCursor(double[] v, double dt)
     {
         var bq = ArmBase.Q;
-        var d = new Vec3(lin[0], lin[1], lin[2]) * (PadLinMps * dt);
-        var rv = new Vec3(rot[0], rot[1], rot[2]) * (PadRotDps * MathX.Deg * dt);
+        var d = new Vec3(v[0], v[1], v[2]) * dt;
+        var rv = new Vec3(v[3], v[4], v[5]) * dt;
         var pos1 = SimCursorPos + bq.Rotate(d);
         var r1 = (Quat.FromRotVec(bq.Rotate(rv)) * SimCursorWxyz).Normalized();
         var q = IkToPose(EeFromCursor(pos1, r1), SimQ);
@@ -118,20 +132,23 @@ public sealed partial class Sim
         rot[0] * PadRotDps * MathX.Deg, rot[1] * PadRotDps * MathX.Deg, rot[2] * PadRotDps * MathX.Deg,
     };
 
-    (double lin, double ang) Accels() { double r = Math.Max(0.05, PadRampS); return (PadLinMps / r, PadRotDps * MathX.Deg / r); }
+    (double lin, double ang) Accels() => (PadLinAcc, PadRotAccDps * MathX.Deg);
 
-    /// <summary>Move the jog speed toward xd by at most the ramp's acceleration over dt (linear and angular parts each).</summary>
-    double[] Ramp(double[] xd, double dt)
+    /// <summary>Move the real jog speed toward xd by at most the jog accelerations over dt.</summary>
+    double[] Ramp(double[] xd, double dt) => _jog.V = RampTo(_jog.V, xd, dt);
+
+    /// <summary>v moved toward xd by at most the jog accelerations over dt (linear and angular parts each): a stick
+    /// moved slower than that is followed as it is, faster is limited to it.</summary>
+    double[] RampTo(double[] v, double[] xd, double dt)
     {
         var (la, aa) = Accels();
-        var v = _jog.V; var o = (double[])v.Clone();
+        var o = (double[])v.Clone();
         foreach (var (a0, acc) in new[] { (0, la), (3, aa) })
         {
             double dx = xd[a0] - v[a0], dy = xd[a0 + 1] - v[a0 + 1], dz = xd[a0 + 2] - v[a0 + 2];
             double n = Math.Sqrt(dx * dx + dy * dy + dz * dz), top = acc * Math.Max(dt, 0), k = n <= top ? 1 : top / n;
             o[a0] = v[a0] + dx * k; o[a0 + 1] = v[a0 + 1] + dy * k; o[a0 + 2] = v[a0 + 2] + dz * k;
         }
-        _jog.V = o;
         return o;
     }
 
@@ -265,7 +282,7 @@ public sealed partial class Sim
         {
             _jog.Want = null;
             var t = _jog.Stream;
-            if (t != null && t.IsAlive && t != Thread.CurrentThread) t.Join(TimeSpan.FromSeconds(Math.Max(0.05, PadRampS) + 2));
+            if (t != null && t.IsAlive && t != Thread.CurrentThread) t.Join(TimeSpan.FromSeconds(Math.Max(PadLinMps / PadLinAcc, PadRotDps / PadRotAccDps) + 2));
             _jog.Jogging = false;
             return;
         }
@@ -279,6 +296,6 @@ public sealed partial class Sim
     {
         ["controller"] = PadDevice.DeepClone(), ["started"] = PadDevice["started"]?.DeepClone(),
         ["target"] = PadTarget, ["error"] = PadError, ["ik_fail"] = PadIkFail, ["jogging"] = _jog.Jogging,
-        ["settings"] = new JsonObject { ["deck_lin_mps"] = PadLinMps, ["deck_rot_dps"] = PadRotDps, ["deck_ramp_s"] = PadRampS, ["deck_real_jog"] = PadRealMethod },
+        ["settings"] = new JsonObject { ["jog_lin_mps"] = PadLinMps, ["jog_rot_dps"] = PadRotDps, ["jog_lin_acc"] = PadLinAcc, ["jog_rot_acc"] = PadRotAccDps, ["deck_real_jog"] = PadRealMethod },
     };
 }

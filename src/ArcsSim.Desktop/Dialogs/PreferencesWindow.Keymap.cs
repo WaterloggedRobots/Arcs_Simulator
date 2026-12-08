@@ -34,6 +34,19 @@ public sealed partial class PreferencesWindow
             Position = new PixelPoint(o.Position.X + (int)((o.Bounds.Width - w) / 2 * o.RenderScaling), o.Position.Y + (int)((o.Bounds.Height - h) / 2 * o.RenderScaling));
     }
 
+    /// <summary>After a resize, measure and draw the shown pane again on the next frames.</summary>
+    void Redraw(Control pane)
+    {
+        void Go()
+        {
+            pane.InvalidateMeasure();
+            foreach (var v in Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(pane).Prepend(pane))
+            { if (v is Layoutable l) l.InvalidateMeasure(); v.InvalidateVisual(); }
+        }
+        Avalonia.Threading.Dispatcher.UIThread.Post(Go, Avalonia.Threading.DispatcherPriority.Render);
+        Avalonia.Threading.DispatcherTimer.RunOnce(Go, TimeSpan.FromMilliseconds(120));
+    }
+
     void Dirty() { if (_apply != null) _apply.IsEnabled = true; }
 
     Control KeysPane()
@@ -55,15 +68,18 @@ public sealed partial class PreferencesWindow
 
         var kb = new ScrollViewer { Content = KeyboardPane(), Padding = new Thickness(0, 0, 14, 0) };
         var pad = new ScrollViewer { Content = ControllerPane(), Padding = new Thickness(0, 0, 14, 0) };
-        var host = new ContentControl { Content = kb };
+        // both panes stay in the tree and only swap visibility: swapping content while the window resized
+        // left the Keyboard pane's text boxes unrendered on Windows
+        var host = new Grid { Children = { kb, pad } };
         var tabs = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, Margin = new Thickness(0, 0, 0, 10) };
         var subs = new Dictionary<string, Button>();
         void Sub(string id)
         {
             _sub = id;
             foreach (var (k, b) in subs) b.Classes.Set("on", k == id);
-            host.Content = id == "controller" ? pad : kb;
+            kb.IsVisible = id != "controller"; pad.IsVisible = id == "controller";
             FitSize();
+            Redraw(id == "controller" ? pad : kb);
         }
         foreach (var (id, label) in new[] { ("keyboard", "Keyboard"), ("controller", "Controller") })
         {
@@ -133,17 +149,15 @@ public sealed partial class PreferencesWindow
             }
         }
         sp.Children.Add(Head("Arm jog speed"));
-        sp.Children.Add(Note("For the arm jog keys and the game controller (full tilt). The Sim / Real switch in the 3D view picks the bot they move."));
-        sp.Children.Add(Label("Linear speed (m/s)")); sp.Children.Add(PNum("deck_lin_mps", 0.1, v => Math.Clamp(v, 0.001, 0.5)));
-        sp.Children.Add(Label("Rotation speed (°/s)")); sp.Children.Add(PNum("deck_rot_dps", 20, v => Math.Max(0.1, v)));
-        sp.Children.Add(Label("Real ramp time (s)")); sp.Children.Add(PNum("deck_ramp_s", 0.5, v => Math.Clamp(v, 0.05, 3)));
+        sp.Children.Add(Note("For the arm jog keys and the game controller. Top speed is the Move to Pose speed % (the blue slider under Move) of 0.25 m/s and 60°/s; a key or button goes at the top speed, a stick from 0 to it with how far it is pushed. The speed changes no faster than these accelerations (a stick moved more gently is followed as it is). The Jog Control switch in the 3D view picks the bot they move."));
+        sp.Children.Add(Label("Linear acceleration (m/s²)")); sp.Children.Add(PNum("jog_lin_acc", 0.5, v => Math.Clamp(v, 0.01, 10)));
+        sp.Children.Add(Label("Rotation acceleration (°/s²)")); sp.Children.Add(PNum("jog_rot_acc", 90, v => Math.Clamp(v, 1, 2000)));
         var jogs = new[] { "servoJoint", "speedLine", "speedJoint" };
         var jog = new ComboBox { ItemsSource = jogs, HorizontalAlignment = HorizontalAlignment.Stretch };
         jog.Classes.Add("noi18n");
         jog.SelectedIndex = Math.Max(0, Array.IndexOf(jogs, Settings.Str(_st, "deck_real_jog", "servoJoint")));
         jog.SelectionChanged += (_, _) => { _pending["deck_real_jog"] = jogs[Math.Max(0, jog.SelectedIndex)]; Dirty(); };
         sp.Children.Add(Label("Real jog command")); sp.Children.Add(jog);
-        sp.Children.Add(Note("Real ramp time is how long the real arm takes to reach full speed and to stop."));
 
         _renderKeys = () =>
         {

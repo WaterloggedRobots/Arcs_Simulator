@@ -750,6 +750,7 @@ public sealed partial class MainWindow
         if (!connected) { _speedPct.Text = "–"; return; }
         if (real["speed_fraction"] is not JsonNode fn || (DateTime.UtcNow - _speedEdited).TotalSeconds < 1.5 || _speedSend.IsEnabled) return;
         double pct = Math.Clamp(Math.Round(D(fn) * 100), 1, 100);
+        _lastFraction = (float)(pct / 100);
         if (Math.Abs(_speedSlider.Value - pct) < 0.5) { _speedPct.Text = $"{pct:0}%"; return; }
         _speedSync = true; try { _speedSlider.Value = pct; } finally { _speedSync = false; }
     }

@@ -82,6 +82,7 @@ public sealed partial class PreferencesWindow : Window
         _tab = id;
         _applyRow.IsVisible = id == "keys";
         FitSize();
+        Redraw(_panes[id]);
     }
 
     static TextBlock Label(string t) => new() { Text = t, FontSize = 12.5, Foreground = Br("#c8c8cf"), Margin = new Thickness(0, 10, 0, 4) };
