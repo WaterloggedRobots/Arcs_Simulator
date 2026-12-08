@@ -149,7 +149,7 @@ public sealed partial class PreferencesWindow
             }
         }
         sp.Children.Add(Head("Arm jog speed"));
-        sp.Children.Add(Note("For the arm jog keys and the game controller. Top speed is the Move to Pose speed % (the blue slider under Move) of 0.25 m/s and 60°/s; a key or button goes at the top speed, a stick from 0 to it with how far it is pushed. The speed changes no faster than these accelerations (a stick moved more gently is followed as it is). The Jog Control switch in the 3D view picks the bot they move."));
+        sp.Children.Add(Note("For the arm jog keys and the game controller. Top speed is the Move to Pose speed % (the blue slider under Move) of 0.25 m/s and 60°/s; a key or button goes at the top speed, a stick from 0 to it with how far it is pushed. The speed changes no faster than these accelerations (a stick moved more gently is followed as it is). The Jog Mode switch in the 3D view picks the bot they move."));
         sp.Children.Add(Label("Linear acceleration (m/s²)")); sp.Children.Add(PNum("jog_lin_acc", 0.5, v => Math.Clamp(v, 0.01, 10)));
         sp.Children.Add(Label("Rotation acceleration (°/s²)")); sp.Children.Add(PNum("jog_rot_acc", 90, v => Math.Clamp(v, 1, 2000)));
         var jogs = new[] { "servoJoint", "speedLine", "speedJoint" };

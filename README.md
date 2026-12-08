@@ -371,7 +371,7 @@ Ported with those settings (`Sim.Dense.cs`, `Sim.Pad.cs`, `Sim.Live.cs`,
   `Ctrl + Shift + S`) under a dark "Press New Key Bind Button(s)" cover over the
   whole app; Esc alone cancels, × clears. Two actions on one combo are filled red. Defaults: arm jog Y / H (±x), G / J (±y), T / U (±z), O / L (±roll),
   K / ; (±pitch), I / P (±yaw), only while the jog safety key M is held; R / E add a waypoint at the sim / real cursor;
-  Delete; Ctrl+B bake; Space Simulate / Pause; Tab switches Jog Control
+  Delete; Ctrl+B bake; Space Simulate / Pause; Tab switches Jog Mode
   between Sim and Real; F front view (the only View action). **Jog safety key** (M; when set, the
   12 arm keys only jog while it is held; the controller needs none). Left empty
   for now: **Speed override** (hold: the teach pendant's speed % and the jog
@@ -386,7 +386,7 @@ Ported with those settings (`Sim.Dense.cs`, `Sim.Pad.cs`, `Sim.Live.cs`,
   *Controller* (the window widens for it and goes back to its size on leaving):
   Xbox / PS4 menu (PS4 is empty for now); the Xbox picture has a menu for each
   button with a line to it. Sticks stay on x / y and roll / pitch.
-- **Jog Control** (the unlabelled Sim / Real switch in the 3D view, always shown, Tab): which bot the jog keys
+- **Jog Mode** (the Sim / Real switch in the 3D view, always shown, Tab): which bot the jog keys
   and the controller move. Keys and controller feed one jog loop
   (`Sim.PadStep`, 100 Hz on a steady clock): the sim cursor along base axes, or the real arm
   (servoJoint stream, speedLine or speedJoint).

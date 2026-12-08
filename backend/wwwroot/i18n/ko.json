@@ -1027,9 +1027,10 @@
     "Which bot the arm jog keys and the game controller move (Preferences > Keymapping)": "암 조그 키와 게임 컨트롤러가 움직일 로봇(환경설정 > 키 매핑)",
     "Linear acceleration (m/s²)": "직선 가속도 (m/s²)",
     "Rotation acceleration (°/s²)": "회전 가속도 (°/s²)",
-    "For the arm jog keys and the game controller. Top speed is the Move to Pose speed % (the blue slider under Move) of 0.25 m/s and 60°/s; a key or button goes at the top speed, a stick from 0 to it with how far it is pushed. The speed changes no faster than these accelerations (a stick moved more gently is followed as it is). The Jog Control switch in the 3D view picks the bot they move.": "암 조그 키와 게임 컨트롤러용. 최고 속도는 자세로 이동 속도 %(이동 아래 파란 슬라이더) × 0.25 m/s, 60°/s입니다. 키나 버튼은 최고 속도로, 스틱은 민 정도에 따라 0부터 최고 속도까지 움직입니다. 속도는 이 가속도보다 빠르게 바뀌지 않습니다(더 천천히 민 스틱은 그대로 따라감). 3D 뷰의 조그 제어 스위치로 움직일 로봇을 고릅니다.",
     "Program Settings": "프로그램 설정",
-    "Click a bind, then press the new key or keys together (a combo) and let go. Esc on its own cancels; × clears. Ctrl+C / X / V / Z / Y, Ctrl+O / S / Shift+S, F11, Backspace and Esc are fixed. Changes take effect on Apply.": "바인딩을 클릭한 뒤 새 키(여러 키를 함께 누르면 조합)를 누르고 놓으세요. Esc만 누르면 취소, ×는 해제. Ctrl+C / X / V / Z / Y, Ctrl+O / S / Shift+S, F11, Backspace, Esc는 고정입니다. 적용을 눌러야 반영됩니다."
+    "Click a bind, then press the new key or keys together (a combo) and let go. Esc on its own cancels; × clears. Ctrl+C / X / V / Z / Y, Ctrl+O / S / Shift+S, F11, Backspace and Esc are fixed. Changes take effect on Apply.": "바인딩을 클릭한 뒤 새 키(여러 키를 함께 누르면 조합)를 누르고 놓으세요. Esc만 누르면 취소, ×는 해제. Ctrl+C / X / V / Z / Y, Ctrl+O / S / Shift+S, F11, Backspace, Esc는 고정입니다. 적용을 눌러야 반영됩니다.",
+    "For the arm jog keys and the game controller. Top speed is the Move to Pose speed % (the blue slider under Move) of 0.25 m/s and 60°/s; a key or button goes at the top speed, a stick from 0 to it with how far it is pushed. The speed changes no faster than these accelerations (a stick moved more gently is followed as it is). The Jog Mode switch in the 3D view picks the bot they move.": "암 조그 키와 게임 컨트롤러용. 최고 속도는 자세로 이동 속도 %(이동 아래 파란 슬라이더) × 0.25 m/s, 60°/s입니다. 키나 버튼은 최고 속도로, 스틱은 민 정도에 따라 0부터 최고 속도까지 움직입니다. 속도는 이 가속도보다 빠르게 바뀌지 않습니다(더 천천히 민 스틱은 그대로 따라감). 3D 뷰의 조그 모드 스위치로 움직일 로봇을 고릅니다.",
+    "Jog Mode:": "조그 모드:"
   },
   "skip": []
 }

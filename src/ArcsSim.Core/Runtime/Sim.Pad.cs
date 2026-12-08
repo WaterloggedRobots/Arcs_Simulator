@@ -48,7 +48,6 @@ public sealed partial class Sim
         if (mode == "real")
         {
             if (!RobotConnected) { PadError = "robot not connected"; return PadTarget; }
-            SnapSimToReal();
             _padDirty = false;
         }
         else if (PadTarget == "real") ThreadPool.QueueUserWorkItem(_ => RealJogStop());
@@ -162,7 +161,7 @@ public sealed partial class Sim
         if (lin == null || PadTarget != "real")
         {
             RealJogStop();
-            lock (Lock) if (RobotConnected) SnapSimToReal();
+            // the sim bot stays where it is: jogging the real arm never moves it
             return;
         }
         if (!RobotConnected)
@@ -272,7 +271,6 @@ public sealed partial class Sim
         Robot.ServoMode(false);
         Robot.RestoreSpeed();
         _jog.Jogging = false;
-        lock (Lock) if (RobotConnected) SnapSimToReal();   // show where the real arm stopped
     }
 
     void RealJogStop()
