@@ -30,6 +30,7 @@ public static unsafe class Gamepad
     static GameController* _ctrl;
     static double _lastScan = -10;
     static string _seen = "";
+    static readonly HashSet<string> _logged = new();
 
     static void SetDevice(bool connected, string name = "", string family = "", string type = "", string error = null)
     {
@@ -91,6 +92,9 @@ public static unsafe class Gamepad
             Environment.SetEnvironmentVariable("SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS", "1");
             _sdl = Sdl.GetApi();
             _sdl.SetHint("SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS", "1");
+            // Windows: SDL's RawInput driver gave Xbox pads their triggers (matched up from XInput) but no buttons;
+            // XInput / DirectInput report every button
+            _sdl.SetHint("SDL_JOYSTICK_RAWINPUT", "0");
             if (_sdl.Init(Sdl.InitGamecontroller | Sdl.InitJoystick | Sdl.InitEvents) != 0)
                 throw new Exception(_sdl.GetErrorS());
             lock (Sim.I.Lock) { Sim.PadDevice["started"] = true; Sim.PadDevice["backend"] = "SDL"; }
@@ -176,7 +180,11 @@ public static unsafe class Gamepad
                 Sticks = pad == null ? new double[6] : pad.Value.lin.Concat(pad.Value.rot).ToArray();
                 Held = nowB.ToArray();
                 foreach (var n in was.Except(nowB)) { nextRep.Remove(n); release(n); }
-                foreach (var n in nowB.Except(was)) { nextRep[n] = now + RepeatAfterS; button(n); }
+                foreach (var n in nowB.Except(was))
+                {
+                    nextRep[n] = now + RepeatAfterS; button(n);
+                    if (_logged.Add(n)) Log.Info($"controller: button {n} works ({Keymap.ActionForPad(n) ?? "no action on it"})");   // first press of each, for checking a pad
+                }
                 foreach (var n in nowB.Intersect(was).Where(repeats))
                     if (now >= nextRep.GetValueOrDefault(n, now + 1)) { nextRep[n] = now + RepeatEveryS; button(n); }
                 was = nowB;
