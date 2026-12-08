@@ -3,6 +3,7 @@ using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Layout;
 using Avalonia.VisualTree;
 
 namespace ArcsSim.Desktop;
@@ -25,7 +26,7 @@ public static class I18n
     static readonly Regex Num = new(@"(?<![\d.])-?\d+(?:\.\d+)?");
     const string Slot = "\u0001";
     static readonly ConditionalWeakTable<AvaloniaObject, Rec> _recs = new();
-    sealed class Rec { public string En, Shown; }
+    sealed class Rec { public string En, Shown; public double Font = double.NaN; public bool Hooked; }
     static bool _busy, _hooked;
     static readonly HashSet<string> BuiltInNames = new() { "Sim Arm Cursor", "Real Arm Cursor", "Robot Not Connected", "Sim Gimbal Cursor", "Real Gimbal Cursor", "Aubo Arm", "Primary target" };
 
@@ -158,6 +159,7 @@ public static class I18n
         for (Visual v = c; v != null; v = v.GetVisualParent())
         {
             if (v is TextBox) return true;
+            if (v is TextBlock { Name: "PART_InputGestureText" }) return true;
             if (v is StyledElement se && se.Classes.Contains("noi18n")) return !BuiltInNames.Contains(Norm((c as TextBlock)?.Text ?? "").Replace("↳ ", ""));
             if (v is Dialogs.ConsoleWindow) return true;
         }
@@ -176,16 +178,24 @@ public static class I18n
             // ours: a language switch translates the English again
             var want = Lang == "en" ? rec.En : T(rec.En);
             if (want != cur) Set(o, prop, want, rec);
+            else if (o is TextBlock t0) QueueFit(t0, rec);
             return;
         }
-        if (string.IsNullOrEmpty(cur) || Lang == "en") { if (rec != null) _recs.Remove(o); return; }
+        if (string.IsNullOrEmpty(cur) || Lang == "en") { Drop(o, rec); return; }
         if (o is Control c && Skipped(c)) return;
         var outp = Tr(cur);
-        if (outp == null) { if (rec != null) _recs.Remove(o); return; }
+        if (outp == null) { Drop(o, rec); return; }
         rec ??= new Rec();
         if (!_recs.TryGetValue(o, out _)) _recs.Add(o, rec);
         rec.En = cur;
         Set(o, prop, outp, rec);
+    }
+
+    static void Drop(AvaloniaObject o, Rec rec)
+    {
+        if (rec == null) return;
+        if (o is TextBlock tb && !double.IsNaN(rec.Font)) tb.FontSize = rec.Font;
+        _recs.Remove(o);
     }
 
     static void Set(AvaloniaObject o, AvaloniaProperty<string> prop, string v, Rec rec)
@@ -193,6 +203,82 @@ public static class I18n
         rec.Shown = v;
         _busy = true;
         try { o.SetValue(prop, v); } finally { _busy = false; }
+        if (o is TextBlock tb)
+        {
+            // a text that changes width after its row was laid out doesn't always widen the row: measure the
+            // containers again
+            for (Visual p = tb; p != null && p is not Window; p = p.GetVisualParent()) (p as Layoutable)?.InvalidateMeasure();
+            QueueFit(tb, rec);
+        }
+    }
+
+    // Shrink to fit: a translation wider than the room its English text had gets a smaller font (down to 60%), so
+    // it isn't cut off. Wrapping text blocks are left alone (they grow downwards). English puts the font back.
+    const double MinScale = 0.6;
+    static readonly bool NoFit = Environment.GetEnvironmentVariable("ARCS_NOFIT") == "1";
+    static void QueueFit(TextBlock tb, Rec rec)
+    {
+        if (double.IsNaN(rec.Font) && Lang == "en" || NoFit) return;
+        Avalonia.Threading.Dispatcher.UIThread.Post(() => Fit(tb, rec), Avalonia.Threading.DispatcherPriority.Loaded);
+        if (!rec.Hooked)
+        {
+            rec.Hooked = true;
+            tb.SizeChanged += (_, _) => { if (_recs.TryGetValue(tb, out var r) && !_fitting) Fit(tb, r); };
+        }
+    }
+
+    static bool _fitting;
+    static void Fit(TextBlock tb, Rec rec)
+    {
+        if (_fitting) return;
+        _fitting = true;
+        try
+        {
+            if (Lang == "en" || tb.Text != rec.Shown)
+            {
+                if (!double.IsNaN(rec.Font)) { tb.FontSize = rec.Font; rec.Font = double.NaN; }
+                return;
+            }
+            if (tb.TextWrapping != Avalonia.Media.TextWrapping.NoWrap || !tb.IsVisible) return;
+            double baseSize = double.IsNaN(rec.Font) ? tb.FontSize : rec.Font;
+            double room = Room(tb);
+            if (room <= 4) return;
+            var ft = new Avalonia.Media.FormattedText(tb.Text ?? "", System.Globalization.CultureInfo.CurrentUICulture, Avalonia.Media.FlowDirection.LeftToRight,
+                new Avalonia.Media.Typeface(tb.FontFamily, tb.FontStyle, tb.FontWeight), baseSize, null);
+            double need = ft.WidthIncludingTrailingWhitespace + tb.Padding.Left + tb.Padding.Right;
+            double scale = need > room + 0.5 ? Math.Max(MinScale, room / need) : 1;
+            double want = Math.Round(baseSize * scale * 2) / 2;
+            if (scale < 1) { if (double.IsNaN(rec.Font)) rec.Font = baseSize; if (tb.FontSize != want) tb.FontSize = want; }
+            else if (!double.IsNaN(rec.Font)) { tb.FontSize = rec.Font; rec.Font = double.NaN; }
+        }
+        catch { }
+        finally { _fitting = false; }
+    }
+
+    /// <summary>Width the text block may use: the width its parent offered it when it was last measured, else (offered
+    /// all it wants, as in a horizontal row) what the nearest containers that were offered a width have left from its
+    /// left edge. Offered widths don't depend on the font size, so shrinking doesn't feed back into the room.</summary>
+    static double Room(TextBlock tb)
+    {
+        double room = double.PositiveInfinity;
+        var own = Avalonia.Layout.LayoutInformation.GetPreviousMeasureConstraint(tb);
+        if (own is Size os && !double.IsInfinity(os.Width)) room = os.Width - tb.Margin.Left - tb.Margin.Right;
+        if (!double.IsNaN(tb.Width)) room = Math.Min(room, tb.Width);
+        if (!double.IsInfinity(tb.MaxWidth)) room = Math.Min(room, tb.MaxWidth);
+        Visual v = tb.GetVisualParent();
+        for (int i = 0; i < 8 && v != null; i++, v = v.GetVisualParent())
+        {
+            if (v is ScrollViewer || v is Avalonia.Controls.Presenters.ScrollContentPresenter || v is Window || v is Avalonia.Controls.Primitives.PopupRoot) break;
+            if (v is not Avalonia.Layout.Layoutable l) continue;
+            var c = Avalonia.Layout.LayoutInformation.GetPreviousMeasureConstraint(l);
+            if (c is not Size cs || double.IsInfinity(cs.Width)) continue;
+            var at = tb.TranslatePoint(new Point(0, 0), v);
+            if (at == null) break;
+            double pad = v is Avalonia.Controls.Primitives.TemplatedControl tc ? tc.Padding.Right + tc.BorderThickness.Right : v is Decorator d ? d.Padding.Right : 0;
+            room = Math.Min(room, Math.Min(cs.Width, double.IsNaN(l.Width) ? cs.Width : l.Width) - l.Margin.Left - l.Margin.Right - at.Value.X - pad);
+            break;
+        }
+        return double.IsInfinity(room) ? 0 : room;
     }
 
     static void Walk(Visual root)

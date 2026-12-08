@@ -325,7 +325,11 @@ frames and keys snap to the grid the timeline draws at its current zoom (the
 "tick" in the timeline header); Path Bake > Timeline > Grid spacing is only the fallback
 before the timeline has been drawn. Language switches the whole window at once
 (`Desktop/I18n.cs`, the page's `wwwroot/i18n/*.json` dictionaries; names you
-typed stay as typed) and is applied again at start. Every tab's settings work in this edition.
+typed stay as typed) and is applied again at start. Languages: English, Simplified
+Chinese (`zh-CN.json`), Japanese (`ja.json`) and Korean (`ko.json`). A translation
+wider than the room its English text had is shrunk to fit (smaller font, down to 60%;
+wrapping text is left to wrap), and goes back to full size in English. Every tab's
+settings work in this edition.
 
 Ported with those settings (`Sim.Dense.cs`, `Sim.Pad.cs`, `Sim.Live.cs`,
 `LiveAim.cs`, `Desktop/Gamepad.cs`):
