@@ -25,7 +25,8 @@ public sealed partial class MainWindow
     Control BuildLeftColumn()
     {
         var col = new DockPanel { Background = BgB };
-        var side = BuildSidebar();
+        var side = _sidebar = BuildSidebar();
+        side.SizeChanged += (_, _) => AlignTimeline();
         DockPanel.SetDock(side, Dock.Bottom);
         col.Children.Add(side);
         col.Children.Add(BuildHierarchy());

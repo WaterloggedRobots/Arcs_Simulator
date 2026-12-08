@@ -90,7 +90,7 @@ public sealed partial class MainWindow : Window
         root.Children.Add(viewer);
 
         _rootGrid = root;
-        var split1 = RowSplitter(3);
+        var split1 = _tlSplit = RowSplitter(3);
         Grid.SetRow(split1, 2); Grid.SetColumn(split1, 1); root.Children.Add(split1);
         var tl = BuildTimeline();
         Grid.SetRow(tl, 3); Grid.SetColumn(tl, 1); root.Children.Add(tl);
@@ -99,9 +99,22 @@ public sealed partial class MainWindow : Window
         _spdPanel = BuildSpeedGraph();
         Grid.SetRow(_spdPanel, 5); Grid.SetColumn(_spdPanel, 1); root.Children.Add(_spdPanel);
         _rootGrid = root;
+        root.SizeChanged += (_, _) => AlignTimeline();
         return root;
     }
-    Grid _rootGrid; Control _spdPanel; Border _spdSplit;
+    Grid _rootGrid; Control _spdPanel; Border _spdSplit, _tlSplit; Control _sidebar;
+    bool _tlAuto = true;   // the timeline's top lines up with the control panel's until its bar is dragged
+
+    /// <summary>Size the timeline so its top is level with the top of the control panel (bottom left).</summary>
+    void AlignTimeline()
+    {
+        if (!_tlAuto || _sidebar == null || _rootGrid == null) return;
+        var rows = _rootGrid.RowDefinitions;
+        double below = rows[4].Height.Value + (_spdPanel.IsVisible ? rows[5].Height.Value : 0);
+        double max = Math.Max(60, _rootGrid.Bounds.Height - rows[0].Height.Value - rows[2].Height.Value - below - 120);   // keep 120 px of 3D view
+        double h = Math.Clamp(_sidebar.Bounds.Height - below, 60, max);
+        if (Math.Abs(rows[3].Height.Value - h) > 0.5) rows[3].Height = new GridLength(h);
+    }
 
     /// <summary>A bar that resizes the panel below it (row <paramref name="row"/>); the 3D view takes up the difference.
     /// GridSplitter resized the rows on both sides, so the speed graph's bar moved the timeline instead.</summary>
@@ -112,6 +125,7 @@ public sealed partial class MainWindow : Window
         bar.PointerPressed += (_, e) =>
         {
             drag = true; startY = e.GetPosition(_rootGrid).Y; startH = _rootGrid.RowDefinitions[row].ActualHeight;
+            if (row == 3) _tlAuto = false;
             e.Pointer.Capture(bar); e.Handled = true;
         };
         bar.PointerMoved += (_, e) =>
@@ -122,6 +136,7 @@ public sealed partial class MainWindow : Window
             for (int i = 0; i < _rootGrid.RowDefinitions.Count; i++) if (i != 1 && i != row) others += _rootGrid.RowDefinitions[i].ActualHeight;
             double max = Math.Max(60, _rootGrid.Bounds.Height - others - 120);   // keep 120 px of 3D view
             _rootGrid.RowDefinitions[row].Height = new GridLength(Math.Clamp(startH - dy, 60, max));
+            if (row != 3) AlignTimeline();
         };
         bar.PointerReleased += (_, e) => { drag = false; e.Pointer.Capture(null); };
         return bar;
@@ -135,6 +150,7 @@ public sealed partial class MainWindow : Window
         if (show) _rootGrid.RowDefinitions[5].Height = new GridLength(_spdH);
         else { _spdH = Math.Max(60, _rootGrid.RowDefinitions[5].ActualHeight); _rootGrid.RowDefinitions[5].Height = new GridLength(0); }
         _spdMenu.Header = show ? "Speed graph ✓" : "Speed graph";
+        AlignTimeline();
     }
     MenuItem _spdMenu; double _spdH = 168; Menu _menuBar; bool _altWheel;
 

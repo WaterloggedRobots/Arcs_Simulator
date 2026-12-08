@@ -512,7 +512,9 @@ Arm Cursors (↳, "Robot Not Connected" while offline) and what rides on them, a
 reading, Real) Gimbal Cursor, and dragging a row onto another parents it to
 that row (onto empty space: no parent). Over the timeline the wheel scrolls sideways and Alt+wheel
 zooms; the bar under the lanes scrolls too. The bars above the timeline and the
-speed graph resize the panel below them. Timeline Mirror (⇋ in the timeline
+speed graph resize the panel below them. Until its bar is dragged, the timeline's
+top stays level with the top of the control panel on the left (it grows or
+shrinks with the window and the speed graph). Timeline Mirror (⇋ in the timeline
 header) appends the path, or the selected keyframes, played back from the
 playhead (`/api/mirror_path`; the copies bake again rather than carrying
 mirrored frames).
