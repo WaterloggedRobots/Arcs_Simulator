@@ -399,6 +399,10 @@ Ported with those settings (`Sim.Dense.cs`, `Sim.Pad.cs`, `Sim.Live.cs`,
   once. The Look At panel shows how far the aim turned from the bake and how
   far it lags. Checked against a fake controller only.
 
+Bookmarks › Saved Points always starts with two built-in points that can't be
+removed: **Real pose** (orange; Go moves the sim arm to the real arm's current
+reading, greyed out while offline) and **Home**.
+
 Native window controls: left drag orbits the 3D view, right / middle drag pans,
 the wheel zooms. The real arm is drawn in its meshes' own Collada colours
 (AUBO orange and black, as Viser showed it); the Sim arm stays see-through

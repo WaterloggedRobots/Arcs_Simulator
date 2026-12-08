@@ -305,7 +305,11 @@ public sealed partial class Sim
     {
         var home = new JsonObject { ["id"] = "home", ["name"] = "Home", ["builtin"] = true, ["store"] = "builtin",
             ["q"] = new JsonArray(HomeQDeg.Select(d => (JsonNode)(d * MathX.Deg)).ToArray()) };
-        return new JsonArray(new[] { (JsonNode)home }.Concat(SimPoses.Select(p => (JsonNode)p.DeepClone())).ToArray());
+        // Real pose: the real arm's current reading (no q while offline), always first like Python's
+        var rq = RobotConnected ? RealQ : null;
+        var real = new JsonObject { ["id"] = "real", ["name"] = "Real pose", ["builtin"] = true, ["store"] = "builtin", ["online"] = rq != null,
+            ["q"] = rq != null ? new JsonArray(rq.Select(v => (JsonNode)v).ToArray()) : null };
+        return new JsonArray(new[] { (JsonNode)real, home }.Concat(SimPoses.Select(p => (JsonNode)p.DeepClone())).ToArray());
     }
 
     public void DeleteSimPose(string id) { SimPoses.RemoveAll(p => p["id"]?.ToString() == id); Version++; }
@@ -316,7 +320,8 @@ public sealed partial class Sim
         var id = data["id"]?.ToString();
         var rec = ListSimPoses().Select(n => n as JsonObject).FirstOrDefault(p => p?["id"]?.ToString() == id);
         var q = Arr(rec?["q"]);
-        if (q == null) return new JsonObject { ["ok"] = false, ["error"] = "no such point" };
+        if (q == null) return new JsonObject { ["ok"] = false, ["error"] = id == "real" ? "robot offline" : "no such point" };
+        if (id == "real" && (data["target"]?.ToString() ?? "sim") == "real") return new JsonObject { ["ok"] = true };   // already there
         if ((data["target"]?.ToString() ?? "sim") == "real") return new JsonObject { ["ok"] = StartHoldMove(q, "fk") };
         if (Pb.Active) return new JsonObject { ["ok"] = false, ["error"] = "stop Simulate first" };
         SetSimQ(q);

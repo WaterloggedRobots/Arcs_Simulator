@@ -277,10 +277,12 @@ public sealed partial class MainWindow
         foreach (var p in poses)
         {
             var id = Str(p["id"]);
-            var go = Btn("Go", "tiny sim"); go.Width = 34; ToolTip.SetTip(go, "Move the sim arm here");
+            bool builtin = id is "home" or "real";
+            var go = Btn("Go", "tiny sim"); go.Width = 34; ToolTip.SetTip(go, id == "real" ? "Move the sim arm to the real arm's pose" : "Move the sim arm here");
+            if (id == "real" && !(p["online"] is JsonNode on && on.GetValue<bool>())) { go.IsEnabled = false; ToolTip.SetTip(go, "Robot not connected"); }
             go.Click += async (_, _) => { await Call("/api/point_go", new JsonObject { ["id"] = id, ["target"] = "sim" }); await PollStatus(); };
-            _poseList.Children.Add(Row(Str(p["name"]) ?? id, selPoses.Contains(id), m => SelectPose(id, Mode(m)), fg: Br(id == "home" ? "#b0b0b8" : "#f4a0c8"), right: go,
-                rightClick: id == "home" ? null : () => PoseMenu(p)));
+            _poseList.Children.Add(Row(Str(p["name"]) ?? id, selPoses.Contains(id), m => SelectPose(id, Mode(m)), fg: Br(id == "real" ? "#ffb450" : id == "home" ? "#b0b0b8" : "#f4a0c8"), right: go,
+                rightClick: builtin ? null : () => PoseMenu(p)));
         }
         Stripe(_poseList);
         _poseCount.Text = $"({poses.Count})";
