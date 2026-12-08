@@ -17,11 +17,30 @@ static class Program
 {
     public static string WebUrl;
 
+    /// <summary>SDL2.dll (game controller) and Assimp64.dll (mesh import) ship in backend/native (build.bat). Loaded here
+    /// by full path, Silk.NET's later load by name finds them already in the process. From source they come from bin.</summary>
+    static void PreloadNatives()
+    {
+        try
+        {
+            var dir = System.IO.Path.Combine(ArcsSim.AppPaths.BackendDir, "native");
+            if (!System.IO.Directory.Exists(dir)) return;
+            if (OperatingSystem.IsWindows()) SetDllDirectory(dir);   // plain loads by name search there too
+            foreach (var f in System.IO.Directory.GetFiles(dir, "*.dll"))
+                if (!System.Runtime.InteropServices.NativeLibrary.TryLoad(f, out _)) Log.Info("could not load " + f);
+        }
+        catch (Exception e) { Log.Info("native libraries: " + e.Message); }
+    }
+
+    [System.Runtime.InteropServices.DllImport("kernel32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode, EntryPoint = "SetDllDirectoryW")]
+    static extern bool SetDllDirectory(string path);
+
     [STAThread]
     public static int Main(string[] args)
     {
         if (args.Contains("--trace")) System.Diagnostics.Trace.Listeners.Add(new System.Diagnostics.ConsoleTraceListener());
-        if (AppLimits.RelaunchForMemory(args)) return 0;   // Preferences > App memory cap: the copy started with it runs
+        if (AppLimits.RelaunchForMemory(args)) return 0;
+        PreloadNatives();   // Preferences > App memory cap: the copy started with it runs
         var web = ServerHost.Build(args, FreePort(ServerHost.DefaultPort));   // routes, Sim.I.Init()
         try { AppLimits.Apply(ArcsSim.Settings.Load()); } catch (Exception e) { Log.Info("app limits: " + e.Message); }
         ServerHost.StartThreads();

@@ -648,8 +648,8 @@ public sealed partial class MainWindow
         ToolTip.SetTip(_moveBtn, "Hold to move the real arm to the Sim Arm Cursor's pose");
         HoldButton(_moveBtn, () => Call("/api/move_hold", new JsonObject { ["mode"] = "fk" }));
         // Auto level (hold): the real arm's tool straight down with J4 / J5 only (/api/level_ee, released like Move)
-        var levelIcon = new Image { Source = new Avalonia.Media.Imaging.Bitmap(Avalonia.Platform.AssetLoader.Open(new Uri("avares://ArcsSimulator/Assets/auto_level_icon.png"))), Width = 32, Height = 13, Stretch = Stretch.Uniform, Opacity = 0.35 };
-        _levelBtn = Btn("", "act outline"); _levelBtn.Content = levelIcon; _levelBtn.Width = 44; _levelBtn.IsEnabled = false;
+        var levelIcon = new Image { Source = new Avalonia.Media.Imaging.Bitmap(Avalonia.Platform.AssetLoader.Open(new Uri("avares://ArcsSimulator/Assets/auto_level_icon.png"))), Width = 20, Height = 16, Stretch = Stretch.Uniform, Opacity = 0.35 };
+        _levelBtn = Btn("", "act outline"); _levelBtn.Content = levelIcon; _levelBtn.Width = 40; _levelBtn.IsEnabled = false;
         _levelBtn.PropertyChanged += (_, e) => { if (e.Property == IsEnabledProperty) levelIcon.Opacity = _levelBtn.IsEnabled ? 1 : 0.35; };
         ToolTip.SetTip(_levelBtn, "Auto level (Hold)");
         HoldButton(_levelBtn, async () =>
@@ -689,7 +689,7 @@ public sealed partial class MainWindow
         _simStop = Btn("Stop", "act stop"); _simStop.Click += async (_, _) => { await Call("/api/halt"); await PollStatus(); };
         _realStop = Btn("Stop", "act stop"); _realStop.Click += async (_, _) => { await Call("/api/halt"); await PollStatus(); };
         // Preview: Simulate / Upload play the path at the Preview speed (Robot Settings), without its pauses
-        _previewChk = new CheckBox { Content = "Preview", Margin = new Thickness(0, 0, 0, 4) };
+        _previewChk = new CheckBox { Content = "Preview", Margin = new Thickness(0, -9, 0, 4) };
         // a TextBlock of its own: one line, as the CheckBox cut a wrapped tooltip to its first line
         ToolTip.SetTip(_previewChk, new TextBlock { Text = "Runs path at constant speed with no pauses", TextWrapping = TextWrapping.NoWrap });
         sp.Children.Add(_previewChk);
@@ -702,7 +702,7 @@ public sealed partial class MainWindow
         _delay = new TextBox { Text = "0", Width = 56, Classes = { "big" } };
         sp.Children.Add(new StackPanel
         {
-            Orientation = Orientation.Horizontal, Spacing = 6, Margin = new Thickness(0, 24, 0, 0),
+            Orientation = Orientation.Horizontal, Spacing = 6, Margin = new Thickness(0, 33, 0, 0),
             Children = { T("Repeat", 13, Br("#c8c8cf")), _repeat, _infBtn, new Border { Width = 18 }, T("Delay", 13, Br("#c8c8cf")), _delay, T("s", 11, Br("#8a8a92")) },
         });
         sp.Children.Add(new TextBlock { Text = "v_beta10.06 · C# native", FontSize = 11, Foreground = Br("#8a8a93"), Margin = new Thickness(-6, 22, 0, 0) });

@@ -37,11 +37,13 @@ public partial class MainWindow
             if (!B(r["ok"])) PadSay(Str(r["error"]));
         };
         _padRow = hudRow("Jog Mode:", "Sim", _padSwitch, "Real");
-        _padInfo = new TextBlock { FontSize = 11, Foreground = Br("#9a9aa3"), IsVisible = false, MaxWidth = 230, TextWrapping = TextWrapping.Wrap };
+        // bottom left of the 3D view (added by BuildViewer), under the measure readout
+        _padInfo = new TextBlock { FontSize = 11, Foreground = Br("#9a9aa3"), IsVisible = false, MaxWidth = 520, TextWrapping = TextWrapping.Wrap,
+            Margin = new Thickness(12, 0, 12, 8), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Bottom, IsHitTestVisible = false };
         _padInfo.Classes.Add("noi18n");
         var timer = new DispatcherTimer(TimeSpan.FromMilliseconds(400), DispatcherPriority.Background, (_, _) => SyncPadHud());
         timer.Start();
-        return new StackPanel { Spacing = 2, Children = { _padRow, _padInfo } };
+        return _padRow;
     }
 
     string _padErr = ""; DateTime _padErrAt;

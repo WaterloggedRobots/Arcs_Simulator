@@ -26,8 +26,8 @@
   <ItemGroup>
     <AvaloniaResource Include="Assets\**" />
   </ItemGroup>
-  <!-- Silk.NET finds SDL2.dll (game controller) and Assimp64.dll (mesh import) only on disk beside the exe, not
-       inside the single-file bundle: publish them as loose files (build.bat copies them into dist). -->
+  <!-- Silk.NET finds SDL2.dll (game controller) and Assimp64.dll (mesh import) only on disk, not inside the
+       single-file bundle: publish them as loose files (build.bat puts them in dist's backend/native, Program.PreloadNatives). -->
   <Target Name="KeepSilkNativesBesideExe" AfterTargets="ComputeResolvedFilesToPublishList">
     <ItemGroup>
       <ResolvedFileToPublish Update="@(ResolvedFileToPublish)" Condition="'%(Filename)%(Extension)' == 'SDL2.dll' Or '%(Filename)%(Extension)' == 'Assimp64.dll'" ExcludeFromSingleFile="true" />

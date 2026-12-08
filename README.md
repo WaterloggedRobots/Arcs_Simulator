@@ -22,8 +22,8 @@ folder that runs on its own; copy it anywhere (another PC, a USB stick):
 ```
 ArcsSimulator\
   ArcsSimulator.exe     the app: one file with .NET, Avalonia, Skia and ANGLE inside
-  SDL2.dll, Assimp64.dll  game controller and mesh import libraries (must sit beside the exe)
   backend\              python\ (helpers run as child processes), robot\ (URDF + meshes),
+                        native\ (SDL2.dll game controller, Assimp64.dll mesh import),
                         wwwroot\ (web page for --web), state\ (autosave, made at run time)
   user_files\           settings.json, paths\, exports\, imported_meshes\, cam_scripts\,
                         gimbal_scripts\, gimbal_models\
@@ -394,7 +394,7 @@ Ported with those settings (`Sim.Dense.cs`, `Sim.Pad.cs`, `Sim.Live.cs`,
   whatever Keymapping > Controller puts on them (defaults: A add waypoint, B
   delete, X bake, Y sim / real run flow, D-pad playhead / zoom (held: repeat),
   View holds the real arm to the sim pose, Menu toggles sim / real, LB / LT ±z,
-  RB / RT ±yaw). The HUD shows the device.
+  RB / RT ±yaw). The device name and controller warnings (orange) show at the bottom left of the 3D view.
 - **Timeline edits** (`Sim.Timeline.cs`, right-click a keyframe): Merge (two
   keyframes at one pose), Force FK (the span moves in joint space; only its
   keyframes are solved) and, on a placed saved path, Unwrap path. Placed saved paths show as a named bar; clicking the bar or
@@ -551,7 +551,7 @@ protective stop, fault, powered off, booting...), grey = not connected; the robo
 and safety modes are on its right. It replaces the old "Robot not connected"
 warning in the 3D view's top right box. Tested against a fake controller only.
 
-The spirit-level button right of Move (hint "Auto level (Hold)") is Auto level (hold, like Move): `/api/level_ee` ->
+The arrows button right of Move (hint "Auto level (Hold)") is Auto level (hold, like Move): `/api/level_ee` ->
 `Sim.LevelRealArm` turns the real arm's tool straight down with J4 and J5 only
 (Gauss-Newton on the app's FK, the controller's TCP offset from `getTcpPose`),
 J1-J3 and J6 as read; refused past 120 deg of wrist turn. Checked against a
@@ -562,7 +562,7 @@ picks one). A selected waypoint shows its Bézier handles
 and the far handles of its two spans; handles that sat on their waypoints
 (keys added at one pose) unfold to thirds once the waypoints move apart.
 Imported meshes (STL, plus FBX, OBJ, glTF, PLY, DAE and 3DS read through
-Assimp, `MathUtil/MeshFile.cs`, whose native library ships inside the exe) are
+Assimp, `MathUtil/MeshFile.cs`, whose native library ships in backend\native) are
 centred and, past 2 m across (mm CAD), scaled to 0.25 m, as in the Python app.
 
 Numbers built in-process are `JsonValue<int>` / `<float>`, which `(double)node`
