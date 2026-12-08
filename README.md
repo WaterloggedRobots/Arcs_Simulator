@@ -554,7 +554,7 @@ J1-J3 and J6 as read; refused past 120 deg of wrist turn. Checked against a
 small fake controller (moveJoint changes J4 / J5 only, release stops).
 
 The 3D view's gizmo shows move arrows and rotate rings together (the gizmo
-move / rotate keys, W / E by default, only favour one where they overlap). A selected waypoint shows its Bézier handles
+move / rotate keys, unbound by default, only favour one where they overlap). A selected waypoint shows its Bézier handles
 and the far handles of its two spans; handles that sat on their waypoints
 (keys added at one pose) unfold to thirds once the waypoints move apart.
 Imported meshes (STL, plus FBX, OBJ, glTF, PLY, DAE and 3DS read through
