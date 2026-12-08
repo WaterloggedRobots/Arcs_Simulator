@@ -172,6 +172,7 @@ public sealed partial class Sim
         SyncSegmentCount();
         Baking = true;
         int baked = 0, failedAt = -1;
+        var bakeClock = System.Diagnostics.Stopwatch.StartNew();
         try
         {
             BakeProgress = (0, Segments.Count);
@@ -186,6 +187,8 @@ public sealed partial class Sim
             }
             AssignSampleTimes();
             EvaluateTiming();
+            int frames = Segments.Where(x => x.Status == "ok").Sum(x => x.Samples.Count);
+            Log.Info($"bake: {baked} span(s) solved by IK, {Segments.Count - baked - (failedAt >= 0 ? 1 : 0)} unchanged, {frames} frames, {bakeClock.ElapsedMilliseconds} ms");
             if (failedAt < 0) RunDensePass();
             int na = BakeAnims();
             if (na > 0) Log.Info($"animate: {na} spans baked");
