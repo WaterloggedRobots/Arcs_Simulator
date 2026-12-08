@@ -61,14 +61,31 @@ public sealed partial class Sim
         {
             // the run's frames: times, positions, rotations, joints (shared waypoint frames once)
             var ts = new List<double>(); var ps = new List<Vec3>(); var rs = new List<Quat>(); var qs = new List<double[]>();
+            var idx = new Dictionary<int, int[]>();   // span -> run frame index of each of its samples
             foreach (var i in run)
-                foreach (var sm in Segments[i].Samples)
+            {
+                var smp = Segments[i].Samples; var ix = new int[smp.Count];
+                for (int k = 0; k < smp.Count; k++)
                 {
-                    if (ts.Count > 0 && sm.T.Value <= ts[^1] + 1e-6) continue;
+                    var sm = smp[k];
+                    if (ts.Count > 0 && sm.T.Value <= ts[^1] + 1e-6) { ix[k] = ts.Count - 1; continue; }
                     ts.Add(sm.T.Value); ps.Add(sm.Pos); rs.Add(sm.Wxyz);
                     qs.Add(qs.Count == 0 ? sm.Q : Kin.UnwrapToward(sm.Q, qs[^1], false));
+                    ix[k] = ts.Count - 1;
                 }
+                idx[i] = ix;
+            }
             if (ts.Count < 2) continue;
+            // geometry and timing apart. Shape: a C1 curve through the frames over progress S (arc length, rotation
+            // counted at 0.1 m per radian). Timing: the span's own transition profile evaluated at any point of the
+            // span (SpanFracAt), not interpolated between frames: a ramp to rest is often one or two frames long, and
+            // a curve through the frames' times sped up just before the slow-down.
+            var S = new List<double> { 0 };
+            for (int k = 1; k < ts.Count; k++)
+            {
+                double dp = (ps[k] - ps[k - 1]).Length, da = rs[k].AngleTo(rs[k - 1]) * 0.1;
+                S.Add(S[^1] + Math.Max(1e-9, Math.Sqrt(dp * dp + da * da)));
+            }
             double[] prev = null;
             foreach (var i in run)
             {
@@ -81,13 +98,15 @@ public sealed partial class Sim
                 for (int k = 0; k < n; k++)
                 {
                     double t = a + (b - a) * k / (n - 1);
-                    int j = Seg(ts, t);
-                    double u = (t - ts[j]) / Math.Max(1e-9, ts[j + 1] - ts[j]);
-                    var p = Hermite(ts, ps, j, u);
+                    var (j, u) = DenseFrameAt(i, seg, idx[i], (t - a) / Math.Max(1e-9, b - a));
+                    if (j >= ts.Count - 1) { j = ts.Count - 2; u = 1; }
+                    var p = Hermite(S, ps, j, u);
                     var w = Quat.Slerp(rs[j], rs[j + 1], u);
                     var seed = qs[j].Zip(qs[j + 1], (x, y) => x + (y - x) * u).ToArray();
                     var ee = EeFromCursor(p, w);
-                    var q = Kin.Ik(ee, prev ?? seed, 0.0005, 0.005, 60);
+                    // tight tolerance: at 10 ms a slow move steps less than the bake's 0.5 mm, and the looser solve
+                    // left the joints where they were until the error passed it, so slow parts moved in jerks
+                    var q = Kin.Ik(ee, prev ?? seed, 2e-5, 2e-4, 100) ?? Kin.Ik(ee, prev ?? seed, 0.0005, 0.005, 60);
                     if (q != null)
                     {
                         q = Kin.UnwrapToward(q, seed, false);
@@ -110,6 +129,50 @@ public sealed partial class Sim
         return new JsonObject { ["spans"] = nSpans, ["points"] = nPts, ["dropped"] = nDrop, ["cached"] = nCached, ["seconds"] = Math.Round(sw.Elapsed.TotalSeconds, 2) };
     }
 
+    /// <summary>Where span i's tool is at time fraction f of the span: the run frame j before it and the fraction u
+    /// towards frame j + 1. Uses the span's profile as a continuous curve (SpanFracAt) plus each frame's offset from
+    /// it (Smooth, locked or hand-placed frames), so the frames are still met at their own times.</summary>
+    (int j, double u) DenseFrameAt(int i, Segment seg, int[] ix, double f)
+    {
+        var sm = seg.Samples; int m = sm.Count;
+        double t0 = sm[0].T.Value, span = Math.Max(1e-9, sm[^1].T.Value - t0);
+        var off = new double[m];
+        for (int k = 0; k < m; k++) off[k] = (sm[k].T.Value - t0) / span - SpanFracAt(i, sm[k].U, sm, k);
+        double Ft(double uu)
+        {
+            int k = 0; while (k + 1 < m - 1 && sm[k + 1].U < uu) k++;
+            double w = Math.Clamp((uu - sm[k].U) / Math.Max(1e-12, sm[k + 1].U - sm[k].U), 0, 1);
+            return SpanFracAt(i, uu, sm, -1) + off[k] + (off[k + 1] - off[k]) * w;
+        }
+        double lo = 0, hi = 1;
+        for (int it = 0; it < 40; it++) { double mid = 0.5 * (lo + hi); if (Ft(mid) < f) lo = mid; else hi = mid; }
+        double uSpan = 0.5 * (lo + hi);
+        int kk = 0; while (kk + 1 < m - 1 && sm[kk + 1].U < uSpan) kk++;
+        double fr = Math.Clamp((uSpan - sm[kk].U) / Math.Max(1e-12, sm[kk + 1].U - sm[kk].U), 0, 1);
+        if (ix[kk + 1] == ix[kk]) return (ix[kk], 0);
+        return (ix[kk], fr);
+    }
+
+    /// <summary>SpanFracs for one point of span i at progress u: the time fraction the profile gives it. Linear and
+    /// Manual spans follow their frames (k: the frame's index, -1 between frames).</summary>
+    double SpanFracAt(int i, double u, List<Sample> sm, int k)
+    {
+        string mode = TransitionOf(i);
+        if (mode is "auto" or "speed") return ShapeOf(i) is SpanShape sh && sh.Exact ? TrapezoidInverse(sh.A, sh.D, sh.V0, sh.V1)(u) : u;
+        if (mode == "custom") { var (c1, c2) = CustomCurve(i); return Math.Clamp(Bez1(0, c1[0], c2[0], 1, SForProgress(c1, c2, u)), 0, 1); }
+        if (mode is "linear" or "manual")
+        {
+            // frames evenly spaced in u (linear: and in time): the frames' own times, straight between them
+            int m = sm.Count;
+            if (k >= 0) return mode == "linear" ? k / (m - 1.0) : (sm[k].T.Value - sm[0].T.Value) / Math.Max(1e-9, sm[^1].T.Value - sm[0].T.Value);
+            int j = 0; while (j + 1 < m - 1 && sm[j + 1].U < u) j++;
+            double w = Math.Clamp((u - sm[j].U) / Math.Max(1e-12, sm[j + 1].U - sm[j].U), 0, 1);
+            double fa = SpanFracAt(i, sm[j].U, sm, j), fb = SpanFracAt(i, sm[j + 1].U, sm, j + 1);
+            return fa + (fb - fa) * w;
+        }
+        return EaseFrac(mode, u);
+    }
+
     static int Seg(List<double> ts, double t)
     {
         int lo = 0, hi = ts.Count - 1;
@@ -117,17 +180,19 @@ public sealed partial class Sim
         return Math.Min(lo, ts.Count - 2);
     }
 
-    /// <summary>Cubic Hermite between frames j and j+1, tangents from the neighbours (C1 through every frame), at rest at the run's ends.</summary>
-    static Vec3 Hermite(List<double> ts, List<Vec3> ps, int j, double u)
+    /// <summary>Cubic Hermite between frames j and j+1 over the progress parameter S (≈ arc length), tangents from the
+    /// neighbours (C1 through every frame), straight out of the run's first and last frames. Speed comes from S(t), not
+    /// from here.</summary>
+    static Vec3 Hermite(List<double> S, List<Vec3> ps, int j, double u)
     {
-        double h = ts[j + 1] - ts[j];
+        double h = S[j + 1] - S[j];
         Vec3 Tan(int k)
         {
-            if (k <= 0 || k >= ts.Count - 1) return new Vec3(0, 0, 0);
-            return (ps[k + 1] - ps[k - 1]) * (1.0 / Math.Max(1e-9, ts[k + 1] - ts[k - 1]));
+            if (k <= 0) return (ps[1] - ps[0]) * (1.0 / Math.Max(1e-12, S[1] - S[0]));
+            if (k >= S.Count - 1) return (ps[k] - ps[k - 1]) * (1.0 / Math.Max(1e-12, S[k] - S[k - 1]));
+            return (ps[k + 1] - ps[k - 1]) * (1.0 / Math.Max(1e-12, S[k + 1] - S[k - 1]));
         }
         var m0 = Tan(j) * h; var m1 = Tan(j + 1) * h;
-        // the run's first / last hop: keep the baked ease (rest there) but no overshoot
         double u2 = u * u, u3 = u2 * u;
         return ps[j] * (2 * u3 - 3 * u2 + 1) + m0 * (u3 - 2 * u2 + u) + ps[j + 1] * (-2 * u3 + 3 * u2) + m1 * (u3 - u2);
     }

@@ -340,8 +340,15 @@ Ported with those settings (`Sim.Dense.cs`, `Sim.Pad.cs`, `Sim.Live.cs`,
 - **Auto Sample** (Path Bake): each span is baked with the fewest samples that
   pass, from the curvature minimum up to the spacing count. **Dense IK**:
   after a bake, a second pass solves IK every 10 ms along the curve (Hermite
-  position, slerp rotation); Simulate, Upload and Export use it when at least
-  half the points solve without a joint jump.
+  position over arc length, slerp rotation); Simulate, Upload and Export use it
+  when at least half the points solve without a joint jump. Where each 10 ms
+  point lies comes from the span's transition profile itself (the Auto
+  trapezoid, ease, custom curve), with each frame's own time kept, not from a
+  curve through the frames' times: a ramp to rest is often only one or two
+  frames long, and that curve made the arm speed up just before slowing down.
+  These points are solved to 0.02 mm / 0.01° (the bake's 0.5 mm let slow parts
+  move in steps). The upload's joint curve (`JointSpline`) is a monotone cubic,
+  so it never swings past the frames either.
 - **Path Window** (switch in the 3D view, radius in Simulator): hides the
   waypoints, spans and sample dots within that many seconds of the playhead.
   **Afterburner**: the real tool's trail (purple) over the last Burner duration.
