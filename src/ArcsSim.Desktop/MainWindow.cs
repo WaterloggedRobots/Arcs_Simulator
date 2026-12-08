@@ -41,10 +41,11 @@ public sealed partial class MainWindow : Window
         Title = "AUBO ARCS Simulator"; Icon = App.Icon;
         Width = 1600; Height = 900; MinWidth = 1100; MinHeight = 700;
         WindowState = WindowState.Maximized;
-        Content = BuildLayout();
+        Content = WithKeyOverlay(BuildLayout());
         WireViewport();
         WireTimeline();
         KeyDown += OnKey;
+        WireKeymap();
         ApplyPrefs();
         StartGamepad();
         Opened += (_, _) => I18n.Apply(Settings.Str(Settings.Load(), "language", "en"));
@@ -202,8 +203,6 @@ public sealed partial class MainWindow : Window
         _hover.Child = _hoverText;
         _hover.HorizontalAlignment = HorizontalAlignment.Left; _hover.VerticalAlignment = VerticalAlignment.Top;
         stage.Children.Add(_hover);
-        var gizmoTip = new TextBlock { Text = "W move · E rotate · left drag orbit · right drag pan", FontSize = 10.5, Foreground = Br("#6a6b72"), Margin = new Thickness(10, 0, 0, 6), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Bottom, IsHitTestVisible = false };
-        stage.Children.Add(gizmoTip);
         centre.Children.Add(stage);
         g.Children.Add(WrapWithCameraPane(centre));
 
@@ -404,6 +403,8 @@ public sealed partial class MainWindow : Window
     {
         var st = Settings.Load();
         AppLimits.Apply(st);
+        Keymap.Load(st);
+        RefreshKeyHints();
         _tl.Grid = Math.Max(0.001, Settings.Num(st, "grid_spacing", 0.01));
         _tl.InvalidateVisual();
     }

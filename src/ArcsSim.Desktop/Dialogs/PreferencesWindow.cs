@@ -8,8 +8,8 @@ using static ArcsSim.Desktop.Backend;
 
 namespace ArcsSim.Desktop.Dialogs;
 
-/// <summary>Edit > Preferences (index.html's #ctrlSettings): Robot Settings, Simulator, Path Bake, Controller, Timeline, Real Time Motion, Language, Developer Mode.</summary>
-public sealed class PreferencesWindow : Window
+/// <summary>Edit > Preferences (index.html's #ctrlSettings): Robot Settings, Simulator, Path Bake, Keymapping (Keyboard / Controller), Real Time Motion, Language, Developer Mode.</summary>
+public sealed partial class PreferencesWindow : Window
 {
     static IBrush Br(string c) => new SolidColorBrush(Color.Parse(c));
     readonly Dictionary<string, Control> _panes = new();
@@ -23,13 +23,14 @@ public sealed class PreferencesWindow : Window
         Width = 720; Height = 640; CanResize = false;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         Background = Br("#2a2b31");
+        WireCapture();
         Opened += async (_, _) => { _st = (await Get("/api/settings"))["settings"] as JsonObject ?? new(); Build(); };
     }
 
     void Build()
     {
         var side = new StackPanel { Width = 170, Spacing = 2, Margin = new Thickness(0, 0, 12, 0) };
-        foreach (var (id, label, pane) in new[] { ("robot", "Robot Settings", RobotPane()), ("sim", "Simulator", SimPane()), ("bake", "Path Bake", BakePane()), ("pad", "Controller", PadPane()), ("rtm", "Real Time Motion", RtmPane()), ("app", "App", AppPane()), ("lang", "Language", LangPane()), ("dev", "Developer Mode", DevPane()) })
+        foreach (var (id, label, pane) in new[] { ("robot", "Robot Settings", RobotPane()), ("sim", "Simulator", SimPane()), ("bake", "Path Bake", BakePane()), ("keys", "Keymapping", KeysPane()), ("rtm", "Real Time Motion", RtmPane()), ("app", "App", AppPane()), ("lang", "Language", LangPane()), ("dev", "Developer Mode", DevPane()) })
         {
             object content = label;
             if (id == "lang")
@@ -46,20 +47,21 @@ public sealed class PreferencesWindow : Window
             b.FontSize = 12.5;
             b.Click += (_, _) => Show(id);
             _tabs[id] = b; side.Children.Add(b);
-            _panes[id] = new ScrollViewer { Content = pane, Padding = new Thickness(0, 0, 14, 0) };
+            _panes[id] = id == "keys" ? pane : new ScrollViewer { Content = pane, Padding = new Thickness(0, 0, 14, 0) };
         }
         var ok = new Button { Content = "OK", Width = 90, Height = 32, HorizontalAlignment = HorizontalAlignment.Right };
         ok.Classes.Add("act"); ok.Classes.Add("play");
         ok.Click += (_, _) => Close();
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 8, 0, 0), Children = { _applyRow, ok } };
         var main = new DockPanel();
-        DockPanel.SetDock(ok, Dock.Bottom); main.Children.Add(ok); main.Children.Add(_main);
+        DockPanel.SetDock(buttons, Dock.Bottom); main.Children.Add(buttons); main.Children.Add(_main);
         var body = new DockPanel { Margin = new Thickness(16) };
         DockPanel.SetDock(side, Dock.Left);
         body.Children.Add(side); body.Children.Add(main);
-        Content = new DockPanel
+        Content = new Panel { Children = { new DockPanel
         {
             Children = { Top(new TextBlock { Text = "Preferences", FontSize = 15, FontWeight = FontWeight.SemiBold, Margin = new Thickness(16, 14, 16, 0) }), body },
-        };
+        }, _overlay } };
         Show("robot");
     }
 
@@ -77,6 +79,9 @@ public sealed class PreferencesWindow : Window
     {
         foreach (var (k, b) in _tabs) b.Classes.Set("on", k == id);
         _main.Content = _panes[id];
+        _tab = id;
+        _applyRow.IsVisible = id == "keys";
+        FitSize();
     }
 
     static TextBlock Label(string t) => new() { Text = t, FontSize = 12.5, Foreground = Br("#c8c8cf"), Margin = new Thickness(0, 10, 0, 4) };
@@ -165,6 +170,8 @@ public sealed class PreferencesWindow : Window
             Cell(vBoxes[i], i + 1, 1); Cell(aBoxes[i], i + 1, 3);
         }
         sp.Children.Add(grid);
+        sp.Children.Add(Label("Speed override (%)")); sp.Children.Add(Num("speed_override_pct", 25, v => new JsonObject { ["speed_override_pct"] = Math.Clamp(Math.Round(v), 1, 100) }));
+        sp.Children.Add(Note("While the Speed override key (Preferences > Keymapping) is held, the teach pendant's speed % and the arm jog speed are set to this; letting go puts them back. The Move to Pose slider shows it in red."));
         sp.Children.Add(Label("Preview speed (m/s)")); sp.Children.Add(Num("preview_mps", 0.1));
         return sp;
     }
@@ -206,64 +213,6 @@ public sealed class PreferencesWindow : Window
         sp.Children.Add(Head("Timeline"));
         sp.Children.Add(Label("Grid spacing (s)")); sp.Children.Add(Num("grid_spacing", 0.01, v => new JsonObject { ["grid_spacing"] = Math.Max(0.001, v) }));
         sp.Children.Add(Note("Snapping uses the grid the timeline draws at its zoom; this step is the fallback before it is drawn."));
-        return sp;
-    }
-
-    Control PadPane()
-    {
-        var sp = new StackPanel();
-        var dev = new TextBlock { FontSize = 12, Foreground = Br("#e8e8ea"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 4) };
-        dev.Classes.Add("noi18n");
-        var binds = new Grid { ColumnDefinitions = new ColumnDefinitions("150,*"), Margin = new Thickness(0, 6, 0, 0) };
-        void Render(JsonObject d)
-        {
-            var c = d?["controller"] as JsonObject ?? new();
-            bool on = c["connected"] is JsonNode n && (bool)n;
-            dev.Text = on ? $"{Str(c["name"])} — {Str(c["type"]) ?? "controller"}, via {Str(c["backend"]) ?? "SDL"}"
-                : I18n.T("No controller connected") + (string.IsNullOrEmpty(Str(c["error"])) ? "" : $" ({Str(c["error"])})") + (string.IsNullOrEmpty(Str(c["seen"])) ? "" : ". SDL sees: " + Str(c["seen"]));
-            var L = c["labels"] as JsonObject ?? new();
-            string Lb(string k, string def) => Str(L[k]) ?? def;
-            var rows = new[]
-            {
-                ("Left stick", "up +x, left +y"),
-                ($"{Lb("L1", "L1")} / {Lb("L2", "L2")}", "+z / -z"),
-                ("Right stick", "left +roll (about x), up +pitch (about y)"),
-                ($"{Lb("R1", "R1")} / {Lb("R2", "R2")}", "+yaw / -yaw (about z)"),
-                (Lb("A", "A"), "add a waypoint from the cursor the controller drives (Sim / Real)"),
-                (Lb("B", "B"), "delete the selected waypoint(s), else the one on the playhead"),
-                (Lb("X", "X"), "Bake"),
-                (Lb("Y", "Y"), "Sim: Simulate, Pause / Resume while playing. Real: Upload, then hold to move to the start, then Run; Stop while running"),
-                ("D-pad left / right", "playhead back / on one timeline mark (hold to keep moving)"),
-                ("D-pad up / down", "zoom the timeline in / out around the playhead (hold to keep zooming)"),
-                (Lb("BACK", "View") + " (hold)", "move the real arm to the sim pose"),
-                (Lb("START", "Menu"), "switch between the Sim bot and the Real bot"),
-            };
-            binds.Children.Clear(); binds.RowDefinitions.Clear();
-            for (int i = 0; i < rows.Length; i++)
-            {
-                binds.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
-                var a = new TextBlock { Text = rows[i].Item1, FontSize = 11.5, Foreground = Br("#c8c8cf"), Margin = new Thickness(0, 2) };
-                var b = new TextBlock { Text = rows[i].Item2, FontSize = 11.5, Foreground = Br("#9a9aa3"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2) };
-                Grid.SetRow(a, i); Grid.SetRow(b, i); Grid.SetColumn(b, 1);
-                binds.Children.Add(a); binds.Children.Add(b);
-            }
-        }
-        Render(null);
-        _ = Get("/api/controller").ContinueWith(t => Avalonia.Threading.Dispatcher.UIThread.Post(() => Render(t.Result)));
-        sp.Children.Add(Label("Game controller")); sp.Children.Add(dev);
-        sp.Children.Add(Note("Xbox or PlayStation (4 / 5) controller on this PC, by USB or wireless. The first one found is used; turn it on or plug it in at any time."));
-        sp.Children.Add(binds);
-        sp.Children.Add(new Border { Height = 1, Background = Br("#2a2b32"), Margin = new Thickness(0, 12) });
-        sp.Children.Add(Label("Stick speed (m/s)")); sp.Children.Add(Num("deck_lin_mps", 0.1, v => new JsonObject { ["deck_lin_mps"] = Math.Clamp(v, 0.001, 0.5) }));
-        sp.Children.Add(Label("Rotation speed (°/s)")); sp.Children.Add(Num("deck_rot_dps", 20, v => new JsonObject { ["deck_rot_dps"] = Math.Max(0.1, v) }));
-        sp.Children.Add(Label("Real ramp time (s)")); sp.Children.Add(Num("deck_ramp_s", 0.5, v => new JsonObject { ["deck_ramp_s"] = Math.Clamp(v, 0.05, 3) }));
-        var jogs = new[] { "servoJoint", "speedLine", "speedJoint" };
-        var jog = new ComboBox { ItemsSource = jogs, HorizontalAlignment = HorizontalAlignment.Stretch };
-        jog.Classes.Add("noi18n");
-        jog.SelectedIndex = Math.Max(0, Array.IndexOf(jogs, Settings.Str(_st, "deck_real_jog", "servoJoint")));
-        jog.SelectionChanged += async (_, _) => await Save(new JsonObject { ["deck_real_jog"] = jogs[Math.Max(0, jog.SelectedIndex)] });
-        sp.Children.Add(Label("Real jog command")); sp.Children.Add(jog);
-        sp.Children.Add(Note("Shared with the Steam Deck edition. Speeds are at full tilt; Real ramp time is how long the real arm takes to reach full speed and to stop."));
         return sp;
     }
 

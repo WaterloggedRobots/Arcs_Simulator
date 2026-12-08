@@ -323,7 +323,7 @@ void main() {
 
     // ================================================================== gizmo
     string _gTarget; Vector3 _gPos; Quaternion _gRot = Quaternion.Identity; bool _gWorld, _gTranslateOnly, _gRotateOnly;
-    public string GizmoMode = "translate";       // translate | rotate (W / E)
+    public string GizmoMode = "translate";       // translate | rotate (Keymap gizmo_move / gizmo_rotate)
     string _gHot;                                // hovered / dragged handle: "tx" "ty" "tz" "rx" "ry" "rz", planes "pxy" "pyz" "pzx"
     bool _gDragging;
     Vector3 _dStartPos, _dAxis, _dPlaneHit; Quaternion _dStartRot; float _dStartAxisT, _dStartAngle;
@@ -590,13 +590,6 @@ void main() {
         Camera.Zoom((float)e.Delta.Y);
         RequestNextFrameRendering(); CameraMoved?.Invoke();
         e.Handled = true;
-    }
-
-    protected override void OnKeyDown(KeyEventArgs e)
-    {
-        if (e.KeyModifiers == KeyModifiers.None && e.Key == Key.W) { GizmoMode = "translate"; RequestNextFrameRendering(); e.Handled = true; return; }
-        if (e.KeyModifiers == KeyModifiers.None && e.Key is Key.E) { GizmoMode = "rotate"; RequestNextFrameRendering(); e.Handled = true; return; }
-        base.OnKeyDown(e);
     }
 
     /// <summary>The nearest pickable thing under a pixel.</summary>

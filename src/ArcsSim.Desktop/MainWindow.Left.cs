@@ -746,6 +746,7 @@ public sealed partial class MainWindow
     {
         if (_speedSlider == null) return;
         _speedSlider.IsEnabled = connected;
+        if (_override) return;   // the speed override key is held
         if (!connected) { _speedPct.Text = "–"; return; }
         if (real["speed_fraction"] is not JsonNode fn || (DateTime.UtcNow - _speedEdited).TotalSeconds < 1.5 || _speedSend.IsEnabled) return;
         double pct = Math.Clamp(Math.Round(D(fn) * 100), 1, 100);
@@ -783,7 +784,7 @@ public sealed partial class MainWindow
         _runBtn.IsEnabled = !baking && connected && (!atStart || runnable);
         ToolTip.SetTip(_runBtn, atStart ? "Run the uploaded path" : "Hold to move the real arm to the path's start");
         _bakeBtn.IsEnabled = !baking && !playing && !B(real["locked"]);
-        _bakeBtn.Content = baking ? "Baking…" : "Bake path (Ctrl+B)";
+        _bakeBtn.Content = baking ? "Baking…" : BakeLabel;
         _moveBtn.IsEnabled = connected && !playing;
         SyncSpeedSlider(real, connected);
         _levelBtn.IsEnabled = connected && !playing;

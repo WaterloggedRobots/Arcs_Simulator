@@ -317,8 +317,8 @@ Cursor, Aubo Arm, objects, waypoints, saved points) and the view's bottom left
 shows their x / y / z offset and distance over a dotted yellow line,
 following them while either is dragged.
 
-Preferences (Edit > Preferences) has seven tabs: Robot Settings, Simulator,
-Path Bake, Controller, Real Time Motion, Language and Developer Mode (the
+Preferences (Edit > Preferences) has eight tabs: Robot Settings, Simulator,
+Path Bake, Keymapping, Real Time Motion, App, Language and Developer Mode (the
 page's Timeline tab is a Timeline section at the bottom of Path Bake). Path
 Bake > Smoothen Speed > Smooth blocks (`smooth_blocks`) turns the speed
 track's Smooth blocks on or off: off hides them and smooths no keyframe (each
@@ -360,12 +360,37 @@ Ported with those settings (`Sim.Dense.cs`, `Sim.Pad.cs`, `Sim.Live.cs`,
 - **Path Window** (switch in the 3D view, radius in Simulator): hides the
   waypoints, spans and sample dots within that many seconds of the playhead.
   **Afterburner**: the real tool's trail (purple) over the last Burner duration.
-- **Game controller** (Controller tab): Xbox / PlayStation through SDL2
-  (bundled). Sticks jog the sim cursor along base axes, or the real arm
-  (servoJoint stream, speedLine or speedJoint, with the ramp time); A adds a
-  waypoint, B deletes, X bakes, Y runs the sim / real flow, D-pad moves the
-  playhead / zooms, BACK holds the sim arm to the real one, START toggles
-  sim / real. The HUD shows the device and mode.
+- **Keymapping** (`Keymap.cs`, `MainWindow.Keys.cs`, `Dialogs/PreferencesWindow.Keymap.cs`):
+  every shortcut except Ctrl+C / X / V / Z / Y, Backspace and Esc is an action
+  with a key bind and a controller button, stored as overrides in
+  `settings.json` `keymap` {`keyboard`, `pad`} and only saved on **Apply**
+  (bottom right of the tab; Defaults puts them all back). *Keyboard* lists the
+  binds by group; click one and press the new key or keys (a combo, shown as
+  `Ctrl + Shift + S`) under a dark "Press New Key Bind Button(s)" cover over the
+  whole app; Esc alone cancels, × clears. Two actions on one combo turn orange
+  (the gizmo keys may share with others: they only work with the 3D view
+  focused). Defaults: arm jog T / G (±x), Y / H (±y), U / J (±z), I / K (±roll),
+  O / L (±pitch), P / ; (±yaw); R / E add a waypoint at the sim / real cursor;
+  Delete; Ctrl+B bake; Space Simulate / Pause; F front view; W / E gizmo move /
+  rotate; F11 fullscreen; Ctrl+O / S / Shift+S. Left empty for now: **Jog safety
+  key** (when set, the 12 arm keys only jog while it is held; the controller
+  needs none), **Speed override** (hold: the teach pendant's speed % and the jog
+  speed go to Robot Settings > Speed override (%), the Move to Pose slider
+  turns red at that value, letting go puts the old % back) and **3D view: back
+  to the start view**. The Arm jog speed fields (linear, rotation, real ramp
+  time, real jog command, shared with the controller) are on this tab too.
+  *Controller* (the window widens for it and goes back to its size on leaving):
+  Xbox / PS4 menu (PS4 is empty for now); the Xbox picture has a menu for each
+  button with a line to it. Sticks stay on x / y and roll / pitch.
+- **Jog Control** (switch in the 3D view, always shown): which bot the jog keys
+  and the controller move. Keys and controller feed one jog loop
+  (`Sim.PadStep`, every 30 ms): the sim cursor along base axes, or the real arm
+  (servoJoint stream, speedLine or speedJoint, with the ramp time).
+- **Game controller**: Xbox / PlayStation through SDL2 (bundled); buttons run
+  whatever Keymapping > Controller puts on them (defaults: A add waypoint, B
+  delete, X bake, Y sim / real run flow, D-pad playhead / zoom (held: repeat),
+  View holds the real arm to the sim pose, Menu toggles sim / real, LB / LT ±z,
+  RB / RT ±yaw). The HUD shows the device.
 - **Timeline edits** (`Sim.Timeline.cs`, right-click a keyframe): Merge (two
   keyframes at one pose), Force FK (the span moves in joint space; only its
   keyframes are solved) and, on a placed saved path, Unwrap path. Placed saved paths show as a named bar; clicking the bar or
@@ -491,7 +516,8 @@ Move Robot to Pose (hold) sends one `moveJoint` at AUBO's own defaults (60°/s,
 80°/s²), scaled by the controller's speed fraction, which is the teach pendant's
 speed %. The blue slider under Move shows and sets that same % (`/api/speed_fraction`,
 read every 0.5 s, so a change on the pendant shows here too); the app no longer
-writes a speed on connect or on Move. Path runs, Live streams and game-controller
+writes a speed on connect or on Move (the Speed override key changes it only
+while held, in red). Path runs, Live streams and game-controller
 jogs need 100% for their timing: they remember the pendant's value and put it
 back when they end. Releasing Move decelerates at the move's own acceleration
 (`stopJoint`, then wait for `isSteady`, then `clearPath`) instead of a quick
@@ -519,8 +545,8 @@ The ⟳ button right of Move is Auto level (hold, like Move): `/api/level_ee` ->
 J1-J3 and J6 as read; refused past 120 deg of wrist turn. Checked against a
 small fake controller (moveJoint changes J4 / J5 only, release stops).
 
-The 3D view's gizmo shows move arrows and rotate rings together (W / E only
-favour one where they overlap). A selected waypoint shows its Bézier handles
+The 3D view's gizmo shows move arrows and rotate rings together (the gizmo
+move / rotate keys, W / E by default, only favour one where they overlap). A selected waypoint shows its Bézier handles
 and the far handles of its two spans; handles that sat on their waypoints
 (keys added at one pose) unfold to thirds once the waypoints move apart.
 Imported meshes (STL, plus FBX, OBJ, glTF, PLY, DAE and 3DS read through

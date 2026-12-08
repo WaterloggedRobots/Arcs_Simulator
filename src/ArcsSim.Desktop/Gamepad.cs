@@ -6,21 +6,14 @@ namespace ArcsSim.Desktop;
 
 /// <summary>
 /// Game controller (gamepad.py): Xbox, PlayStation 4 / 5 and most other pads, by USB or wireless, read
-/// through SDL2 (Silk.NET.SDL, which ships SDL2.dll). Same controls as the Steam Deck edition, with the
-/// shoulder buttons in place of the Deck's back buttons:
-///   left stick up +x, left +y; L1 / L2 +z / -z; right stick left +roll, up +pitch; R1 / R2 +yaw / -yaw;
-///   A add waypoint, B delete waypoint, X Bake, Y Simulate / Pause (Real: Upload, hold to move to the
-///   start, Run / Stop); D-pad left / right playhead one mark, up / down timeline zoom (held: repeat);
-///   hold View: real arm to the sim pose; Menu: Sim / Real.
+/// through SDL2 (Silk.NET.SDL, which ships SDL2.dll). The sticks jog (left stick up +x, left +y; right stick
+/// left +roll, up +pitch); every button runs the action Preferences > Keymapping > Controller puts on it
+/// (Keymap, dispatched by MainWindow.Keys).
 /// The first controller found is used; a new one is picked up when it is plugged in or turned on.
 /// </summary>
 public static unsafe class Gamepad
 {
-    public const string Mapping = "left stick up +x, left +y; L1/L2 +z/-z; right stick left +roll, up +pitch; R1/R2 +yaw/-yaw; " +
-        "A add waypoint, B delete waypoint, X Bake, Y Simulate / Pause or real Upload -> hold Move -> Run / Stop; " +
-        "D-pad left / right playhead one mark, up / down timeline zoom; hold View real arm to the sim pose; Menu Sim / Real";
-    public static readonly string[] ButtonNames = { "A", "B", "X", "Y", "BACK", "START", "DPAD_LEFT", "DPAD_RIGHT", "DPAD_UP", "DPAD_DOWN" };
-    static readonly HashSet<string> Repeat = new() { "DPAD_LEFT", "DPAD_RIGHT", "DPAD_UP", "DPAD_DOWN" };
+    public const string Mapping = "left stick up +x, left +y; right stick left +roll, up +pitch; buttons as set in Preferences > Keymapping > Controller";
     const double RepeatAfterS = 0.4, RepeatEveryS = 0.1, Deadzone = 0.12, TriggerOn = 0.5, LoopS = 0.03, ScanS = 1.0;
 
     /// <summary>Button labels per controller family, for Preferences.</summary>
@@ -82,12 +75,12 @@ public static unsafe class Gamepad
         return Math.CopySign(Math.Pow(a, power), x);
     }
 
-    /// <summary>Start the reader: step(lin, rot, dt) while a control is held and step(null, null, 0) once when
-    /// all are let go; button(name) on a press (and on repeat for the D-pad); release(name) when let go.</summary>
-    public static void Start(Action<double[], double[], double> step, Action<string> button, Action<string> release)
+    /// <summary>Start the reader: button(name) on a press (and again every 0.1 s while held where repeats(name));
+    /// release(name) when let go. The sticks are read from Sticks.</summary>
+    public static void Start(Action<string> button, Action<string> release, Func<string, bool> repeats)
     {
         if (_thread != null) return;
-        _thread = new System.Threading.Thread(() => Loop(step, button, release)) { IsBackground = true, Name = "controller" };
+        _thread = new System.Threading.Thread(() => Loop(button, release, repeats)) { IsBackground = true, Name = "controller" };
         _thread.Start();
     }
 
@@ -149,46 +142,44 @@ public static unsafe class Gamepad
         double Ax(GameControllerAxis a) => _sdl.GameControllerGetAxis(_ctrl, a) / 32767.0;
         bool Bt(GameControllerButton b) => _sdl.GameControllerGetButton(_ctrl, b) != 0;
         double lx = Ax(GameControllerAxis.Leftx), ly = -Ax(GameControllerAxis.Lefty), rx = Ax(GameControllerAxis.Rightx), ry = -Ax(GameControllerAxis.Righty);
-        double up = (Bt(GameControllerButton.Leftshoulder) ? 1 : 0) - (Ax(GameControllerAxis.Triggerleft) >= TriggerOn ? 1 : 0);
-        double yaw = (Bt(GameControllerButton.Rightshoulder) ? 1 : 0) - (Ax(GameControllerAxis.Triggerright) >= TriggerOn ? 1 : 0);
-        var lin = new[] { Axis(ly, 1), -Axis(lx, 1), up };       // left stick up = +x, left = +y (linear)
-        var rot = new[] { -Axis(rx), Axis(ry), yaw };             // right stick left = +roll, up = +pitch
+        var lin = new[] { Axis(ly, 1), -Axis(lx, 1), 0 };       // left stick up = +x, left = +y (linear)
+        var rot = new[] { -Axis(rx), Axis(ry), 0 };             // right stick left = +roll, up = +pitch
         var bs = new HashSet<string>();
-        if (Bt(GameControllerButton.A)) bs.Add("A");
-        if (Bt(GameControllerButton.B)) bs.Add("B");
-        if (Bt(GameControllerButton.X)) bs.Add("X");
-        if (Bt(GameControllerButton.Y)) bs.Add("Y");
-        if (Bt(GameControllerButton.Back)) bs.Add("BACK");
-        if (Bt(GameControllerButton.Start)) bs.Add("START");
-        if (Bt(GameControllerButton.DpadLeft)) bs.Add("DPAD_LEFT");
-        if (Bt(GameControllerButton.DpadRight)) bs.Add("DPAD_RIGHT");
-        if (Bt(GameControllerButton.DpadUp)) bs.Add("DPAD_UP");
-        if (Bt(GameControllerButton.DpadDown)) bs.Add("DPAD_DOWN");
+        void On(bool b, string n) { if (b) bs.Add(n); }
+        On(Bt(GameControllerButton.A), "A"); On(Bt(GameControllerButton.B), "B"); On(Bt(GameControllerButton.X), "X"); On(Bt(GameControllerButton.Y), "Y");
+        On(Bt(GameControllerButton.Leftshoulder), "LB"); On(Bt(GameControllerButton.Rightshoulder), "RB");
+        On(Ax(GameControllerAxis.Triggerleft) >= TriggerOn, "LT"); On(Ax(GameControllerAxis.Triggerright) >= TriggerOn, "RT");
+        On(Bt(GameControllerButton.Back), "BACK"); On(Bt(GameControllerButton.Start), "START");
+        On(Bt(GameControllerButton.DpadLeft), "DPAD_LEFT"); On(Bt(GameControllerButton.DpadRight), "DPAD_RIGHT");
+        On(Bt(GameControllerButton.DpadUp), "DPAD_UP"); On(Bt(GameControllerButton.DpadDown), "DPAD_DOWN");
+        On(Bt(GameControllerButton.Leftstick), "LS"); On(Bt(GameControllerButton.Rightstick), "RS");
         return (lin, rot, bs);
     }
 
-    static void Loop(Action<double[], double[], double> step, Action<string> button, Action<string> release)
+    /// <summary>The sticks now: x, y, 0, roll, pitch, 0 in -1..1 (zero while no controller is connected).</summary>
+    public static volatile double[] Sticks = new double[6];
+    /// <summary>The buttons held now (Keymap.PadButtons names).</summary>
+    public static volatile string[] Held = Array.Empty<string>();
+
+    static void Loop(Action<string> button, Action<string> release, Func<string, bool> repeats)
     {
         if (!Open()) return;
         var sw = System.Diagnostics.Stopwatch.StartNew();
-        double last = 0; bool moving = false;
         var was = new HashSet<string>(); var nextRep = new Dictionary<string, double>();
         while (true)
         {
-            double now = sw.Elapsed.TotalSeconds, dt = Math.Min(0.1, now - last);
-            last = now;
+            double now = sw.Elapsed.TotalSeconds;
             try
             {
                 var pad = Read(now);
                 var nowB = pad?.buttons ?? new HashSet<string>();
+                Sticks = pad == null ? new double[6] : pad.Value.lin.Concat(pad.Value.rot).ToArray();
+                Held = nowB.ToArray();
                 foreach (var n in was.Except(nowB)) { nextRep.Remove(n); release(n); }
                 foreach (var n in nowB.Except(was)) { nextRep[n] = now + RepeatAfterS; button(n); }
-                foreach (var n in nowB.Intersect(was).Where(Repeat.Contains))
+                foreach (var n in nowB.Intersect(was).Where(repeats))
                     if (now >= nextRep.GetValueOrDefault(n, now + 1)) { nextRep[n] = now + RepeatEveryS; button(n); }
                 was = nowB;
-                bool held = pad != null && pad.Value.lin.Concat(pad.Value.rot).Any(v => Math.Abs(v) > 0);
-                if (held) { step(pad.Value.lin, pad.Value.rot, dt); moving = true; }
-                else if (moving) { step(null, null, 0); moving = false; }
             }
             catch (Exception e) { Log.Error("controller step", e); System.Threading.Thread.Sleep(500); }
             System.Threading.Thread.Sleep((int)(LoopS * 1000));

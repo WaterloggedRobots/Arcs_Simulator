@@ -25,9 +25,9 @@ public sealed partial class MainWindow
         var file = new MenuItem { Header = "File", Items =
         {
             Item("New", async () => await FileNew()),
-            Item("Open…", async () => await FileOpen(), "Ctrl+O"),
-            Item("Save", async () => await FileSave(false), "Ctrl+S"),
-            Item("Save as…", async () => await FileSave(true), "Ctrl+Shift+S"),
+            KeyItem("open", Item("Open…", async () => await FileOpen())),
+            KeyItem("save", Item("Save", async () => await FileSave(false))),
+            KeyItem("save_as", Item("Save as…", async () => await FileSave(true))),
             Item("Export (.json)", async () => await FileExport()),
             new Separator(),
             Item("Exit", Close),
@@ -40,7 +40,7 @@ public sealed partial class MainWindow
             Item("Copy", async () => await TlAction("copy", _tl.Playhead), "Ctrl+C"),
             Item("Cut", async () => await TlAction("cut", _tl.Playhead), "Ctrl+X"),
             Item("Paste", async () => await TlAction("paste", _tl.Playhead), "Ctrl+V"),
-            Item("Delete", async () => await DeleteSelection(), "Delete"),
+            KeyItem("delete", Item("Delete", async () => await DeleteSelection())),
             new Separator(),
             Item("Preferences", async () => { await new PreferencesWindow().ShowDialog(this); ApplyPrefs(); }),
         } };
@@ -57,7 +57,7 @@ public sealed partial class MainWindow
         _viewSampMenu = Item("Viewer samples ✓", async () => { var r = await Call("/api/view_samples", new JsonObject { ["viewer"] = !_viewSamples }); _viewSamples = B(r["viewer"]); _viewSampMenu.Header = _viewSamples ? "Viewer samples ✓" : "Viewer samples"; });
         _collMenu = Item("All collision boxes", async () => { var r = await Call("/api/show_colliders", new JsonObject { ["on"] = !_allColl }); _allColl = B(r["on"]); _collMenu.Header = _allColl ? "All collision boxes ✓" : "All collision boxes"; });
         ToolTip.SetTip(_collMenu, "Outline every enabled collider; off: only the one whose Collider panel is open");
-        _fullMenu = Item("Fullscreen", ToggleFullscreen, "F11");
+        _fullMenu = KeyItem("fullscreen", Item("Fullscreen", ToggleFullscreen));
         view.Items.Add(_realRobotMenu); view.Items.Add(_poseMarkMenu); view.Items.Add(_tlSampMenu); view.Items.Add(_viewSampMenu); view.Items.Add(_collMenu);
         view.Items.Add(_fullMenu);
         view.Items.Add(new Separator());
@@ -72,6 +72,26 @@ public sealed partial class MainWindow
         menu.Classes.Add("bar");
         return new Border { Background = Br("#22232a"), BorderBrush = LineB, BorderThickness = new Thickness(0, 0, 0, 1), Child = menu };
     }
+    readonly Dictionary<string, MenuItem> _keyItems = new();
+    MenuItem KeyItem(string id, MenuItem m) { _keyItems[id] = m; return m; }
+
+    /// <summary>Menu shortcut texts and the Bake button follow Preferences › Keymapping.</summary>
+    void RefreshKeyHints()
+    {
+        foreach (var (id, m) in _keyItems)
+        {
+            var c = Keymap.KeyBinds.GetValueOrDefault(id) ?? "";
+            KeyGesture g = null;
+            if (c != "" && Keymap.Parts(c).Count(k => !Keymap.IsModifier(k)) == 1)
+                try { g = KeyGesture.Parse(string.Join("+", Keymap.Parts(c))); } catch { }
+            m.InputGesture = g;
+        }
+        var bake = Keymap.Display(Keymap.KeyBinds.GetValueOrDefault("bake") ?? "");
+        _bakeKey = bake == "" ? "" : $" ({bake.Replace(" + ", "+")})";
+    }
+    string _bakeKey = " (Ctrl+B)";
+    string BakeLabel => I18n.T("Bake path") + _bakeKey;
+
     MenuItem _realRobotMenu, _poseMarkMenu, _tlSampMenu, _viewSampMenu, _collMenu, _fullMenu;
     bool _hideRobot, _poseMarks = true, _viewSamples = true, _allColl;
     WindowState _preFull = WindowState.Maximized;
@@ -85,9 +105,10 @@ public sealed partial class MainWindow
     }
 
     // =================================================================== keys
+    /// <summary>The fixed shortcuts (everything else is a Keymap action, MainWindow.Keys).</summary>
     void OnKey(object sender, KeyEventArgs e)
     {
-        if (e.Key == Key.F11) { ToggleFullscreen(); e.Handled = true; return; }
+        if (Capturing) return;
         if (e.Key == Key.Escape && WindowState == WindowState.FullScreen && _toolPick == null) { ToggleFullscreen(); e.Handled = true; return; }
         if (FocusManager?.GetFocusedElement() is TextBox) return;   // typing in a field
         var ctrl = e.KeyModifiers.HasFlag(KeyModifiers.Control) || e.KeyModifiers.HasFlag(KeyModifiers.Meta);
@@ -96,17 +117,10 @@ public sealed partial class MainWindow
         {
             case Key.Z when ctrl: _ = UndoRedo(shift ? "/api/redo" : "/api/undo"); break;
             case Key.Y when ctrl: _ = UndoRedo("/api/redo"); break;
-            case Key.B when ctrl: _ = DoBake(); break;
-            case Key.S when ctrl: _ = FileSave(shift); break;
-            case Key.O when ctrl: _ = FileOpen(); break;
             case Key.C when ctrl: _ = TlAction("copy", _tl.Playhead); break;
             case Key.X when ctrl: _ = TlAction("cut", _tl.Playhead); break;
             case Key.V when ctrl: _ = TlAction("paste", _tl.Playhead); break;
-            case Key.Delete or Key.Back: _ = DeleteSelection(); break;
-            case Key.R when !ctrl: _ = AddWaypoint("sim"); break;
-            case Key.E when !ctrl && !_view.IsFocused: _ = AddWaypoint("real"); break;
-            case Key.F when !ctrl: _view.Camera.SetView("front"); _view.RequestNextFrameRendering(); break;
-            case Key.Space: _ = (B((_status["sim"] as JsonObject)?["active"]) ? Call("/api/sim/pause") : Simulate()); break;
+            case Key.Back: _ = DeleteSelection(); break;
             case Key.Escape:
                 if (_toolPick != null) { _toolPick = null; _statusLine.Text = ""; _propKey = null; RenderProps(_status["object"] as JsonObject); break; }
                 _ = Call("/api/select_waypoint", new JsonObject()); break;
