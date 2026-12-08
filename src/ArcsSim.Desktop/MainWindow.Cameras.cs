@@ -27,6 +27,7 @@ public sealed partial class MainWindow
     {
         public string Id, Type, Name;
         public Viewport3D View; public Image Img; public TextBlock Msg; public Panel Root;
+        public Controls.CameraMarkers Marks;
         public byte[] LastFrame;
     }
 
@@ -143,6 +144,8 @@ public sealed partial class MainWindow
             DispatcherTimer.RunOnce(() => { foreach (var v in _camViews.Values) v.View?.RequestNextFrameRendering(); }, TimeSpan.FromMilliseconds(150));
         }
         foreach (var c in shown)
+            if (_camViews.TryGetValue(c.id + ":" + c.type, out var mv) && mv.Marks != null) mv.Marks.Type = Str(c.cam["marker"]) ?? "none";
+        foreach (var c in shown)
         {
             if (!_camViews.TryGetValue(c.id + ":" + c.type, out var v) || v.Msg == null) continue;
             var obj = (st["scene_objects"] as JsonArray ?? new()).OfType<JsonObject>().FirstOrDefault(o => Str(o["id"]) == c.id);
@@ -171,6 +174,10 @@ public sealed partial class MainWindow
             v.View.Scene = _view.Scene;
             v.Root.Children.Add(v.View);
         }
+        // framing marks on top of the picture (the Camera component's Marker)
+        v.Marks = new Controls.CameraMarkers();
+        if (v.Img != null) { var img = v.Img; v.Marks.Content = () => img.Source?.Size; }
+        v.Root.Children.Add(v.Marks);
         return v;
     }
 
@@ -210,6 +217,7 @@ public sealed partial class MainWindow
                 v.Img.Source = new Bitmap(new MemoryStream(bytes));
                 old?.Dispose();
                 if (v.Msg != null) v.Msg.IsVisible = false;
+                v.Marks?.InvalidateVisual();
             }
             catch (Exception e) { Log.Error("camera frame", e); }
         }

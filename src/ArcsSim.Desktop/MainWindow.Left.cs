@@ -278,7 +278,7 @@ public sealed partial class MainWindow
         {
             var id = Str(p["id"]);
             bool builtin = id is "home" or "real";
-            var go = Btn("Go", "tiny sim"); go.Width = 34; ToolTip.SetTip(go, id == "real" ? "Move the sim arm to the real arm's pose" : "Move the sim arm here");
+            var go = Btn("→", "tiny sim"); go.Width = 30; go.FontSize = 14; ToolTip.SetTip(go, id == "real" ? "Move the sim arm to the real arm's pose" : "Move the sim arm here");
             if (id == "real" && !(p["online"] is JsonNode on && on.GetValue<bool>())) { go.IsEnabled = false; ToolTip.SetTip(go, "Robot not connected"); }
             go.Click += async (_, _) => { await Call("/api/point_go", new JsonObject { ["id"] = id, ["target"] = "sim" }); await PollStatus(); };
             _poseList.Children.Add(Row(Str(p["name"]) ?? id, selPoses.Contains(id), m => SelectPose(id, Mode(m)), fg: Br(id == "real" ? "#ffb450" : id == "home" ? "#b0b0b8" : "#f4a0c8"), right: go,
@@ -290,7 +290,7 @@ public sealed partial class MainWindow
         foreach (var p in paths)
         {
             var id = Str(p["id"]);
-            var place = Btn("Place", "tiny sim"); place.Width = 46; ToolTip.SetTip(place, "Place this path on the timeline at the playhead");
+            var place = Btn("↓", "tiny sim"); place.Width = 30; place.FontSize = 14; ToolTip.SetTip(place, "Place this path on the timeline at the playhead");
             place.Click += async (_, _) => await PlacePath(id);
             var prow = Row((Str(p["name"]) ?? id) + (Str(p["store"]) == "global" ? "  · global" : ""), Str(st["selected_path_id"]) == id,
                 m => { _ = Call("/api/saved_paths", new JsonObject { ["act"] = "select", ["id"] = id }); }, right: place, rightClick: () => PathMenu(p));

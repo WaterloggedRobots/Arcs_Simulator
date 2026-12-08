@@ -299,7 +299,7 @@ Paths +) records its baked motion from the world view's camera into
 320 x 200, about 10 frames a second up to 120 frames; none when the path isn't
 baked), shown while the pointer rests on the path's row; deleting the path
 deletes it. Drag a saved path's row onto the timeline to place it where you let
-go (a dashed green line shows the time, snapped to the grid); Place puts it at
+go (a dashed green line shows the time, snapped to the grid); Place (↓) puts it at
 the playhead. Measure: select two items with Ctrl+click (any kinds: Sim Arm
 Cursor, Aubo Arm, objects, waypoints, saved points) and the view's bottom left
 shows their x / y / z offset and distance over a dotted yellow line,
@@ -400,8 +400,17 @@ Ported with those settings (`Sim.Dense.cs`, `Sim.Pad.cs`, `Sim.Live.cs`,
   far it lags. Checked against a fake controller only.
 
 Bookmarks › Saved Points always starts with two built-in points that can't be
-removed: **Real pose** (orange; Go moves the sim arm to the real arm's current
+removed: **Real pose** (orange; Go (→) moves the sim arm to the real arm's current
 reading, greyed out while offline) and **Home**.
+
+The floor and its grid are left out while the eye is under them: the world
+view checks only when its camera moves (orbit, pan, zoom, view cube), a camera
+pane only when that camera moves.
+
+Every Camera component (sim, webcam, OpenCV, Sony) has a Marker list: None,
+Crosshair, Centre dot, 2x2, 3x3 (thirds), 4x4, Golden ratio, Diagonals, Safe
+areas (90% / 80%). The marks are drawn over that camera's view in the camera
+pane, fitted to the picture (`Controls/CameraMarkers.cs`, camera key `marker`).
 
 Native window controls: left drag orbits the 3D view, right / middle drag pans,
 the wheel zooms. The real arm is drawn in its meshes' own Collada colours

@@ -225,7 +225,7 @@ void main() {
                 Camera.Aspect = (float)job.W / job.H;
                 var vp = Camera.View() * Camera.Proj();
                 Camera.Aspect = aspect;
-                RenderAll(job.Scenes[job.Frames.Count], job.W, job.H, vp, Camera.Eye, false, false);
+                RenderAll(job.Scenes[job.Frames.Count], job.W, job.H, vp, Camera.Eye, false, false, !Camera.BelowFloor);
                 _gl.Finish();
                 fixed (byte* p = px) _gl.ReadPixels(0, 0, (uint)job.W, (uint)job.H, PixelFormat.Rgba, PixelType.UnsignedByte, p);
                 var rgb = new byte[job.W * job.H * 3];
@@ -260,10 +260,19 @@ void main() {
         var pov = Pov?.Invoke();
         if (pov is { } pv)
             vp = Matrix4x4.CreateLookAt(pv.eye, pv.eye + pv.fwd, pv.up) * Matrix4x4.CreatePerspectiveFieldOfView(Math.Clamp(pv.vfov, 5f, 170f) * MathF.PI / 180, (float)w / h, 0.01f, 100f);
-        RenderAll(_scene, w, h, vp, pov is { } pv2 ? pv2.eye : Camera.Eye, Pov != null, Pov == null);
+        bool under = Camera.BelowFloor;
+        if (pov is { } pv3)
+        {
+            // looking through a camera: re-check only when that camera has moved
+            if (pv3.eye != _povEye) { _povEye = pv3.eye; _povUnder = pv3.eye.Z < 0; }
+            under = _povUnder;
+        }
+        RenderAll(_scene, w, h, vp, pov is { } pv2 ? pv2.eye : Camera.Eye, Pov != null, Pov == null, !under);
     }
 
-    void RenderAll(RenderScene s, int w, int h, Matrix4x4 vp, Vector3 eye, bool povMode, bool gizmo)
+    Vector3 _povEye = new(float.NaN); bool _povUnder;
+
+    void RenderAll(RenderScene s, int w, int h, Matrix4x4 vp, Vector3 eye, bool povMode, bool gizmo, bool floor = true)
     {
         _gl.Viewport(0, 0, (uint)w, (uint)h);
         _gl.ClearColor(0x21 / 255f, 0x22 / 255f, 0x24 / 255f, 1);
@@ -278,8 +287,11 @@ void main() {
         SetMat(_uVp, vp);
 
         // floor, grid, world axes
-        Draw(new DrawItem { Mesh = _floor, Model = Matrix4x4.CreateScale(4, 4, 0.004f) * Matrix4x4.CreateTranslation(0, 0, -0.002f), Color = SceneBuilder.Hex(0x5a5a5a) });
-        DrawLines(_gridPts, SceneBuilder.Hex(0x484848));
+        if (floor)   // left out while the camera is under it
+        {
+            Draw(new DrawItem { Mesh = _floor, Model = Matrix4x4.CreateScale(4, 4, 0.004f) * Matrix4x4.CreateTranslation(0, 0, -0.002f), Color = SceneBuilder.Hex(0x5a5a5a) });
+            DrawLines(_gridPts, SceneBuilder.Hex(0x484848));
+        }
         DrawLines(SceneBuilder.Seg(new(0, 0, 0.002f), new(0.15f, 0, 0.002f)), SceneBuilder.Hex(0xff3030));
         DrawLines(SceneBuilder.Seg(new(0, 0, 0.002f), new(0, 0.15f, 0.002f)), SceneBuilder.Hex(0x30e030));
         DrawLines(SceneBuilder.Seg(new(0, 0, 0.002f), new(0, 0, 0.15f)), SceneBuilder.Hex(0x3070ff));

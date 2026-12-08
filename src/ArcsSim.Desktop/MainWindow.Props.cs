@@ -219,6 +219,7 @@ public sealed partial class MainWindow
             await Call("/api/object_props", new JsonObject { ["id"] = oid, ["camera"] = new JsonObject { ["type"] = type.SelectedItem?.ToString() } });
         };
         _propsBody.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(10, 4), Children = { T("Type", 12, MutedB), type } });
+        AddCamMarker(cam, oid);
         AddCamRecord(cam, oid);
         if (oid == "sim") return;
         var idx = Field("cv_index", true, () => _ = Call("/api/object_props", new JsonObject { ["id"] = oid, ["camera"] = new JsonObject { ["cv_index"] = (int)(Parse(_fields["cv_index"].Text) ?? 0) } }));
@@ -234,6 +235,24 @@ public sealed partial class MainWindow
             _propsBody.Children.Add(new TextBlock { Text = "● Recording in the camera", FontSize = 11, Foreground = Br("#e05555"), Margin = new Thickness(10, 2) });
         if (Str(cam["error"]) is { Length: > 0 } err)
             _propsBody.Children.Add(new TextBlock { Text = err, FontSize = 11, Foreground = Br("#e05555"), Margin = new Thickness(10, 4), TextWrapping = TextWrapping.Wrap });
+    }
+
+    /// <summary>Marker: framing marks drawn over this camera's view in the camera pane (any camera type).</summary>
+    void AddCamMarker(JsonObject cam, string oid)
+    {
+        var types = Controls.CameraMarkers.Types;
+        int cur = Math.Max(0, Array.FindIndex(types, t => t.id == (Str(cam["marker"]) ?? "none")));
+        var box = new ComboBox { ItemsSource = types.Select(t => t.label).ToList(), SelectedIndex = cur, Width = 170 };
+        ToolTip.SetTip(box, "Marks drawn over this camera's view: crosshair, thirds, safe areas…");
+        box.SelectionChanged += async (_, _) =>
+        {
+            if (_syncing || box.SelectedIndex < 0) return;
+            var c = new JsonObject { ["marker"] = types[box.SelectedIndex].id };
+            if (oid == "sim") await Locked(s => { if (s.SimCamera != null) s.SimCamera["marker"] = c["marker"]!.DeepClone(); s.Version++; });
+            else await Call("/api/object_props", new JsonObject { ["id"] = oid, ["camera"] = c });
+            await PollStatus();
+        };
+        _propsBody.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(10, 4), Children = { T("Marker", 12, MutedB), box } });
     }
 
     /// <summary>The camera's record row (index.html .cam-ctrl-row): ▶ / ❚❚ adds a start / stop key on its timeline row at the

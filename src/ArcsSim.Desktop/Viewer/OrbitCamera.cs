@@ -24,6 +24,11 @@ public sealed class OrbitCamera
 
     public OrbitCamera() { SetView("front", false); }
 
+    /// <summary>The eye is under the floor plane: the viewport then leaves the floor and grid out. Only updated when
+    /// the camera moves (orbit / pan / zoom / view cube), not every frame.</summary>
+    public bool BelowFloor { get; private set; }
+    void Moved() => BelowFloor = Eye.Z < 0;
+
     public Vector3 Eye
     {
         get
@@ -43,7 +48,7 @@ public sealed class OrbitCamera
         float pitch = MathF.Asin(Math.Clamp(dir.Z, -1, 1)) * 180 / MathF.PI;
         if (bottom) pitch = Math.Max(pitch, -89);
         _gTarget = DefaultLook; _gDist = DefaultDist; _gYaw = yaw; _gPitch = Math.Clamp(pitch, -89.5f, 89.5f);
-        if (!ease) { Target = _gTarget; Distance = _gDist; Yaw = _gYaw; Pitch = _gPitch; _easing = false; }
+        if (!ease) { Target = _gTarget; Distance = _gDist; Yaw = _gYaw; Pitch = _gPitch; _easing = false; Moved(); }
         else
         {
             // turn the short way round
@@ -62,6 +67,7 @@ public sealed class OrbitCamera
         Yaw += (_gYaw - Yaw) * k; Pitch += (_gPitch - Pitch) * k;
         if (Math.Abs(_gYaw - Yaw) < 0.05f && Math.Abs(_gPitch - Pitch) < 0.05f && Vector3.Distance(Target, _gTarget) < 1e-4f && Math.Abs(Distance - _gDist) < 1e-4f)
         { Target = _gTarget; Distance = _gDist; Yaw = _gYaw; Pitch = _gPitch; _easing = false; }
+        Moved();
         return true;
     }
 
@@ -73,6 +79,7 @@ public sealed class OrbitCamera
         Yaw -= dxPx * 0.35f;
         Pitch = Math.Clamp(Pitch + dyPx * 0.35f, -89.5f, 89.5f);
         Yaw = (Yaw + 540) % 360 - 180;
+        Moved();
     }
 
     public void Pan(float dxPx, float dyPx, float viewHeightPx)
@@ -81,12 +88,14 @@ public sealed class OrbitCamera
         Basis(out var right, out var up, out _);
         float scale = 2 * Distance * MathF.Tan(FovDeg * MathF.PI / 360) / Math.Max(1, viewHeightPx);
         Target += (-right * dxPx + up * dyPx) * scale;
+        Moved();
     }
 
     public void Zoom(float wheel)
     {
         _easing = false;
         Distance = Math.Clamp(Distance * MathF.Pow(0.9f, wheel), 0.05f, 30f);
+        Moved();
     }
 
     public void Basis(out Vector3 right, out Vector3 up, out Vector3 fwd)
