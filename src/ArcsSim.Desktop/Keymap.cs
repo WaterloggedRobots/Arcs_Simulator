@@ -7,7 +7,7 @@ namespace ArcsSim.Desktop;
 /// Preferences › Keymapping: every action that a key combo (Keyboard) or a controller button (Controller) can run.
 /// Bindings are stored as overrides in settings.json "keymap": { "keyboard": { id: "Ctrl + S" }, "pad": { id: "A" } };
 /// "" unbinds. A keyboard binding is one or more keys pressed together, written "{key 1} + {key 2}" with the
-/// modifiers first (Ctrl, Shift, Alt, Win). Copy / Cut / Paste / Undo / Redo stay fixed (Ctrl+C / X / V / Z / Y).
+/// modifiers first (Ctrl, Shift, Alt, Win). Copy / Cut / Paste / Undo / Redo and Open / Save / Save as stay fixed (Ctrl+C / X / V / Z / Y, Ctrl+O / S / Shift+S).
 /// </summary>
 public static class Keymap
 {
@@ -31,7 +31,7 @@ public static class Keymap
         new("jog_yaw+", "Yaw + (about Z)", Jog, true, "P", "RB"),
         new("jog_yaw-", "Yaw − (about Z)", Jog, true, "OemSemicolon", "RT"),
         new("jog_safety", "Jog safety key (hold to enable the arm keys)", Jog, true, "", null, PadOk: false),
-        new("jog_target", "Switch Sim / Real bot", Jog, false, "", "START"),
+        new("jog_target", "Switch Sim / Real bot", Jog, false, "Tab", "START"),
         new("speed_override", "Speed override (hold)", Jog, true, "", ""),
 
         new("add_wp", "Add waypoint from the bot being jogged", "Path", false, "", "A"),
@@ -51,13 +51,9 @@ public static class Keymap
 
         new("view_front", "3D view: front", "View", false, "F", null),
         new("view_reset", "3D view: back to the start view", "View", false, "", ""),
-        new("gizmo_move", "Gizmo: move (3D view focused)", "View", false, "W", null),
-        new("gizmo_rotate", "Gizmo: rotate (3D view focused)", "View", false, "E", null),
+        new("gizmo_move", "Gizmo: move (3D view focused)", "View", false, "", null),
+        new("gizmo_rotate", "Gizmo: rotate (3D view focused)", "View", false, "", null),
         new("fullscreen", "Fullscreen", "View", false, "F11", null),
-
-        new("open", "Open…", "File", false, "Ctrl + O", null),
-        new("save", "Save", "File", false, "Ctrl + S", null),
-        new("save_as", "Save as…", "File", false, "Ctrl + Shift + S", null),
     };
     public static readonly Dictionary<string, Act> ById = Actions.ToDictionary(a => a.Id);
 

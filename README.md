@@ -361,18 +361,19 @@ Ported with those settings (`Sim.Dense.cs`, `Sim.Pad.cs`, `Sim.Live.cs`,
   waypoints, spans and sample dots within that many seconds of the playhead.
   **Afterburner**: the real tool's trail (purple) over the last Burner duration.
 - **Keymapping** (`Keymap.cs`, `MainWindow.Keys.cs`, `Dialogs/PreferencesWindow.Keymap.cs`):
-  every shortcut except Ctrl+C / X / V / Z / Y, Backspace and Esc is an action
+  every shortcut except Ctrl+C / X / V / Z / Y, Ctrl+O / S / Shift+S (file),
+  Backspace and Esc is an action
   with a key bind and a controller button, stored as overrides in
   `settings.json` `keymap` {`keyboard`, `pad`} and only saved on **Apply**
   (bottom right of the tab; Defaults puts them all back). *Keyboard* lists the
   binds by group; click one and press the new key or keys (a combo, shown as
   `Ctrl + Shift + S`) under a dark "Press New Key Bind Button(s)" cover over the
   whole app; Esc alone cancels, × clears. Two actions on one combo turn orange
-  (the gizmo keys may share with others: they only work with the 3D view
-  focused). Defaults: arm jog T / G (±x), Y / H (±y), U / J (±z), I / K (±roll),
+  (the gizmo keys, unbound by default, may share with others: they only work
+  with the 3D view focused). Defaults: arm jog T / G (±x), Y / H (±y), U / J (±z), I / K (±roll),
   O / L (±pitch), P / ; (±yaw); R / E add a waypoint at the sim / real cursor;
-  Delete; Ctrl+B bake; Space Simulate / Pause; F front view; W / E gizmo move /
-  rotate; F11 fullscreen; Ctrl+O / S / Shift+S. Left empty for now: **Jog safety
+  Delete; Ctrl+B bake; Space Simulate / Pause; Tab switches Jog Control
+  between Sim and Real; F front view; F11 fullscreen. Left empty for now: **Jog safety
   key** (when set, the 12 arm keys only jog while it is held; the controller
   needs none), **Speed override** (hold: the teach pendant's speed % and the jog
   speed go to Robot Settings > Speed override (%), the Move to Pose slider

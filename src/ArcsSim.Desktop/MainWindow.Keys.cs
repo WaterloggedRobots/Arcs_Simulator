@@ -14,7 +14,7 @@ namespace ArcsSim.Desktop;
 /// Keyboard side of Preferences › Keymapping: key combos run Keymap actions, the 12 arm jog keys (with the optional
 /// safety key) and the controller's sticks / jog buttons drive Sim.PadStep from one jog loop, and the speed override
 /// holds the teach pendant's speed % at its setting (the Move to Pose slider turns red) until it is let go.
-/// Ctrl+C / X / V / Z / Y, Backspace and Escape stay fixed (OnKey).
+/// Ctrl+C / X / V / Z / Y, Ctrl+O / S / Shift+S, Backspace and Escape stay fixed (OnKey).
 /// </summary>
 public partial class MainWindow
 {
@@ -95,6 +95,7 @@ public partial class MainWindow
         if (k == "None") return;
         bool fresh = !_held.Contains(k);
         if (fresh) _held.Add(k);
+        if (k != "Alt" && _held.Contains("Alt")) _altWheel = true;   // Alt used with another key (the jog safety key): its release must not open the menu bar
         UpdateKeyJog();
         if (Typing) return;
         bool jogging = _keyJog.Any(x => x != 0);

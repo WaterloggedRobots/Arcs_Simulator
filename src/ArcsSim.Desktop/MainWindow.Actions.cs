@@ -25,9 +25,9 @@ public sealed partial class MainWindow
         var file = new MenuItem { Header = "File", Items =
         {
             Item("New", async () => await FileNew()),
-            KeyItem("open", Item("Open…", async () => await FileOpen())),
-            KeyItem("save", Item("Save", async () => await FileSave(false))),
-            KeyItem("save_as", Item("Save as…", async () => await FileSave(true))),
+            Item("Open…", async () => await FileOpen(), "Ctrl+O"),
+            Item("Save", async () => await FileSave(false), "Ctrl+S"),
+            Item("Save as…", async () => await FileSave(true), "Ctrl+Shift+S"),
             Item("Export (.json)", async () => await FileExport()),
             new Separator(),
             Item("Exit", Close),
@@ -120,6 +120,8 @@ public sealed partial class MainWindow
             case Key.C when ctrl: _ = TlAction("copy", _tl.Playhead); break;
             case Key.X when ctrl: _ = TlAction("cut", _tl.Playhead); break;
             case Key.V when ctrl: _ = TlAction("paste", _tl.Playhead); break;
+            case Key.O when ctrl: _ = FileOpen(); break;
+            case Key.S when ctrl: _ = FileSave(shift); break;
             case Key.Back: _ = DeleteSelection(); break;
             case Key.Escape:
                 if (_toolPick != null) { _toolPick = null; _statusLine.Text = ""; _propKey = null; RenderProps(_status["object"] as JsonObject); break; }

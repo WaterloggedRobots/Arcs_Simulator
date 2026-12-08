@@ -124,7 +124,7 @@ public sealed partial class PreferencesWindow
     {
         var sp = new StackPanel();
         sp.Children.Add(Head("Key binds"));
-        sp.Children.Add(Note("Click a bind, then press the new key or keys together (a combo) and let go. Esc on its own cancels; × clears. Ctrl+C / X / V / Z / Y, Backspace and Esc are fixed. Changes take effect on Apply."));
+        sp.Children.Add(Note("Click a bind, then press the new key or keys together (a combo) and let go. Esc on its own cancels; × clears. Ctrl+C / X / V / Z / Y, Ctrl+O / S / Shift+S, Backspace and Esc are fixed. Changes take effect on Apply."));
         var list = new StackPanel { Margin = new Thickness(0, 4, 0, 0) };
         sp.Children.Add(list);
         var buttons = new Dictionary<string, Button>();

@@ -163,9 +163,6 @@ public partial class MainWindow
             case "gizmo_move": _view.GizmoMode = "translate"; _view.RequestNextFrameRendering(); return;
             case "gizmo_rotate": _view.GizmoMode = "rotate"; _view.RequestNextFrameRendering(); return;
             case "fullscreen": ToggleFullscreen(); return;
-            case "open": await FileOpen(); return;
-            case "save": await FileSave(false); return;
-            case "save_as": await FileSave(true); return;
         }
     }
 
