@@ -149,7 +149,7 @@ public sealed partial class MainWindow : Window
     }
 
     // ------------------------------------------------------------------ viewer
-    TextBlock _linkWarn; ToggleSwitch _axesSwitch; TextBlock _measure;
+    ToggleSwitch _axesSwitch; TextBlock _measure;
 
     Control BuildViewer()
     {
@@ -175,7 +175,6 @@ public sealed partial class MainWindow : Window
         var pathWin = new ToggleSwitch { Margin = new Thickness(4, 0), IsChecked = Settings.Bool(Settings.Load(), "path_window_on", false) };
         ToolTip.SetTip(pathWin, "Hide the path within the playhead window (radius in Preferences > Simulator)");
         pathWin.IsCheckedChanged += async (_, _) => await Call("/api/path_window", new JsonObject { ["on"] = pathWin.IsChecked == true });
-        _linkWarn = new TextBlock { Text = "Robot not connected", Foreground = Br("#e05555"), FontSize = 12, FontWeight = FontWeight.SemiBold, Margin = new Thickness(0, 4, 0, 0) };
         Control HudRow(string label, string off, ToggleSwitch sw, string on) => new StackPanel
         {
             Orientation = Orientation.Horizontal, Spacing = 4,
@@ -185,7 +184,7 @@ public sealed partial class MainWindow : Window
         {
             Background = Br("#e8202021"), CornerRadius = new CornerRadius(6), Padding = new Thickness(10, 8), Margin = new Thickness(0, 8, 10, 0),
             HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top,
-            Child = new StackPanel { Spacing = 2, Children = { HudRow("Axes Mode", "Local", _axesSwitch, "Global"), HudRow("Path Window", "Off", pathWin, "On"), BuildPadHud(HudRow), _linkWarn } },
+            Child = new StackPanel { Spacing = 2, Children = { HudRow("Axes Mode", "Local", _axesSwitch, "Global"), HudRow("Path Window", "Off", pathWin, "On"), BuildPadHud(HudRow) } },
         };
         stage.Children.Add(hud);
 

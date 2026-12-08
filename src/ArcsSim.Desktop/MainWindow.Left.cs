@@ -583,6 +583,52 @@ public sealed partial class MainWindow
         });
     }
 
+    // ------------------------------------------------------------------ arm status row
+    // Top of the control panel: the real arm's state (AUBO RobotState, read with the joints): green = OK, red = emergency
+    // stop, orange = anything else (collision, protective stop, fault, powered off, booting...), grey = not connected.
+    Border _armRow; TextBlock _armRowText, _armRowDetail;
+    Control BuildArmStatusRow()
+    {
+        _armRowText = new TextBlock { FontSize = 12.5, FontWeight = FontWeight.SemiBold, Foreground = Brushes.White, VerticalAlignment = VerticalAlignment.Center };
+        _armRowDetail = new TextBlock { FontSize = 11, Foreground = Br("#e6ffffff"), VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, TextAlignment = TextAlignment.Right, Margin = new Thickness(8, 0, 0, 0) };
+        DockPanel.SetDock(_armRowText, Dock.Left);
+        _armRow = new Border
+        {
+            Padding = new Thickness(16, 7), Background = Br("#4a4a52"),
+            Child = new DockPanel { Children = { _armRowText, _armRowDetail } },
+        };
+        SetArmRow(null, false);
+        return _armRow;
+    }
+
+    static readonly Dictionary<string, string> ArmStateLabels = new()
+    {
+        ["operational"] = "Operational", ["emergency_stop"] = "Emergency stop", ["collision"] = "Collision / protective stop",
+        ["error"] = "Fault", ["poweroff"] = "Powered off", ["poweroffing"] = "Powering off", ["poweron"] = "Powered on (brakes on)",
+        ["idle"] = "Idle", ["booting"] = "Booting", ["brakereleasing"] = "Releasing brakes", ["backdrive"] = "Back drive",
+        ["confirmsafety"] = "Confirm safety", ["maintaince"] = "Maintenance", ["running"] = "Running",
+        ["disconnected"] = "Controller disconnected", ["nocontroller"] = "No controller",
+    };
+
+    void SetArmRow(JsonObject state, bool connected)
+    {
+        if (_armRow == null) return;
+        string key = Str(state?["state"]), bg, label, detail = "";
+        if (!connected) { bg = "#4a4a52"; label = "Not connected"; }
+        else if (state == null) { bg = "#4a4a52"; label = "Reading the robot…"; }
+        else
+        {
+            label = ArmStateLabels.TryGetValue(key ?? "", out var l) ? l : (key ?? "Unknown");
+            bool ok = key == "operational" || (key == "idle" && Str(state["safety_mode"]) is "Normal" or "ReducedMode" && !B(state["collision"]));
+            bg = key == "emergency_stop" ? "#c0392b" : ok ? "#2e8b57" : "#d9822b";
+            if (ok && key == "idle") label = "OK (idle)"; else if (ok) label = "OK";
+            detail = $"{Str(state["robot_mode"])} · {Str(state["safety_mode"])}";
+        }
+        _armRowText.Text = "Robot: " + label;
+        if (_armRowDetail.Text != detail) { _armRowDetail.Text = detail; ToolTip.SetTip(_armRow, detail.Length > 0 ? "Robot mode · safety mode: " + detail : null); }
+        if ((_armRow.Background as ISolidColorBrush)?.Color.ToString() != Color.Parse(bg).ToString()) _armRow.Background = Br(bg);
+    }
+
     // ------------------------------------------------------------------ action panel
     Control BuildSidebar()
     {
@@ -646,7 +692,9 @@ public sealed partial class MainWindow
             Children = { T("Repeat", 13, Br("#c8c8cf")), _repeat, _infBtn, new Border { Width = 18 }, T("Delay", 13, Br("#c8c8cf")), _delay, T("s", 11, Br("#8a8a92")) },
         });
         sp.Children.Add(new TextBlock { Text = "v_beta10.06 · C# native", FontSize = 11, Foreground = Br("#8a8a93"), Margin = new Thickness(-6, 22, 0, 0) });
-        return new Border { Background = PanelB, Child = sp };
+        var col = new DockPanel { Children = { BuildArmStatusRow(), sp } };
+        DockPanel.SetDock(col.Children[0], Dock.Top);
+        return new Border { Background = PanelB, Child = col };
     }
     Grid _playRow; bool _runIsRun, _holdingRun;
 

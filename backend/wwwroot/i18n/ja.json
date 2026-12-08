@@ -952,7 +952,26 @@
     "Memory {n} MB (managed {n} MB (cap {n} MB))": "メモリ {n} MB (マネージド {n} MB、上限 {n} MB)",
     "CPU {n}% of {n} cores": "CPU {n}% / {n} コア",
     "{n} threads": "{n} スレッド",
-    "Hard cap on the app's managed memory (.NET heap, at least 256 MB). Graphics drivers and the Python camera processes are not counted. If the app needs more it reports out-of-memory errors, so leave headroom": "アプリのマネージドメモリ (.NET ヒープ、最低 256 MB) の上限。グラフィックドライバーと Python カメラプロセスは含みません。足りなくなるとメモリ不足エラーになるので、余裕を残してください"
+    "Hard cap on the app's managed memory (.NET heap, at least 256 MB). Graphics drivers and the Python camera processes are not counted. If the app needs more it reports out-of-memory errors, so leave headroom": "アプリのマネージドメモリ (.NET ヒープ、最低 256 MB) の上限。グラフィックドライバーと Python カメラプロセスは含みません。足りなくなるとメモリ不足エラーになるので、余裕を残してください",
+    "Operational": "稼働中",
+    "OK (idle)": "OK (待機)",
+    "Emergency stop": "非常停止",
+    "Collision / protective stop": "衝突/保護停止",
+    "Fault": "故障",
+    "Powered off": "電源オフ",
+    "Powering off": "電源オフ中",
+    "Powered on (brakes on)": "電源オン (ブレーキ作動)",
+    "Idle": "待機",
+    "Booting": "起動中",
+    "Releasing brakes": "ブレーキ解除中",
+    "Back drive": "バックドライブ",
+    "Confirm safety": "安全確認",
+    "Maintenance": "メンテナンス",
+    "Running": "実行中",
+    "Controller disconnected": "コントローラー切断",
+    "Not connected": "未接続",
+    "Reading the robot…": "ロボットを読み取り中…",
+    "Robot mode · safety mode": "ロボットモード · 安全モード"
   },
   "skip": []
 }

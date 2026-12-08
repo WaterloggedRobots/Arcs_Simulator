@@ -952,7 +952,26 @@
     "Memory {n} MB (managed {n} MB (cap {n} MB))": "内存 {n} MB (托管 {n} MB,上限 {n} MB)",
     "CPU {n}% of {n} cores": "CPU {n}% / {n} 核",
     "{n} threads": "{n} 个线程",
-    "Hard cap on the app's managed memory (.NET heap, at least 256 MB). Graphics drivers and the Python camera processes are not counted. If the app needs more it reports out-of-memory errors, so leave headroom": "应用托管内存 (.NET 堆,至少 256 MB) 的硬上限。不计显卡驱动和 Python 相机进程。应用需要更多内存时会报内存不足错误,请留有余量"
+    "Hard cap on the app's managed memory (.NET heap, at least 256 MB). Graphics drivers and the Python camera processes are not counted. If the app needs more it reports out-of-memory errors, so leave headroom": "应用托管内存 (.NET 堆,至少 256 MB) 的硬上限。不计显卡驱动和 Python 相机进程。应用需要更多内存时会报内存不足错误,请留有余量",
+    "Operational": "运行正常",
+    "OK (idle)": "正常 (空闲)",
+    "Emergency stop": "急停",
+    "Collision / protective stop": "碰撞 / 保护性停止",
+    "Fault": "故障",
+    "Powered off": "已断电",
+    "Powering off": "正在断电",
+    "Powered on (brakes on)": "已上电 (抱闸)",
+    "Idle": "空闲",
+    "Booting": "启动中",
+    "Releasing brakes": "正在松开抱闸",
+    "Back drive": "反向驱动",
+    "Confirm safety": "确认安全",
+    "Maintenance": "维护",
+    "Running": "运行中",
+    "Controller disconnected": "控制器已断开",
+    "Not connected": "未连接",
+    "Reading the robot…": "正在读取机器人…",
+    "Robot mode · safety mode": "机器人模式 · 安全模式"
   },
   "skip": []
 }

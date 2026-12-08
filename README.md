@@ -483,7 +483,7 @@ back when they end. Releasing Move decelerates at the move's own acceleration
 `stopMove`, and press / release go through one ordered command lane per arm, so
 a short click can't jerk the arm or let the stop overtake the move.
 
-Arm state (back end only, no UI yet): the real-arm thread reads AUBO
+Arm state: the real-arm thread reads AUBO
 `RobotState` every 0.5 s (`getRobotModeType`, `getSafetyModeType`, `isPowerOn`,
 `isCollisionOccurred`, `isSteady`, `isWithinSafetyLimits`, speed fraction) into
 `real.arm_state` in the status and `/api/arm_state` (`state`: operational /
@@ -491,7 +491,12 @@ emergency_stop / collision / error / the robot mode). `/api/arm_manage {action}`
 calls `RobotManage`: `unlock` (`setUnlockProtectiveStop`, clears a collision or
 protective stop), `reset` (`restartInterfaceBoard`, after an e-stop / fault),
 `poweron`, `startup`, `release_brake`, `lock_brake`, `poweroff`; refused while a
-run or Move is active. Tested against a fake controller only.
+run or Move is active (no buttons for these yet). The row at the top of the
+control panel shows the state: green = OK (operational, or idle with a normal
+safety mode), red = emergency stop, orange = anything else (collision /
+protective stop, fault, powered off, booting...), grey = not connected; the robot
+and safety modes are on its right. It replaces the old "Robot not connected"
+warning in the 3D view's top right box. Tested against a fake controller only.
 
 The ⟳ button right of Move is Auto level (hold, like Move): `/api/level_ee` ->
 `Sim.LevelRealArm` turns the real arm's tool straight down with J4 and J5 only

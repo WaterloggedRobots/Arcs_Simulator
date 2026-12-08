@@ -952,7 +952,26 @@
     "Memory {n} MB (managed {n} MB (cap {n} MB))": "메모리 {n} MB(관리 {n} MB, 상한 {n} MB)",
     "CPU {n}% of {n} cores": "CPU {n}% / {n}코어",
     "{n} threads": "스레드 {n}개",
-    "Hard cap on the app's managed memory (.NET heap, at least 256 MB). Graphics drivers and the Python camera processes are not counted. If the app needs more it reports out-of-memory errors, so leave headroom": "앱 관리 메모리(.NET 힙, 최소 256 MB)의 상한. 그래픽 드라이버와 Python 카메라 프로세스는 포함하지 않습니다. 더 필요하면 메모리 부족 오류가 나므로 여유를 두세요"
+    "Hard cap on the app's managed memory (.NET heap, at least 256 MB). Graphics drivers and the Python camera processes are not counted. If the app needs more it reports out-of-memory errors, so leave headroom": "앱 관리 메모리(.NET 힙, 최소 256 MB)의 상한. 그래픽 드라이버와 Python 카메라 프로세스는 포함하지 않습니다. 더 필요하면 메모리 부족 오류가 나므로 여유를 두세요",
+    "Operational": "작동 중",
+    "OK (idle)": "정상(대기)",
+    "Emergency stop": "비상 정지",
+    "Collision / protective stop": "충돌/보호 정지",
+    "Fault": "고장",
+    "Powered off": "전원 꺼짐",
+    "Powering off": "전원 끄는 중",
+    "Powered on (brakes on)": "전원 켜짐(브레이크 잠김)",
+    "Idle": "대기",
+    "Booting": "부팅 중",
+    "Releasing brakes": "브레이크 해제 중",
+    "Back drive": "백드라이브",
+    "Confirm safety": "안전 확인",
+    "Maintenance": "유지보수",
+    "Running": "실행 중",
+    "Controller disconnected": "컨트롤러 연결 끊김",
+    "Not connected": "연결 안 됨",
+    "Reading the robot…": "로봇 읽는 중…",
+    "Robot mode · safety mode": "로봇 모드 · 안전 모드"
   },
   "skip": []
 }

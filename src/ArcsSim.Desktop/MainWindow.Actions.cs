@@ -143,7 +143,7 @@ public sealed partial class MainWindow
             SyncPlayButtons(st);
             UpdateBakeHint(st);
             var real = st["real"] as JsonObject ?? new();
-            _linkWarn.IsVisible = !B(real["connected"]);
+            SetArmRow(real["arm_state"] as JsonObject, B(real["connected"]));
             _axesSwitch.IsChecked = Str(st["gizmo_space"]) == "world";
             var title = Str(st["doc_title"]) ?? "Path editor";
             if (_docTitle.Text != title) _docTitle.Text = title;
