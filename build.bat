@@ -60,6 +60,8 @@ echo [2/4] Laying out %OUT% ...
 if not exist "%OUT%" mkdir "%OUT%"
 copy /y "%PUB%\ArcsSimulator.exe" "%OUT%\ArcsSimulator.exe" >nul
 if errorlevel 1 ( echo Could not write ArcsSimulator.exe: is the app still running? & goto :fail )
+rem native libraries Silk.NET loads from beside the exe: SDL2 (game controller), Assimp (mesh import)
+for %%F in (SDL2.dll Assimp64.dll) do if exist "%PUB%\%%F" copy /y "%PUB%\%%F" "%OUT%\%%F" >nul
 rem program parts of backend\ are replaced; backend\state (autosave) is kept
 robocopy "%ROOT%backend\python" "%OUT%\backend\python" /MIR /XD __pycache__ /NFL /NDL /NJH /NJS /NP >nul
 robocopy "%ROOT%backend\wwwroot" "%OUT%\backend\wwwroot" /MIR /NFL /NDL /NJH /NJS /NP >nul

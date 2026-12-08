@@ -22,6 +22,7 @@ folder that runs on its own; copy it anywhere (another PC, a USB stick):
 ```
 ArcsSimulator\
   ArcsSimulator.exe     the app: one file with .NET, Avalonia, Skia and ANGLE inside
+  SDL2.dll, Assimp64.dll  game controller and mesh import libraries (must sit beside the exe)
   backend\              python\ (helpers run as child processes), robot\ (URDF + meshes),
                         wwwroot\ (web page for --web), state\ (autosave, made at run time)
   user_files\           settings.json, paths\, exports\, imported_meshes\, cam_scripts\,
