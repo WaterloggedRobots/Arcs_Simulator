@@ -348,7 +348,11 @@ Ported with those settings (`Sim.Dense.cs`, `Sim.Pad.cs`, `Sim.Live.cs`,
   frames long, and that curve made the arm speed up just before slowing down.
   These points are solved to 0.02 mm / 0.01° (the bake's 0.5 mm let slow parts
   move in steps). The upload's joint curve (`JointSpline`) is a monotone cubic,
-  so it never swings past the frames either.
+  so it never swings past the frames either. Dense points that are out of date
+  (a keyframe moved, a transition changed or a file opened since the bake) are
+  solved again before Simulate / Upload / Export, and a span without dense
+  points (Dense IK off, or too few solved) runs its baked frames' joints every
+  10 ms along the same timing profile (`JointDense`), not a curve through them.
 - **Path Window** (switch in the 3D view, radius in Simulator): hides the
   waypoints, spans and sample dots within that many seconds of the playhead.
   **Afterburner**: the real tool's trail (purple) over the last Burner duration.

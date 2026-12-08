@@ -118,7 +118,7 @@ public sealed partial class Sim
                 if (got.Count < Math.Max(2, DenseMinKeep * n))
                 {
                     Log.Info($"dense IK span {i}: only {got.Count} / {n} points solved, using its baked samples");
-                    seg.Dense = null; seg.DenseSig = null; nDrop += n - got.Count; continue;
+                    seg.Dense = null; seg.DenseSig = null; seg.DenseTried = sig; nDrop += n - got.Count; continue;
                 }
                 seg.Dense = got; seg.DenseSig = sig;
                 nSpans++; nPts += got.Count; nDrop += dropped;
@@ -210,8 +210,17 @@ public sealed partial class Sim
     public List<(double t, double[] q, Vec3 pos, Quat wxyz)> ExecSamplesUnblended()
     {
         var recs = TimedSamples();
-        if (!DenseIk) return recs;
-        var spans = Segments.Where(s => s.Status == "ok" && s.Dense != null && s.DenseSig == DenseSig(s)).Select(s => s.Dense).ToList();
+        if (DenseIk && DenseStale()) { try { RunDensePass(); } catch (Exception e) { Log.Error("dense IK", e); } }
+        // every moving span runs as 10 ms points: its dense IK points, or else its baked frames' joints placed by the
+        // span's timing profile (JointDense), never a curve through the frames' times (that sped up before a stop)
+        var spans = new List<List<(double t, double[] q, Vec3 pos, Quat wxyz)>>();
+        for (int i = 0; i < Segments.Count; i++)
+        {
+            var s = Segments[i];
+            if (s.Status != "ok") break;
+            if (DenseIk && s.Dense != null && s.DenseSig == DenseSig(s)) spans.Add(s.Dense);
+            else if (DenseMoving(i, s)) { var jd = JointDense(i); if (jd != null) spans.Add(jd); }
+        }
         if (spans.Count == 0) return recs;
         var o = recs.Where(r => !spans.Any(d => d[0].t - 1e-9 <= r.t && r.t <= d[^1].t + 1e-9)).ToList();
         foreach (var d in spans) o.AddRange(d);
@@ -223,6 +232,60 @@ public sealed partial class Sim
         }
         for (int k = 1; k < merged.Count; k++) merged[k] = (merged[k].t, Kin.UnwrapToward(merged[k].q, merged[k - 1].q, false), merged[k].pos, merged[k].wxyz);
         return merged;
+    }
+
+    /// <summary>A moving span whose dense IK points are missing or out of date (frame times changed since: a transition,
+    /// a keyframe move, a file opened). Spans whose last try failed aren't tried again until they change.</summary>
+    bool DenseStale()
+    {
+        for (int i = 0; i < Segments.Count; i++)
+        {
+            var s = Segments[i];
+            if (s.Status != "ok") break;
+            if (!DenseMoving(i, s)) continue;
+            var sig = DenseSig(s);
+            if (s.Dense != null ? s.DenseSig != sig : s.DenseTried != sig) return true;
+        }
+        return false;
+    }
+
+    /// <summary>Span i without IK: every 10 ms, the baked frames' joints on a cubic through them (by frame, tangents
+    /// across the neighbouring spans' frames), at the point the span's timing profile gives for that time.</summary>
+    List<(double t, double[] q, Vec3 pos, Quat wxyz)> JointDense(int i)
+    {
+        var sm = Segments[i].Samples; int m = sm.Count;
+        if (m < 2 || sm.Any(x => x.Q == null || x.T == null)) return null;
+        double a = sm[0].T.Value, b = sm[^1].T.Value;
+        if (b - a < 2 * DenseDt) return null;
+        var qs = new List<double[]> { sm[0].Q };
+        for (int k = 1; k < m; k++) qs.Add(Kin.UnwrapToward(sm[k].Q, qs[^1], false));
+        double[] Nb(int si, int k) => si >= 0 && si < Segments.Count && Segments[si].Status == "ok" && Segments[si].Samples.Count > 2 && Segments[si].Samples[k < 0 ? ^2 : 1].Q is double[] q ? q : null;
+        var before = i > 0 && DenseMoving(i - 1, Segments[i - 1]) ? Nb(i - 1, -1) : null;
+        var after = i + 1 < Segments.Count && DenseMoving(i + 1, Segments[i + 1]) ? Nb(i + 1, 1) : null;
+        double[] Tan(int k)
+        {
+            double[] lo = k > 0 ? qs[k - 1] : before != null ? Kin.UnwrapToward(before, qs[0], false) : null;
+            double[] hi = k < m - 1 ? qs[k + 1] : after != null ? Kin.UnwrapToward(after, qs[^1], false) : null;
+            if (lo == null && hi == null) return new double[qs[k].Length];
+            if (lo == null) return hi.Zip(qs[k], (x, y) => x - y).ToArray();
+            if (hi == null) return qs[k].Zip(lo, (x, y) => x - y).ToArray();
+            return hi.Zip(lo, (x, y) => (x - y) / 2).ToArray();
+        }
+        var tans = Enumerable.Range(0, m).Select(Tan).ToArray();
+        var ix = Enumerable.Range(0, m).ToArray();
+        int n = Math.Max(2, (int)Math.Round((b - a) / DenseDt) + 1);
+        var o = new List<(double t, double[] q, Vec3 pos, Quat wxyz)>(n);
+        for (int k = 0; k < n; k++)
+        {
+            double t = a + (b - a) * k / (n - 1);
+            var (j, u) = DenseFrameAt(i, Segments[i], ix, (t - a) / Math.Max(1e-9, b - a));
+            if (j >= m - 1) { j = m - 2; u = 1; }
+            double u2 = u * u, u3 = u2 * u, h00 = 2 * u3 - 3 * u2 + 1, h10 = u3 - 2 * u2 + u, h01 = -2 * u3 + 3 * u2, h11 = u3 - u2;
+            var q = new double[qs[j].Length];
+            for (int d = 0; d < q.Length; d++) q[d] = h00 * qs[j][d] + h10 * tans[j][d] + h01 * qs[j + 1][d] + h11 * tans[j + 1][d];
+            o.Add((t, q, Vec3.Lerp(sm[j].Pos, sm[j + 1].Pos, u), Quat.Slerp(sm[j].Wxyz, sm[j + 1].Wxyz, u)));
+        }
+        return o;
     }
 
     public JsonObject DenseStatus()

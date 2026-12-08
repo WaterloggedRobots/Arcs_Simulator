@@ -144,5 +144,5 @@ public sealed class Segment
     public string Sig;                  // what the samples were built from (ends + handles)
     public bool LimitFail;
     public List<(double t, double[] q, Vec3 pos, Quat wxyz)> Dense;   // dense IK points (Sim.Dense.cs)
-    public string DenseSig;
+    public string DenseSig, DenseTried;
 }
