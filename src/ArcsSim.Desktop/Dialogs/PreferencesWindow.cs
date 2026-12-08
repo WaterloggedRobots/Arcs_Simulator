@@ -29,7 +29,7 @@ public sealed class PreferencesWindow : Window
     void Build()
     {
         var side = new StackPanel { Width = 170, Spacing = 2, Margin = new Thickness(0, 0, 12, 0) };
-        foreach (var (id, label, pane) in new[] { ("robot", "Robot Settings", RobotPane()), ("sim", "Simulator", SimPane()), ("bake", "Path Bake", BakePane()), ("pad", "Controller", PadPane()), ("rtm", "Real Time Motion", RtmPane()), ("lang", "Language", LangPane()), ("dev", "Developer Mode", DevPane()) })
+        foreach (var (id, label, pane) in new[] { ("robot", "Robot Settings", RobotPane()), ("sim", "Simulator", SimPane()), ("bake", "Path Bake", BakePane()), ("pad", "Controller", PadPane()), ("rtm", "Real Time Motion", RtmPane()), ("app", "App", AppPane()), ("lang", "Language", LangPane()), ("dev", "Developer Mode", DevPane()) })
         {
             object content = label;
             if (id == "lang")
@@ -443,6 +443,56 @@ public sealed class PreferencesWindow : Window
         sp.Children.Add(Label("Language")); sp.Children.Add(row);
         sp.Children.Add(Note("Choose a language for the whole app (menus, buttons, hints and messages; the console's log lines stay as written). Apply switches it at once and keeps it for the next start."));
         sp.Children.Add(msg);
+        return sp;
+    }
+
+    /// <summary>Caps on what the app uses (AppLimits): frame rates, cameras, CPU, threads, memory.</summary>
+    Control AppPane()
+    {
+        var sp = new StackPanel();
+        var usage = Note(AppLimits.Usage());
+        var timer = new Avalonia.Threading.DispatcherTimer(TimeSpan.FromSeconds(1), Avalonia.Threading.DispatcherPriority.Background, (_, _) => usage.Text = AppLimits.Usage());
+        timer.Start(); Closed += (_, _) => timer.Stop();
+        sp.Children.Add(Head("Now")); sp.Children.Add(usage);
+        async Task SaveApply(JsonObject c) { await Save(c); AppLimits.Apply(_st); }
+        // saved, then applied once the save has landed
+        TextBox N(string key, double def, double lo, double hi, string tip) => Num(key, def, v =>
+        {
+            Avalonia.Threading.DispatcherTimer.RunOnce(() => AppLimits.Apply(_st), TimeSpan.FromMilliseconds(300));
+            return new JsonObject { [key] = Math.Clamp(v, lo, hi) };
+        }, tip);
+        Control Pick(string key, (string id, string label)[] opts, string def, string tip)
+        {
+            var cur = Settings.Str(_st, key, def);
+            var box = new ComboBox { ItemsSource = opts.Select(o => o.label).ToList(), SelectedIndex = Math.Max(0, Array.FindIndex(opts, o => o.id == cur)), HorizontalAlignment = HorizontalAlignment.Stretch };
+            ToolTip.SetTip(box, tip);
+            box.SelectionChanged += async (_, _) => { if (box.SelectedIndex >= 0) await SaveApply(new JsonObject { [key] = opts[box.SelectedIndex].id }); };
+            return box;
+        }
+
+        sp.Children.Add(Head("Rendering"));
+        sp.Children.Add(Label("3D view frame rate cap (fps)"));
+        sp.Children.Add(N("app_fps", 60, 5, 120, "Most frames a second the 3D view and the sim camera panes draw (5-120). They only draw when something changes."));
+        sp.Children.Add(Label("In the background (fps)"));
+        sp.Children.Add(N("app_bg_fps", 10, 1, 120, "Frame rate cap while the window isn't the active one; nothing is drawn while it's minimised"));
+        sp.Children.Add(Label("Live camera frame rate cap (fps)"));
+        sp.Children.Add(N("app_cam_fps", 30, 1, 120, "USB / OpenCV camera readers deliver at most this many frames a second (applies when a camera opens)"));
+
+        sp.Children.Add(Head("CPU"));
+        sp.Children.Add(Label($"CPU cores the app may use (0 = all {Environment.ProcessorCount})"));
+        sp.Children.Add(N("app_cpu_cores", 0, 0, Environment.ProcessorCount, "Pins the app (and the camera processes it starts after this) to this many cores"));
+        sp.Children.Add(Label("Priority"));
+        sp.Children.Add(Pick("app_priority", new[] { ("above_normal", "Above normal"), ("normal", "Normal"), ("below_normal", "Below normal"), ("low", "Low") }, "normal",
+            "Windows process priority. Below normal / Low leave room for other programs; real runs stream from this process, so keep Normal while driving the arm"));
+        sp.Children.Add(Label("Worker threads (0 = automatic)"));
+        sp.Children.Add(N("app_max_threads", 0, 0, 512, "Most thread-pool threads (bakes, previews, camera and robot commands); at least 8 are always allowed"));
+
+        sp.Children.Add(Head("Memory"));
+        sp.Children.Add(Label("Memory cap (MB, 0 = none; applies at the next start)"));
+        sp.Children.Add(N("app_mem_mb", 0, 0, 65536, "Hard cap on the app's managed memory (.NET heap, at least 256 MB). Graphics drivers and the Python camera processes are not counted. If the app needs more it reports out-of-memory errors, so leave headroom"));
+        sp.Children.Add(Label("Low-memory mode (applies at the next start)"));
+        sp.Children.Add(Toggle("app_low_memory", false, "The .NET garbage collector compacts harder to keep memory low, at some CPU cost"));
+        sp.Children.Add(Note("Typical use: about 300-600 MB and a few % CPU when idle; Simulate with camera panes costs the most (drawing). Frame rate caps save the most CPU."));
         return sp;
     }
 

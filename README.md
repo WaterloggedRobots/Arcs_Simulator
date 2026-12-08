@@ -415,6 +415,24 @@ The floor and its grid are left out while the eye is under them: the world
 view checks only when its camera moves (orbit, pan, zoom, view cube), a camera
 pane only when that camera moves.
 
+View › Fullscreen (F11; Esc or F11 leaves) is true fullscreen: it covers the
+Windows taskbar and the title bar. View › All collision boxes outlines every
+enabled collider (the arm's hulls and each object's boxes / spheres,
+`/api/show_colliders`); off, only the collider whose panel is open shows, as
+before.
+
+Preferences › App (`AppLimits.cs`) caps what the app uses, with a live readout
+of memory, CPU and threads: the 3D view / sim camera pane frame rate (60; it only
+draws on change), a lower rate while the window is in the background (10;
+nothing while minimised), the live camera readers' frame rate (30, passed to
+`webcam_proc.py`), CPU cores (processor affinity, 0 = all), process priority,
+thread-pool size (never under 8), and a .NET heap cap / low-memory mode, which
+apply at the next start (the exe starts itself again with
+`DOTNET_GCHeapHardLimit` / `DOTNET_GCConserveMemory`; graphics drivers and
+Python camera processes are not counted). Measured in the cloud container
+(software OpenGL): about 550 MB and 15-20% of one core idle, 650 MB and 2.3
+cores during Simulate; capped at 20 fps on 2 cores, about 1 core.
+
 Every Camera component (Sim, USB, OpenCV, Sony) has a Marker list: None,
 Crosshair, Centre dot, 2x2, 3x3 (thirds), 4x4, Golden ratio, Diagonals, Safe
 areas (90% / 80%). The marks are drawn over that camera's view in the camera

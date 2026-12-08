@@ -529,15 +529,29 @@ public sealed partial class Sim
     }
     HashSet<(string, string)> _contacts = new();
 
-    /// <summary>Green collider outlines of the focused owner (colliders._make_viz): hull edges for the arm, box / sphere wires for objects.</summary>
+    /// <summary>View › All collision boxes: outline every enabled collider, whatever is focused.</summary>
+    public bool ShowAllColliders;
+
+    /// <summary>Green collider outlines of the focused owner (colliders._make_viz): hull edges for the arm, box / sphere wires for objects.
+    /// With ShowAllColliders, every enabled collider.</summary>
     JsonArray ColliderFrame()
     {
         var o = new JsonArray();
-        var owner = ColliderFocus;
-        if (owner == null) return o;
+        if (ShowAllColliders)
+        {
+            if (BotCollider != null && Truthy(BotCollider["enabled"])) OwnerOutline(o, "sim_bot");
+            foreach (var ob in Objects.Where(x => x["collider"] is JsonObject r && Truthy(r["enabled"]))) OwnerOutline(o, ob["id"].ToString());
+            return o;
+        }
+        if (ColliderFocus != null) OwnerOutline(o, ColliderFocus);
+        return o;
+    }
+
+    void OwnerOutline(JsonArray o, string owner)
+    {
         if (owner == "sim_bot")
         {
-            if (BotCollider == null || !Truthy(BotCollider["enabled"])) return o;
+            if (BotCollider == null || !Truthy(BotCollider["enabled"])) return;
             double m = Num(BotCollider["margin"]) ?? 0;
             var lp = Kin.LinkPoses(SimQ);
             var pts = new JsonArray();
@@ -551,11 +565,10 @@ public sealed partial class Sim
                 }
             }
             o.Add(new JsonObject { ["shape"] = "segs", ["pts"] = pts });
-            return o;
+            return;
         }
         foreach (var s in OwnerShapes(owner))
             o.Add(new JsonObject { ["shape"] = s.T, ["p"] = s.C.ToJson(), ["q"] = s.Q.ToJson(), ["half"] = s.Half.ToJson() });
-        return o;
     }
 
     /// <summary>The viewer loop's component work each tick.</summary>

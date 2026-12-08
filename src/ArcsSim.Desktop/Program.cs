@@ -21,7 +21,9 @@ static class Program
     public static int Main(string[] args)
     {
         if (args.Contains("--trace")) System.Diagnostics.Trace.Listeners.Add(new System.Diagnostics.ConsoleTraceListener());
+        if (AppLimits.RelaunchForMemory(args)) return 0;   // Preferences > App memory cap: the copy started with it runs
         var web = ServerHost.Build(args, FreePort(ServerHost.DefaultPort));   // routes, Sim.I.Init()
+        try { AppLimits.Apply(ArcsSim.Settings.Load()); } catch (Exception e) { Log.Info("app limits: " + e.Message); }
         ServerHost.StartThreads();
         if (args.Contains("--web"))
         {

@@ -18,6 +18,9 @@ public static class Settings
         ["camera_urdf"] = "",
         ["robot_model"] = "aubo_i5",
         ["dev_mode"] = false,
+        // Preferences > App (ArcsSim.Desktop/AppLimits.cs); 0 = no cap
+        ["app_fps"] = 60, ["app_bg_fps"] = 10, ["app_cam_fps"] = 30, ["app_cpu_cores"] = 0,
+        ["app_priority"] = "normal", ["app_max_threads"] = 0, ["app_mem_mb"] = 0, ["app_low_memory"] = false,
         ["preview_mps"] = 0.1,
         ["smooth_buffer"] = true,
         ["dense_ik"] = true,

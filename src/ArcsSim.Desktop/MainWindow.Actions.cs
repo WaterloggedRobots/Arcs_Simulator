@@ -53,7 +53,11 @@ public sealed partial class MainWindow
         _poseMarkMenu = Item("Saved Points ✓", async () => { _poseMarks = !_poseMarks; await Call("/api/pose_markers", new JsonObject { ["on"] = _poseMarks }); _poseMarkMenu.Header = _poseMarks ? "Saved Points ✓" : "Saved Points"; });
         _tlSampMenu = Item("Timeline samples ✓", async () => { var r = await Call("/api/view_samples", new JsonObject { ["timeline"] = !_tl.ShowSamples }); _tl.ShowSamples = B(r["timeline"]); _tlSampMenu.Header = _tl.ShowSamples ? "Timeline samples ✓" : "Timeline samples"; _tl.InvalidateVisual(); });
         _viewSampMenu = Item("Viewer samples ✓", async () => { var r = await Call("/api/view_samples", new JsonObject { ["viewer"] = !_viewSamples }); _viewSamples = B(r["viewer"]); _viewSampMenu.Header = _viewSamples ? "Viewer samples ✓" : "Viewer samples"; });
-        view.Items.Add(_realRobotMenu); view.Items.Add(_poseMarkMenu); view.Items.Add(_tlSampMenu); view.Items.Add(_viewSampMenu);
+        _collMenu = Item("All collision boxes", async () => { var r = await Call("/api/show_colliders", new JsonObject { ["on"] = !_allColl }); _allColl = B(r["on"]); _collMenu.Header = _allColl ? "All collision boxes ✓" : "All collision boxes"; });
+        ToolTip.SetTip(_collMenu, "Outline every enabled collider; off: only the one whose Collider panel is open");
+        _fullMenu = Item("Fullscreen", ToggleFullscreen, "F11");
+        view.Items.Add(_realRobotMenu); view.Items.Add(_poseMarkMenu); view.Items.Add(_tlSampMenu); view.Items.Add(_viewSampMenu); view.Items.Add(_collMenu);
+        view.Items.Add(_fullMenu);
         view.Items.Add(new Separator());
         foreach (var v in new[] { "front", "back", "left", "right", "top", "iso" })
             view.Items.Add(Item("Camera: " + char.ToUpper(v[0]) + v[1..], () => { _view.Camera.SetView(v); _view.RequestNextFrameRendering(); }));
@@ -66,12 +70,23 @@ public sealed partial class MainWindow
         menu.Classes.Add("bar");
         return new Border { Background = Br("#22232a"), BorderBrush = LineB, BorderThickness = new Thickness(0, 0, 0, 1), Child = menu };
     }
-    MenuItem _realRobotMenu, _poseMarkMenu, _tlSampMenu, _viewSampMenu;
-    bool _hideRobot, _poseMarks = true, _viewSamples = true;
+    MenuItem _realRobotMenu, _poseMarkMenu, _tlSampMenu, _viewSampMenu, _collMenu, _fullMenu;
+    bool _hideRobot, _poseMarks = true, _viewSamples = true, _allColl;
+    WindowState _preFull = WindowState.Maximized;
+
+    /// <summary>True fullscreen: covers the Windows taskbar and the title bar (F11 / View › Fullscreen, Esc leaves).</summary>
+    void ToggleFullscreen()
+    {
+        if (WindowState == WindowState.FullScreen) WindowState = _preFull == WindowState.FullScreen ? WindowState.Maximized : _preFull;
+        else { _preFull = WindowState; WindowState = WindowState.FullScreen; }
+        _fullMenu.Header = WindowState == WindowState.FullScreen ? "Fullscreen ✓" : "Fullscreen";
+    }
 
     // =================================================================== keys
     void OnKey(object sender, KeyEventArgs e)
     {
+        if (e.Key == Key.F11) { ToggleFullscreen(); e.Handled = true; return; }
+        if (e.Key == Key.Escape && WindowState == WindowState.FullScreen && _toolPick == null) { ToggleFullscreen(); e.Handled = true; return; }
         if (FocusManager?.GetFocusedElement() is TextBox) return;   // typing in a field
         var ctrl = e.KeyModifiers.HasFlag(KeyModifiers.Control) || e.KeyModifiers.HasFlag(KeyModifiers.Meta);
         var shift = e.KeyModifiers.HasFlag(KeyModifiers.Shift);

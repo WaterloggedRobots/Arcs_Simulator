@@ -60,7 +60,7 @@ public sealed partial class MainWindow : Window
         }, Avalonia.Interactivity.RoutingStrategies.Tunnel | Avalonia.Interactivity.RoutingStrategies.Bubble, handledEventsToo: true);
 
         // 3D scene: rebuilt when the core's Version moves (without waiting on the lock)
-        new DispatcherTimer(TimeSpan.FromMilliseconds(16), DispatcherPriority.Background, (_, _) => PumpScene()).Start();
+        new DispatcherTimer(TimeSpan.FromMilliseconds(8), DispatcherPriority.Background, (_, _) => PumpScene()).Start();
         new DispatcherTimer(TimeSpan.FromMilliseconds(250), DispatcherPriority.Background, async (_, _) => await PollStatus()).Start();
         new DispatcherTimer(TimeSpan.FromMilliseconds(50), DispatcherPriority.Background, async (_, _) => await PollClock()).Start();
         new DispatcherTimer(TimeSpan.FromMilliseconds(100), DispatcherPriority.Background, (_, _) => SampleSpeed()).Start();
@@ -265,8 +265,15 @@ public sealed partial class MainWindow : Window
         });
     }
 
+    long _lastPump;
     void PumpScene()
     {
+        // Preferences > App frame rate caps (lower while the window is in the background; nothing while minimised)
+        if (WindowState == WindowState.Minimized) return;
+        double fps = IsActive ? AppLimits.Fps : AppLimits.BgFps;
+        long nowT = System.Diagnostics.Stopwatch.GetTimestamp();
+        if ((nowT - _lastPump) / (double)System.Diagnostics.Stopwatch.Frequency < 1.0 / fps - 0.002) return;
+        _lastPump = nowT;
         JsonObject frame = null, desc = null;
         TryLocked(s =>
         {
@@ -397,6 +404,7 @@ public sealed partial class MainWindow : Window
     internal void ApplyPrefs()
     {
         var st = Settings.Load();
+        AppLimits.Apply(st);
         _tl.Grid = Math.Max(0.001, Settings.Num(st, "grid_spacing", 0.01));
         _tl.InvalidateVisual();
     }

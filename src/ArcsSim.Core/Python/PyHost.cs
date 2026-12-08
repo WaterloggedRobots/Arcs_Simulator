@@ -186,9 +186,11 @@ public sealed class WebcamHost : IDisposable
     readonly PyHost _h;
     public volatile byte[] LastJpeg;
     public volatile string Error = "";
+    /// <summary>Frame rate cap for the camera processes (Preferences › App), read when a camera opens.</summary>
+    public static double MaxFps = 30;
     public WebcamHost(int index)
     {
-        _h = new PyHost("webcam " + index, "webcam_proc.py", index.ToString());
+        _h = new PyHost("webcam " + index, "webcam_proc.py", index.ToString(), Math.Clamp(MaxFps, 1, 120).ToString(System.Globalization.CultureInfo.InvariantCulture));
         _h.Message += (k, b) =>
         {
             if (k == 'F') { LastJpeg = b; Error = ""; }

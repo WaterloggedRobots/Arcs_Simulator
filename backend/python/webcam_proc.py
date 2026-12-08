@@ -96,7 +96,13 @@ def main():
         sys.stdout.write(json.dumps(list_devices()))
         sys.stdout.flush()
         return
+    global MAX_FPS
     index = int(sys.argv[1])
+    if len(sys.argv) > 2:
+        try:
+            MAX_FPS = max(1.0, min(120.0, float(sys.argv[2])))   # Preferences > App: camera frame rate cap
+        except ValueError:
+            pass
     try:
         import cv2
     except ImportError:
