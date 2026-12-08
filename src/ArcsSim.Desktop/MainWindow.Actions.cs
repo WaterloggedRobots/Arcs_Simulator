@@ -57,7 +57,7 @@ public sealed partial class MainWindow
         _viewSampMenu = Item("Viewer samples ✓", async () => { var r = await Call("/api/view_samples", new JsonObject { ["viewer"] = !_viewSamples }); _viewSamples = B(r["viewer"]); _viewSampMenu.Header = _viewSamples ? "Viewer samples ✓" : "Viewer samples"; });
         _collMenu = Item("All collision boxes", async () => { var r = await Call("/api/show_colliders", new JsonObject { ["on"] = !_allColl }); _allColl = B(r["on"]); _collMenu.Header = _allColl ? "All collision boxes ✓" : "All collision boxes"; });
         ToolTip.SetTip(_collMenu, "Outline every enabled collider; off: only the one whose Collider panel is open");
-        _fullMenu = KeyItem("fullscreen", Item("Fullscreen", ToggleFullscreen));
+        _fullMenu = Item("Fullscreen", ToggleFullscreen, "F11");
         view.Items.Add(_realRobotMenu); view.Items.Add(_poseMarkMenu); view.Items.Add(_tlSampMenu); view.Items.Add(_viewSampMenu); view.Items.Add(_collMenu);
         view.Items.Add(_fullMenu);
         view.Items.Add(new Separator());
@@ -109,6 +109,7 @@ public sealed partial class MainWindow
     void OnKey(object sender, KeyEventArgs e)
     {
         if (Capturing) return;
+        if (e.Key == Key.F11) { ToggleFullscreen(); e.Handled = true; return; }
         if (e.Key == Key.Escape && WindowState == WindowState.FullScreen && _toolPick == null) { ToggleFullscreen(); e.Handled = true; return; }
         if (FocusManager?.GetFocusedElement() is TextBox) return;   // typing in a field
         var ctrl = e.KeyModifiers.HasFlag(KeyModifiers.Control) || e.KeyModifiers.HasFlag(KeyModifiers.Meta);

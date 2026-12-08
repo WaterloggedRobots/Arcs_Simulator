@@ -159,10 +159,6 @@ public partial class MainWindow
                 UpdateReadout();
                 return;
             case "view_front": _view.Camera.SetView("front"); _view.RequestNextFrameRendering(); return;
-            case "view_reset": _view.Camera.SetView("front"); _view.RequestNextFrameRendering(); return;
-            case "gizmo_move": _view.GizmoMode = "translate"; _view.RequestNextFrameRendering(); return;
-            case "gizmo_rotate": _view.GizmoMode = "rotate"; _view.RequestNextFrameRendering(); return;
-            case "fullscreen": ToggleFullscreen(); return;
         }
     }
 

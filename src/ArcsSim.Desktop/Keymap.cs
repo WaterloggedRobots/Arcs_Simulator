@@ -7,7 +7,7 @@ namespace ArcsSim.Desktop;
 /// Preferences › Keymapping: every action that a key combo (Keyboard) or a controller button (Controller) can run.
 /// Bindings are stored as overrides in settings.json "keymap": { "keyboard": { id: "Ctrl + S" }, "pad": { id: "A" } };
 /// "" unbinds. A keyboard binding is one or more keys pressed together, written "{key 1} + {key 2}" with the
-/// modifiers first (Ctrl, Shift, Alt, Win). Copy / Cut / Paste / Undo / Redo and Open / Save / Save as stay fixed (Ctrl+C / X / V / Z / Y, Ctrl+O / S / Shift+S).
+/// modifiers first (Ctrl, Shift, Alt, Win). Copy / Cut / Paste / Undo / Redo Open / Save / Save as and Fullscreen stay fixed (Ctrl+C / X / V / Z / Y, Ctrl+O / S / Shift+S, F11).
 /// </summary>
 public static class Keymap
 {
@@ -50,10 +50,6 @@ public static class Keymap
         new("zoom_out", "Zoom the timeline out", "Timeline", false, "", "DPAD_DOWN"),
 
         new("view_front", "3D view: front", "View", false, "F", null),
-        new("view_reset", "3D view: back to the start view", "View", false, "", ""),
-        new("gizmo_move", "Gizmo: move (3D view focused)", "View", false, "", null),
-        new("gizmo_rotate", "Gizmo: rotate (3D view focused)", "View", false, "", null),
-        new("fullscreen", "Fullscreen", "View", false, "F11", null),
     };
     public static readonly Dictionary<string, Act> ById = Actions.ToDictionary(a => a.Id);
 

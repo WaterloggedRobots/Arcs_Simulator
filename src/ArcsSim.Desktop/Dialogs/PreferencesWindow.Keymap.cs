@@ -124,7 +124,7 @@ public sealed partial class PreferencesWindow
     {
         var sp = new StackPanel();
         sp.Children.Add(Head("Key binds"));
-        sp.Children.Add(Note("Click a bind, then press the new key or keys together (a combo) and let go. Esc on its own cancels; × clears. Ctrl+C / X / V / Z / Y, Ctrl+O / S / Shift+S, Backspace and Esc are fixed. Changes take effect on Apply."));
+        sp.Children.Add(Note("Click a bind, then press the new key or keys together (a combo) and let go. Esc on its own cancels; × clears. Ctrl+C / X / V / Z / Y, Ctrl+O / S / Shift+S, F11, Backspace and Esc are fixed. Changes take effect on Apply."));
         var list = new StackPanel { Margin = new Thickness(0, 4, 0, 0) };
         sp.Children.Add(list);
         var buttons = new Dictionary<string, Button>();
@@ -165,8 +165,8 @@ public sealed partial class PreferencesWindow
             {
                 var c = _pk.GetValueOrDefault(id) ?? "";
                 b.Content = c == "" ? "—" : Keymap.Display(c);
-                // the same combo on two actions (gizmo keys only work with the 3D view focused, so they may share)
-                var clash = c == "" ? new List<string>() : _pk.Where(x => x.Key != id && x.Value == c && x.Key.StartsWith("gizmo_") == id.StartsWith("gizmo_"))
+                // the same combo on two actions
+                var clash = c == "" ? new List<string>() : _pk.Where(x => x.Key != id && x.Value == c)
                     .Select(x => I18n.T(Keymap.ById[x.Key].Label)).ToList();
                 b.Foreground = Br(c == "" ? "#6a6b72" : "#e8e8ea");
                 // the same combo on another action: filled red (hovered / pressed too)

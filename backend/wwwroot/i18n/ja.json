@@ -1021,7 +1021,6 @@
     "D-pad right": "十字キー右",
     "Left stick (press)": "左スティック(押し込み)",
     "Right stick (press)": "右スティック(押し込み)",
-    "Click a bind, then press the new key or keys together (a combo) and let go. Esc on its own cancels; × clears. Ctrl+C / X / V / Z / Y, Backspace and Esc are fixed. Changes take effect on Apply.": "割り当てをクリックし、新しいキー(複数同時押しで組み合わせ)を押して離します。Esc 単独でキャンセル、× で解除。Ctrl+C / X / V / Z / Y、Backspace、Esc は固定です。「適用」で反映されます。",
     "Left stick: move X / Y. Right stick: roll / pitch. Jog speeds are on the Keyboard tab. A button held on an arm jog action jogs while held; the controller needs no safety key. Changes take effect on Apply.": "左スティック:X / Y 移動。右スティック:ロール / ピッチ。ジョグ速度はキーボードタブにあります。ジョグ操作を割り当てたボタンは押している間ジョグします。コントローラーに安全キーは不要です。「適用」で反映されます。",
     "While the Speed override key (Preferences > Keymapping) is held, the teach pendant's speed % and the arm jog speed are set to this; letting go puts them back. The Move to Pose slider shows it in red.": "速度オーバーライドキー(環境設定 > キー割り当て)を押している間、ティーチペンダントの速度 % とアームジョグ速度がこの値になり、離すと元に戻ります。姿勢へ移動のスライダーが赤で表示します。",
     "Put every key and button back to its default (Apply to keep it)": "すべてのキーとボタンを既定に戻す(「適用」で保存)",
@@ -1029,7 +1028,8 @@
     "Linear acceleration (m/s²)": "直線加速度 (m/s²)",
     "Rotation acceleration (°/s²)": "回転加速度 (°/s²)",
     "For the arm jog keys and the game controller. Top speed is the Move to Pose speed % (the blue slider under Move) of 0.25 m/s and 60°/s; a key or button goes at the top speed, a stick from 0 to it with how far it is pushed. The speed changes no faster than these accelerations (a stick moved more gently is followed as it is). The Jog Control switch in the 3D view picks the bot they move.": "アームジョグキーとゲームコントローラー用。最高速度は姿勢へ移動の速度 %(移動の下の青いスライダー)× 0.25 m/s と 60°/s です。キーやボタンは最高速度、スティックは倒し具合に応じて 0 から最高速度まで動きます。速度はこれらの加速度より速くは変わりません(よりゆっくり倒したスティックはそのまま追従)。3D ビューのジョグ操作スイッチで動かすロボットを選びます。",
-    "Program Settings": "プログラム設定"
+    "Program Settings": "プログラム設定",
+    "Click a bind, then press the new key or keys together (a combo) and let go. Esc on its own cancels; × clears. Ctrl+C / X / V / Z / Y, Ctrl+O / S / Shift+S, F11, Backspace and Esc are fixed. Changes take effect on Apply.": "割り当てをクリックし、新しいキー(複数同時押しで組み合わせ)を押して離します。Esc 単独でキャンセル、× で解除。Ctrl+C / X / V / Z / Y、Ctrl+O / S / Shift+S、F11、Backspace、Esc は固定です。「適用」で反映されます。"
   },
   "skip": []
 }

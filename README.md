@@ -362,23 +362,20 @@ Ported with those settings (`Sim.Dense.cs`, `Sim.Pad.cs`, `Sim.Live.cs`,
   **Afterburner**: the real tool's trail (purple) over the last Burner duration.
 - **Keymapping** (`Keymap.cs`, `MainWindow.Keys.cs`, `Dialogs/PreferencesWindow.Keymap.cs`):
   every shortcut except Ctrl+C / X / V / Z / Y, Ctrl+O / S / Shift+S (file),
-  Backspace and Esc is an action
+  F11 (fullscreen), Backspace and Esc is an action
   with a key bind and a controller button, stored as overrides in
   `settings.json` `keymap` {`keyboard`, `pad`} and only saved on **Apply**
   (bottom right of the tab; Defaults puts them all back). *Keyboard* lists the
   binds by group; click one and press the new key or keys (a combo, shown as
   `Ctrl + Shift + S`) under a dark "Press New Key Bind Button(s)" cover over the
-  whole app; Esc alone cancels, × clears. Two actions on one combo are filled red
-  (the gizmo keys, unbound by default, may share with others: they only work
-  with the 3D view focused). Defaults: arm jog Y / H (±x), G / J (±y), T / U (±z), O / L (±roll),
+  whole app; Esc alone cancels, × clears. Two actions on one combo are filled red. Defaults: arm jog Y / H (±x), G / J (±y), T / U (±z), O / L (±roll),
   K / ; (±pitch), I / P (±yaw), only while the jog safety key M is held; R / E add a waypoint at the sim / real cursor;
   Delete; Ctrl+B bake; Space Simulate / Pause; Tab switches Jog Control
-  between Sim and Real; F front view; F11 fullscreen. **Jog safety key** (M; when set, the
+  between Sim and Real; F front view (the only View action). **Jog safety key** (M; when set, the
   12 arm keys only jog while it is held; the controller needs none). Left empty
   for now: **Speed override** (hold: the teach pendant's speed % and the jog
   speed go to Robot Settings > Speed override (%), the Move to Pose slider
-  turns red at that value, letting go puts the old % back) and **3D view: back
-  to the start view**. Jog speed has no setting of its own: full input is the
+  turns red at that value, letting go puts the old % back). Jog speed has no setting of its own: full input is the
   Move to Pose speed % (the pendant's %, or the held override) of 0.25 m/s and
   60°/s. Keys and buttons go at that speed; a stick goes from 0 to it with how
   far it is pushed. The speed changes no faster than Arm jog speed > Linear /
@@ -553,8 +550,8 @@ The ⟳ button right of Move is Auto level (hold, like Move): `/api/level_ee` ->
 J1-J3 and J6 as read; refused past 120 deg of wrist turn. Checked against a
 small fake controller (moveJoint changes J4 / J5 only, release stops).
 
-The 3D view's gizmo shows move arrows and rotate rings together (the gizmo
-move / rotate keys, unbound by default, only favour one where they overlap). A selected waypoint shows its Bézier handles
+The 3D view's gizmo shows move arrows and rotate rings together (no key
+picks one). A selected waypoint shows its Bézier handles
 and the far handles of its two spans; handles that sat on their waypoints
 (keys added at one pose) unfold to thirds once the waypoints move apart.
 Imported meshes (STL, plus FBX, OBJ, glTF, PLY, DAE and 3DS read through

@@ -14,7 +14,7 @@ namespace ArcsSim.Desktop;
 /// Keyboard side of Preferences › Keymapping: key combos run Keymap actions, the 12 arm jog keys (with the optional
 /// safety key) and the controller's sticks / jog buttons drive Sim.PadStep from one jog loop (100 Hz), and the speed override
 /// holds the teach pendant's speed % at its setting (the Move to Pose slider turns red) until it is let go.
-/// Ctrl+C / X / V / Z / Y, Ctrl+O / S / Shift+S, Backspace and Escape stay fixed (OnKey).
+/// Ctrl+C / X / V / Z / Y, Ctrl+O / S / Shift+S, F11, Backspace and Escape stay fixed (OnKey).
 /// </summary>
 public partial class MainWindow
 {
@@ -103,11 +103,6 @@ public partial class MainWindow
 
         var combo = Keymap.Combo(_held);
         var hits = Keymap.Actions.Where(a => !a.Hold && Bind(a.Id) != "" && Bind(a.Id) == combo).ToList();
-        if (hits.Any(a => a.Id.StartsWith("gizmo_")))
-        {
-            bool view = _view.IsFocused || _view.IsKeyboardFocusWithin;
-            hits = hits.Where(a => a.Id.StartsWith("gizmo_") == view).ToList();
-        }
         foreach (var a in hits) _ = ActionDown(a.Id, "key");
         foreach (var a in Keymap.Actions.Where(a => a.Hold && !JogAxes.ContainsKey(a.Id) && a.Id != "jog_safety"))
             if (!_keyHolds.Contains(a.Id) && Held(a.Id)) { _keyHolds.Add(a.Id); hits.Add(a); _ = ActionDown(a.Id, "key"); }
