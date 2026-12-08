@@ -28,7 +28,7 @@ public sealed partial class Sim
         "Waypoints", "_wpLabel", "SelectedIdx", "SelectedWpIdxs", "SelectedSample", "SelectedCtrl", "_undo", "_redo",
         "Segments", "LastBakeError", "SimTrack", "BotCollider", "_hulls", "_hullsFor", "DenseNote",
         "_simAimer", "_streamer", "_streamBot", "_smooth",
-        "Pb", "Rp", "Robot", "ArmState", "Holding", "HoldArrived", "_holdMode", "_holdQ", "_playSamples", "LinSim", "LinReal", "_lastMotion",
+        "Pb", "Rp", "Robot", "ArmState", "Holding", "HoldArrived", "_holdMode", "_holdQ", "_playSamples", "LinSim", "LinReal", "RealTrace", "_lastMotion",
         "_modelVersion", "_modelFor", "_burn", "SimCamera", "_realLink", "LookBars",
     };
     static readonly FieldInfo[] PerArmFields = PerArmFieldNames

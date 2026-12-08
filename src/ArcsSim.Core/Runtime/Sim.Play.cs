@@ -137,6 +137,8 @@ public sealed partial class Sim
     // ------------------------------------------------------------ speed graph
     Dictionary<string, (Vec3 p, double t)?> _lastMotion = new() { ["sim"] = null, ["real"] = null };
     public double LinSim, LinReal;
+    /// <summary>The real arm's joints read during the last real run, (seconds since Run, q): for the speed export.</summary>
+    public List<(double t, double[] q)> RealTrace = new();
     void NoteMotion(string which, Vec3 prev, Vec3 cur, double t)
     {
         var last = _lastMotion[which];
@@ -193,6 +195,7 @@ public sealed partial class Sim
                 var cur = Kin.Fk(RealQ).P;
                 if (prev is Vec3 p) NoteMotion("real", p, cur, Now);
                 AfterburnerPush(Kin.Fk(RealQ).P);
+                if (Rp.Active && RealTrace.Count < 60000) RealTrace.Add(((Stopwatch.GetTimestamp() - Rp.StartTicks) / (double)Stopwatch.Frequency, (double[])RealQ.Clone()));
                 if (!link.WasUp) { Log.Info($"real arm: reading joints ({ArmName(aid)})"); link.WasUp = true; if (!EditsLocked && Waypoints.Count == 0) SnapSimToReal(); }
                 if (Holding && _holdQ != null && MathX.MaxAbsDiff(RealQ, _holdQ) < 0.012) HoldArrived = true;
                 Version++;
@@ -357,13 +360,13 @@ public sealed partial class Sim
             var bot = _streamBot ?? Robot; bool own = _streamBot != null; _streamBot = null;
             _streamer = new Streamer(this, bot, own, Rp.Samples.Select(x => (x.t, x.q)).ToList());
             try { _streamer.Start(); } catch (Exception e) { _streamer = null; return e.Message; }
-            Rp.Active = true; Rp.Paused = false; Rp.Phase = "streaming"; Rp.T = 0; Rp.StartTicks = Stopwatch.GetTimestamp();
+            Rp.Active = true; Rp.Paused = false; Rp.Phase = "streaming"; Rp.T = 0; Rp.StartTicks = Stopwatch.GetTimestamp(); RealTrace = new();
             Log.Info("live run start (" + _streamer.Sender + ")");
             return null;
         }
         try { Robot.RunPathBuffer("rec"); }
         catch (Exception e) { return e.Message; }
-        Rp.Active = true; Rp.Paused = false; Rp.Phase = "running"; Rp.T = 0; Rp.StartTicks = Stopwatch.GetTimestamp();
+        Rp.Active = true; Rp.Paused = false; Rp.Phase = "running"; Rp.T = 0; Rp.StartTicks = Stopwatch.GetTimestamp(); RealTrace = new();
         Log.Info("real run start");
         return null;
     }
