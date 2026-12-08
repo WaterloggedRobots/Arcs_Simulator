@@ -283,7 +283,9 @@ Global path has to be made Local before it can be deleted.
 The speed graph shows the timeline's playhead (white line with a head and its
 time; click or drag on the graph to move it, snapped like the timeline's);
 hovering it puts a dot on the Sim and the Real (actual) speed lines at the
-pointer's time, with both speeds in a hint.
+pointer's time, with both speeds in a hint box drawn beside the pointer. Its
+time axis is the timeline's: zooming or scrolling the timeline zooms and
+scrolls the graph, so the two playheads always line up.
 
 Speed Graph Export writes `exports/speed_export.json`: the Sim and Real EE
 speeds, the bake's overspeed report (every hop over a joint's speed or

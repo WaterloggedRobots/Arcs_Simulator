@@ -199,6 +199,12 @@ public sealed partial class MainWindow
             _tl.Playhead = t; _tl.InvalidateVisual(); UpdateReadout();
             _ = Call("/api/playhead", new JsonObject { ["t"] = t });
         };
+        // the speed graph uses the timeline's time axis, so the two playheads line up
+        double SpdDx() => _tl.TranslatePoint(new Point(0, 0), _spd)?.X ?? 0;
+        _spd.MapX = t => _tl.TimeToX(t) + SpdDx();
+        _spd.MapT = x => _tl.XToTime(x - SpdDx());
+        _spd.MapLeft = () => _tl.NamesW + Controls.TimelineControl.LeftPad + SpdDx();
+        _tl.Changed += () => _spd.InvalidateVisual();
         // the speed graph's playhead moves the timeline's (snapped like it)
         _spd.PlayheadSet += t =>
         {

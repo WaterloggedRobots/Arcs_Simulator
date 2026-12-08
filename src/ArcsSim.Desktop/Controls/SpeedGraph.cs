@@ -27,7 +27,7 @@ public sealed class SpeedGraph : Control
         {
             _hoverX = e.GetPosition(this).X;
             if (_scrub) PlayheadSet?.Invoke(Math.Max(0, TimeAtX(_hoverX.Value)));
-            InvalidateVisual(); UpdateTip();
+            InvalidateVisual();
         };
         PointerPressed += (_, e) =>
         {
@@ -37,7 +37,7 @@ public sealed class SpeedGraph : Control
             PlayheadSet?.Invoke(Math.Max(0, TimeAtX(x)));
         };
         PointerReleased += (_, e) => { _scrub = false; e.Pointer.Capture(null); };
-        PointerExited += (_, _) => { _hoverX = null; ToolTip.SetIsOpen(this, false); InvalidateVisual(); };
+        PointerExited += (_, _) => { _hoverX = null; InvalidateVisual(); };
     }
 
     // what Render last used to place points (for the hover)
@@ -55,20 +55,12 @@ public sealed class SpeedGraph : Control
         return (L(a.sim, b.sim), L(a.real, b.real));
     }
 
-    double TimeAtX(double x) => _t0 + (x - _left) / Math.Max(1e-6, _right - _left) * (_t1 - _t0);
+    double TimeAtX(double x) => MapT != null ? MapT(x) : _t0 + (x - _left) / Math.Max(1e-6, _right - _left) * (_t1 - _t0);
 
-    void UpdateTip()
-    {
-        if (_hoverX is not double hx || hx < _left) { ToolTip.SetIsOpen(this, false); return; }
-        double t = TimeAtX(hx);
-        var (sv, rv) = At(t);
-        var ci = CultureInfo.InvariantCulture;
-        string text = $"{t.ToString("0.00", ci)} s\nSim     " + (double.IsFinite(sv) ? sv.ToString("0.000", ci) + " m/s" : "–")
-            + "\nActual  " + (double.IsFinite(rv) && rv > 1e-5 ? rv.ToString("0.000", ci) + " m/s" : "–");
-        ToolTip.SetTip(this, new TextBlock { Text = text, FontFamily = new FontFamily("Consolas, Menlo, monospace"), FontSize = 11.5 });
-        ToolTip.SetPlacement(this, PlacementMode.Pointer);
-        ToolTip.SetIsOpen(this, false); ToolTip.SetIsOpen(this, true);
-    }
+    /// <summary>The timeline's time axis in this control's coordinates (time → x, x → time) and where its lanes start,
+    /// so both playheads line up; null: the graph's own 12 s window.</summary>
+    public Func<double, double> MapX, MapT; public Func<double> MapLeft;
+
     static readonly Typeface Tf = new("Inter, Segoe UI");
     static readonly IBrush SimB = new SolidColorBrush(Color.Parse("#3aadc4")), RealB = new SolidColorBrush(Color.Parse("#e39a3c"));
 
@@ -92,10 +84,11 @@ public sealed class SpeedGraph : Control
     {
         var w = Bounds.Width; var h = Bounds.Height;
         ctx.FillRectangle(new SolidColorBrush(Color.Parse("#16171b")), new Rect(0, 0, w, h));
-        double left = 44, bottom = h - 18, top = 10;
+        double left = MapX != null ? Math.Max(44, MapLeft?.Invoke() ?? 44) : 44, bottom = h - 18, top = 10;
         double tEnd = _pts.Count > 0 ? _pts[^1].t : 0, t0 = Math.Max(0, tEnd - Window), t1 = Math.Max(Window, tEnd);
         if (tEnd < Window) t0 = 0;
-        var vis = _pts.Where(p => p.t >= t0).ToList();
+        if (MapX != null) { t0 = Math.Max(0, MapT(left)); t1 = MapT(w - 6); }
+        var vis = _pts.Where(p => p.t >= t0 - 0.2 && p.t <= t1 + 0.2).ToList();
         double vmax = Math.Max(0.05, vis.Count > 0 ? vis.Max(p => Math.Max(p.sim, p.real)) * 1.15 : 0.29);
         var grid = new Pen(new SolidColorBrush(Color.Parse("#26272e")), 1);
         var lbl = new SolidColorBrush(Color.Parse("#8a8a92"));
@@ -107,7 +100,7 @@ public sealed class SpeedGraph : Control
             var ft = new FormattedText(s, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, Tf, 9.5, lbl);
             ctx.DrawText(ft, new Point(4, y - ft.Height / 2));
         }
-        double X(double t) => left + (t - t0) / Math.Max(1e-6, t1 - t0) * (w - 6 - left);
+        double X(double t) => MapX != null ? MapX(t) : left + (t - t0) / Math.Max(1e-6, t1 - t0) * (w - 6 - left);
         double Y(double v) => bottom - (bottom - top) * Math.Min(1, v / vmax);
         ctx.DrawLine(new Pen(new SolidColorBrush(Color.Parse("#e8e8ea")), 1), new Point(left, top), new Point(left, bottom));
         var tl = new FormattedText($"{t0:0.00}s", CultureInfo.InvariantCulture, FlowDirection.LeftToRight, Tf, 9.5, lbl);
@@ -123,8 +116,11 @@ public sealed class SpeedGraph : Control
             }
             ctx.DrawGeometry(null, new Pen(b, 1.5), geo);
         }
-        Line(p => p.sim, SimB);
-        Line(p => p.real, RealB);
+        using (ctx.PushClip(new Rect(left, 0, Math.Max(0, w - left), h)))
+        {
+            Line(p => p.sim, SimB);
+            Line(p => p.real, RealB);
+        }
         _t0 = t0; _t1 = t1; _left = left; _right = w - 6;
         // the cursor: the playhead's time
         if (Playhead >= t0 - 1e-9 && Playhead <= t1 + 1e-9)
@@ -145,6 +141,15 @@ public sealed class SpeedGraph : Control
             var (sv, rv) = At(TimeAtX(hx));
             if (double.IsFinite(sv)) ctx.DrawEllipse(SimB, new Pen(Brushes.White, 1), new Point(hx, Y(sv)), 4, 4);
             if (double.IsFinite(rv)) ctx.DrawEllipse(RealB, new Pen(Brushes.White, 1), new Point(hx, Y(rv)), 4, 4);
+            // the hint, drawn in the graph next to the pointer: time, Sim and actual speed
+            var ci = CultureInfo.InvariantCulture;
+            string text = $"{TimeAtX(hx).ToString("0.00", ci)} s\nSim     " + (double.IsFinite(sv) ? sv.ToString("0.000", ci) + " m/s" : "–")
+                + "\nActual  " + (double.IsFinite(rv) && rv > 1e-5 ? rv.ToString("0.000", ci) + " m/s" : "–");
+            var ft = new FormattedText(text, ci, FlowDirection.LeftToRight, new Typeface("Consolas, Menlo, monospace"), 11, new SolidColorBrush(Color.Parse("#e8e8ea")));
+            double bx = hx + 12 + ft.Width + 12 > w ? hx - 12 - ft.Width - 12 : hx + 12, by = top + 2;
+            var box = new Rect(bx, by, ft.Width + 12, ft.Height + 8);
+            ctx.DrawRectangle(new SolidColorBrush(Color.Parse("#26272e"), 0.95), new Pen(new SolidColorBrush(Color.Parse("#4a4b55")), 1), box, 4, 4);
+            ctx.DrawText(ft, new Point(bx + 6, by + 4));
         }
     }
 }
