@@ -118,6 +118,7 @@ public partial class Sim
     {
         var s = _streamer; _streamer = null;
         try { s?.Stop(); } catch (Exception e) { Log.Info("live stream stop failed: " + e.Message); }
+        try { s?.Bot.RestoreSpeed(); } catch { }   // the stream ran at 100%: back to the pendant's speed %
         var b = _streamBot; _streamBot = null;
         if (b != null) try { b.Close(); } catch { }
     }

@@ -31,8 +31,13 @@ public sealed partial class Sim
     public PlayState Pb = new();
     public RealRunState Rp = new();
     public RobotArcs Robot = new();
-    public double HoldLinMps = 0.05, PreviewMps = 0.1;
+    public double PreviewMps = 0.1;
+    /// <summary>Move to Pose joint speed / acceleration at 100% on the pendant (rad/s, rad/s²); the controller scales
+    /// both by the pendant's speed %. AUBO's own moveJoint defaults (60°/s, 80°/s²).</summary>
+    public double HoldVel = 60 * MathX.Deg, HoldAcc = 80 * MathX.Deg;
     public bool Holding, HoldArrived; string _holdMode; double[] _holdQ;
+    /// <summary>The arm's last state read (RobotArcs.ReadState), null while offline.</summary>
+    public JsonObject ArmState;
     static double Now => Stopwatch.GetTimestamp() / (double)Stopwatch.Frequency;
 
     public bool RobotConnected => Robot.HasConnected && RealQ != null;
@@ -169,14 +174,17 @@ public sealed partial class Sim
         if (string.IsNullOrWhiteSpace(bot.Ip)) return;   // an added arm stays sim only until it has an IP
         if (!bot.HasConnected)
         {
-            if (link.WasUp) { lock (Lock) using (UsingArm(aid)) { if (Robot == bot) { RealQ = null; Version++; } } Log.Info($"real arm: link lost ({ArmName(aid)})"); link.WasUp = false; }
+            if (link.WasUp) { lock (Lock) using (UsingArm(aid)) { if (Robot == bot) { RealQ = null; ArmState = null; Version++; } } Log.Info($"real arm: link lost ({ArmName(aid)})"); link.WasUp = false; }
             if (Now >= link.NextTry) { bot.Connect(1500); link.NextTry = Now + 2.0; }
             if (!bot.HasConnected) return;
         }
         var q = bot.GetJoints();
+        JsonObject state = null;
+        if (Now >= link.NextState) { link.NextState = Now + 0.5; state = bot.ReadState(); }
         lock (Lock)
         {
             if (!ArmExists(aid)) return;
+            if (state != null) using (UsingArm(aid)) if (Robot == bot) { if (ArmState?.ToJsonString() != state.ToJsonString()) { if (ArmState == null || Str0(ArmState["state"]) != Str0(state["state"])) Log.Info($"real arm: {state["state"]} ({state["robot_mode"]} / {state["safety_mode"]})"); ArmState = state; Version++; } }
             using (UsingArm(aid))
             {
                 if (Robot != bot || q == null || q.Length < Kin.Dof) return;
@@ -191,6 +199,8 @@ public sealed partial class Sim
             }
         }
     }
+
+    static string Str0(JsonNode n) => n?.ToString();
 
     public bool SnapSimToReal()
     {
@@ -219,23 +229,29 @@ public sealed partial class Sim
     {
         if (!Robot.HasConnected) { Log.Info("hold move: no robot"); return false; }
         q ??= SimQ;
+        bool resend = Holding && _holdQ != null;
         _holdQ = (double[])q.Clone(); _holdMode = "fk"; HoldArrived = false;
-        var target = _holdQ;
-        double scale = Math.Clamp(Math.Max(0.001, HoldLinMps) / 0.375, 0.02, 1.0);
-        var (jv, ja) = HoldMoveLimits();
+        var target = _holdQ; var bot = Robot;
+        double v = Math.Min(HoldVel, VmaxRad.Min()), a = Math.Min(HoldAcc, AmaxRad.Min());
         Holding = true;
-        ThreadPool.QueueUserWorkItem(_ =>
+        // the pendant's speed % scales this move: it is never overridden here
+        bot.Enqueue(() =>
         {
-            try { Robot.SetSpeed(scale); Robot.StartMove(); Robot.MoveJAsync(target, jv, ja); Log.Info("hold move start fk"); }
-            catch (Exception e) { Log.Error("hold move", e); lock (Lock) Holding = false; }
+            if (!resend) bot.StartMove();
+            bot.MoveJoint(target, a, v);
+            Log.Info($"hold move start fk (v {v / MathX.Deg:F0}°/s, a {a / MathX.Deg:F0}°/s², pendant {(bot.Fraction ?? 1) * 100:F0}%)");
         });
         return true;
     }
 
     public void StopHoldMove()
     {
+        if (!Holding) return;
         Holding = false;
-        ThreadPool.QueueUserWorkItem(_ => Robot.StopMove());
+        // decelerate at the move's own acceleration: a short press no longer slams to a quick stop
+        double a = Math.Min(HoldAcc, AmaxRad.Min()) * Math.Max(0.2, Robot.Fraction ?? 1);
+        var bot = Robot;
+        bot.Enqueue(() => bot.SoftStop(a));
     }
 
     public JsonObject HoldMoveStatus()
@@ -366,7 +382,8 @@ public sealed partial class Sim
         bool had = Rp.Active || Rp.Uploaded || Rp.Uploading;
         Rp.Active = false; Rp.Paused = false; Rp.Uploaded = false; Rp.Phase = had ? "stopped" : "";
         if (Rp.Live) { Rp.Uploading = false; LiveStreamStop(); return; }
-        ThreadPool.QueueUserWorkItem(_ => Robot.AbortPathBuffer("rec"));
+        var bot = Robot;
+        ThreadPool.QueueUserWorkItem(_ => { bot.AbortPathBuffer("rec"); bot.RestoreSpeed(); });
     }
 
     public void Halt()
@@ -399,6 +416,7 @@ public sealed partial class Sim
                 return;
             }
             Rp.Active = false; Rp.Phase = "done"; Rp.Uploaded = false;
+            var bot = Robot; ThreadPool.QueueUserWorkItem(_ => bot.RestoreSpeed());   // back to the pendant's speed %
             Log.Info("real run finished");
         }
     }

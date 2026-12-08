@@ -417,6 +417,27 @@ header) appends the path, or the selected keyframes, played back from the
 playhead (`/api/mirror_path`; the copies bake again rather than carrying
 mirrored frames).
 
+Move Robot to Pose (hold) sends one `moveJoint` at AUBO's own defaults (60°/s,
+80°/s²), scaled by the controller's speed fraction, which is the teach pendant's
+speed %. The blue slider under Move shows and sets that same % (`/api/speed_fraction`,
+read every 0.5 s, so a change on the pendant shows here too); the app no longer
+writes a speed on connect or on Move. Path runs, Live streams and game-controller
+jogs need 100% for their timing: they remember the pendant's value and put it
+back when they end. Releasing Move decelerates at the move's own acceleration
+(`stopJoint`, then wait for `isSteady`, then `clearPath`) instead of a quick
+`stopMove`, and press / release go through one ordered command lane per arm, so
+a short click can't jerk the arm or let the stop overtake the move.
+
+Arm state (back end only, no UI yet): the real-arm thread reads AUBO
+`RobotState` every 0.5 s (`getRobotModeType`, `getSafetyModeType`, `isPowerOn`,
+`isCollisionOccurred`, `isSteady`, `isWithinSafetyLimits`, speed fraction) into
+`real.arm_state` in the status and `/api/arm_state` (`state`: operational /
+emergency_stop / collision / error / the robot mode). `/api/arm_manage {action}`
+calls `RobotManage`: `unlock` (`setUnlockProtectiveStop`, clears a collision or
+protective stop), `reset` (`restartInterfaceBoard`, after an e-stop / fault),
+`poweron`, `startup`, `release_brake`, `lock_brake`, `poweroff`; refused while a
+run or Move is active. Tested against a fake controller only.
+
 The ⟳ button right of Move is Auto level (hold, like Move): `/api/level_ee` ->
 `Sim.LevelRealArm` turns the real arm's tool straight down with J4 and J5 only
 (Gauss-Newton on the app's FK, the controller's TCP offset from `getTcpPose`),

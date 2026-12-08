@@ -233,6 +233,7 @@ public sealed class Streamer
     public double[] QLast;
     public int Sent;
     public string Sender => _ownBot ? "own connection" : "app";
+    public RobotArcs Bot => _bot;
 
     public Streamer(Sim s, RobotArcs bot, bool ownBot, List<(double t, double[] q)> samples)
     {

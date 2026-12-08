@@ -18,7 +18,6 @@ public static class Settings
         ["camera_urdf"] = "",
         ["robot_model"] = "aubo_i5",
         ["dev_mode"] = false,
-        ["hold_lin_mps"] = 0.05,
         ["preview_mps"] = 0.1,
         ["smooth_buffer"] = true,
         ["dense_ik"] = true,

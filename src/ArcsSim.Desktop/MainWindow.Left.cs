@@ -598,7 +598,8 @@ public sealed partial class MainWindow
             else if (!B(r["moved"])) SetNote("Auto level: already straight down");
             else SetNote($"Auto level: tool {D(r["turn_deg"]):0.0}° to straight down, tip moves {D(r["shift_mm"]):0.0} mm");
         });
-        sp.Children.Add(new DockPanel { Margin = new Thickness(0, 0, 0, 22), Children = { DockRight(_levelBtn, new Thickness(8, 0, 0, 0)), _moveBtn } });
+        sp.Children.Add(new DockPanel { Margin = new Thickness(0, 0, 0, 4), Children = { DockRight(_levelBtn, new Thickness(8, 0, 0, 0)), _moveBtn } });
+        sp.Children.Add(BuildSpeedSlider());
 
         sp.Children.Add(new TextBlock { Text = "Bake Movement Path", Classes = { "field" } });
         _bakeBtn = Btn("Bake path (Ctrl+B)", "act outline");
@@ -652,10 +653,52 @@ public sealed partial class MainWindow
 
     void HoldButton(Button b, Func<Task> start)
     {
-        bool holding = false;
-        b.AddHandler(PointerPressedEvent, async (_, _) => { if (!b.IsEnabled) return; holding = true; await start(); }, Avalonia.Interactivity.RoutingStrategies.Tunnel);
-        b.AddHandler(PointerReleasedEvent, async (_, _) => { if (!holding) return; holding = false; await Call("/api/move_release"); }, Avalonia.Interactivity.RoutingStrategies.Tunnel);
-        b.AddHandler(PointerCaptureLostEvent, async (_, _) => { if (!holding) return; holding = false; await Call("/api/move_release"); });
+        bool holding = false; Task started = Task.CompletedTask;
+        // a release waits for its press to reach the arm first, so a short click can't stop before it starts
+        async Task Release() { if (!holding) return; holding = false; try { await started; } catch { } await Call("/api/move_release"); }
+        b.AddHandler(PointerPressedEvent, async (_, _) => { if (!b.IsEnabled) return; holding = true; started = start(); await started; }, Avalonia.Interactivity.RoutingStrategies.Tunnel);
+        b.AddHandler(PointerReleasedEvent, async (_, _) => await Release(), Avalonia.Interactivity.RoutingStrategies.Tunnel);
+        b.AddHandler(PointerCaptureLostEvent, async (_, _) => await Release());
+    }
+
+    // ------------------------------------------------------------------ Move to Pose speed (the teach pendant's speed %)
+    Slider _speedSlider; TextBlock _speedPct; bool _speedSync; DateTime _speedEdited; Avalonia.Threading.DispatcherTimer _speedSend;
+
+    Control BuildSpeedSlider()
+    {
+        var blue = Br("#3d7be0");
+        _speedSlider = new Slider { Minimum = 1, Maximum = 100, Value = 100, IsEnabled = false, Margin = new Thickness(0, -4, 0, 0) };
+        foreach (var k in new[] { "SliderTrackValueFill", "SliderTrackValueFillPointerOver", "SliderTrackValueFillPressed", "SliderThumbBackground", "SliderThumbBackgroundPointerOver", "SliderThumbBackgroundPressed" })
+            _speedSlider.Resources[k] = blue;
+        ToolTip.SetTip(_speedSlider, "Speed %: the same value as the AUBO teach pendant's speed slider. Scales Move to Pose; path runs play at 100% and then put this value back.");
+        _speedPct = new TextBlock { Text = "–", Width = 44, FontSize = 12, Foreground = blue, VerticalAlignment = VerticalAlignment.Center, TextAlignment = TextAlignment.Right };
+        _speedSend = new Avalonia.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(150) };
+        _speedSend.Tick += async (_, _) =>
+        {
+            _speedSend.Stop();
+            var r = await Call("/api/speed_fraction", new JsonObject { ["percent"] = Math.Round(_speedSlider.Value) });
+            if (!B(r["ok"])) SetNote("Speed: " + (Str(r["error"]) ?? "not set"));
+        };
+        _speedSlider.PropertyChanged += (_, e) =>
+        {
+            if (e.Property != RangeBase.ValueProperty) return;
+            _speedPct.Text = $"{Math.Round(_speedSlider.Value):0}%";
+            if (_speedSync) return;
+            _speedEdited = DateTime.UtcNow; _speedSend.Stop(); _speedSend.Start();
+        };
+        return new DockPanel { Margin = new Thickness(0, 0, 0, 14), Children = { DockRight(_speedPct, new Thickness(6, 0, 0, 0)), _speedSlider } };
+    }
+
+    /// <summary>Follow the pendant: the slider shows the controller's speed fraction unless the user just moved it.</summary>
+    void SyncSpeedSlider(JsonObject real, bool connected)
+    {
+        if (_speedSlider == null) return;
+        _speedSlider.IsEnabled = connected;
+        if (!connected) { _speedPct.Text = "–"; return; }
+        if (real["speed_fraction"] is not JsonNode fn || (DateTime.UtcNow - _speedEdited).TotalSeconds < 1.5 || _speedSend.IsEnabled) return;
+        double pct = Math.Clamp(Math.Round(D(fn) * 100), 1, 100);
+        if (Math.Abs(_speedSlider.Value - pct) < 0.5) { _speedPct.Text = $"{pct:0}%"; return; }
+        _speedSync = true; try { _speedSlider.Value = pct; } finally { _speedSync = false; }
     }
 
     void SetPlayRow(params Button[] buttons)
@@ -690,6 +733,7 @@ public sealed partial class MainWindow
         _bakeBtn.IsEnabled = !baking && !playing && !B(real["locked"]);
         _bakeBtn.Content = baking ? "Baking…" : "Bake path (Ctrl+B)";
         _moveBtn.IsEnabled = connected && !playing;
+        SyncSpeedSlider(real, connected);
         _levelBtn.IsEnabled = connected && !playing;
         _addRealBtn.IsEnabled = connected && !playing;
         _addSimBtn.IsEnabled = !playing;

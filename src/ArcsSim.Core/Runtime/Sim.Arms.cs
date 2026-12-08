@@ -28,7 +28,7 @@ public sealed partial class Sim
         "Waypoints", "_wpLabel", "SelectedIdx", "SelectedWpIdxs", "SelectedSample", "SelectedCtrl", "_undo", "_redo",
         "Segments", "LastBakeError", "SimTrack", "BotCollider", "_hulls", "_hullsFor", "DenseNote",
         "_simAimer", "_streamer", "_streamBot", "_smooth",
-        "Pb", "Rp", "Robot", "Holding", "HoldArrived", "_holdMode", "_holdQ", "_playSamples", "LinSim", "LinReal", "_lastMotion",
+        "Pb", "Rp", "Robot", "ArmState", "Holding", "HoldArrived", "_holdMode", "_holdQ", "_playSamples", "LinSim", "LinReal", "_lastMotion",
         "_modelVersion", "_modelFor", "_burn", "SimCamera", "_realLink", "LookBars",
     };
     static readonly FieldInfo[] PerArmFields = PerArmFieldNames
@@ -42,7 +42,7 @@ public sealed partial class Sim
     static int _modelSeq;
 
     /// <summary>Real-arm link state per arm (the reader thread's reconnect timer).</summary>
-    sealed class RealLink { public double NextTry; public bool WasUp; }
+    sealed class RealLink { public double NextTry, NextState; public bool WasUp; }
     RealLink _realLink = new();
 
     public string ActiveArm => _activeArm;
@@ -175,7 +175,7 @@ public sealed partial class Sim
         SimTrack = NewTrack(); BotCollider = null; _hulls = null; _hullsFor = null; DenseNote = "";
         _simAimer = null; _streamer = null; _streamBot = null; _smooth = new();
         Pb = new(); Rp = new(); Robot = new RobotArcs(string.IsNullOrWhiteSpace(ip) ? "" : ip.Trim(), port ?? 30004) { SmoothBuffer = Robot?.SmoothBuffer ?? true };
-        Holding = false; HoldArrived = false; _holdMode = null; _holdQ = null; _playSamples = null; LinSim = 0; LinReal = 0;
+        Holding = false; HoldArrived = false; ArmState = null; _holdMode = null; _holdQ = null; _playSamples = null; LinSim = 0; LinReal = 0;
         _lastMotion = new() { ["sim"] = null, ["real"] = null };
         _modelVersion = 0; _modelFor = null; _burn = new(); SimCamera = null; _realLink = new();
         var savedId = ModelId; ModelId = null;   // LoadModel adopts the factory limits only on a change

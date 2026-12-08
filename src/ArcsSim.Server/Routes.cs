@@ -579,6 +579,42 @@ public static class Routes
             return Ok(S.StartHoldMove(q, Str(b["mode"]) ?? "fk"));
         });
         Post(app, "/api/move_release", b => { S.StopHoldMove(); return Ok(); });
+        // the teach pendant's speed % (Move to Pose slider): GET reads it, POST {percent} or {fraction} sets it on the controller
+        Both(app, "/api/speed_fraction", (b, post) =>
+        {
+            if (post)
+            {
+                double? f = D(b["fraction"]) ?? (D(b["percent"]) is double p ? p / 100 : null);
+                if (f == null) return new JsonObject { ["ok"] = false, ["error"] = "give percent or fraction" };
+                if (!S.Robot.HasConnected) return new JsonObject { ["ok"] = false, ["error"] = "robot offline" };
+                var bot = S.Robot; double fv = f.Value;
+                bool ok = bot.SetUserFraction(fv);
+                return new JsonObject { ["ok"] = ok, ["fraction"] = bot.Fraction, ["percent"] = bot.Fraction * 100 };
+            }
+            var fr = S.RobotConnected ? S.Robot.Fraction : null;
+            return new JsonObject { ["ok"] = true, ["fraction"] = fr, ["percent"] = fr * 100, ["connected"] = S.RobotConnected };
+        });
+        // the arm's state (AUBO RobotState): operational / emergency_stop / collision / error, robot and safety mode, power, brakes
+        Both(app, "/api/arm_state", (b, post) =>
+        {
+            if (post && B(b["refresh"]) && S.Robot.HasConnected) S.ArmState = S.Robot.ReadState();
+            return new JsonObject { ["ok"] = true, ["connected"] = S.RobotConnected, ["state"] = S.ArmState?.DeepClone() };
+        });
+        // recovery (AUBO RobotManage): unlock (clear a collision / protective stop), reset (restart the safety interface
+        // board after an e-stop / fault), poweron, startup (release the brakes), release_brake, lock_brake, poweroff
+        Post(app, "/api/arm_manage", b =>
+        {
+            var act = Str(b["action"]) ?? "";
+            if (S.Rp.Active || S.Holding) return new JsonObject { ["ok"] = false, ["error"] = "stop the run / move first" };
+            try
+            {
+                var code = S.Robot.Manage(act);
+                bool ok = code == null || code.GetValueKind() != System.Text.Json.JsonValueKind.Number || (double)code == 0;
+                var st = S.Robot.ReadState(); if (st != null) S.ArmState = st;
+                return new JsonObject { ["ok"] = ok, ["action"] = act, ["code"] = code?.DeepClone(), ["state"] = st?.DeepClone() };
+            }
+            catch (Exception e) { return new JsonObject { ["ok"] = false, ["action"] = act, ["error"] = e.Message }; }
+        });
         Post(app, "/api/level_ee", b => S.EditsLocked ? new JsonObject { ["ok"] = false, ["error"] = "stop Simulate / the run before levelling" } : S.LevelRealArm());
         // ---------------- timeline edits (timeline.py)
         Post(app, "/api/transition", b => S.SetTransition(I(b["index"]) ?? -1, Str(b["mode"]), Arr(b["c1"]), Arr(b["c2"])));

@@ -24,6 +24,7 @@ public sealed class RobotArcs
     string M(string fn) => _name + ".MotionControl." + fn;
     string S(string fn) => _name + ".RobotState." + fn;
     string C(string fn) => _name + ".RobotConfig." + fn;
+    string Mg(string fn) => _name + ".RobotManage." + fn;
     static JsonArray A(IEnumerable<double> v) => new(v.Select(x => (JsonNode)JsonValue.Create(x)).ToArray());
 
     public bool SetAddress(string ip, int? port)
@@ -53,7 +54,8 @@ public sealed class RobotArcs
             var names = c.Call("getRobotNames") as JsonArray;
             if (names == null || names.Count == 0) { Log.Info("arcscontrol: no robots on controller"); c.Disconnect(); return false; }
             _c = c; _name = names[0].ToString();
-            try { _c.Call(M("setSpeedFraction"), new JsonObject { ["fraction"] = 0.75 }); } catch { }
+            // the speed fraction is the teach pendant's speed %: read it, never override it on connect
+            try { Fraction = (double)_c.Call(M("getSpeedFraction")); } catch { Fraction = null; }
             try { _c.Call(C("setTcpOffset"), new JsonObject { ["offset"] = A(new double[6]) }); } catch { }
             try { _limits = ReadLimits(); } catch { _limits = null; }
             Log.Info("arcscontrol: RPC connected " + Ip);
@@ -121,7 +123,124 @@ public sealed class RobotArcs
 
     void Try(string m, JsonObject a = null) { try { Call(m, a); } catch { } }
 
+    // one command lane for hold moves: a release can never overtake its press
+    readonly object _laneLock = new();
+    Task _lane = Task.CompletedTask;
+    public void Enqueue(Action a)
+    {
+        lock (_laneLock) _lane = _lane.ContinueWith(_ => { try { a(); } catch (Exception e) { Log.Error("robot command", e); } }, TaskScheduler.Default);
+    }
+
     public void SetSpeed(double f) => Try(M("setSpeedFraction"), new JsonObject { ["fraction"] = f });
+
+    // ---------------------------------------------------------------- speed fraction (teach pendant %)
+    /// <summary>The controller's speed fraction (0..1) as last read: the same number as the teach pendant's speed %.</summary>
+    public double? Fraction;
+    double? _savedFraction;   // the pendant's value while a run / jog forces 100%
+
+    public double? ReadSpeedFraction()
+    {
+        if (!HasConnected) return null;
+        try { var f = (double)Call(M("getSpeedFraction")); if (_savedFraction == null) Fraction = f; return f; } catch { return null; }
+    }
+
+    /// <summary>Set the pendant's speed % (the Move to Pose slider). During a run the value is kept and applied when it ends.</summary>
+    public bool SetUserFraction(double f)
+    {
+        f = Math.Clamp(f, 0.01, 1.0);
+        Fraction = f;
+        if (_savedFraction != null) { _savedFraction = f; return true; }
+        try { Call(M("setSpeedFraction"), new JsonObject { ["fraction"] = f }); return true; } catch { return false; }
+    }
+
+    /// <summary>Path runs and jogs need 100% for their timing: remember the pendant's value first.</summary>
+    public void ForceFullSpeed()
+    {
+        if (_savedFraction == null) { try { _savedFraction = (double)Call(M("getSpeedFraction")); } catch { _savedFraction = Fraction ?? 1.0; } }
+        SetSpeed(1.0);
+    }
+
+    /// <summary>Put the pendant's speed % back after a run / jog.</summary>
+    public void RestoreSpeed()
+    {
+        var f = _savedFraction; _savedFraction = null;
+        if (f is double v) { SetSpeed(v); Fraction = v; }
+    }
+
+    // ---------------------------------------------------------------- arm state (RobotState / RobotManage)
+    static int EnumOf(JsonNode n, string[] names, int offset = 0)
+    {
+        if (n == null) return int.MinValue;
+        if (n.GetValueKind() == System.Text.Json.JsonValueKind.Number) return (int)(double)n;
+        var s = n.ToString(); var dot = s.LastIndexOf('.'); if (dot >= 0) s = s[(dot + 1)..];
+        int i = Array.FindIndex(names, x => string.Equals(x, s, StringComparison.OrdinalIgnoreCase));
+        return i < 0 ? int.MinValue : i + offset;
+    }
+    public static readonly string[] RobotModes = { "NoController", "Disconnected", "ConfirmSafety", "Booting", "PowerOff", "PowerOn", "Idle", "BrakeReleasing", "BackDrive", "Running", "Maintaince", "Error", "PowerOffing" };   // -1..11
+    public static readonly string[] SafetyModes = { "Undefined", "Normal", "ReducedMode", "Recovery", "Violation", "ProtectiveStop", "SafeguardStop", "SystemEmergencyStop", "RobotEmergencyStop", "Fault" };   // 0..9
+
+    /// <summary>One read of the arm's state (AUBO SDK RobotState): robot mode, safety mode, power, collision,
+    /// steady, within limits, plus the speed fraction. Null while offline.</summary>
+    public JsonObject ReadState()
+    {
+        if (!HasConnected) return null;
+        JsonNode Q(string m) { try { return Call(S(m)); } catch { return null; } }
+        bool? B(string m) { var n = Q(m); try { return n == null ? null : (bool)n; } catch { return null; } }
+        int rm = EnumOf(Q("getRobotModeType"), RobotModes, -1), sm = EnumOf(Q("getSafetyModeType"), SafetyModes);
+        string rmn = rm >= -1 && rm <= 11 ? RobotModes[rm + 1] : "Unknown", smn = sm >= 0 && sm <= 9 ? SafetyModes[sm] : "Unknown";
+        bool? coll = B("isCollisionOccurred");
+        bool estop = smn is "SystemEmergencyStop" or "RobotEmergencyStop";
+        bool prot = smn is "ProtectiveStop" or "SafeguardStop";
+        bool fault = smn is "Fault" or "Violation" || rmn == "Error";
+        bool operational = rmn == "Running" && (smn is "Normal" or "ReducedMode") && coll != true;
+        return new JsonObject
+        {
+            ["robot_mode"] = rmn, ["safety_mode"] = smn,
+            ["power_on"] = B("isPowerOn"), ["steady"] = B("isSteady"), ["within_limits"] = B("isWithinSafetyLimits"),
+            ["collision"] = coll, ["emergency_stop"] = estop, ["protective_stop"] = prot, ["fault"] = fault,
+            ["operational"] = operational, ["speed_fraction"] = ReadSpeedFraction(),
+            ["state"] = estop ? "emergency_stop" : coll == true || prot ? "collision" : fault ? "error" : operational ? "operational" : rmn.ToLowerInvariant(),
+        };
+    }
+
+    /// <summary>Recovery calls (AUBO SDK RobotManage). Returns the controller's code (0 = accepted) or null when it failed.
+    /// unlock: clear a protective / collision stop. reset: restart the safety interface board (after an e-stop / fault).
+    /// poweron, startup (releases the brakes into Idle / Running), release_brake, lock_brake, poweroff.</summary>
+    public JsonNode Manage(string action)
+    {
+        string m = action switch
+        {
+            "unlock" or "clear_collision" => "setUnlockProtectiveStop",
+            "reset" or "restart_interface" => "restartInterfaceBoard",
+            "poweron" => "poweron", "startup" => "startup", "release_brake" => "releaseRobotBrake",
+            "lock_brake" => "lockRobotBrake", "poweroff" => "poweroff",
+            _ => null,
+        };
+        if (m == null) throw new ArgumentException("unknown action " + action);
+        if (!HasConnected) throw new IOException("robot offline");
+        Log.Info("arm manage: " + m);
+        return Call(Mg(m))?.DeepClone() ?? JsonValue.Create(0);
+    }
+
+    /// <summary>moveJoint with the SDK's own argument order: a = joint acceleration (rad/s²), v = joint speed (rad/s).
+    /// The controller scales both by the speed fraction (the pendant %).</summary>
+    public void MoveJoint(double[] q, double acc, double vel) =>
+        Call(M("moveJoint"), new JsonObject { ["q"] = A(q.Take(6)), ["a"] = acc, ["v"] = vel, ["blend_radius"] = 0.0, ["duration"] = 0.0 });
+
+    /// <summary>A gentle stop: decelerate the joints at `acc` (the move's own acceleration), wait until steady, drop the queue.</summary>
+    public void SoftStop(double acc)
+    {
+        Try(M("stopJoint"), new JsonObject { ["acc"] = acc });
+        var t0 = DateTime.UtcNow;
+        while ((DateTime.UtcNow - t0).TotalSeconds < 3)
+        {
+            bool steady = false;
+            try { steady = (bool)Call(S("isSteady")); } catch { steady = GetExecId() == -1; }
+            if (steady) break;
+            Thread.Sleep(20);
+        }
+        Try(M("clearPath"));
+    }
     public int GetExecId() { try { return (int)(double)Call(M("getExecId")); } catch { return -1; } }
 
     // Same positional mapping as arcscontrol (its 2nd argument goes in `a`, the 3rd in `v`).
@@ -160,7 +279,7 @@ public sealed class RobotArcs
     {
         Try(M("startMove"));
         try { if ((bool)Call(M("isServoModeEnabled"))) Call(M("setServoMode"), new JsonObject { ["enable"] = false }); } catch { }
-        SetSpeed(1.0);
+        ForceFullSpeed();
     }
 
     /// <summary>Servo mode on / off (the game controller's servoJoint jog). True when the controller took it.</summary>
@@ -228,7 +347,7 @@ public sealed class RobotArcs
     public void RunPathBuffer(string name = "rec")
     {
         Try(M("startMove"));
-        SetSpeed(1.0);
+        ForceFullSpeed();
         Call(M("movePathBuffer"), new JsonObject { ["name"] = name });
     }
 }

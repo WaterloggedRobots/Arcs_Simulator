@@ -88,7 +88,6 @@ public sealed partial class Sim
         JointVelDeg = Settings.Arr(st, "joint_vel_deg", JointVelDeg);
         JointAccDeg = Settings.Arr(st, "joint_acc_deg", JointAccDeg);
         DevMode = Settings.Bool(st, "dev_mode", false);
-        HoldLinMps = Settings.Num(st, "hold_lin_mps", HoldLinMps);
         PreviewMps = Settings.Num(st, "preview_mps", PreviewMps);
         Robot.SmoothBuffer = Settings.Bool(st, "smooth_buffer", true);
         bool flow = FlowTiming, blocks = SmoothBlocks; double endS = EndDecelS;

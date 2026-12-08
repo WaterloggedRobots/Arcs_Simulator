@@ -99,6 +99,7 @@ public sealed partial class Sim
         if (!Rp.Active && !Rp.Uploaded && !Rp.Uploading && Gimbals.SoloRealStatus() is JsonObject solo)
         {
             solo["connected"] = RobotConnected; solo["locked"] = EditsLocked; solo["live"] = LiveStreamStatus(); solo["mode"] = "gimbal"; solo["preview"] = false;
+            solo["speed_fraction"] = RobotConnected ? Robot.Fraction : null; solo["arm_state"] = ArmState?.DeepClone();
             return solo;
         }
         return RealStatusArm();
@@ -111,6 +112,8 @@ public sealed partial class Sim
         ["locked"] = EditsLocked, ["start_q"] = FirstPathQ() is double[] q ? A(q) : null, ["speed"] = HoldMoveLimits().jvel,
         ["connected"] = RobotConnected, ["ik_pref"] = IkPref, ["ik_ok"] = true, ["live"] = LiveStreamStatus(), ["mode"] = Rp.Uploaded || Rp.Active ? (Rp.Live ? "stream" : "buffer") : "",
         ["preview"] = Rp.Preview, ["preview_mps"] = PreviewMps,
+        // the pendant's speed % (0..1) and the arm's state (operational / emergency stop / collision ...), see /api/arm_state
+        ["speed_fraction"] = RobotConnected ? Robot.Fraction : null, ["arm_state"] = ArmState?.DeepClone(),
     };
 
     public JsonObject Status()

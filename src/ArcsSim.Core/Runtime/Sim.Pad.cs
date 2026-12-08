@@ -253,6 +253,7 @@ public sealed partial class Sim
         catch (Exception e) { Log.Error("real jog: servo stream", e); }
         _jog.V = new double[6]; _jog.Want = null;
         Robot.ServoMode(false);
+        Robot.RestoreSpeed();
         _jog.Jogging = false;
         lock (Lock) if (RobotConnected) SnapSimToReal();   // show where the real arm stopped
     }
@@ -271,6 +272,7 @@ public sealed partial class Sim
         _jog.Jogging = false;
         var (la, aa) = Accels();
         Robot.StopSpeed(la, aa);
+        Robot.RestoreSpeed();
     }
 
     public JsonObject PadStatus() => new()

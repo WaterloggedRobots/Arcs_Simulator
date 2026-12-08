@@ -165,7 +165,6 @@ public sealed class PreferencesWindow : Window
             Cell(vBoxes[i], i + 1, 1); Cell(aBoxes[i], i + 1, 3);
         }
         sp.Children.Add(grid);
-        sp.Children.Add(Label("Move robot to pose linear speed (m/s)")); sp.Children.Add(Num("hold_lin_mps", 0.05));
         sp.Children.Add(Label("Preview speed (m/s)")); sp.Children.Add(Num("preview_mps", 0.1));
         return sp;
     }
