@@ -1031,7 +1031,8 @@
     "Click a bind, then press the new key or keys together (a combo) and let go. Esc on its own cancels; × clears. Ctrl+C / X / V / Z / Y, Ctrl+O / S / Shift+S, F11, Backspace and Esc are fixed. Changes take effect on Apply.": "点击一个绑定,然后同时按下新的一个或多个按键(组合键)再松开。单独按 Esc 取消;× 清除。Ctrl+C / X / V / Z / Y、Ctrl+O / S / Shift+S、F11、Backspace 和 Esc 固定不变。点击“应用”后生效。",
     "For the arm jog keys and the game controller. Top speed is the Move to Pose speed % (the blue slider under Move) of 0.25 m/s and 60°/s; a key or button goes at the top speed, a stick from 0 to it with how far it is pushed. The speed changes no faster than these accelerations (a stick moved more gently is followed as it is). The Jog Mode switch in the 3D view picks the bot they move.": "用于机械臂点动按键和游戏手柄。最高速度为“移动到姿态”速度 %(移动按钮下的蓝色滑块)乘以 0.25 m/s 和 60°/s;按键或按钮以最高速度移动,摇杆按推动幅度从 0 到最高速度。速度变化不超过这些加速度(摇杆推得更缓时按原样跟随)。3D 视图中的点动模式开关决定移动哪个机器人。",
     "Jog Mode:": "点动模式:",
-    "Runs path at constant speed with no pauses": "以恒定速度运行路径,不停顿"
+    "Runs path at constant speed with no pauses": "以恒定速度运行路径,不停顿",
+    "Auto level (Hold)": "自动调平(按住)"
   },
   "skip": []
 }

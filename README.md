@@ -551,7 +551,7 @@ protective stop, fault, powered off, booting...), grey = not connected; the robo
 and safety modes are on its right. It replaces the old "Robot not connected"
 warning in the 3D view's top right box. Tested against a fake controller only.
 
-The ⟳ button right of Move is Auto level (hold, like Move): `/api/level_ee` ->
+The spirit-level button right of Move (hint "Auto level (Hold)") is Auto level (hold, like Move): `/api/level_ee` ->
 `Sim.LevelRealArm` turns the real arm's tool straight down with J4 and J5 only
 (Gauss-Newton on the app's FK, the controller's TCP offset from `getTcpPose`),
 J1-J3 and J6 as read; refused past 120 deg of wrist turn. Checked against a

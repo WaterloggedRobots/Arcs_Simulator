@@ -126,7 +126,7 @@ public sealed partial class MainWindow
     readonly Dictionary<string, bool> _listVis = new();
     Button EyeBtn(string kind)
     {
-        var b = Btn("👁", "tiny");
+        var b = Btn("", "tiny"); b.Content = EyeIcon(12);
         ToolTip.SetTip(b, "Show / hide in the 3D view");
         b.Click += async (_, _) =>
         {
@@ -197,9 +197,17 @@ public sealed partial class MainWindow
 
     static string Mode(KeyModifiers m) => m.HasFlag(KeyModifiers.Control) || m.HasFlag(KeyModifiers.Meta) ? "add" : m.HasFlag(KeyModifiers.Shift) ? "range" : "replace";
 
+    /// <summary>Outline eye (almond and pupil), for the show / hide buttons.</summary>
+    static Control EyeIcon(double w) => new Avalonia.Controls.Shapes.Path
+    {
+        Data = Geometry.Parse("M1,6 Q7,-1.5 13,6 Q7,13.5 1,6 Z M9.3,6 A2.3,2.3 0 1 1 4.7,6 A2.3,2.3 0 1 1 9.3,6 Z"),
+        Stroke = Br("#d0d0d8"), StrokeThickness = 1.4, Width = w, Height = w * 0.72, Stretch = Stretch.Uniform,
+        HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
+    };
+
     Button RowEye(string kind, string id, bool on)
     {
-        var b = new Button { Content = "👁", FontSize = 11, Padding = new Thickness(2, 0), Background = Brushes.Transparent, Opacity = on ? 0.9 : 0.3, MinHeight = 0, Height = 18 };
+        var b = new Button { Content = EyeIcon(11), FontSize = 11, Padding = new Thickness(2, 0), Background = Brushes.Transparent, Opacity = on ? 0.9 : 0.3, MinHeight = 0, Height = 18 };
         b.Click += async (_, _) => { await Call("/api/vis", new JsonObject { ["kind"] = kind, ["id"] = id, ["on"] = !on }); await PollStatus(); };
         return b;
     }
@@ -640,8 +648,10 @@ public sealed partial class MainWindow
         ToolTip.SetTip(_moveBtn, "Hold to move the real arm to the Sim Arm Cursor's pose");
         HoldButton(_moveBtn, () => Call("/api/move_hold", new JsonObject { ["mode"] = "fk" }));
         // Auto level (hold): the real arm's tool straight down with J4 / J5 only (/api/level_ee, released like Move)
-        _levelBtn = Btn("⟳", "act outline"); _levelBtn.Width = 36; _levelBtn.IsEnabled = false;
-        ToolTip.SetTip(_levelBtn, "Auto level (hold): tilts the real arm's end effector straight down with J4 and J5 only; J1-J3 and J6 stay as they are");
+        var levelIcon = new Image { Source = new Avalonia.Media.Imaging.Bitmap(Avalonia.Platform.AssetLoader.Open(new Uri("avares://ArcsSimulator/Assets/auto_level_icon.png"))), Width = 32, Height = 13, Stretch = Stretch.Uniform, Opacity = 0.35 };
+        _levelBtn = Btn("", "act outline"); _levelBtn.Content = levelIcon; _levelBtn.Width = 44; _levelBtn.IsEnabled = false;
+        _levelBtn.PropertyChanged += (_, e) => { if (e.Property == IsEnabledProperty) levelIcon.Opacity = _levelBtn.IsEnabled ? 1 : 0.35; };
+        ToolTip.SetTip(_levelBtn, "Auto level (Hold)");
         HoldButton(_levelBtn, async () =>
         {
             var r = await Call("/api/level_ee");
@@ -680,7 +690,8 @@ public sealed partial class MainWindow
         _realStop = Btn("Stop", "act stop"); _realStop.Click += async (_, _) => { await Call("/api/halt"); await PollStatus(); };
         // Preview: Simulate / Upload play the path at the Preview speed (Robot Settings), without its pauses
         _previewChk = new CheckBox { Content = "Preview", Margin = new Thickness(0, 0, 0, 4) };
-        ToolTip.SetTip(_previewChk, "Runs path at constant speed with no pauses");
+        // a TextBlock of its own: one line, as the CheckBox cut a wrapped tooltip to its first line
+        ToolTip.SetTip(_previewChk, new TextBlock { Text = "Runs path at constant speed with no pauses", TextWrapping = TextWrapping.NoWrap });
         sp.Children.Add(_previewChk);
         _playRow = new Grid { ColumnDefinitions = new ColumnDefinitions("*,8,*") };
         sp.Children.Add(_playRow);
