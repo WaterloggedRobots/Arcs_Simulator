@@ -67,7 +67,12 @@ public sealed partial class MainWindow
         var panel = new MenuItem { Header = "Panel" };
         _spdMenu = Item("Speed graph ✓", ToggleSpeedGraph);
         panel.Items.Add(_spdMenu);
-        var menu = new Menu { Items = { file, edit, add, view, panel } };
+        var tools = new MenuItem { Header = "Tools", Items =
+        {
+            Item("Calibrate camera on tool…", () => CalibrationWindow.ShowFor(this, _status, "hand")),
+            Item("Calibrate target position…", () => CalibrationWindow.ShowFor(this, _status, "target")),
+        } };
+        var menu = new Menu { Items = { file, edit, add, view, panel, tools } };
         _menuBar = menu;
         menu.Classes.Add("bar");
         return new Border { Background = Br("#22232a"), BorderBrush = LineB, BorderThickness = new Thickness(0, 0, 0, 1), Child = menu };
