@@ -391,8 +391,9 @@ Ported with those settings (`Sim.Dense.cs`, `Sim.Pad.cs`, `Sim.Live.cs`,
   button with a line to it. Sticks stay on x / y and roll / pitch.
 - **Messages** (`MainWindow.Toasts.cs`): every message (errors, "jog moves the …",
   controller connected, saved, upload phase …) drops down as a small bubble at
-  the top middle of the window and fades after about 4 s; bubbles take no clicks
-  and at most three show at once (orange edge: a warning).
+  the top middle of the window and fades after about 4 s. A new bubble drops in
+  at the top and pushes the others down (they slide); clicking one fades it at
+  once and the ones below rise. At most five show (orange edge: a warning).
 - **Controlling Robot**: while the jog safety key is held (with none set: while a
   jog key is held) or the controller is jogging, Move to Pose greys out and reads
   "Controlling Robot"; it comes back when they are let go. The controller has no

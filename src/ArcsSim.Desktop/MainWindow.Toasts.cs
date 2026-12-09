@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Threading;
@@ -8,21 +9,27 @@ namespace ArcsSim.Desktop;
 
 /// <summary>
 /// Messages (errors, "jog moves the …", controller connected, saved, …) as small bubbles that drop down at the top
-/// middle of the window and fade out, like a phone notification. They don't take clicks and don't stay.
+/// middle of the window and fade out, like phone notifications. The newest drops in at the top and pushes the
+/// others down (they slide to their new places); clicking a bubble fades it away at once.
 /// </summary>
 public partial class MainWindow
 {
-    const double ToastShowS = 3.5, ToastInS = 0.18, ToastOutS = 0.45;
-    const int ToastMax = 3;
-    StackPanel _toasts;
+    const double ToastShowS = 4.0, ToastInS = 0.22, ToastOutS = 0.45, ToastClickOutS = 0.15, ToastGap = 6, ToastTop = 6;
+    const int ToastMax = 5;
+    Panel _toasts;
 
-    sealed class ToastItem { public Border Box; public string Text; public double Age; public TranslateTransform Shift; }
-    readonly List<ToastItem> _toastItems = new();
+    sealed class ToastItem
+    {
+        public Border Box; public string Text; public double Age, Y = double.NaN, OutAt = double.NaN, OutS = ToastOutS;
+        public TranslateTransform Shift;
+        public bool Leaving => !double.IsNaN(OutAt);
+    }
+    readonly List<ToastItem> _toastItems = new();   // newest first
     DispatcherTimer _toastTimer;
 
     Control ToastLayer()
     {
-        _toasts = new StackPanel { Spacing = 6, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 6, 0, 0), IsHitTestVisible = false, ZIndex = 900 };
+        _toasts = new Panel { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Top, ZIndex = 900 };
         return _toasts;
     }
 
@@ -31,38 +38,45 @@ public partial class MainWindow
     {
         if (string.IsNullOrWhiteSpace(text) || _toasts == null) return;
         text = text.Trim();
-        var same = _toastItems.FirstOrDefault(t => t.Text == text);
+        var same = _toastItems.FirstOrDefault(t => t.Text == text && !t.Leaving);
         if (same != null) { same.Age = Math.Min(same.Age, ToastInS); return; }
         var tb = new TextBlock { Text = text, Foreground = Brushes.White, FontSize = 12, TextWrapping = TextWrapping.Wrap, MaxWidth = 520, TextAlignment = TextAlignment.Center };
-        var shift = new TranslateTransform(0, -24);
+        var shift = new TranslateTransform(0, -40);
         var box = new Border
         {
             Child = tb, Background = new SolidColorBrush(Color.Parse("#ee2b2c33")), CornerRadius = new CornerRadius(14), Padding = new Thickness(14, 6),
             BorderBrush = new SolidColorBrush(Color.Parse(warn ? "#e39a3c" : "#4a4b55")), BorderThickness = new Thickness(1),
-            HorizontalAlignment = HorizontalAlignment.Center, Opacity = 0, RenderTransform = shift,
-            BoxShadow = BoxShadows.Parse("0 3 10 0 #66000000"),
+            HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Top, Opacity = 0, RenderTransform = shift,
+            BoxShadow = BoxShadows.Parse("0 3 10 0 #66000000"), Cursor = new Cursor(StandardCursorType.Hand),
         };
+        var item = new ToastItem { Box = box, Text = text, Shift = shift };
+        box.PointerPressed += (_, e) => { e.Handled = true; if (!item.Leaving) { item.OutAt = item.Age; item.OutS = ToastClickOutS; } };
         _toasts.Children.Add(box);
-        _toastItems.Add(new ToastItem { Box = box, Text = text, Shift = shift });
-        while (_toastItems.Count > ToastMax) { var old = _toastItems[0]; _toastItems.RemoveAt(0); _toasts.Children.Remove(old.Box); }
-        if (_toastTimer == null)
-        {
-            _toastTimer = new DispatcherTimer(TimeSpan.FromMilliseconds(16), DispatcherPriority.Render, (_, _) => StepToasts());
-            _toastTimer.Start();
-        }
-        else if (!_toastTimer.IsEnabled) _toastTimer.Start();
+        _toastItems.Insert(0, item);
+        foreach (var old in _toastItems.Skip(ToastMax).Where(t => !t.Leaving)) { old.OutAt = old.Age; old.OutS = ToastClickOutS; }
+        _toastTimer ??= new DispatcherTimer(TimeSpan.FromMilliseconds(16), DispatcherPriority.Render, (_, _) => StepToasts());
+        if (!_toastTimer.IsEnabled) _toastTimer.Start();
     }
 
     void StepToasts()
     {
+        const double dt = 0.016;
+        double y = ToastTop;
         foreach (var t in _toastItems.ToList())
         {
-            t.Age += 0.016;
-            double inK = Math.Clamp(t.Age / ToastInS, 0, 1), ease = 1 - Math.Pow(1 - inK, 3);
-            double outK = Math.Clamp((t.Age - ToastShowS) / ToastOutS, 0, 1);
-            t.Shift.Y = -24 * (1 - ease);
-            t.Box.Opacity = ease * (1 - outK);
-            if (outK >= 1) { _toastItems.Remove(t); _toasts.Children.Remove(t.Box); }
+            t.Age += dt;
+            if (!t.Leaving && t.Age >= ToastShowS) t.OutAt = t.Age;
+            double h = t.Box.Bounds.Height > 0 ? t.Box.Bounds.Height : 30;
+            // slide toward its place in the stack (a new bubble drops in from above the window's top)
+            if (double.IsNaN(t.Y)) t.Y = -h;
+            t.Y += (y - t.Y) * Math.Min(1, dt * 14);
+            t.Shift.Y = t.Y;
+            double inK = Math.Clamp(t.Age / ToastInS, 0, 1);
+            double outK = t.Leaving ? Math.Clamp((t.Age - t.OutAt) / t.OutS, 0, 1) : 0;
+            t.Box.Opacity = (1 - Math.Pow(1 - inK, 3)) * (1 - outK);
+            t.Box.IsHitTestVisible = !t.Leaving;
+            if (outK >= 1) { _toastItems.Remove(t); _toasts.Children.Remove(t.Box); continue; }
+            y += (h + ToastGap) * (1 - outK);   // a fading bubble gives up its room as it goes, so the ones below rise
         }
         if (_toastItems.Count == 0) _toastTimer.Stop();
     }
