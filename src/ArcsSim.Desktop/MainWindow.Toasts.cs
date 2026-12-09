@@ -33,13 +33,11 @@ public partial class MainWindow
         return _toasts;
     }
 
-    /// <summary>Show a message bubble (the same text again while shown restarts its time).</summary>
+    /// <summary>Show a message bubble (each call its own bubble, even when the same text is still shown).</summary>
     public void Toast(string text, bool warn = false)
     {
         if (string.IsNullOrWhiteSpace(text) || _toasts == null) return;
         text = text.Trim();
-        var same = _toastItems.FirstOrDefault(t => t.Text == text && !t.Leaving);
-        if (same != null) { same.Age = Math.Min(same.Age, ToastInS); return; }
         var tb = new TextBlock { Text = text, Foreground = Brushes.White, FontSize = 12, TextWrapping = TextWrapping.Wrap, MaxWidth = 520, TextAlignment = TextAlignment.Center };
         var shift = new TranslateTransform(0, -40);
         var box = new Border
@@ -81,21 +79,23 @@ public partial class MainWindow
         if (_toastItems.Count == 0) _toastTimer.Stop();
     }
 
-    /// <summary>Stands in for the old orange status line: every new text shows as a bubble.</summary>
+    /// <summary>Stands in for the old orange status line: every text set shows as a bubble, repeats too.</summary>
     sealed class StatusSink
     {
-        readonly MainWindow _w; string _last = "";
+        readonly MainWindow _w; string _last = "", _polled = "";
         public StatusSink(MainWindow w) => _w = w;
         public string Text
         {
             get => _last;
-            set
-            {
-                value ??= "";
-                if (value == _last) return;
-                _last = value;
-                if (value != "") _w.Toast(I18n.T(value));
-            }
+            set { _last = value ?? ""; if (_last != "") _w.Toast(I18n.T(_last)); }
+        }
+        /// <summary>A state read on every status poll (upload phase, out-of-span note): a bubble only when it changes.</summary>
+        public void Polled(string value)
+        {
+            value ??= "";
+            if (value == _polled) return;
+            _polled = value;
+            if (value != "") _w.Toast(I18n.T(value));
         }
     }
 }

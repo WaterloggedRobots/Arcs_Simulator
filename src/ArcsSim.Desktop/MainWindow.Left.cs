@@ -830,6 +830,6 @@ public sealed partial class MainWindow
         var note = Str(st["out_of_span_note"]);
         var real = st["real"] as JsonObject ?? new();
         var phase = Str(real["phase"]);
-        _statusLine.Text = !string.IsNullOrEmpty(note) ? note : !string.IsNullOrEmpty(phase) && (B(real["uploading"]) || B(real["active"])) ? phase : "";
+        _statusLine.Polled(!string.IsNullOrEmpty(note) ? note : !string.IsNullOrEmpty(phase) && (B(real["uploading"]) || B(real["active"])) ? phase : "");
     }
 }
