@@ -1032,7 +1032,9 @@
     "For the arm jog keys and the game controller. Top speed is the Move to Pose speed % (the blue slider under Move) of 0.25 m/s and 60°/s; a key or button goes at the top speed, a stick from 0 to it with how far it is pushed. The speed changes no faster than these accelerations (a stick moved more gently is followed as it is). The Jog Mode switch in the 3D view picks the bot they move.": "アームジョグキーとゲームコントローラー用。最高速度は姿勢へ移動の速度 %(移動の下の青いスライダー)× 0.25 m/s と 60°/s です。キーやボタンは最高速度、スティックは倒し具合に応じて 0 から最高速度まで動きます。速度はこれらの加速度より速くは変わりません(よりゆっくり倒したスティックはそのまま追従)。3D ビューのジョグモードスイッチで動かすロボットを選びます。",
     "Jog Mode:": "ジョグモード:",
     "Runs path at constant speed with no pauses": "パスを一定速度で一時停止なしに実行します",
-    "Auto level (Hold)": "オートレベル(長押し)"
+    "Auto level (Hold)": "オートレベル(長押し)",
+    "Controlling Robot": "ロボット操作中",
+    "Controller connected:": "コントローラー接続:"
   },
   "skip": []
 }

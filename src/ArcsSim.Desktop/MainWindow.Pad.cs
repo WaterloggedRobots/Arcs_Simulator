@@ -24,7 +24,7 @@ public partial class MainWindow
     }
 
     // HUD row (index.html #padWrap / #padInfo): which bot the jog keys and the controller move (always shown: the keyboard jogs too)
-    ToggleSwitch _padSwitch; TextBlock _padInfo; Control _padRow; bool _padSync;
+    ToggleSwitch _padSwitch; Control _padRow; bool _padSync;
 
     Control BuildPadHud(Func<string, string, ToggleSwitch, string, Control> hudRow)
     {
@@ -37,31 +37,29 @@ public partial class MainWindow
             if (!B(r["ok"])) PadSay(Str(r["error"]));
         };
         _padRow = hudRow("Jog Mode:", "Sim", _padSwitch, "Real");
-        // bottom left of the 3D view (added by BuildViewer), under the measure readout
-        _padInfo = new TextBlock { FontSize = 11, Foreground = Br("#9a9aa3"), IsVisible = false, MaxWidth = 520, TextWrapping = TextWrapping.Wrap,
-            Margin = new Thickness(12, 0, 12, 8), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Bottom, IsHitTestVisible = false };
-        _padInfo.Classes.Add("noi18n");
         var timer = new DispatcherTimer(TimeSpan.FromMilliseconds(400), DispatcherPriority.Background, (_, _) => SyncPadHud());
         timer.Start();
         return _padRow;
     }
 
-    string _padErr = ""; DateTime _padErrAt;
+    string _padErr = ""; bool _padOn, _padIkFail;
+    /// <summary>Controller connected / disconnected, its errors and "No IK solution" drop down as bubbles (Toast).</summary>
     void SyncPadHud()
     {
         JsonObject d = null;
         if (!TryLocked(s => d = s.PadStatus()) || d == null) return;
         var c = d["controller"] as JsonObject ?? new();
         bool on = B(c["connected"]), real = Str(d["target"]) == "real";
-                _padSync = true; _padSwitch.IsChecked = real; _padSync = false;
+        _padSync = true; _padSwitch.IsChecked = real; _padSync = false;
+        if (on != _padOn)
+        {
+            _padOn = on;
+            Toast(on ? I18n.T("Controller connected:") + " " + Str(c["name"]) + (string.IsNullOrEmpty(Str(c["type"])) ? "" : " · " + Str(c["type"])) : I18n.T("Controller disconnected"));
+        }
         var err = Str(d["error"]) ?? "";
-        if (err != _padErr) { _padErr = err; _padErrAt = DateTime.UtcNow; }
-        string line = on ? Str(c["name"]) + (string.IsNullOrEmpty(Str(c["type"])) ? "" : " · " + Str(c["type"])) : "";
-        bool warn = false;
-        if (err != "" && (DateTime.UtcNow - _padErrAt).TotalSeconds < 4) { line = err; warn = true; }
-        else if (B(d["ik_fail"])) { line = I18n.T("No IK solution there: move back"); warn = true; }
-        _padInfo.Text = line; _padInfo.IsVisible = on || warn;
-        _padInfo.Foreground = Br(warn ? "#e39a3c" : "#9a9aa3");
+        if (err != _padErr) { _padErr = err; if (err != "") Toast(err, true); }
+        bool ik = B(d["ik_fail"]);
+        if (ik != _padIkFail) { _padIkFail = ik; if (ik) Toast(I18n.T("No IK solution there: move back"), true); }
     }
 
     void PadSay(string text) => SetNote(text);

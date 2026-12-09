@@ -38,7 +38,7 @@ public partial class MainWindow
     Control WithKeyOverlay(Control layout)
     {
         _keyOverlay = KeyOverlay();
-        return new Panel { Children = { layout, _keyOverlay } };
+        return new Panel { Children = { layout, ToastLayer(), _keyOverlay } };
     }
 
     /// <summary>The dark "Press New Key Bind Button(s)" cover (main window and Preferences, while a bind is recorded).</summary>
@@ -79,6 +79,11 @@ public partial class MainWindow
 
     bool SafetyOk => Keymap.Parts(Bind("jog_safety")).Length == 0 || Held("jog_safety");
 
+    /// <summary>The keyboard has the arm: the safety key is held (or, with none set, a jog key is).</summary>
+    bool KeyControlArmed => !Typing && (Keymap.Parts(Bind("jog_safety")).Length > 0 ? Held("jog_safety") : _keyJog.Any(x => x != 0));
+    /// <summary>The controller is jogging (sticks or a jog button) – set by the jog loop.</summary>
+    volatile bool _padJogging;
+
     void UpdateKeyJog()
     {
         var v = new double[6];
@@ -86,6 +91,7 @@ public partial class MainWindow
             foreach (var (id, (axis, sign)) in JogAxes)
                 if (Held(id)) v[axis] += sign;
         _keyJog = v;
+        SyncMoveBtn();
     }
 
     void OnKeymapDown(object sender, KeyEventArgs e)
@@ -122,6 +128,7 @@ public partial class MainWindow
         _held.Clear();
         foreach (var id in _keyHolds.ToList()) { _keyHolds.Remove(id); _ = ActionUp(id); }
         _keyJog = new double[6];
+        SyncMoveBtn();
     }
 
     /// <summary>One loop for every jog source (keys, sticks, controller buttons bound to jog actions): Sim.PadStep
@@ -141,9 +148,11 @@ public partial class MainWindow
                 {
                     var v = new double[6];
                     var k = _keyJog; var p = Gamepad.Sticks;
+                    bool pad = p.Any(x => x != 0);
                     for (int i = 0; i < 6; i++) v[i] = k[i] + p[i];
                     foreach (var b in Gamepad.Held)
-                        if (Keymap.ActionForPad(b) is string id && JogAxes.TryGetValue(id, out var ax)) v[ax.axis] += ax.sign;
+                        if (Keymap.ActionForPad(b) is string id && JogAxes.TryGetValue(id, out var ax)) { v[ax.axis] += ax.sign; pad = true; }
+                    if (pad != _padJogging) { _padJogging = pad; Dispatcher.UIThread.Post(SyncMoveBtn); }
                     for (int i = 0; i < 6; i++) v[i] = Math.Clamp(v[i], -1, 1);
                     // full input = the Move to Pose speed: the pendant's % (kept while a jog forces 100%), or the held override
                     S.PadFraction = _override ? (float)(Keymap.SpeedOverridePct / 100.0) : (float)(S.Robot?.Fraction ?? _lastFraction);

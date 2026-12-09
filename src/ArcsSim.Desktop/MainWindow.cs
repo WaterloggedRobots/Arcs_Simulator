@@ -216,7 +216,6 @@ public sealed partial class MainWindow : Window
         _measure = new TextBlock { FontSize = 12, LineHeight = 17, FontFamily = new FontFamily("Consolas, Menlo, DejaVu Sans Mono, monospace"), Foreground = Brushes.White,
             Margin = new Thickness(12, 10, 12, 28), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Bottom, IsVisible = false, IsHitTestVisible = false };
         stage.Children.Add(_measure);
-        stage.Children.Add(_padInfo);
         _hover.Child = _hoverText;
         _hover.HorizontalAlignment = HorizontalAlignment.Left; _hover.VerticalAlignment = VerticalAlignment.Top;
         stage.Children.Add(_hover);

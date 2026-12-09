@@ -18,7 +18,7 @@ public sealed partial class MainWindow
     StackPanel _objList, _wpList, _poseList, _pathList, _trackList;
     TextBlock _objCount, _wpCount, _poseCount, _pathCount, _trackCount;
     Button _moveBtn, _bakeBtn, _clearBakeBtn, _simBtn, _uploadBtn, _runBtn, _clearUpBtn, _simToggle, _simStop, _realStop, _addSimBtn, _addRealBtn;
-    TextBlock _bakeHint, _statusLine;
+    TextBlock _bakeHint; StatusSink _statusLine;
     TextBox _repeat, _delay;
     Button _infBtn;
 
@@ -669,8 +669,8 @@ public sealed partial class MainWindow
         _clearBakeBtn.Click += async (_, _) => { await Call("/api/clear_bake"); await PollStatus(); };
         sp.Children.Add(new DockPanel { Children = { DockRight(_clearBakeBtn, new Thickness(8, 0, 0, 0)), _bakeBtn } });
         _bakeHint = new TextBlock { FontSize = 11, Foreground = Br("#9a9aa3"), Margin = new Thickness(0, 6, 0, 0), TextWrapping = TextWrapping.Wrap };
-        _statusLine = new TextBlock { FontSize = 11, Foreground = Br("#e39a3c"), Margin = new Thickness(0, 4, 0, 14), TextWrapping = TextWrapping.Wrap };
-        sp.Children.Add(_bakeHint); sp.Children.Add(_statusLine);
+        _statusLine = new StatusSink(this);   // messages drop down as bubbles at the top (MainWindow.Toasts)
+        sp.Children.Add(_bakeHint); sp.Children.Add(new Border { Height = 36 });   // where the status line was (one empty line + margins)
 
         _simBtn = Btn("Simulate", "act play"); _simBtn.Click += async (_, _) => await Simulate();
         _uploadBtn = Btn("Upload", "act real"); _uploadBtn.Click += async (_, _) => await Upload(Preview);
@@ -702,7 +702,7 @@ public sealed partial class MainWindow
         _delay = new TextBox { Text = "0", Width = 56, Classes = { "big" } };
         sp.Children.Add(new StackPanel
         {
-            Orientation = Orientation.Horizontal, Spacing = 6, Margin = new Thickness(0, 33, 0, 0),
+            Orientation = Orientation.Horizontal, Spacing = 6, Margin = new Thickness(0, 31, 0, 0),
             Children = { T("Repeat", 13, Br("#c8c8cf")), _repeat, _infBtn, new Border { Width = 18 }, T("Delay", 13, Br("#c8c8cf")), _delay, T("s", 11, Br("#8a8a92")) },
         });
         sp.Children.Add(new TextBlock { Text = "v_beta10.06 · C# native", FontSize = 11, Foreground = Br("#8a8a93"), Margin = new Thickness(-6, 22, 0, 0) });
@@ -714,10 +714,22 @@ public sealed partial class MainWindow
     Grid _playRow; bool _runIsRun, _holdingRun; CheckBox _previewChk;
     bool Preview => _previewChk?.IsChecked == true;
 
-    Button _levelBtn; string _note = ""; DateTime _noteUntil;
+    Button _levelBtn;
+    bool _moveConnected, _moveControlling;
+
+    /// <summary>Move to Pose greys out as "Controlling Robot" while the keyboard jog is armed (safety key held, or a
+    /// jog key when no safety key is set) or the controller is jogging.</summary>
+    void SyncMoveBtn()
+    {
+        if (_moveBtn == null) return;
+        bool ctl = KeyControlArmed || _padJogging;
+        _moveBtn.IsEnabled = _moveConnected && !ctl;
+        var text = ctl ? "Controlling Robot" : "Move";
+        if (_moveControlling != ctl || _moveBtn.Content as string != text) { _moveControlling = ctl; _moveBtn.Content = text; }
+    }
 
     /// <summary>A short message in the status line, kept for 8 s over the status polls.</summary>
-    void SetNote(string text) { _note = text; _noteUntil = DateTime.UtcNow.AddSeconds(8); _statusLine.Text = text; }
+    void SetNote(string text) => Toast(text);
 
     void HoldButton(Button b, Func<Task> start)
     {
@@ -801,7 +813,8 @@ public sealed partial class MainWindow
         ToolTip.SetTip(_runBtn, atStart ? "Run the uploaded path" : "Hold to move the real arm to the path's start");
         _bakeBtn.IsEnabled = !baking && !playing && !B(real["locked"]);
         _bakeBtn.Content = baking ? "Baking…" : BakeLabel;
-        _moveBtn.IsEnabled = connected && !playing;
+        _moveConnected = connected && !playing;
+        SyncMoveBtn();
         SyncSpeedSlider(real, connected);
         _levelBtn.IsEnabled = connected && !playing;
         _addRealBtn.IsEnabled = connected && !playing;
@@ -817,7 +830,6 @@ public sealed partial class MainWindow
         var note = Str(st["out_of_span_note"]);
         var real = st["real"] as JsonObject ?? new();
         var phase = Str(real["phase"]);
-        _statusLine.Text = !string.IsNullOrEmpty(note) ? note : !string.IsNullOrEmpty(phase) && (B(real["uploading"]) || B(real["active"])) ? phase
-            : DateTime.UtcNow < _noteUntil ? _note : "";
+        _statusLine.Text = !string.IsNullOrEmpty(note) ? note : !string.IsNullOrEmpty(phase) && (B(real["uploading"]) || B(real["active"])) ? phase : "";
     }
 }

@@ -389,6 +389,14 @@ Ported with those settings (`Sim.Dense.cs`, `Sim.Pad.cs`, `Sim.Live.cs`,
   *Controller* (the window widens for it and goes back to its size on leaving):
   Xbox / PS4 menu (PS4 is empty for now); the Xbox picture has a menu for each
   button with a line to it. Sticks stay on x / y and roll / pitch.
+- **Messages** (`MainWindow.Toasts.cs`): every message (errors, "jog moves the …",
+  controller connected, saved, upload phase …) drops down as a small bubble at
+  the top middle of the window and fades after about 4 s; bubbles take no clicks
+  and at most three show at once (orange edge: a warning).
+- **Controlling Robot**: while the jog safety key is held (with none set: while a
+  jog key is held) or the controller is jogging, Move to Pose greys out and reads
+  "Controlling Robot"; it comes back when they are let go. The controller has no
+  safety button yet, so only its actual jogging counts.
 - **Jog Mode** (the Sim / Real switch in the 3D view, always shown, Tab): which bot the jog keys
   and the controller move. Keys and controller feed one jog loop
   (`Sim.PadStep`, 100 Hz on a steady clock): the sim cursor along base axes, or the real arm
@@ -397,7 +405,7 @@ Ported with those settings (`Sim.Dense.cs`, `Sim.Pad.cs`, `Sim.Live.cs`,
   whatever Keymapping > Controller puts on them (defaults: A add waypoint, B
   delete, X bake, Y sim / real run flow, D-pad playhead / zoom (held: repeat),
   View holds the real arm to the sim pose, Menu toggles sim / real, LB / LT ±z,
-  RB / RT ±yaw). The device name and controller warnings (orange) show at the bottom left of the 3D view.
+  RB / RT ±yaw). Connecting / disconnecting and controller warnings show as message bubbles.
 - **Timeline edits** (`Sim.Timeline.cs`, right-click a keyframe): Merge (two
   keyframes at one pose), Force FK (the span moves in joint space; only its
   keyframes are solved) and, on a placed saved path, Unwrap path. Placed saved paths show as a named bar; clicking the bar or
