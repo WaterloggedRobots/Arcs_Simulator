@@ -275,6 +275,8 @@ public sealed class RobotArcs
         Try(M("stopLine"), new JsonObject { ["acc"] = acc, ["acc_rot"] = rotAcc });
         Try(M("stopJoint"), new JsonObject { ["acc"] = jointAcc });
     }
+    public void StopLine(double acc, double rotAcc) => Try(M("stopLine"), new JsonObject { ["acc"] = acc, ["acc_rot"] = rotAcc });
+    public void StopJoint(double acc) => Try(M("stopJoint"), new JsonObject { ["acc"] = acc });
     public void PrepareJog()
     {
         Try(M("startMove"));

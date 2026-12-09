@@ -382,7 +382,10 @@ Ported with those settings (`Sim.Dense.cs`, `Sim.Pad.cs`, `Sim.Live.cs`,
   far it is pushed. The speed changes no faster than Arm jog speed > Linear /
   Rotation acceleration (`jog_lin_acc`, `jog_rot_acc`), so a stick moved more
   gently is followed as it is (sim cursor and real arm both ramp, and slow to a
-  stop when let go). Real jog command is on this tab too.
+  stop when let go; with servoJoint the app keeps sending the last target until
+  the arm has reached it before leaving servo mode, and speedLine / speedJoint
+  stop with one stopLine / stopJoint at the jog deceleration). Real jog command
+  is on this tab too.
   *Controller* (the window widens for it and goes back to its size on leaving):
   Xbox / PS4 menu (PS4 is empty for now); the Xbox picture has a menu for each
   button with a line to it. Sticks stay on x / y and roll / pitch.

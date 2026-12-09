@@ -112,6 +112,7 @@ public sealed partial class Sim
     const double RealSpeedT = 1.0, RealKeepS = 0.8, RealStepTilt = 0.1, RealJAcc = 2.0, RealLookaheadS = 0.25, RealMaxQd = 1.0;
     const double ServoPeriod = 0.02, ServoLookahead = 0.1, ServoGain = 200, ServoLeadMax = 0.08;
     const int ServoLeadEvery = 10;
+    const double ServoSettleMaxS = 1.5, ServoSettleRad = 0.001;
 
     sealed class JogState
     {
@@ -244,7 +245,12 @@ public sealed partial class Sim
             {
                 var want = _jog.Want;
                 var xd = Ramp(want ?? new double[6], ServoPeriod);
-                if (want == null && Math.Sqrt(xd.Sum(v => v * v)) < 1e-5) break;
+                if (want == null && Math.Sqrt(xd.Sum(v => v * v)) < 1e-5)
+                {
+                    ServoSettle();
+                    if (_jog.Want == null) break;   // pressed again while settling: carry on jogging
+                    next = sw.Elapsed.TotalSeconds; continue;
+                }
                 if (!RobotConnected || _jog.Pose == null || _jog.Q == null) break;
                 if (k % ServoLeadEvery == 0)
                 {
@@ -273,6 +279,34 @@ public sealed partial class Sim
         _jog.Jogging = false;
     }
 
+    /// <summary>After the ramp down the arm still trails the last target (servoJoint's lookahead): keep sending that
+    /// target until the joints have reached it, so leaving servo mode doesn't stop the arm short (the hard stop the user
+    /// heard at the end of every jog, whatever the deceleration).</summary>
+    void ServoSettle()
+    {
+        if (_jog.Q == null || !RobotConnected) return;
+        var sw = Stopwatch.StartNew(); double next = 0; int k = 0, still = 0;
+        double[] prev = null;
+        while (sw.Elapsed.TotalSeconds < ServoSettleMaxS && _jog.Want == null && RobotConnected)
+        {
+            Robot.ServoJoint(_jog.Q, ServoPeriod, ServoLookahead, ServoGain);
+            if (k++ % 3 == 0)
+            {
+                var q = Robot.GetJoints();
+                if (q != null)
+                {
+                    double off = Enumerable.Range(0, 6).Max(j => Math.Abs(q[j] - _jog.Q[j]));
+                    double moved = prev == null ? double.MaxValue : Enumerable.Range(0, 6).Max(j => Math.Abs(q[j] - prev[j]));
+                    prev = q;
+                    still = off < ServoSettleRad && moved < ServoSettleRad * 0.2 ? still + 1 : 0;
+                    if (still >= 3) break;   // there and not moving for three checks in a row
+                }
+            }
+            next += ServoPeriod;
+            while (sw.Elapsed.TotalSeconds < next) { var left = next - sw.Elapsed.TotalSeconds; if (left > 0.002) Thread.Sleep(1); else Thread.SpinWait(50); }
+        }
+    }
+
     void RealJogStop()
     {
         if (!_jog.Jogging) return;
@@ -286,7 +320,9 @@ public sealed partial class Sim
         }
         _jog.Jogging = false;
         var (la, aa) = Accels();
-        Robot.StopSpeed(la, aa);
+        // one stop at the jog's own deceleration: stopJoint straight after stopLine cut the line stop short at 3 rad/s²
+        if (PadRealMethod == "speedJoint") Robot.StopJoint(RealJAcc);
+        else Robot.StopLine(la, aa);
         Robot.RestoreSpeed();
     }
 
