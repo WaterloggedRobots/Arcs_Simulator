@@ -971,7 +971,15 @@
     "Controller disconnected": "控制器已断开",
     "Not connected": "未连接",
     "Reading the robot…": "正在读取机器人…",
-    "Robot mode · safety mode": "机器人模式 · 安全模式"
+    "Robot mode · safety mode": "机器人模式 · 安全模式",
+    "Reset Path Curve": "重置路径曲线",
+    "Path curve reset": "路径曲线已重置",
+    "Reset Path Curve: {s}": "重置路径曲线：{s}",
+    "Break pause?": "拆分暂停？",
+    "Break pause": "拆分暂停",
+    "Move all": "全部移动",
+    "This keyframe is part of a pause. Moving it alone breaks the pause.\n\nBreak pause: keep it here, the pause is split.\nMove all: the other keyframes of the pause follow it.\nCancel: put it back where it was.": "此关键帧属于一个暂停。单独移动它会拆分暂停。\n\n拆分暂停：保留在此处，暂停被拆分。\n全部移动：暂停中的其他关键帧跟随它移动。\n取消：放回原处。",
+    "The path either side of this keyframe (or its pause) goes straight again: bend handles back at thirds of the lines to the keyframes before and after": "此关键帧（或其暂停）两侧的路径重新变直：弯曲手柄回到通往前后关键帧连线的三分之一处"
   },
   "skip": []
 }

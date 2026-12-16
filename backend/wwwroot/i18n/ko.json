@@ -971,7 +971,15 @@
     "Controller disconnected": "컨트롤러 연결 끊김",
     "Not connected": "연결 안 됨",
     "Reading the robot…": "로봇 읽는 중…",
-    "Robot mode · safety mode": "로봇 모드 · 안전 모드"
+    "Robot mode · safety mode": "로봇 모드 · 안전 모드",
+    "Reset Path Curve": "경로 곡선 초기화",
+    "Path curve reset": "경로 곡선을 초기화했습니다",
+    "Reset Path Curve: {s}": "경로 곡선 초기화: {s}",
+    "Break pause?": "일시정지를 해제할까요?",
+    "Break pause": "일시정지 해제",
+    "Move all": "모두 이동",
+    "This keyframe is part of a pause. Moving it alone breaks the pause.\n\nBreak pause: keep it here, the pause is split.\nMove all: the other keyframes of the pause follow it.\nCancel: put it back where it was.": "이 키프레임은 일시정지의 일부입니다. 혼자 옮기면 일시정지가 해제됩니다.\n\n일시정지 해제: 여기 두고 일시정지를 나눕니다.\n모두 이동: 일시정지의 다른 키프레임도 따라옵니다.\n취소: 원래 위치로 되돌립니다.",
+    "The path either side of this keyframe (or its pause) goes straight again: bend handles back at thirds of the lines to the keyframes before and after": "이 키프레임(또는 그 일시정지) 양쪽의 경로를 다시 직선으로 만듭니다: 베지어 핸들을 앞뒤 키프레임까지 선의 1/3 지점으로 되돌립니다"
   },
   "skip": []
 }
