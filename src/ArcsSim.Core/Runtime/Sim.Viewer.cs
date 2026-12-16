@@ -208,7 +208,13 @@ public sealed partial class Sim
             var parts = target.Split(':');
             switch (parts[0])
             {
-                case "wp": SelectWaypoint(int.Parse(parts[1]), mode); break;
+                case "wp":
+                {
+                    // a pause in the 3D view is one point: picking it picks the stop (moves carry it all)
+                    int wi = int.Parse(parts[1]);
+                    SelectWaypoint(wi, ModeFrom(mode) == "replace" && PauseChainAt(wi) != null ? "chain" : mode);
+                    break;
+                }
                 case "ctrl": SelectControl(int.Parse(parts[1]), parts[2]); break;
                 case "sample": SelectSample(int.Parse(parts[1]), int.Parse(parts[2])); break;
                 case "obj": SelectObject(parts[1], mode); break;
@@ -229,6 +235,12 @@ public sealed partial class Sim
             }
             return;
         }
+        if (type == "gizmo_end")
+        {
+            // release: the drag becomes one undo step, unless a pause keyframe left its stop (the window asks first)
+            if (target.StartsWith("wp:")) FinishUserMove(); else EndDrag();
+            return;
+        }
         if (type == "gizmo")
         {
             var p = Arr(m["p"]);
@@ -236,11 +248,11 @@ public sealed partial class Sim
             var pos = new Vec3(p[0], p[1], p[2]); var q = new Quat(p[3], p[4], p[5], p[6]).Normalized();
             bool start = m["start"] is JsonNode s && (bool)s;
             var parts = target.Split(':');
-            if (start && parts[0] is "wp" or "ctrl" or "obj" or "bot" or "akey" or "actrl" or "gtwin") PushHistory();
+            if (start && parts[0] is "wp" or "ctrl" or "obj" or "bot" or "akey" or "actrl" or "gtwin") BeginDrag();   // the drag is one undo step
             switch (parts[0])
             {
                 case "sim": SetSimCursor(pos, q); break;
-                case "wp": if (!EditsLocked) MoveWaypoint(int.Parse(parts[1]), pos, q); break;
+                case "wp": if (!EditsLocked) MoveWaypointUser(int.Parse(parts[1]), pos, q, null, start); break;
                 case "ctrl": if (!EditsLocked) MoveControl(int.Parse(parts[1]), parts[2], pos); break;
                 case "obj": MoveObjectWorld(parts[1], pos, q); break;
                 case "bot": SetArmBase(pos, q); break;

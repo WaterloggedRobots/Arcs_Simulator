@@ -219,6 +219,7 @@ public sealed partial class Sim
         Waypoints[i].ForceFk = Waypoints[j].ForceFk; Waypoints[i].SampleLocks = Waypoints[j].SampleLocks;
         Waypoints[i].SpeedA = Waypoints[j].SpeedA; Waypoints[i].SpeedD = Waypoints[j].SpeedD; Waypoints[i].LookBlend = Waypoints[j].LookBlend; Waypoints[i].ManualTimes = Waypoints[j].ManualTimes;
         Waypoints.RemoveAt(j);
+        NormalizePauseHandles();
         if (gap > 1e-6)
             for (int k = i + 1; k < Waypoints.Count; k++)
                 if (Waypoints[k].T is double tk) Waypoints[k].T = Math.Max(0, Math.Round((tk - gap) / 0.01) * 0.01);

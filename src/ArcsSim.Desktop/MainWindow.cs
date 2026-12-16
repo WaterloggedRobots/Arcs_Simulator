@@ -235,21 +235,26 @@ public sealed partial class MainWindow : Window
             if (label != null && p is Point pt) { _hoverText.Text = label; _hover.Margin = new Thickness(pt.X + 12, pt.Y + 10, 0, 0); }
         };
         _view.GizmoDragged += (target, pos, rot, start) => GizmoQueue(target, pos, rot, start);
+        _view.GizmoReleased += target => { lock (_gizmoLock) _gizmoEnd = target; GizmoQueue(null, default, default, false); };
     }
 
     // gizmo drags: latest wins, one worker at a time (a bake can hold the lock)
-    JsonObject _gizmoPending; bool _gizmoBusy; readonly object _gizmoLock = new();
+    // the release goes after the last move: the drag becomes one undo step, or a pause keyframe moved out of its stop asks first
+    JsonObject _gizmoPending; bool _gizmoBusy; string _gizmoEnd; readonly object _gizmoLock = new();
     void GizmoQueue(string target, Vector3 pos, Quaternion rot, bool start)
     {
-        var m = new JsonObject
-        {
-            ["type"] = "gizmo", ["target"] = target, ["start"] = start,
-            ["p"] = new JsonArray((double)pos.X, (double)pos.Y, (double)pos.Z, (double)rot.W, (double)rot.X, (double)rot.Y, (double)rot.Z),
-        };
         lock (_gizmoLock)
         {
-            if (_gizmoPending != null && Backend.B(_gizmoPending["start"])) m["start"] = true;
-            _gizmoPending = m;
+            if (target != null)
+            {
+                var m = new JsonObject
+                {
+                    ["type"] = "gizmo", ["target"] = target, ["start"] = start,
+                    ["p"] = new JsonArray((double)pos.X, (double)pos.Y, (double)pos.Z, (double)rot.W, (double)rot.X, (double)rot.Y, (double)rot.Z),
+                };
+                if (_gizmoPending != null && Backend.B(_gizmoPending["start"])) m["start"] = true;
+                _gizmoPending = m;
+            }
             if (_gizmoBusy) return;
             _gizmoBusy = true;
         }
@@ -257,11 +262,29 @@ public sealed partial class MainWindow : Window
         {
             while (true)
             {
-                JsonObject next;
-                lock (_gizmoLock) { next = _gizmoPending; _gizmoPending = null; if (next == null) { _gizmoBusy = false; return; } }
-                try { lock (S.Lock) S.ViewerInput(next); } catch (Exception e) { Log.Error("gizmo", e); }
+                JsonObject next; string end = null;
+                lock (_gizmoLock)
+                {
+                    next = _gizmoPending; _gizmoPending = null;
+                    if (next == null) { end = _gizmoEnd; _gizmoEnd = null; if (end == null) { _gizmoBusy = false; return; } }
+                }
+                if (next != null) { try { lock (S.Lock) S.ViewerInput(next); } catch (Exception e) { Log.Error("gizmo", e); } continue; }
+                bool ask = false;
+                try { lock (S.Lock) { S.ViewerInput(new JsonObject { ["type"] = "gizmo_end", ["target"] = end }); ask = S.PendingBreak != null; } } catch (Exception e) { Log.Error("gizmo", e); }
+                if (ask) Avalonia.Threading.Dispatcher.UIThread.Post(async () => await AskPauseBreak());
             }
         });
+    }
+
+    /// <summary>A pause keyframe was moved out of its stop: Break pause / Move all / Cancel.</summary>
+    async Task AskPauseBreak()
+    {
+        var choice = await Dialogs.Dialogs.Choose(this, "Break pause?",
+            "This keyframe is part of a pause. Moving it alone breaks the pause.\n\nBreak pause: keep it here, the pause is split.\nMove all: the other keyframes of the pause follow it.\nCancel: put it back where it was.",
+            new[] { ("Break pause", "break"), ("Move all", "move_all"), ("Cancel", "cancel") }) ?? "cancel";
+        await Call("/api/pause_break", new JsonObject { ["action"] = choice });
+        _sceneDirty = true; _propKey = null;
+        await PollStatus();
     }
 
     long _lastPump;

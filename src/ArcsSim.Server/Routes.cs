@@ -36,8 +36,26 @@ public static class Routes
     static double[] Arr(JsonNode n) => Sim.Arr(n);
 
     /// <summary>POST route run under the state lock (the Python app's before_request arms.LOCK).</summary>
+    /// <summary>Routes that never change what undo keeps (playhead, live jogging, the real arm): no undo check after them.</summary>
+    static readonly HashSet<string> NoUndoCheck = new()
+    {
+        "/api/playhead", "/api/select_mods", "/api/controller", "/api/move_hold", "/api/move_release", "/api/camera", "/api/speed_fraction",
+        "/api/arm_state", "/api/arm_manage", "/api/halt", "/api/simulate", "/api/sim/pause", "/api/real/upload", "/api/real/start",
+        "/api/real/pause", "/api/real/stop", "/api/cam_click", "/api/view_samples", "/api/gizmo_space", "/api/bake",
+    };
+
+    /// <summary>Every POST is one user action: one undo step if it changed anything (Sim.Undo.cs).</summary>
+    static Func<JsonObject, JsonNode> Undoable(string path, Func<JsonObject, JsonNode> fn) => NoUndoCheck.Contains(path) ? fn : b =>
+    {
+        S.EnsureBase();
+        var r = fn(b);
+        S.Commit();
+        return r;
+    };
+
     static void Post(WebApplication app, string path, Func<JsonObject, JsonNode> fn)
     {
+        fn = Undoable(path, fn);
         Local[path] = b => fn(b ?? new JsonObject());
         app.MapPost(path, async (HttpRequest r) => { var b = await Body(r); lock (S.Lock) return Json(fn(b)); });
     }
@@ -46,8 +64,9 @@ public static class Routes
         Local[path] = _ => fn(null);
         app.MapGet(path, (HttpRequest r) => { lock (S.Lock) return Json(fn(r)); });
     }
-    static void Both(WebApplication app, string path, Func<JsonObject, bool, JsonNode> fn)
+    static void Both(WebApplication app, string path, Func<JsonObject, bool, JsonNode> fn0)
     {
+        Func<JsonObject, bool, JsonNode> fn = (b, post) => post ? Undoable(path, x => fn0(x, true))(b) : fn0(b, false);
         Local[path] = b => fn(b ?? new JsonObject(), b != null);
         app.MapPost(path, async (HttpRequest r) => { var b = await Body(r); lock (S.Lock) return Json(fn(b, true)); });
         app.MapGet(path, () => { lock (S.Lock) return Json(fn(new JsonObject(), false)); });
@@ -273,7 +292,12 @@ public static class Routes
             if (b["ik"] is JsonArray ik)
             {
                 var v = Arr(ik);
-                if (S.SelKind == "waypoint" && S.SelectedIdx is int wi) { S.PushHistory(); var ee = S.WorldFromAubo(v); var c = S.CursorFromEe(ee); S.MoveWaypoint(wi, c.P, c.Q); }
+                if (S.SelKind == "waypoint" && S.SelectedIdx is int wi)
+                {
+                    var ee = S.WorldFromAubo(v); var c = S.CursorFromEe(ee);
+                    S.BeginDrag(); S.MoveWaypointUser(wi, c.P, c.Q, null, true);
+                    if (S.FinishUserMove()) return new JsonObject { ["ok"] = true, ["pause_break"] = S.PendingBreak?.DeepClone() };
+                }
                 else { var ee = S.WorldFromAubo(v); var c = S.CursorFromEe(ee); S.SetSimCursor(c.P, c.Q); }
             }
             if (b["q"] is JsonArray qa)
@@ -282,7 +306,9 @@ public static class Routes
                 if (Str(b["units"]) == "deg") q = q.Select(x => x * MathX.Deg).ToArray();
                 if (S.SelKind == "waypoint" && S.SelectedIdx is int wi && wi < S.Waypoints.Count)
                 {
-                    S.PushHistory(); var c = S.CursorFromEe(S.Kin.Fk(q)); S.MoveWaypoint(wi, c.P, c.Q, q);
+                    var c = S.CursorFromEe(S.Kin.Fk(q));
+                    S.BeginDrag(); S.MoveWaypointUser(wi, c.P, c.Q, q, true);
+                    if (S.FinishUserMove()) return new JsonObject { ["ok"] = true, ["pause_break"] = S.PendingBreak?.DeepClone() };
                 }
                 else S.SetSimQ(q);
             }
@@ -350,6 +376,7 @@ public static class Routes
                     var cam = o["camera"] as JsonObject ?? new JsonObject();
                     cam["script"] = dest; cam["no_script"] = false; cam.Remove("click"); o["camera"] = cam;
                 }
+                S.Commit();
             }
             return Json(new JsonObject { ["ok"] = true, ["path"] = dest });
         });
@@ -373,7 +400,9 @@ public static class Routes
             }
             lock (S.Lock)
             {
+                S.EnsureBase();
                 var o = S.AddObject("mesh", path, name);
+                S.Commit();
                 return Json(new JsonObject { ["ok"] = true, ["id"] = o["id"]?.DeepClone(), ["kind"] = "mesh", ["name"] = name, ["mesh_path"] = path });
             }
         });
@@ -641,6 +670,12 @@ public static class Routes
             return o;
         });
         Post(app, "/api/force_fk", b => S.ToggleForceFk(I(b["index"]) ?? S.SelectedIdx ?? -1));
+        // keyframe menu "Reset Path Curve": {indices} (default: the selected keyframes)
+        Post(app, "/api/reset_curve", b => S.ResetPathCurve(b["indices"] is JsonArray ri ? ri.Select(n => I(n) ?? -1).ToList() : KeySel(b)));
+        // a pause keyframe moved out of its stop: {action: pending | break | move_all | cancel}
+        Post(app, "/api/pause_break", b => Str(b["action"]) is null or "pending"
+            ? new JsonObject { ["ok"] = true, ["pending"] = S.PendingBreak?.DeepClone() }
+            : S.ResolveBreak(Str(b["action"])));
         Post(app, "/api/merge", b => S.MergeKeyframes(I(b["i"] ?? b["a"]) ?? -1, I(b["j"] ?? b["b"]) ?? -1));
         Post(app, "/api/arm_move_choice", b => Ok());   // the Python app never asks either (no resolve_arm_move): kept for the page
         Post(app, "/api/optomise", b => Ok());          // a no-op in webui.py too; Auto Sample is the bake setting

@@ -218,6 +218,7 @@ public sealed partial class TimelineControl : Control
                 }
             // placed saved paths (clips) under the pointer: a see-through bar, its keyframes and frames on top
             DrawClips(ctx, true);
+            DrawPauses(ctx, true);
             // keyframes
             foreach (var kf in Keyframes.OfType<JsonObject>())
             {
@@ -235,6 +236,7 @@ public sealed partial class TimelineControl : Control
             }
             // the other clips: solid blocks covering their keyframes and frames
             DrawClips(ctx, false);
+            DrawPauses(ctx, false);   // pauses: one block per stop (TimelineControl.Pauses.cs)
             // Animate rows
             for (int r = 0; r < Rows.Count; r++)
             {
@@ -567,7 +569,7 @@ public sealed partial class TimelineControl : Control
         ToolTip.SetIsOpen(this, true);
     }
 
-    protected override void OnPointerExited(PointerEventArgs e) { base.OnPointerExited(e); if (_hoverClip != null) { _hoverClip = null; InvalidateVisual(); } _hintHop = null; ToolTip.SetIsOpen(this, false); ToolTip.SetTip(this, null); }
+    protected override void OnPointerExited(PointerEventArgs e) { base.OnPointerExited(e); if (_hoverClip != null || _hoverPause != null) { _hoverClip = null; _hoverPause = null; InvalidateVisual(); } _hintHop = null; ToolTip.SetIsOpen(this, false); ToolTip.SetTip(this, null); }
 
     double SnapT(double t) => SnapTime(t);
 
@@ -662,6 +664,7 @@ public sealed partial class TimelineControl : Control
             StartGroupDrag(hitClip, hitKey ?? (int)N(Keyframes.OfType<JsonObject>().First(x => x["clip_id"]?.ToString() == hitClip)["index"]), p, e.Pointer);
             return;
         }
+        if (PausePressed(p, e)) return;   // a pause block: its stop, dragged in time as one
         if (hitKey is int idx)
         {
             var mods = e.KeyModifiers;
@@ -698,6 +701,7 @@ public sealed partial class TimelineControl : Control
         Cursor = NearNamesEdge(p) ? new Cursor(StandardCursorType.SizeWestEast) : Cursor.Default;
         var hc = p.Y >= RowY(0) && p.Y < RowY(0) + TrackH ? ClipGroups().FirstOrDefault(g => { var r = ClipRect(g.grp); return p.X >= r.X - 12 && p.X <= r.Right + 12; }).cid : null;
         if (hc != _hoverClip) { _hoverClip = hc; InvalidateVisual(); }
+        UpdateHoverPause(p);
         UpdateHint(p);
         if (SpeedMoved(p)) return;
         if (AudioMoved(p)) return;
@@ -867,6 +871,9 @@ public sealed partial class TimelineControl : Control
         menu.Items.Add(new Separator());
         if (MenuClip != null) menu.Items.Add(Item("Unwrap path", "unwrap", true));
         menu.Items.Add(Item("Merge", "merge", kj != null && next != null && PosesClose(kj, next)));
+        var reset = Item("Reset Path Curve", "reset_curve", hasSel && n >= 2);
+        ToolTip.SetTip(reset, "The path either side of this keyframe (or its pause) goes straight again: bend handles back at thirds of the lines to the keyframes before and after");
+        menu.Items.Add(reset);
         menu.Items.Add(Item("Force FK", "force_fk", span, Backend.B(kj?["force_fk"])));
         // the span's transition and Smooth are on the speed track under the keyframes now
         menu.PlacementTarget = this;

@@ -370,6 +370,30 @@ Ported with those settings (`Sim.Dense.cs`, `Sim.Pad.cs`, `Sim.Live.cs`,
   keyframes at one pose), Force FK (the span moves in joint space; only its
   keyframes are solved) and, on a placed saved path, Unwrap path. Placed saved paths show as a named bar; clicking the bar or
   one of its keyframes selects and drags the whole clip.
+  Reset Path Curve: the spans either side of the keyframe (or of its pause)
+  go straight again, bend handles at thirds of the lines to the keyframes
+  before and after, on the points inside a pause (`/api/reset_curve`).
+- **Pauses** (`Sim.Pauses.cs`, `TimelineControl.Pauses.cs`): keyframes in a
+  row at one pose. Inside a pause the bend handles sit on the keyframes; the
+  first keeps the bend in from the keyframe before, the last the bend out to
+  the next. Adding or pasting a keyframe at a neighbour's pose (copy the middle
+  point of three, paste it later) splits that bend around the new stop, so the
+  path keeps its shape; deleting either keyframe fuses it back. The timeline
+  draws a pause as one block (its length, the keyframe count past two); hovering
+  opens it to show its keyframes. Clicking the block (or the pause in the 3D
+  view) selects its first keyframe in chain mode: dragging it in time or in 3D
+  moves the whole pause. A keyframe clicked inside the opened block moves alone;
+  moving it off the pause (gizmo or Properties) asks Break pause (keep it there),
+  Move all (the rest follow, the pause stays) or Cancel (back where it was),
+  `/api/pause_break`.
+- **Undo** (`Sim.Undo.cs`): every action is one step. Each POST route (and
+  each gizmo drag, on release) compares the state with the last step and adds
+  one when it changed, so edits that forget `PushHistory` still undo. The state
+  is the waypoints (handles, times, profiles, Look At, hand-set frame times),
+  objects with their cameras, tracks, the arm base, the Sim Arm Cursor's Look
+  At and Camera, the arm collider and the saved points. Baked spans are kept by
+  curve signature: undo puts back each span's frames and times instead of
+  showing the undone state's frames. A bake is never a step.
 - **Speed track** (`Sim.Speed.cs`, `TimelineControl.Speed.cs`): the lower
   half of the Arm row (one label covers both). It draws the speed as one
   line from rest through the middle of every baked hop back to rest (the

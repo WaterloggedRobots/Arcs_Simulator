@@ -206,7 +206,7 @@ public sealed partial class MainWindow
         var rm = Btn("✕", "tiny"); ToolTip.SetTip(rm, "Remove the Camera component");
         rm.Click += async (_, _) =>
         {
-            if (oid == "sim") { await Locked(s => { s.SimCamera = null; s.Version++; }); }
+            if (oid == "sim") { await Locked(s => { s.EnsureBase(); s.SimCamera = null; s.Version++; s.Commit(); }); }
             else await Call("/api/object_props", new JsonObject { ["id"] = oid, ["remove_camera"] = true });
             _propKey = null; await PollStatus();
         };
@@ -254,7 +254,7 @@ public sealed partial class MainWindow
         {
             if (_syncing || box.SelectedIndex < 0) return;
             var c = new JsonObject { ["marker"] = types[box.SelectedIndex].id };
-            if (oid == "sim") await Locked(s => { if (s.SimCamera != null) s.SimCamera["marker"] = c["marker"]!.DeepClone(); s.Version++; });
+            if (oid == "sim") await Locked(s => { s.EnsureBase(); if (s.SimCamera != null) s.SimCamera["marker"] = c["marker"]!.DeepClone(); s.Version++; s.Commit(); });
             else await Call("/api/object_props", new JsonObject { ["id"] = oid, ["camera"] = c });
             await PollStatus();
         };
@@ -266,7 +266,7 @@ public sealed partial class MainWindow
     void AddCamRecord(JsonObject cam, string oid)
     {
         Task Set(JsonObject c) => oid == "sim"
-            ? Locked(s => { if (s.SimCamera != null) foreach (var kv in c) s.SimCamera[kv.Key] = kv.Value?.DeepClone(); s.Version++; })
+            ? Locked(s => { s.EnsureBase(); if (s.SimCamera != null) foreach (var kv in c) s.SimCamera[kv.Key] = kv.Value?.DeepClone(); s.Version++; s.Commit(); })
             : Call("/api/object_props", new JsonObject { ["id"] = oid, ["camera"] = c });
         bool manual = B(cam["manual"]);
         bool on = manual ? B(cam["recording"]) : RecAtPlayhead(oid);
@@ -483,6 +483,7 @@ public sealed partial class MainWindow
         if (!B(r["ok"]) && Str(r["error"]) is string e) _statusLine.Text = e;
         foreach (var f in _fields.Values) f.Tag = false;
         _sceneDirty = true;
+        if (r["pause_break"] != null) { await AskPauseBreak(); return; }   // a pause keyframe typed out of its stop
         await PollStatus();
     }
 }

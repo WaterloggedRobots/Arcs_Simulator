@@ -25,15 +25,18 @@ public sealed partial class Sim
     public JsonObject TimelinePayload()
     {
         var kfs = new JsonArray();
+        var chains = PauseChains();
         for (int i = 0; i < Waypoints.Count; i++)
         {
             var w = Waypoints[i];
+            var ch = chains.FirstOrDefault(c => i >= c.a && i <= c.b);
             kfs.Add(new JsonObject
             {
                 ["index"] = i, ["track"] = "arm", ["kind"] = "key", ["t"] = w.T, ["pos"] = w.Pos.ToJson(), ["wxyz"] = w.Wxyz.ToJson(),
                 ["q"] = w.Q == null ? null : A(w.Q), ["status"] = KeyStatus(i), ["mode"] = w.Mode, ["force_fk"] = w.ForceFk,
                 ["smooth"] = w.Smooth?.DeepClone(), ["transition"] = i < Waypoints.Count - 1 ? TransitionOf(i) : "auto", ["clip_id"] = w.ClipId, ["clip_name"] = w.ClipName, ["clip_locked"] = w.ClipLocked, ["clip_path"] = w.ClipPath,
                 ["speed"] = i < Waypoints.Count - 1 ? ShapeJson(ShapeOf(i)) : null,
+                ["pause"] = ch.b > ch.a ? ch.a : null, ["pause_end"] = ch.b > ch.a ? ch.b : null,
             });
         }
         var samples = new JsonArray(); var spans = new JsonArray();
@@ -250,6 +253,7 @@ public sealed partial class Sim
             var w = c.Clone(); w.T = Math.Round((t0 + (c.T ?? 0) - _clipT0) * 100) / 100; w.ClipId = null;
             int idx = Waypoints.FindIndex(x => (x.T ?? 0) > w.T); if (idx < 0) idx = Waypoints.Count;
             Waypoints.Insert(idx, w);
+            InsertFix(idx);   // pasted at a keyframe's pose next to it: a pause, the span's bend split around it
         }
         for (int i = 0; i < Waypoints.Count; i++) PlaceSegmentCtrls(i);
         InvalidateFrom(0);
