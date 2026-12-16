@@ -158,7 +158,7 @@ public sealed partial class Sim
         if (Arr(cur?["joints"]) is double[] q && q.Length >= Kin.Dof) { SimQ = Kin.Clamp(q.Take(Kin.Dof).ToArray()); }
         SnapCursorToEe();
         SelectedIdx = null; SelectedWpIdxs.Clear(); SelectedSample = null; SelectedCtrl = null;
-        _undo.Clear(); _redo.Clear();
+        ClearHistory();
         var res = new JsonObject { ["ok"] = true, ["count"] = Waypoints.Count, ["waypoints"] = Waypoints.Count };
         if (fromPoints) res["points"] = (doc["points"] as JsonArray).Count;
         if (doc["cinerobo"]?.ToString() == "joints") res["imported_joints"] = AdoptImportedJoints(doc["points"] as JsonArray);   // played as they are (no IK)

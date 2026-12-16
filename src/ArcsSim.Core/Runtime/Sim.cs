@@ -65,8 +65,7 @@ public sealed partial class Sim
     public string SelectedPathId;
     public bool SelCtrl, SelShift;         // modifier keys reported by the page
 
-    // ---- undo ----
-    List<JsonObject> _undo = new(), _redo = new();
+    // ---- undo (Sim.Undo.cs) ----
     public event Action Edited;            // autosave hook
     public long Version;                   // bumped on every change the 3D view should redraw
 
@@ -240,7 +239,7 @@ public sealed partial class Sim
     public void DeselectAll()
     {
         SelKind = null; SelectedIdx = null; SelectedWpIdxs.Clear(); SelectedObjIds.Clear();
-        SelectedSample = null; SelectedCtrl = null; SelectedPoseIds.Clear(); SimGizmo = false;
+        SelectedSample = null; SelectedCtrl = null; SelectedPoseIds.Clear(); SimGizmo = false; ChainMove = false;
         ColliderFocus = null; MeasurePick.Clear();
         Version++;
     }
@@ -258,14 +257,22 @@ public sealed partial class Sim
     public void SelectWaypoint(int idx, string mode = "replace")
     {
         if (idx < 0 || idx >= Waypoints.Count) return;
-        mode = ModeFrom(mode);
-        if (mode == "replace") { DeselectAll(); SelectedWpIdxs.Add(idx); }
-        else if (mode == "add") { if (!SelectedWpIdxs.Remove(idx)) SelectedWpIdxs.Add(idx); }
-        else if (mode == "range" && SelectedIdx is int a)
+        if (mode == "chain" && PauseChainAt(idx) is var (ca, _))
         {
-            for (int i = Math.Min(a, idx); i <= Math.Max(a, idx); i++) if (!SelectedWpIdxs.Contains(i)) SelectedWpIdxs.Add(i);
+            // a pause block: its first keyframe, and moves carry the whole stop
+            DeselectAll(); idx = ca; SelectedWpIdxs.Add(idx); NoteMeasurePick("wp", idx.ToString(), false); ChainMove = true;
         }
-        if (mode != "range") NoteMeasurePick("wp", idx.ToString(), mode == "add");
+        else
+        {
+            mode = ModeFrom(mode == "chain" ? "replace" : mode);
+            if (mode == "replace") { DeselectAll(); SelectedWpIdxs.Add(idx); }
+            else if (mode == "add") { if (!SelectedWpIdxs.Remove(idx)) SelectedWpIdxs.Add(idx); }
+            else if (mode == "range" && SelectedIdx is int a)
+            {
+                for (int i = Math.Min(a, idx); i <= Math.Max(a, idx); i++) if (!SelectedWpIdxs.Contains(i)) SelectedWpIdxs.Add(i);
+            }
+            if (mode != "range") NoteMeasurePick("wp", idx.ToString(), mode == "add");
+        }
         SelKind = "waypoint"; SelectedIdx = idx; SelectedSample = null; SelectedCtrl = null; SimGizmo = false;
         Version++;
     }
@@ -367,7 +374,7 @@ public sealed partial class Sim
         int idx = Waypoints.FindIndex(x => (x.T ?? 0) > w.T);
         if (idx < 0) idx = Waypoints.Count;
         Waypoints.Insert(idx, w);
-        PlaceSegmentCtrls(idx);
+        InsertFix(idx);   // at a keyframe's pose: a pause, the span's bend split around it (Sim.Pauses.cs)
         InvalidateFrom(0);
         Version++;
         return new JsonObject { ["ok"] = true, ["index"] = idx, ["t"] = w.T };
@@ -432,7 +439,7 @@ public sealed partial class Sim
         var set = idxs.Where(i => i >= 0 && i < Waypoints.Count).Distinct().OrderByDescending(i => i).ToList();
         if (set.Count == 0 || EditsLocked) return;
         PushHistory();
-        foreach (var i in set) Waypoints.RemoveAt(i);
+        foreach (var i in set) { DeleteFix(i); Waypoints.RemoveAt(i); }   // a pause losing a keyframe fuses its bend back
         for (int i = 0; i < Waypoints.Count; i++) PlaceSegmentCtrls(i);
         DeselectAll();
         InvalidateFrom(0);
@@ -456,49 +463,14 @@ public sealed partial class Sim
         if (released)
         {
             var sel = SelectedWpIdxs.Select(i => Waypoints.ElementAtOrDefault(i)).Where(w => w != null).ToList();
+            var before = Waypoints.ToList();
             Waypoints = Waypoints.OrderBy(w => w.T ?? 0).ToList();
             SelectedWpIdxs = sel.Select(w => Waypoints.IndexOf(w)).ToList();
+            if (!before.SequenceEqual(Waypoints)) { NormalizePauseHandles(); InvalidateFrom(0); }
         }
         InvalidateTiming();
         Version++;
     }
-
-    // ---------------------------------------------------------------- undo / redo
-    public void PushHistory()
-    {
-        _undo.Add(Snapshot());
-        if (_undo.Count > 100) _undo.RemoveAt(0);
-        _redo.Clear();
-        Version++;
-        try { Edited?.Invoke(); } catch { }
-    }
-
-    JsonObject Snapshot() => new()
-    {
-        ["waypoints"] = new JsonArray(Waypoints.Select((w, i) => (JsonNode)w.ToJson(i, Waypoints.Count, null, null)).ToArray()),
-        ["objects"] = new JsonArray(Objects.Select(o => (JsonNode)o.DeepClone()).ToArray()),
-        ["tracks"] = Tracks.DeepClone(),
-        ["arm_base"] = new JsonObject { ["pos"] = ArmBase.P.ToJson(), ["wxyz"] = ArmBase.Q.ToJson() },
-        ["sim_track"] = SimTrack.DeepClone(), ["bot_collider"] = BotCollider?.DeepClone(),
-    };
-
-    void Restore(JsonObject s)
-    {
-        Waypoints = (s["waypoints"] as JsonArray).Select(n => Waypoint.FromJson((JsonObject)n)).ToList();
-        Objects = (s["objects"] as JsonArray).Select(n => (JsonObject)n.DeepClone()).ToList();
-        Tracks = (JsonArray)s["tracks"].DeepClone();
-        var ab = s["arm_base"] as JsonObject;
-        ArmBase = new Pose(Vec3.From(Arr(ab?["pos"])), Quat.From(Arr(ab?["wxyz"]))); Kin.Base = ArmBase;
-        if (s["sim_track"] is JsonObject st) SimTrack = (JsonObject)st.DeepClone();
-        BotCollider = s["bot_collider"]?.DeepClone() as JsonObject;
-        Gimbals.AfterRestore(this);
-        DeselectAll();
-        InvalidateFrom(0);
-        Version++;
-    }
-
-    public bool Undo() { if (_undo.Count == 0 || EditsLocked) return false; _redo.Add(Snapshot()); Restore(_undo[^1]); _undo.RemoveAt(_undo.Count - 1); return true; }
-    public bool Redo() { if (_redo.Count == 0 || EditsLocked) return false; _undo.Add(Snapshot()); Restore(_redo[^1]); _redo.RemoveAt(_redo.Count - 1); return true; }
 
     public static double[] Arr(JsonNode n) => n is JsonArray a ? a.Select(x => Num(x) ?? 0.0).ToArray() : null;
 

@@ -167,6 +167,7 @@ public sealed partial class Sim
     /// <summary>Bake every span that needs it. Runs on the caller's thread (the viewer loop, under Lock).</summary>
     public JsonObject RunBake(double? spacing = null)
     {
+        Commit();   // edits before the bake are their own undo step; the bake's result is not one
         if (spacing is double sp && sp > 0.001 && Math.Abs(sp - Spacing) > 1e-9) { Spacing = sp; InvalidateFrom(0); }
         AimWaypoints();
         SyncSegmentCount();
@@ -195,7 +196,7 @@ public sealed partial class Sim
             Gimbals.SpeedCheck();
             UpdateLookBars();
         }
-        finally { Baking = false; BakeGeneration++; Version++; }
+        finally { Baking = false; BakeGeneration++; Version++; Rebase(); }
         LastBakeError = failedAt >= 0 ? Segments[failedAt].Error ?? "IK failed" : "";
         return new JsonObject
         {

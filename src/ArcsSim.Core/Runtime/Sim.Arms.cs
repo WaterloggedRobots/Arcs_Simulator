@@ -25,7 +25,7 @@ public sealed partial class Sim
     static readonly string[] PerArmFieldNames =
     {
         "ModelId", "Urdf", "Kin", "ArmBase", "SimQ", "RealQ", "SimCursorPos", "SimCursorWxyz", "SimGizmo", "JointVelDeg", "JointAccDeg",
-        "Waypoints", "_wpLabel", "SelectedIdx", "SelectedWpIdxs", "SelectedSample", "SelectedCtrl", "_undo", "_redo",
+        "Waypoints", "_wpLabel", "SelectedIdx", "SelectedWpIdxs", "SelectedSample", "SelectedCtrl", "_undo", "_redo", "_base", "_baseStr", "_segCache", "_segCacheOrder", "_dragOpen", "PendingBreak",
         "Segments", "LastBakeError", "SimTrack", "BotCollider", "_hulls", "_hullsFor", "DenseNote",
         "_simAimer", "_streamer", "_streamBot", "_smooth",
         "Pb", "Rp", "Robot", "ArmState", "Holding", "HoldArrived", "_holdMode", "_holdQ", "_playSamples", "LinSim", "LinReal", "RealTrace", "_lastMotion",
@@ -171,7 +171,7 @@ public sealed partial class Sim
         var lim = ModelLimitsDeg.TryGetValue(model == "aubo_i7" ? "aubo_iS7" : model, out var l) ? l : ModelLimitsDeg["aubo_i5"];
         JointVelDeg = (double[])lim.v.Clone(); JointAccDeg = (double[])lim.a.Clone();
         Waypoints = new(); _wpLabel = 0; SelectedIdx = null; SelectedWpIdxs = new(); SelectedSample = null; SelectedCtrl = null;
-        _undo = new(); _redo = new(); Segments = new(); LastBakeError = "";
+        _undo = new(); _redo = new(); _base = null; _baseStr = null; _segCache = new(); _segCacheOrder = new(); _dragOpen = false; PendingBreak = null; Segments = new(); LastBakeError = "";
         SimTrack = NewTrack(); BotCollider = null; _hulls = null; _hullsFor = null; DenseNote = "";
         _simAimer = null; _streamer = null; _streamBot = null; _smooth = new();
         Pb = new(); Rp = new(); Robot = new RobotArcs(string.IsNullOrWhiteSpace(ip) ? "" : ip.Trim(), port ?? 30004) { SmoothBuffer = Robot?.SmoothBuffer ?? true };

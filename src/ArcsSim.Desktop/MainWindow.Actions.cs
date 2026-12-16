@@ -469,6 +469,13 @@ public sealed partial class MainWindow
             case "unwrap":
                 if (_tl.MenuClip != null) await Call("/api/saved_paths", new JsonObject { ["act"] = "unwrap", ["clip_id"] = _tl.MenuClip });
                 break;
+            case "reset_curve":
+                {
+                    var rr = await Call("/api/reset_curve", new JsonObject { ["indices"] = sel });
+                    _statusLine.Text = B(rr["ok"]) ? "Path curve reset" : "Reset Path Curve: " + Str(rr["error"]);
+                    _sceneDirty = true;
+                    break;
+                }
             case "merge":
                 if (_tl.SelectedKeys.Count > 0)
                 {
@@ -638,7 +645,9 @@ public sealed partial class MainWindow
         File.Copy(src, dest);
         lock (S.Lock)
         {
+            S.EnsureBase();
             var o = S.AddObject("mesh", dest, System.IO.Path.GetFileNameWithoutExtension(src));
+            S.Commit();
             return new JsonObject { ["ok"] = o != null, ["id"] = o?["id"]?.DeepClone() };
         }
     });
@@ -662,8 +671,10 @@ public sealed partial class MainWindow
             {
                 var o = S.FindObject(oid);
                 if (o == null) return;
+                S.EnsureBase();
                 var cam = o["camera"] as JsonObject ?? new JsonObject();
                 cam["script"] = dest; cam["no_script"] = false; cam.Remove("click"); o["camera"] = cam; S.Version++;
+                S.Commit();
             }
         });
         _propKey = null;

@@ -250,21 +250,26 @@ public sealed partial class MainWindow : Window
             if (label != null && p is Point pt) { _hoverText.Text = label; _hover.Margin = new Thickness(pt.X + 12, pt.Y + 10, 0, 0); }
         };
         _view.GizmoDragged += (target, pos, rot, start) => GizmoQueue(target, pos, rot, start);
+        _view.GizmoReleased += target => { lock (_gizmoLock) _gizmoEnd = target; GizmoQueue(null, default, default, false); };
     }
 
     // gizmo drags: latest wins, one worker at a time (a bake can hold the lock)
-    JsonObject _gizmoPending; bool _gizmoBusy; readonly object _gizmoLock = new();
+    // the release goes after the last move: the drag becomes one undo step, or a pause keyframe moved out of its stop asks first
+    JsonObject _gizmoPending; bool _gizmoBusy; string _gizmoEnd; readonly object _gizmoLock = new();
     void GizmoQueue(string target, Vector3 pos, Quaternion rot, bool start)
     {
-        var m = new JsonObject
-        {
-            ["type"] = "gizmo", ["target"] = target, ["start"] = start,
-            ["p"] = new JsonArray((double)pos.X, (double)pos.Y, (double)pos.Z, (double)rot.W, (double)rot.X, (double)rot.Y, (double)rot.Z),
-        };
         lock (_gizmoLock)
         {
-            if (_gizmoPending != null && Backend.B(_gizmoPending["start"])) m["start"] = true;
-            _gizmoPending = m;
+            if (target != null)
+            {
+                var m = new JsonObject
+                {
+                    ["type"] = "gizmo", ["target"] = target, ["start"] = start,
+                    ["p"] = new JsonArray((double)pos.X, (double)pos.Y, (double)pos.Z, (double)rot.W, (double)rot.X, (double)rot.Y, (double)rot.Z),
+                };
+                if (_gizmoPending != null && Backend.B(_gizmoPending["start"])) m["start"] = true;
+                _gizmoPending = m;
+            }
             if (_gizmoBusy) return;
             _gizmoBusy = true;
         }
@@ -272,11 +277,29 @@ public sealed partial class MainWindow : Window
         {
             while (true)
             {
-                JsonObject next;
-                lock (_gizmoLock) { next = _gizmoPending; _gizmoPending = null; if (next == null) { _gizmoBusy = false; return; } }
-                try { lock (S.Lock) S.ViewerInput(next); } catch (Exception e) { Log.Error("gizmo", e); }
+                JsonObject next; string end = null;
+                lock (_gizmoLock)
+                {
+                    next = _gizmoPending; _gizmoPending = null;
+                    if (next == null) { end = _gizmoEnd; _gizmoEnd = null; if (end == null) { _gizmoBusy = false; return; } }
+                }
+                if (next != null) { try { lock (S.Lock) S.ViewerInput(next); } catch (Exception e) { Log.Error("gizmo", e); } continue; }
+                bool ask = false;
+                try { lock (S.Lock) { S.ViewerInput(new JsonObject { ["type"] = "gizmo_end", ["target"] = end }); ask = S.PendingBreak != null; } } catch (Exception e) { Log.Error("gizmo", e); }
+                if (ask) Avalonia.Threading.Dispatcher.UIThread.Post(async () => await AskPauseBreak());
             }
         });
+    }
+
+    /// <summary>A pause keyframe was moved out of its stop: Break pause / Move all / Cancel.</summary>
+    async Task AskPauseBreak()
+    {
+        var choice = await Dialogs.Dialogs.Choose(this, "Break pause?",
+            "This keyframe is part of a pause. Moving it alone breaks the pause.\n\nBreak pause: keep it here, the pause is split.\nMove all: the other keyframes of the pause follow it.\nCancel: put it back where it was.",
+            new[] { ("Break pause", "break"), ("Move all", "move_all"), ("Cancel", "cancel") }) ?? "cancel";
+        await Call("/api/pause_break", new JsonObject { ["action"] = choice });
+        _sceneDirty = true; _propKey = null;
+        await PollStatus();
     }
 
     long _lastPump;
@@ -351,17 +374,25 @@ public sealed partial class MainWindow : Window
             if (_tlScrollSync) return;
             _tl.ScrollX = e.NewValue; _tl.InvalidateVisual(); UpdateReadout();
         };
+        // vertical scroll bar beside the rows once there are more than 3 lanes (the Arm row counts as 2)
+        _tlVScroll = new ScrollBar { Orientation = Orientation.Vertical, AllowAutoHide = false, Minimum = 0, IsVisible = false, Margin = new Thickness(0, Controls.TimelineControl.RulerH, 0, 0) };
+        _tlVScroll.ValueChanged += (_, e) =>
+        {
+            if (_tlScrollSync) return;
+            _tl.ScrollY = e.NewValue; _tl.InvalidateVisual();
+        };
         var d = new DockPanel { Background = Br("#16171b") };
         DockPanel.SetDock(head, Dock.Top);
         DockPanel.SetDock(_tlScroll, Dock.Bottom);
-        d.Children.Add(head); d.Children.Add(_tlScroll); d.Children.Add(_tl);
+        DockPanel.SetDock(_tlVScroll, Dock.Right);
+        d.Children.Add(head); d.Children.Add(_tlScroll); d.Children.Add(_tlVScroll); d.Children.Add(_tl);
         _tl.SizeChanged += (_, _) => SyncTlScroll();
         return d;
     }
 
     static Control DockRight(Control c, Thickness? m = null) { DockPanel.SetDock(c, Dock.Right); if (m is Thickness t) c.Margin = t; return c; }
 
-    ScrollBar _tlScroll; bool _tlScrollSync;
+    ScrollBar _tlScroll, _tlVScroll; bool _tlScrollSync;
 
     /// <summary>Range / thumb of the timeline scroll bar from the zoom, the content's end and ScrollX.</summary>
     void SyncTlScroll()
@@ -374,13 +405,22 @@ public sealed partial class MainWindow : Window
         _tlScroll.ViewportSize = vis;
         _tlScroll.LargeChange = vis * 0.8; _tlScroll.SmallChange = vis * 0.1;
         _tlScroll.Value = Math.Clamp(_tl.ScrollX, 0, _tlScroll.Maximum);
+        if (_tlVScroll != null)
+        {
+            double vmax = _tl.ScrollYMax;
+            _tlVScroll.IsVisible = _tl.LaneCount > 3;
+            _tlVScroll.Maximum = Math.Max(0, vmax);
+            _tlVScroll.ViewportSize = Math.Max(1, _tl.ViewH);
+            _tlVScroll.LargeChange = Math.Max(1, _tl.ViewH * 0.8); _tlVScroll.SmallChange = Controls.TimelineControl.TrackH;
+            _tlVScroll.Value = Math.Clamp(_tl.ScrollY, 0, Math.Max(0, vmax));
+        }
         _tlScrollSync = false;
     }
 
     void UpdateReadout()
     {
         SyncTlScroll();
-        int tracks = 1;
+        int tracks = 1 + _tl.Rows.Count;
         _tlReadout.Text = $"{_tl.Playhead:0.00}s · {_tl.Pps:0} px/s · tick {(_tl.Pps >= 100 ? 0.1 : _tl.Pps >= 20 ? 0.5 : 1)}s · {tracks} tracks";
     }
 

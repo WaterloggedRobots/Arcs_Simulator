@@ -36,6 +36,7 @@ public sealed class Viewport3D : OpenGlControlBase, Avalonia.Rendering.ICustomHi
 
     public event Action<string, string> Picked;                       // target ("" = empty space), mode (replace / add / range)
     public event Action<string, Vector3, Quaternion, bool> GizmoDragged; // target, pos, wxyz, start of drag
+    public event Action<string> GizmoReleased;                            // target: the drag is over (one undo step)
     public event Action<string, Point?> Hovered;                       // label (null = none), position
     public event Action CameraMoved;
 
@@ -513,7 +514,7 @@ void main() {
         if (_gDragging && !left)
         {
             _gDragging = false;
-            if (_dSentStart) GizmoDragged?.Invoke(_gTarget, _gPos, _gRot, false);
+            if (_dSentStart) { GizmoDragged?.Invoke(_gTarget, _gPos, _gRot, false); GizmoReleased?.Invoke(_gTarget); }
         }
     }
 
@@ -521,7 +522,7 @@ void main() {
     {
         base.OnPointerCaptureLost(e);
         _orbiting = _panning = false;
-        if (_gDragging) { _gDragging = false; if (_dSentStart) GizmoDragged?.Invoke(_gTarget, _gPos, _gRot, false); }
+        if (_gDragging) { _gDragging = false; if (_dSentStart) { GizmoDragged?.Invoke(_gTarget, _gPos, _gRot, false); GizmoReleased?.Invoke(_gTarget); } }
     }
 
     protected override void OnPointerMoved(PointerEventArgs e)
@@ -569,7 +570,7 @@ void main() {
         if (_gDragging)
         {
             _gDragging = false;
-            if (_dSentStart) GizmoDragged?.Invoke(_gTarget, _gPos, _gRot, false);
+            if (_dSentStart) { GizmoDragged?.Invoke(_gTarget, _gPos, _gRot, false); GizmoReleased?.Invoke(_gTarget); }
         }
         bool click = !_moved && !wasGizmo && _button == PointerUpdateKind.LeftButtonPressed;
         _orbiting = _panning = false;
