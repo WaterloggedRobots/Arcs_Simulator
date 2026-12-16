@@ -1034,7 +1034,15 @@
     "Runs path at constant speed with no pauses": "パスを一定速度で一時停止なしに実行します",
     "Auto level (Hold)": "オートレベル(長押し)",
     "Controlling Robot": "ロボット操作中",
-    "Controller connected:": "コントローラー接続:"
+    "Controller connected:": "コントローラー接続:",
+    "Reset Path Curve": "パス曲線をリセット",
+    "Path curve reset": "パス曲線をリセットしました",
+    "Reset Path Curve: {s}": "パス曲線をリセット: {s}",
+    "Break pause?": "一時停止を解除しますか？",
+    "Break pause": "一時停止を解除",
+    "Move all": "すべて移動",
+    "This keyframe is part of a pause. Moving it alone breaks the pause.\n\nBreak pause: keep it here, the pause is split.\nMove all: the other keyframes of the pause follow it.\nCancel: put it back where it was.": "このキーフレームは一時停止の一部です。単独で動かすと一時停止が解除されます。\n\n一時停止を解除: ここに残し、一時停止を分けます。\nすべて移動: 一時停止の他のキーフレームも一緒に動きます。\nキャンセル: 元の位置に戻します。",
+    "The path either side of this keyframe (or its pause) goes straight again: bend handles back at thirds of the lines to the keyframes before and after": "このキーフレーム（またはその一時停止）の両側のパスを直線に戻します: ベジェハンドルを前後のキーフレームへの線の1/3の位置に戻します"
   },
   "skip": []
 }

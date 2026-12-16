@@ -11,7 +11,7 @@ public sealed class DrawItem
     public bool Lit = true;
     public bool NoDepthWrite;
     public string Pick;
-    public bool NoPov;           // left out of camera views (a gimbal's lens arrows sit right in front of its camera)
+    public bool NoPov;           // left out of camera views: editing helpers (cursors, waypoints, handles...) and a gimbal's lens arrows
 }
 
 public sealed class LineBatch
@@ -19,6 +19,7 @@ public sealed class LineBatch
     public float[] Pts;          // x y z per vertex, GL_LINES pairs
     public Vector4 Color;
     public string Owner;         // pick id of the thing it belongs to (a camera view hides its own frustum)
+    public bool NoPov;           // left out of camera views (paths, frustums, axes, outlines)
 }
 
 /// <summary>What the 3D view draws: built from a scene frame (Sim.SceneFrame) on the UI thread, read by the render thread.</summary>
@@ -94,6 +95,18 @@ public static class SceneBuilder
     }
 
     // ------------------------------------------------------------------ scene
+    /// <summary>Counts of the draw lists, to mark what a section added as an editing helper.</summary>
+    static (int o, int t, int l) Mark(RenderScene s) => (s.Opaque.Count, s.Transparent.Count, s.Lines.Count);
+
+    /// <summary>Marks everything added since <paramref name="m"/> as NoPov: camera views show only the 3D objects
+    /// (arms, cubes, meshes, gimbals...), not cursors, waypoints, paths, handles or other helpers.</summary>
+    static void Helpers(RenderScene s, (int o, int t, int l) m)
+    {
+        for (int i = m.o; i < s.Opaque.Count; i++) s.Opaque[i].NoPov = true;
+        for (int i = m.t; i < s.Transparent.Count; i++) s.Transparent[i].NoPov = true;
+        for (int i = m.l; i < s.Lines.Count; i++) s.Lines[i].NoPov = true;
+    }
+
     public static RenderScene Build(JsonObject f, RobotModel robot, Func<string, MeshData> userMesh, Func<string, RobotModel> robotFor = null)
     {
         var s = new RenderScene { Frame = f, Gizmo = f["gizmo"] as JsonObject };
@@ -108,9 +121,11 @@ public static class SceneBuilder
         s.Names["bot"] = "Aubo Arm"; s.Names["sim"] = "Sim Arm Cursor"; s.Names["real"] = "Real Arm Cursor";
 
         // cursors
+        var mk = Mark(s);
         bool simSel = f["sim_cursor_sel"] is JsonNode ss && (bool)ss;
         AddCursor(s, PoseM(f["sim_cursor"]), simSel ? 0xffd34d : 0x50c8ff, 0x50c8ff, "sim");
         if (f["real_cursor"] != null) AddCursor(s, PoseM(f["real_cursor"]), 0xffb450, 0xffb450, "real");
+        Helpers(s, mk);
 
         // the other Aubo Arms (arms.py): robot, cursors, waypoints and path, picked as "...@arm"
         foreach (var a in (f["arms"] as JsonArray ?? new()).OfType<JsonObject>())
@@ -124,6 +139,7 @@ public static class SceneBuilder
                 if (a["real"] is JsonObject ar) AddRobot(s, av, ar, null, "real@" + aid);
             }
             s.Names["bot@" + aid] = aname; s.Names["sim@" + aid] = aname + " · Sim Arm Cursor"; s.Names["real@" + aid] = aname + " · Real Arm Cursor";
+            mk = Mark(s);
             AddCursor(s, PoseM(a["sim_cursor"]), 0x50c8ff, 0x50c8ff, "sim@" + aid);
             if (a["real_cursor"] != null) AddCursor(s, PoseM(a["real_cursor"]), 0xffb450, 0xffb450, "real@" + aid);
             foreach (var w in (a["waypoints"] as JsonArray ?? new()).OfType<JsonObject>())
@@ -143,9 +159,11 @@ public static class SceneBuilder
                 var c = Css(p["color"]?.ToString()); c.W = 0.6f;
                 s.Lines.Add(new LineBatch { Pts = seg.ToArray(), Color = c, Owner = "path" });
             }
+            Helpers(s, mk);
         }
 
-        // waypoints
+        // waypoints, paths, sample dots, handles, Animate path
+        mk = Mark(s);
         foreach (var w in (f["waypoints"] as JsonArray ?? new()).OfType<JsonObject>())
         {
             var m = PoseM(w["p"]); var st = w["status"]?.ToString();
@@ -217,11 +235,13 @@ public static class SceneBuilder
                 }
             }
         }
+        Helpers(s, mk);
         // scene objects
         foreach (var o in (f["objects"] as JsonArray ?? new()).OfType<JsonObject>()) AddObject(s, o, userMesh, hits.Contains(o["id"]?.ToString()));
         // real_mirror ghosts: see-through orange copies on the Real Arm Cursor, not pickable
         foreach (var o in (f["ghosts"] as JsonArray ?? new()).OfType<JsonObject>()) AddObject(s, o, userMesh, ghost: true);
-        // saved points
+        // saved points, measure line, collider outlines, tracked points
+        mk = Mark(s);
         foreach (var p in (f["poses"] as JsonArray ?? new()).OfType<JsonObject>())
         {
             if (p["p"] == null) continue;
@@ -251,6 +271,7 @@ public static class SceneBuilder
             bool prim = t["primary"] is JsonNode pn && (bool)pn;
             s.Transparent.Add(new DrawItem { Mesh = SmallSphere, Model = Matrix4x4.CreateScale(prim ? 0.018f : 0.012f) * Matrix4x4.CreateTranslation(V3(t["pos"])), Color = Hex(prim ? 0xff4d6d : 0xff9db0), Lit = false });
         }
+        Helpers(s, mk);
         return s;
     }
 
@@ -309,7 +330,7 @@ public static class SceneBuilder
             default:
                 Axes(s, world, 0.08f);
                 // an invisible ball so an Empty can be clicked
-                if (!ghost) s.Transparent.Add(new DrawItem { Mesh = SmallSphere, Model = Matrix4x4.CreateScale(0.015f) * world, Color = Hex(sel ? 0xffd34d : 0x9fb3c8, sel ? 0.9f : 0.35f), Pick = id, Lit = false });
+                if (!ghost) s.Transparent.Add(new DrawItem { Mesh = SmallSphere, Model = Matrix4x4.CreateScale(0.015f) * world, Color = Hex(sel ? 0xffd34d : 0x9fb3c8, sel ? 0.9f : 0.35f), Pick = id, Lit = false, NoPov = true });
                 break;
         }
         if (o["camera"] is JsonNode cn && (bool)cn)
@@ -317,7 +338,7 @@ public static class SceneBuilder
             // a camera looks along its -z, y up; the frustum is drawn 21x the old 8 cm (too small to see)
             Vector3[] f = { new(0, 0, 0), new(-0.04f, -0.03f, -0.08f), new(0, 0, 0), new(0.04f, -0.03f, -0.08f), new(0, 0, 0), new(0.04f, 0.03f, -0.08f), new(0, 0, 0), new(-0.04f, 0.03f, -0.08f),
                 new(-0.04f, -0.03f, -0.08f), new(0.04f, -0.03f, -0.08f), new(0.04f, -0.03f, -0.08f), new(0.04f, 0.03f, -0.08f), new(0.04f, 0.03f, -0.08f), new(-0.04f, 0.03f, -0.08f), new(-0.04f, 0.03f, -0.08f), new(-0.04f, -0.03f, -0.08f) };
-            s.Lines.Add(new LineBatch { Pts = f.SelectMany(p => { var w = Vector3.Transform(p * 21f, world); return new[] { w.X, w.Y, w.Z }; }).ToArray(), Color = ghost ? Hex(0xe39a3c, 0.6f) : Hex(0x66d9ef), Owner = id });
+            s.Lines.Add(new LineBatch { Pts = f.SelectMany(p => { var w = Vector3.Transform(p * 21f, world); return new[] { w.X, w.Y, w.Z }; }).ToArray(), Color = ghost ? Hex(0xe39a3c, 0.6f) : Hex(0x66d9ef), Owner = id, NoPov = true });
         }
     }
 
@@ -361,9 +382,9 @@ public static class SceneBuilder
     public static void Axes(RenderScene s, Matrix4x4 m, float len)
     {
         var o = Vector3.Transform(Vector3.Zero, m);
-        s.Lines.Add(new LineBatch { Pts = Seg(o, Vector3.Transform(Vector3.UnitX * len, m)), Color = Hex(0xff5050) });
-        s.Lines.Add(new LineBatch { Pts = Seg(o, Vector3.Transform(Vector3.UnitY * len, m)), Color = Hex(0x50e050) });
-        s.Lines.Add(new LineBatch { Pts = Seg(o, Vector3.Transform(Vector3.UnitZ * len, m)), Color = Hex(0x5090ff) });
+        s.Lines.Add(new LineBatch { Pts = Seg(o, Vector3.Transform(Vector3.UnitX * len, m)), Color = Hex(0xff5050), NoPov = true });
+        s.Lines.Add(new LineBatch { Pts = Seg(o, Vector3.Transform(Vector3.UnitY * len, m)), Color = Hex(0x50e050), NoPov = true });
+        s.Lines.Add(new LineBatch { Pts = Seg(o, Vector3.Transform(Vector3.UnitZ * len, m)), Color = Hex(0x5090ff), NoPov = true });
     }
 
     static void Add(RenderScene s, MeshData mesh, Matrix4x4 m, Vector4 col, string pick)

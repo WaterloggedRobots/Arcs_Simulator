@@ -1,0 +1,289 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>沙盒更新说明</title>
+<style>
+  @page { size: A4; margin: 14mm 14mm 16mm; }
+  :root { --ink: #1d1f24; --muted: #5f636d; --line: #e3e5ea; --accent: #257de0; --tag: #eef4fd; }
+  body { font-family: "Inter", "Segoe UI", "Microsoft YaHei", "Noto Sans CJK SC", "WenQuanYi Zen Hei", sans-serif; color: var(--ink); font-size: 10.3pt; line-height: 1.45; margin: 0; background: #fff; }
+  h1 { font-size: 22pt; margin: 0 0 2px; letter-spacing: -0.01em; }
+  .sub { color: var(--muted); margin: 0 0 14px; }
+  h2 { font-size: 14pt; margin: 22px 0 4px; padding-top: 10px; border-top: 1px solid var(--line); page-break-after: avoid; }
+  h2 .tag { font-size: 8pt; font-weight: 600; color: var(--accent); background: var(--tag); border-radius: 3px; padding: 2px 6px; margin-left: 8px; vertical-align: 3px; }
+  h3 { font-size: 11pt; margin: 12px 0 2px; page-break-after: avoid; }
+  p { margin: 4px 0 6px; }
+  ul { margin: 4px 0 8px; padding-left: 18px; }
+  li { margin: 2px 0; }
+  figure { margin: 8px 0 10px; page-break-inside: avoid; }
+  figure img { width: 100%; border: 1px solid var(--line); border-radius: 4px; display: block; }
+  figure.narrow img { width: auto; max-width: 100%; max-height: 250px; margin: 0 auto; }
+  figure.chart img { border: 0; }
+  figure.chart { max-width: 92%; margin-left: auto; margin-right: auto; }
+  figcaption { color: var(--muted); font-size: 8.6pt; margin-top: 4px; }
+  .two { display: flex; gap: 10px; align-items: flex-start; }
+  .two figure { flex: 1; }
+  table { border-collapse: collapse; width: 100%; font-size: 9.2pt; margin: 6px 0 10px; page-break-inside: avoid; }
+  th, td { border-bottom: 1px solid var(--line); padding: 3px 6px; text-align: left; vertical-align: top; }
+  th { background: #f6f7f9; font-weight: 600; }
+  td.n { text-align: right; white-space: nowrap; }
+  .toc { columns: 2; column-gap: 24px; margin: 6px 0 4px; padding-left: 18px; }
+  .note { color: var(--muted); font-size: 9pt; }
+  .where { font-size: 9pt; color: var(--muted); }
+  kbd { font-family: inherit; font-size: 8.6pt; border: 1px solid #cfd3da; border-bottom-width: 2px; border-radius: 3px; padding: 0 4px; background: #fafbfc; }
+  .page-break { page-break-before: always; }
+  h1.part { font-size: 17pt; margin-top: 26px; color: var(--accent); }
+  .toc { list-style: none; padding-left: 0; } .toc li.grp { margin-top: 4px; } .toc li b { color: var(--accent); } .toc li.sub { padding-left: 14px; color: var(--muted); }
+  h3 .tag { font-size: 7.5pt; font-weight: 600; color: var(--accent); background: var(--tag); border-radius: 3px; padding: 1px 5px; margin-left: 6px; vertical-align: 2px; }
+  h3 .date { font-size: 8pt; font-weight: 500; color: var(--muted); margin-left: 6px; }
+  h3 { font-size: 12pt; margin-top: 14px; }
+</style>
+</head>
+<body>
+
+<h1>沙盒更新说明</h1>
+<p class="sub">手柄改版以来的新内容，按主题整理 · 2026 年 11 月 27 日至 12 月 16 日（每项均注明日期）</p>
+
+<ul class="toc">
+  <li class="grp"><b>1. 程序本身</b></li>
+  <li class="sub">C# 重写</li>
+  <li class="sub">程序快了很多</li>
+  <li class="grp"><b>2. 手柄与键盘</b></li>
+  <li class="sub">手柄按键</li>
+  <li class="sub">按键映射：键盘与手柄</li>
+  <li class="sub">用键盘点动机械臂</li>
+  <li class="grp"><b>3. 机器人速度与真实运行</b></li>
+  <li class="sub">机器人速度控制</li>
+  <li class="sub">更平稳的真实运行</li>
+  <li class="sub">关键帧之间的自动加减速</li>
+  <li class="sub">速度曲线对比真实机械臂</li>
+  <li class="grp"><b>4. 时间轴与路径编辑</b></li>
+  <li class="sub">关键帧平滑（现已隐藏）</li>
+  <li class="sub">时间轴：速度轨道与过渡</li>
+  <li class="sub">时间轴上的暂停块</li>
+  <li class="sub">暂停保持路径形状</li>
+  <li class="sub">重置路径曲线</li>
+  <li class="sub">轨道较多时的时间轴滚动条</li>
+  <li class="grp"><b>5. 撤销</b></li>
+  <li class="grp"><b>6. 烘焙</b></li>
+  <li class="grp"><b>7. 打开 CineRobo 路径</b></li>
+  <li class="grp"><b>8. 语言</b></li>
+  <li class="grp"><b>9. 其他新内容</b></li>
+</ul>
+<figure><img src="img/app_csharp.png" alt="C# 版"><figcaption>现在的程序：C# 版，带相机窗格、一条已烘焙且含暂停块的路径，以及速度轨道。</figcaption></figure>
+<div class="page-break"></div>
+
+<h2>1. 程序本身</h2>
+<h3>C# 重写 <span class="tag">新</span> <span class="date">12 月 8 日</span></h3>
+<p>沙盒现在是用 C#（.NET 8）编写的原生 Windows 程序，不再是 Python 网页。<b>ArcsSimulator.exe</b> 是一个包含全部内容的单文件，因此 <code>build.bat</code> 生成的文件夹可在任何电脑上直接运行，无需安装：复制到另一台电脑或 U 盘即可启动。</p>
+<ul>
+  <li>窗口的外观和操作与网页版相同：同样的面板、属性、时间轴、速度曲线和全部偏好设置标签页，3D 视图改由显卡绘制，速度更快。</li>
+  <li>线程结构与之前相同：3D 视图、真实机械臂连接、云台和自动保存各自独立运行，机械臂响应慢或烘焙时窗口都不会卡住。</li>
+  <li>工程文件（<code>.arcspath</code>）和设置与 Python 版格式相同：两边可以互相打开。</li>
+  <li>功能全部回归：朝向（也可由光标上的工具瞄准，以及实时模式）、一个场景中的多台 Aubo 机械臂、动画、多盒碰撞体、带坐标系和标定的云台、相机窗格和录制关键帧、Sony 实时取景、带悬停预览的已保存路径、CineRobo 导入、密集 IK 和测量工具。Python 仍作为辅助进程使用，仅用于相机脚本。</li>
+  <li><code>--web</code> 仍会提供旧网页，可用于脚本控制或第二块屏幕。</li>
+</ul>
+<p class="where">封面图即为 C# 版。</p>
+
+<h3>程序快了很多 <span class="tag">改进</span> <span class="date">11 月 27 日</span></h3>
+<p>按钮和仿真曾经变得迟钝。3D 视图的循环每个周期都重建整份 10 ms 关节列表，拖慢了其他所有请求。现在该列表只在内容改变时生成一次，状态回复的大小也降到原来的三分之一。点击仿真后 50 ms 内开始，并按实时速度播放。</p>
+<figure class="chart"><img src="img/chart_speed.png" alt="响应时间"><figcaption>加载并烘焙 8 字形路径时服务器的响应时间。</figcaption></figure>
+
+<h2>2. 手柄与键盘</h2>
+<h3>手柄按键 <span class="date">11 月 27 日</span></h3>
+<p>Xbox、PlayStation 或其他游戏手柄（USB 或无线）现在可以完成整个工作流程，而不只是点动。每个按键与屏幕上对应按钮的作用相同，检查和提示也一样。</p>
+<div class="two">
+  <div style="flex:1">
+    <table>
+      <tr><th>按键</th><th>作用</th></tr>
+      <tr><td>A</td><td>在手柄控制的光标（仿真或真实）处添加路径点</td></tr>
+      <tr><td>B</td><td>删除选中的路径点，若无则删除播放头处的路径点</td></tr>
+      <tr><td>X</td><td>烘焙</td></tr>
+      <tr><td>Y</td><td>仿真：仿真、暂停 / 继续。真实：上传，按住移动到起点，然后运行；运行中按下停止</td></tr>
+      <tr><td>十字键 左 / 右</td><td>播放头后退 / 前进一个时间轴刻度（按住连续移动）</td></tr>
+      <tr><td>十字键 上 / 下</td><td>以播放头为中心放大 / 缩小时间轴</td></tr>
+      <tr><td>View（按住）</td><td>把真实机械臂移动到仿真姿态</td></tr>
+      <tr><td>Menu</td><td>在仿真机器人和真实机器人之间切换</td></tr>
+    </table>
+    <p class="where">摇杆和肩键的点动与之前相同：左摇杆前推 +x，向左 +y；L1 / L2 ±z；右摇杆和 R1 / R2 绕工具旋转。<b>编辑 &gt; 偏好设置 &gt; 手柄</b>按手柄自身的标签列出各按键。</p>
+  </div>
+  <figure class="narrow" style="flex:1"><img src="img/prefs_controller.png" alt="偏好设置，手柄"><figcaption>偏好设置 &gt; 手柄。</figcaption></figure>
+</div>
+
+<h3>按键映射：键盘与手柄 <span class="tag">新</span> <span class="date">12 月 8 日</span></h3>
+<p><b>编辑 &gt; 偏好设置 &gt; 按键映射</b>可以修改每个快捷键和每个手柄按键。只有标准快捷键保持固定（Ctrl+C / X / V / Z / Y、Ctrl+O / S、F11、Backspace、Esc）。</p>
+<ul>
+  <li><b>键盘</b>：按分组列出所有绑定。点击一项后按下新按键，或同时按下几个键（组合键，例如 <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>S</kbd>）；<kbd>Esc</kbd> 取消，× 清除。两个功能绑定到同一按键时显示为红色。</li>
+  <li><b>手柄</b>：一张 Xbox 手柄图，每个按键旁有一个菜单，与它设置的按键对齐。</li>
+  <li>只有按下<b>应用</b>才会保存更改；<b>默认值</b>全部恢复。</li>
+</ul>
+<div class="two">
+  <figure><img src="img/keymap_keyboard.png" alt="按键映射，键盘"><figcaption>按键映射 &gt; 键盘：机械臂点动按键。</figcaption></figure>
+  <figure><img src="img/keymap_controller.png" alt="按键映射，手柄"><figcaption>按键映射 &gt; 手柄：每个按键的功能。</figcaption></figure>
+</div>
+
+<h3>用键盘点动机械臂 <span class="tag">新</span> <span class="date">12 月 8 日</span></h3>
+<p>现在除了手柄，也可以用键盘点动机械臂。</p>
+<table>
+  <tr><th>按键</th><th>点动</th><th>按键</th><th>点动</th></tr>
+  <tr><td><kbd>Y</kbd> / <kbd>H</kbd></td><td>+x / −x</td><td><kbd>O</kbd> / <kbd>L</kbd></td><td>横滚 + / −</td></tr>
+  <tr><td><kbd>G</kbd> / <kbd>J</kbd></td><td>+y / −y</td><td><kbd>K</kbd> / <kbd>;</kbd></td><td>俯仰 + / −</td></tr>
+  <tr><td><kbd>T</kbd> / <kbd>U</kbd></td><td>+z / −z</td><td><kbd>I</kbd> / <kbd>P</kbd></td><td>偏航 + / −</td></tr>
+</table>
+<ul>
+  <li><b>安全键</b>：只有按住 <kbd>M</kbd> 时点动键才会移动机械臂，误按按键不会让它动。</li>
+  <li><b>点动模式</b>（3D 视图中的仿真 / 真实开关，或 <kbd>Tab</kbd>）选择键盘和手柄控制哪台机器人。点动真实机械臂时，仿真机器人保持不动。</li>
+  <li>其他默认按键：<kbd>R</kbd> / <kbd>E</kbd> 在仿真 / 真实光标处添加路径点，<kbd>Ctrl</kbd>+<kbd>B</kbd> 烘焙，<kbd>Space</kbd> 仿真 / 暂停，<kbd>F</kbd> 切换到正视图。</li>
+  <li>点动很平顺：速度按设定的加速度提升和下降（机械臂点动速度 &gt; 线性 / 旋转加速度），松开按键时真实机械臂平稳停下，而不是急停。手柄摇杆推多少就走多少，变化平缓。</li>
+  <li>点动时，“移动机器人到姿态”变灰并显示<b>正在控制机器人</b>。</li>
+</ul>
+
+<h2>3. 机器人速度与真实运行</h2>
+<h3>机器人速度控制 <span class="tag">改进</span> <span class="date">12 月 8 日</span></h3>
+<div class="two">
+  <div style="flex:1.5">
+    <ul>
+      <li><b>手动移动只用一个速度</b>：“移动”下方的蓝色滑块显示并设置示教器的速度百分比，双向同步（示教器上的修改半秒内显示在程序中）。移动到姿态和所有点动都按这个百分比运行：100% 时满输入为 0.25 m/s 和 60°/s。</li>
+      <li><b>速度覆盖</b>：按住某个按键时，速度设为 机器人设置 &gt; 速度覆盖 (%)；滑块变红，松开后恢复原百分比。默认没有绑定按键。</li>
+      <li>程序不再自行修改示教器的速度。路径运行、实时流和手柄点动需要 100%：它们会记住示教器的值，结束后恢复。</li>
+      <li><b>平稳停止</b>：松开“移动”时，机械臂按该移动自身的加速度减速停下。</li>
+      <li>控制面板顶部的<b>机器人状态栏</b>按机械臂状态着色：绿色就绪，红色急停，橙色保护性停止 / 故障 / 断电，灰色未连接。</li>
+      <li><b>自动调平</b>（“移动”右侧的按钮，按住）：只用 J4 和 J5 把真实工具转为竖直向下。</li>
+      <li><b>预览</b>（仿真 / 上传上方的复选框）：以恒定速度、不含暂停地播放或发送路径，用于快速检查形状。</li>
+    </ul>
+  </div>
+  <figure class="narrow" style="flex:1"><img src="img/control_panel.png" alt="控制面板" style="max-height:300px"><figcaption>控制面板：机器人状态、带速度滑块和自动调平的“移动”、烘焙、预览。</figcaption></figure>
+</div>
+
+<h3>更平稳的真实运行 <span class="tag">改进</span> <span class="date">11 月 27 日</span></h3>
+<p>同一条路径，从沙盒运行时明显比 CineRobo 的输出更抖。上传时把间隔约 0.1 s 的采样点用直线连接，机械臂的速度因此每秒突变约 10 次。<b>偏好设置 &gt; 机器人设置</b>中新增的两个设置（默认开启）解决了大部分问题：</p>
+<ul>
+  <li><b>平滑路径上传</b>：每 10 ms 发送给机械臂的点位于一条平滑曲线上（速度和加速度都没有跳变）。暂停时完全静止，曲线偏离路径不超过 0.5°。</li>
+  <li><b>烘焙时每 10 ms 求解 IK</b>：烘焙后，沿一条穿过路径的平滑曲线每 10 ms 求解一次关节，精度高于采样点。带朝向的区段在每个点都重新瞄准。无法求解的点会被跳过，未改动的区段不会重新求解。</li>
+</ul>
+<figure class="chart"><img src="img/chart_smoothness.png" alt="关节平滑度图表"><figcaption>上传路径各关节的加速度波动（同一 8 字形路径、同一时序，模拟控制器回放；对数坐标）。关节峰值加速度从 2,400–9,300 降到 250–940 deg/s²。原样播放的 CineRobo 关节导出与 CineRobo 完全一致。</figcaption></figure>
+<figure class="narrow"><img style="max-height:230px" src="img/prefs_robot_low.png" alt="机器人设置"><figcaption>偏好设置 &gt; 机器人设置（11 月 27 日的布局）：<i>平滑路径上传</i>和<i>烘焙时每 10 ms 求解 IK</i>。</figcaption></figure>
+
+<h3>关键帧之间的自动加减速 <span class="tag">新</span> <span class="date">12 月 8 日</span></h3>
+<p>使用<b>自动</b>过渡（默认）的区段现在会自行调整加速度，机械臂不再以全速起步或停下：</p>
+<ul>
+  <li>工具在路径起点和每次暂停之后<b>从静止加速</b>，在每次暂停之前和路径终点<b>减速至停止</b>，默认用时 <b>0.5 s</b>。</li>
+  <li><b>关键帧处保持速度连续</b>：每个关键帧处的速度取两侧区段的平均值，两个区段相接处不会出现速度突变。每个区段仍严格按其时长运行。</li>
+  <li>两项都在<b>偏好设置 &gt; 机器人设置 &gt; 平滑速度</b>中（<b>在路径两端和暂停处加速 / 减速 (s)</b>，设为 0 则关闭）。它们只影响自动区段；线性、手动和各种曲线过渡保持各自的时序。</li>
+</ul>
+<figure class="narrow"><img src="img/auto_accel.png" alt="暂停前后的自动加减速"><figcaption>中间有 1 s 暂停的路径：速度轨道和速度曲线从静止加速，减速停入暂停，之后再次加速。</figcaption></figure>
+
+<h3>速度曲线对比真实机械臂 <span class="tag">改进</span> <span class="date">12 月 8 日</span></h3>
+<p>真实运行时仿真机械臂同步播放，速度曲线同时画出计划速度和真实机械臂的速度。悬停可查看该时刻的两个数值；它的播放头与时间轴同步移动。<b>导出</b>保存上一次运行的计划点和真实机械臂的关节数据。</p>
+
+<h2>4. 时间轴与路径编辑</h2>
+<h3>关键帧平滑 <span class="tag">现已隐藏</span> <span class="date">11 月 27 日</span></h3>
+<p>右键点击关键帧 &gt; <b>过渡 &gt; 平滑…</b>可让经过它的运动变圆滑。路径在关键帧处转向时，关节会在零点几秒内改变方向，机械臂会感到一下冲击。一个小窗口在时间轴上方打开，轨道保持可见：</p>
+<ul>
+  <li><b>强度</b>和<b>范围</b>滑块实时预览。被移动的采样点在时间轴上显示为蓝色。图表对比变化最大的关节在平滑前（灰色）和平滑后（蓝色）的速度。提示文字说明关键帧姿态移动了多少。</li>
+  <li><b>应用</b>是一个撤销步骤，并随工程保存；强度为 0 即移除。开启吸附时，移动后的时间对齐吸附网格。</li>
+  <li>机械臂会稍微绕过关键帧（类似交融半径），而不是精确经过它。</li>
+</ul>
+<figure><img src="img/smooth_popup.png" alt="关键帧平滑弹窗"><figcaption>对关键帧 8（7.00 s）进行 ±0.6 s 平滑：阴影窗口和移动后的采样点（蓝色）在时间轴上预览。</figcaption></figure>
+<figure class="chart"><img src="img/chart_keyframe_smooth.png" alt="经过关键帧时的 J4 加速度"><figcaption>在这个关键帧上，J4 的峰值加速度从 605 降到 167 deg/s²（J2 从 376 降到 40，J6 从 264 降到 61），代价是 3.8° 的圆滑。</figcaption></figure>
+<p class="note"><b>现已成为隐藏功能（12 月 8 日）。</b>下面的速度轨道和关键帧之间的自动加减速让关键帧平滑变得多余：它们直接调整经过每个关键帧的速度，而不移动关键帧的姿态。平滑已从关键帧菜单中移除，但作为隐藏功能保留，以备将来再次需要：速度轨道上的平滑块以及 偏好设置 &gt; 机器人设置 &gt; 平滑块 仍可使用它。</p>
+
+<h3>时间轴：速度轨道与过渡 <span class="tag">新</span> <span class="date">12 月 8 日</span></h3>
+<ul>
+  <li>关键帧下方的<b>速度轨道</b>画出每个区段的速度，每个区段有两个箭头（加速结束处、减速开始处），拖动即可调整形状。</li>
+  <li>右键点击速度轨道可选择该区段的<b>过渡</b>：自动（默认：在路径两端和暂停处缓入缓出）、线性、手动（采样帧保持你拖到的时间）、ease / sine / cubic 曲线和自定义。</li>
+  <li>内部关键帧上的<b>平滑块</b>，隐藏的关键帧平滑（见上）就保留在这里：拖动两端设置范围。</li>
+  <li><b>朝向</b>行：每个目标一条色条，瞄准从一个目标转向下一个目标处显示过渡块。</li>
+  <li>已保存路径可拖到时间轴上，显示为带名称的块，悬停时展开；吸附跟随当前缩放下绘制的网格。</li>
+  <li><b>音频轨道</b>：带波形的 mp3 片段，可拖动、裁剪、复制和粘贴。</li>
+</ul>
+<figure><img src="img/speed_track.png" alt="速度轨道"><figcaption>上方是关键帧，下方是带箭头的速度轨道。</figcaption></figure>
+
+<h3>时间轴上的暂停块 <span class="tag">新</span> <span class="date">12 月 16 日</span></h3>
+<p>同一姿态下连续的关键帧（即暂停）现在在机械臂轨道上显示为一个块，标出暂停时长（多于两个关键帧时还显示数量）。悬停时块会半透明展开，类似已放置的已保存路径，显示其中的关键帧。</p>
+<figure><img src="img/pause_block.png" alt="暂停块"><figcaption>1 s 和 2 s 处两个关键帧之间一秒的暂停，显示为一个块。</figcaption></figure>
+<figure><img src="img/pause_block_open.png" alt="展开的暂停块"><figcaption>鼠标指向时，块展开并显示其中的关键帧。</figcaption></figure>
+<ul>
+  <li><b>点击块</b>（或 3D 视图中的暂停）：选中暂停的第一个关键帧，移动它就会移动整个暂停。在时间轴上拖动块可改变暂停的时间；用操纵器或属性面板移动则改变它的空间位置。</li>
+  <li>在展开的块中<b>点击单个关键帧</b>：只选中它。在时间轴上拖动它可改变暂停时长。</li>
+  <li>把这个关键帧移离暂停（操纵器或属性面板）时会先询问：
+    <b>拆分暂停</b>：保留在移动后的位置并拆分暂停；
+    <b>全部移动</b>：暂停中的其他关键帧跟随移动，暂停保持；
+    <b>取消</b>：放回原处。每种选择都是一个撤销步骤。</li>
+</ul>
+<figure class="narrow"><img src="img/break_pause.png" alt="拆分暂停提示" style="max-height:330px"><figcaption>把一个关键帧移出暂停。</figcaption></figure>
+
+<h3>暂停保持路径形状 <span class="tag">新</span> <span class="date">12 月 16 日</span></h3>
+<p>以前在路径中间添加暂停会让路径弯曲：粘贴到相邻关键帧上的关键帧保留了相邻关键帧的手柄，路径在停顿处绕了一个圈。现在，当在相邻关键帧的姿态处添加或粘贴关键帧时（例如：做一条 3 点路径，复制中间点并在一秒后粘贴），弯曲会在停顿处拆开：</p>
+<ul>
+  <li>暂停的第一个关键帧保留来自前一个关键帧的弯曲，</li>
+  <li>暂停的最后一个关键帧接过通往后一个关键帧的弯曲，</li>
+  <li>暂停内部的手柄落在关键帧上，机械臂保持静止。</li>
+</ul>
+<p>路径和之前一样运行，只是中间多了一次停顿。删除暂停中的任一关键帧，弯曲又会合并为一个。</p>
+
+<h3>重置路径曲线 <span class="tag">新</span> <span class="date">12 月 16 日</span></h3>
+<p>右键点击关键帧 &gt; <b>重置路径曲线</b>会把它两侧的路径重新变直：弯曲手柄回到通往前后关键帧连线的三分之一处，与刚添加该关键帧时一样。在暂停的关键帧上使用时，会重置整个暂停的两侧，并把暂停内部的手柄放回关键帧上。一个撤销步骤。</p>
+<figure class="narrow"><img src="img/reset_curve_menu.png" alt="关键帧菜单中的重置路径曲线" style="max-height:240px"><figcaption>关键帧菜单。</figcaption></figure>
+
+<h3>轨道较多时的时间轴滚动条 <span class="tag">新</span> <span class="date">12 月 16 日</span></h3>
+<p>时间轴上的轨道行超过 3 行时（机械臂轨道算 2 行：关键帧和速度），轨道右侧会出现垂直滚动条。在轨道名称上滚动鼠标滚轮也能滚动轨道，标尺始终在顶部。时间轴标题栏现在会显示轨道数量。</p>
+<figure><img src="img/timeline_vscroll.png" alt="时间轴垂直滚动条"><figcaption>机械臂轨道和四条相机轨道，已向下滚动。</figcaption></figure>
+
+<h2>5. 撤销</h2>
+<h3>撤销每一个操作 <span class="tag">修复</span> <span class="date">12 月 16 日</span></h3>
+<p>以前撤销会漏掉一些操作，撤销后时间轴仍显示你离开的那个状态的帧。现在每个操作恰好是一个撤销步骤，撤销会恢复一切：</p>
+<ul>
+  <li><b>采样帧</b>：撤销会恢复每个区段已烘焙的帧及其时间，包括在手动区段中手动拖动的帧。除非路径形状改变，撤销后无需重新烘焙。</li>
+  <li><b>相机</b>：相机对象、它们的设置以及仿真机械臂光标的相机。</li>
+  <li><b>朝向</b>：仿真机械臂光标和路径点上的朝向，以及时间轴上的朝向行。</li>
+  <li>还有已保存的点、重命名、轨道关键帧和其他所有编辑。一次操纵器拖动无论多长都是一步。</li>
+  <li>烘焙、拖动播放头和选择永远不是撤销步骤，因此撤销不会出现“什么都没发生”的情况。</li>
+</ul>
+
+<h2>6. 烘焙</h2>
+<h3>烘焙进度 <span class="tag">改进</span> <span class="date">11 月 27 日</span></h3>
+<ul>
+  <li>烘焙进行时，状态栏显示当前进度：区段、已求解的点数和已用时间。以前页面会一直卡住直到烘焙完成。</li>
+  <li>如果某个区段中有少量采样点无法求解，烘焙会跳过它们（最多该区段的四分之一，连续最多两个），而不是整个区段失败，并说明跳过了多少个。</li>
+  <li>视图 &gt; 控制台记录每个区段的 IK 用时和总用时，烘焙慢时可以看出时间花在哪里。</li>
+</ul>
+<figure class="narrow"><img src="img/bake_progress.png" alt="烘焙进度" style="max-height:44px"><figcaption>烘焙时的状态栏。</figcaption></figure>
+
+<h2>7. 打开 CineRobo 路径</h2>
+<h3>打开 CineRobo 路径 <span class="tag">新</span> <span class="date">11 月 27 日</span></h3>
+<figure>
+  <img src="img/app_en.png" alt="打开并烘焙了 CineRobo 8 字形路径的沙盒">
+  <figcaption>从 JSON 文件打开并烘焙的 CineRobo 8 字形路径：18 个路径点、176 个采样点和 1,686 个每 10 ms 的 IK 点，可直接仿真或上传。</figcaption>
+</figure>
+<p><b>文件 &gt; 打开</b>现在可以直接读取 CineRobo 的 JSON 文件：</p>
+<ul>
+  <li><b>Trajectory</b>（每 <code>delta_t</code> 一个的密集相机位置）：每秒生成一个路径点，手柄拟合到中间的点，相机按 CineRobo 的方式瞄准文件中的对象。</li>
+  <li><b>Trajpoints</b>（少量点，没有时序）：每个点成为一个路径点，按 0.2 m/s 计时。</li>
+  <li><b>关节指令导出</b>：机械臂<b>原样播放 CineRobo 自己的关节</b>，不做 IK。仍可编辑路径点：只有修改过的区段会重新烘焙，其余保留文件中的关节。</li>
+</ul>
+<p>与 CineRobo 自己的规划器相比，路径点处的关节相差不超过 0.5°。原样播放时，关节导出到达机械臂的数据与 CineRobo 的输出完全一致（0.00°）。</p>
+
+<h2>8. 语言</h2>
+<h3>语言 <span class="date">11 月 27 日</span></h3>
+<p><b>编辑 &gt; 偏好设置 &gt; 语言</b>（地球图标标签页）可在英文和简体中文之间切换整个程序：菜单、按钮、标签页、属性、提示、对话框、状态消息和时间轴。<b>应用</b>立即生效，无需重新加载，选择会保留到下次启动。控制台的日志和你自己起的名称保持原样。</p>
+<figure>
+  <img src="img/app_zh.png" alt="简体中文界面的沙盒">
+  <figcaption>同一会话的简体中文界面。</figcaption>
+</figure>
+<p><b>日语和韩语</b>于 12 月 8 日加入，C# 版也翻译了较新的功能；译文比英文长时会自动缩小以适应空间。</p>
+
+<h2>9. 其他新内容</h2>
+<h3>更多 <span class="date">12 月 8 日</span></h3>
+<ul>
+  <li><b>消息气泡</b>：错误和提示从窗口顶部落下，最新的在最上面，几秒后淡出；点击可立即关闭。每条消息都有自己的气泡，重复的也一样。</li>
+  <li><b>视图 &gt; 全屏</b>（<kbd>F11</kbd>）、<b>视图 &gt; 所有碰撞框</b>，以及带帧率、CPU 和内存上限的<b>程序设置</b>标签页。</li>
+  <li>真实机械臂以其自身的橙色和黑色绘制；相机类型已重命名（USB 网络摄像头以 1080p 打开）；新的橙色机械臂程序图标。</li>
+  <li>真实还原的 AUBO iS7 模型，带有其自身的关节限位。</li>
+</ul>
+<figure class="narrow"><img src="img/message_bubbles.png" alt="消息气泡"><figcaption>窗口顶部的两个消息气泡，最新的在最上面。</figcaption></figure>
+
+<p class="note" style="margin-top:18px">图片为沙盒截图（Linux 构建，3D 视图为软件渲染）；图表来自使用模拟控制器在 CineRobo 8 字形路径上的测量。以上内容尚未在真实机械臂上测试。分支：11 月 27 日的更改属于 Python 版；12 月 8 日起均为 C# 版，全部位于 <code>keymapping</code> 分支。截图中的界面为英文。</p>
+
+</body>
+</html>

@@ -236,8 +236,9 @@ ported".
 
 Camera views: while any Camera component is enabled, a pane left of the world
 view shows it (drag the bar between them to resize). Tabs pick All (every
-camera stacked) or one camera. Sim cameras render the scene from the camera, without waypoints, path curves,
-sample dots or Bezier handles
+camera stacked) or one camera. Sim cameras render only the 3D objects (arms, cubes, spheres, cylinders,
+imported meshes, gimbals) and the floor: no cursors, waypoints, path curves, sample dots, Bezier handles,
+Animate paths, saved points, gizmos, camera frustums, axes, measure line or collider outlines
 (camera objects look along their -z with y up, the Sim Arm Cursor's camera
 along the tool's +z); webcam / OpenCV / Sony cameras show their latest frame,
 or their error.

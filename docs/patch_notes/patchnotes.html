@@ -58,11 +58,11 @@
   <li class="grp"><b>3. Robot speed and real runs</b></li>
   <li class="sub">Robot speed control</li>
   <li class="sub">Smoother real runs</li>
-  <li class="sub">Slow-down at the path's end</li>
+  <li class="sub">Auto acceleration between keyframes</li>
   <li class="sub">Speed graph against the real arm</li>
   <li class="grp"><b>4. Timeline and path editing</b></li>
+  <li class="sub">Keyframe Smooth (now hidden)</li>
   <li class="sub">Timeline: speed track and transitions</li>
-  <li class="sub">Keyframe Smooth</li>
   <li class="sub">Pause blocks on the timeline</li>
   <li class="sub">Pauses keep the path's shape</li>
   <li class="sub">Reset Path Curve</li>
@@ -166,28 +166,22 @@
   <li><b>IK every 10 ms at bake</b>: after a bake the joints are solved every 10 ms along one smooth curve through the path, to a tighter tolerance than the sample points. Spans with Look At are re-aimed at every point. A point that won't solve is skipped, and unchanged spans aren't solved again.</li>
 </ul>
 <figure class="chart"><img src="img/chart_smoothness.png" alt="Joint smoothness chart"><figcaption>Acceleration ripple of the uploaded path, per joint (same figure-eight, same timing, controller playback modelled; log scale). Peak joint accelerations fell from 2,400–9,300 to 250–940 deg/s². A CineRobo joint export played as is matches CineRobo exactly.</figcaption></figure>
-<figure class="narrow"><img style="max-height:230px" src="img/prefs_robot_low.png" alt="Robot Settings"><figcaption>Preferences &gt; Robot Settings: <i>Smooth path upload</i>, <i>Slow down at the path's end</i> and <i>IK every 10 ms at bake</i>.</figcaption></figure>
+<figure class="narrow"><img style="max-height:230px" src="img/prefs_robot_low.png" alt="Robot Settings"><figcaption>Preferences &gt; Robot Settings (27 Nov layout): <i>Smooth path upload</i> and <i>IK every 10 ms at bake</i>.</figcaption></figure>
 
-<h3>Slow-down at the path's end <span class="tag">NEW</span> <span class="date">27 Nov</span></h3>
-<p>When the path's last span gets new sample points at a bake, the tool slows smoothly to a stop over its last <b>0.5 s</b> instead of halting from full speed. To keep the span's end time, the rest of that span runs a little faster. Set when the slow-down starts in <b>Preferences &gt; Robot Settings &gt; Slow down at the path's end (s)</b>; 0 turns it off. Sample points you've moved by hand keep their timing.</p>
-<figure class="chart"><img src="img/chart_end_slowdown.png" alt="End of path joint speed"><figcaption>The fastest joint over the path's last 1.5 s. The upload used to end at 41°/s, so the arm had to stop dead; it now comes down to rest.</figcaption></figure>
+<h3>Auto acceleration between keyframes <span class="tag">NEW</span> <span class="date">8 Dec</span></h3>
+<p>Spans on the <b>Auto</b> transition (the default) now tune their own acceleration, so the arm no longer starts or stops at full speed:</p>
+<ul>
+  <li>The tool <b>speeds up from rest</b> at the path's start and after each pause, and <b>slows to a stop</b> before each pause and at the path's end, over <b>0.5 s</b> by default.</li>
+  <li><b>Carry speed through keyframes</b>: at each keyframe the speed is the mean of the spans either side, so there is no sudden speed change where two spans meet. Each span still takes exactly its time.</li>
+  <li>Both are in <b>Preferences &gt; Robot Settings &gt; Smoothen Speed</b> (<b>Speed up / slow down at the path's ends and pauses (s)</b>, 0 turns the ramps off). They only change Auto spans; Linear, Manual and the curve transitions keep their own timing.</li>
+</ul>
+<figure class="narrow"><img src="img/auto_accel.png" alt="Auto acceleration around a pause"><figcaption>A path with a 1 s pause in the middle: the speed track and the speed graph ramp up from rest, slow to a stop into the pause, and ramp up again after it.</figcaption></figure>
 
 <h3>Speed graph against the real arm <span class="tag">IMPROVED</span> <span class="date">8 Dec</span></h3>
 <p>During a real run the sim arm plays along, so the speed graph draws the planned speed and the real arm's speed together. Hover it for both values at that moment; its playhead moves with the timeline's. <b>Export</b> saves the planned points and the real arm's joints from the last run.</p>
 
 <h2>4. Timeline and path editing</h2>
-<h3>Timeline: speed track and transitions <span class="tag">NEW</span> <span class="date">8 Dec</span></h3>
-<ul>
-  <li>Under the keyframes, a <b>speed track</b> draws the speed through each span, with two arrowheads per span (where speeding up ends, where slowing down starts) that you drag to shape it.</li>
-  <li>Right-click the speed track for the span's <b>transition</b>: Auto (default: eases in and out of the path's ends and of pauses), Linear, Manual (sample frames keep the times you drag them to), ease / sine / cubic curves and Custom.</li>
-  <li><b>Smooth blocks</b> on inner keyframes: drag their ends to set the range.</li>
-  <li>A <b>Look At</b> row with a bar per target and blend blocks where the aim turns from one target to the next.</li>
-  <li>Saved paths drag onto the timeline and show as named blocks that open on hover; snapping follows the grid drawn at the current zoom.</li>
-  <li><b>Audio tracks</b>: mp3 clips with waveforms that drag, trim, copy and paste.</li>
-</ul>
-<figure><img src="img/speed_track.png" alt="Speed track"><figcaption>Keyframes on top, the speed track with its arrowheads below.</figcaption></figure>
-
-<h3>Keyframe Smooth <span class="tag">NEW</span> <span class="date">27 Nov</span></h3>
+<h3>Keyframe Smooth <span class="tag">NOW HIDDEN</span> <span class="date">27 Nov</span></h3>
 <p>Right-click a keyframe &gt; <b>Transition &gt; Smooth…</b> rounds the motion through it. Where the path turns at a keyframe, the joints change direction within a fraction of a second, and the arm feels that as a jolt. A small window opens above the timeline, so the track stays in view:</p>
 <ul>
   <li><b>Strength</b> and <b>Range</b> sliders preview live. The moved sample points show in blue on the timeline. The graph compares the speed of the joint that changes most, before (grey) and after (blue). The note says how far the keyframe pose moves.</li>
@@ -196,6 +190,18 @@
 </ul>
 <figure><img src="img/smooth_popup.png" alt="Keyframe Smooth popup"><figcaption>Smooth on keyframe 8 (7.00 s), ±0.6 s: the shaded window and the moved sample points (blue) preview on the timeline.</figcaption></figure>
 <figure class="chart"><img src="img/chart_keyframe_smooth.png" alt="J4 acceleration through a keyframe"><figcaption>On this keyframe, peak joint acceleration fell from 605 to 167 deg/s² on J4 (376 to 40 on J2, 264 to 61 on J6), for 3.8° of rounding.</figcaption></figure>
+<p class="note"><b>Now a hidden function (8 Dec).</b> The speed track below and Auto acceleration between keyframes made Keyframe Smooth obsolete: they shape the speed through every keyframe directly, without moving the keyframe's pose. Smooth has left the keyframe menu. It is kept as a hidden function in case it is ever needed again: the Smooth blocks on the speed track and Preferences &gt; Robot Settings &gt; Smooth blocks still reach it.</p>
+
+<h3>Timeline: speed track and transitions <span class="tag">NEW</span> <span class="date">8 Dec</span></h3>
+<ul>
+  <li>Under the keyframes, a <b>speed track</b> draws the speed through each span, with two arrowheads per span (where speeding up ends, where slowing down starts) that you drag to shape it.</li>
+  <li>Right-click the speed track for the span's <b>transition</b>: Auto (default: eases in and out of the path's ends and of pauses), Linear, Manual (sample frames keep the times you drag them to), ease / sine / cubic curves and Custom.</li>
+  <li><b>Smooth blocks</b> on inner keyframes, where the hidden Keyframe Smooth (above) lives on: drag their ends to set the range.</li>
+  <li>A <b>Look At</b> row with a bar per target and blend blocks where the aim turns from one target to the next.</li>
+  <li>Saved paths drag onto the timeline and show as named blocks that open on hover; snapping follows the grid drawn at the current zoom.</li>
+  <li><b>Audio tracks</b>: mp3 clips with waveforms that drag, trim, copy and paste.</li>
+</ul>
+<figure><img src="img/speed_track.png" alt="Speed track"><figcaption>Keyframes on top, the speed track with its arrowheads below.</figcaption></figure>
 
 <h3>Pause blocks on the timeline <span class="tag">NEW</span> <span class="date">16 Dec</span></h3>
 <p>Keyframes in a row at one pose (a pause) now show on the Arm track as one block, with the pause's length (and the number of keyframes when there are more than two). Hover the block and it opens up see-through, like a placed saved path, so its keyframes show.</p>
@@ -274,11 +280,12 @@
 <h2>9. Also new</h2>
 <h3>More <span class="date">8 Dec</span></h3>
 <ul>
-  <li><b>Message bubbles</b>: errors and notices drop down at the top of the window, newest on top, and fade after a few seconds; click one to dismiss it.</li>
+  <li><b>Message bubbles</b>: errors and notices drop down at the top of the window, newest on top, and fade after a few seconds; click one to dismiss it. Every message gets its own bubble, repeats included.</li>
   <li><b>View &gt; Fullscreen</b> (<kbd>F11</kbd>), <b>View &gt; All collision boxes</b>, and a <b>Program Settings</b> tab with frame-rate, CPU and memory caps.</li>
   <li>The real arm is drawn in its own orange and black; camera types renamed (USB webcams open at 1080p); a new orange arm app icon.</li>
   <li>An authentic AUBO iS7 model with its own joint limits.</li>
 </ul>
+<figure class="narrow"><img src="img/message_bubbles.png" alt="Message bubbles"><figcaption>Two message bubbles at the top of the window, the newest on top.</figcaption></figure>
 
 <p class="note" style="margin-top:18px">Images are screenshots of the sandbox (Linux build, 3D view rendered in software) and charts from measurements on CineRobo's figure-eight path with a stand-in controller. Nothing here has been tried on the real arm yet. Branches: 27 November changes are the Python edition; everything from 8 December is the C# edition, all on the <code>keymapping</code> branch.</p>
 
