@@ -359,17 +359,25 @@ public sealed partial class MainWindow : Window
             if (_tlScrollSync) return;
             _tl.ScrollX = e.NewValue; _tl.InvalidateVisual(); UpdateReadout();
         };
+        // vertical scroll bar beside the rows once there are more than 3 lanes (the Arm row counts as 2)
+        _tlVScroll = new ScrollBar { Orientation = Orientation.Vertical, AllowAutoHide = false, Minimum = 0, IsVisible = false, Margin = new Thickness(0, Controls.TimelineControl.RulerH, 0, 0) };
+        _tlVScroll.ValueChanged += (_, e) =>
+        {
+            if (_tlScrollSync) return;
+            _tl.ScrollY = e.NewValue; _tl.InvalidateVisual();
+        };
         var d = new DockPanel { Background = Br("#16171b") };
         DockPanel.SetDock(head, Dock.Top);
         DockPanel.SetDock(_tlScroll, Dock.Bottom);
-        d.Children.Add(head); d.Children.Add(_tlScroll); d.Children.Add(_tl);
+        DockPanel.SetDock(_tlVScroll, Dock.Right);
+        d.Children.Add(head); d.Children.Add(_tlScroll); d.Children.Add(_tlVScroll); d.Children.Add(_tl);
         _tl.SizeChanged += (_, _) => SyncTlScroll();
         return d;
     }
 
     static Control DockRight(Control c, Thickness? m = null) { DockPanel.SetDock(c, Dock.Right); if (m is Thickness t) c.Margin = t; return c; }
 
-    ScrollBar _tlScroll; bool _tlScrollSync;
+    ScrollBar _tlScroll, _tlVScroll; bool _tlScrollSync;
 
     /// <summary>Range / thumb of the timeline scroll bar from the zoom, the content's end and ScrollX.</summary>
     void SyncTlScroll()
@@ -382,13 +390,22 @@ public sealed partial class MainWindow : Window
         _tlScroll.ViewportSize = vis;
         _tlScroll.LargeChange = vis * 0.8; _tlScroll.SmallChange = vis * 0.1;
         _tlScroll.Value = Math.Clamp(_tl.ScrollX, 0, _tlScroll.Maximum);
+        if (_tlVScroll != null)
+        {
+            double vmax = _tl.ScrollYMax;
+            _tlVScroll.IsVisible = _tl.LaneCount > 3;
+            _tlVScroll.Maximum = Math.Max(0, vmax);
+            _tlVScroll.ViewportSize = Math.Max(1, _tl.ViewH);
+            _tlVScroll.LargeChange = Math.Max(1, _tl.ViewH * 0.8); _tlVScroll.SmallChange = Controls.TimelineControl.TrackH;
+            _tlVScroll.Value = Math.Clamp(_tl.ScrollY, 0, Math.Max(0, vmax));
+        }
         _tlScrollSync = false;
     }
 
     void UpdateReadout()
     {
         SyncTlScroll();
-        int tracks = 1;
+        int tracks = 1 + _tl.Rows.Count;
         _tlReadout.Text = $"{_tl.Playhead:0.00}s · {_tl.Pps:0} px/s · tick {(_tl.Pps >= 100 ? 0.1 : _tl.Pps >= 20 ? 0.5 : 1)}s · {tracks} tracks";
     }
 

@@ -37,7 +37,61 @@
 <body>
 
 <h1>Sandbox Patch Notes</h1>
-<p class="sub">New and improved features since the controller rework · 27 November 2026</p>
+<p class="sub">Latest update · 16 December 2026 (C# edition) · earlier notes from 27 November 2026 follow</p>
+
+<ol class="toc">
+  <li>Pause blocks on the timeline</li>
+  <li>Pauses keep the path's shape</li>
+  <li>Reset Path Curve</li>
+  <li>Undo that undoes every action</li>
+  <li>Timeline scroll bar for many tracks</li>
+</ol>
+
+<h2>1. Pause blocks on the timeline <span class="tag">NEW</span></h2>
+<p>Keyframes in a row at one pose (a pause) now show on the Arm track as one block, with the pause's length (and the number of keyframes when there are more than two). Hover the block and it opens up see-through, like a placed saved path, so its keyframes show.</p>
+<figure><img src="img/pause_block.png" alt="A pause block"><figcaption>A one-second pause between the keyframes at 1 s and 2 s, drawn as one block.</figcaption></figure>
+<figure><img src="img/pause_block_open.png" alt="An opened pause block"><figcaption>Under the pointer the block opens to show the keyframes inside it.</figcaption></figure>
+<ul>
+  <li><b>Click the block</b> (or the pause in the 3D view): the pause's first keyframe is selected, and moving it moves the whole pause. Drag the block on the timeline to move the pause in time; move it with the gizmo or Properties to move it in space.</li>
+  <li><b>Click one keyframe</b> inside the opened block: it is selected alone. Drag it on the timeline to change the pause's length.</li>
+  <li>Moving that one keyframe away from the pause (gizmo or Properties) asks first:
+    <b>Break pause</b> keeps it where you moved it and splits the pause,
+    <b>Move all</b> moves the rest of the pause to it so the pause stays,
+    <b>Cancel</b> puts it back where it was. Each answer is one undo step.</li>
+</ul>
+<figure class="narrow"><img src="img/break_pause.png" alt="Break pause prompt" style="max-height:330px"><figcaption>Moving one keyframe out of a pause.</figcaption></figure>
+
+<h2>2. Pauses keep the path's shape <span class="tag">NEW</span></h2>
+<p>Adding a pause in the middle of a path used to bend it: a keyframe pasted onto its neighbour kept the neighbour's handles, so the path looped through the stop. Now, when a keyframe is added or pasted at the pose of the keyframe next to it (for example: make a 3-point path, copy the middle point and paste it a second later), the bend is split around the stop:</p>
+<ul>
+  <li>the first keyframe of the pause keeps the bend in from the keyframe before,</li>
+  <li>the last keyframe of the pause takes the bend out to the keyframe after,</li>
+  <li>the handles inside the pause sit on the keyframes, so the arm stands still.</li>
+</ul>
+<p>The path runs as before, with a stop in it. Delete either keyframe of the pause and the bend is joined back into one.</p>
+
+<h2>3. Reset Path Curve <span class="tag">NEW</span></h2>
+<p>Right-click a keyframe &gt; <b>Reset Path Curve</b> straightens the path on both sides of it: its bend handles go back to thirds of the straight lines to the keyframes before and after, as when the keyframe was first added. On a keyframe of a pause it resets both sides of the whole pause and puts the handles inside the pause back on the keyframes. One undo step.</p>
+<figure class="narrow"><img src="img/reset_curve_menu.png" alt="Reset Path Curve in the keyframe menu" style="max-height:240px"><figcaption>The keyframe menu.</figcaption></figure>
+
+<h2>4. Undo that undoes every action <span class="tag">FIXED</span></h2>
+<p>Undo used to miss some actions, and after an undo the timeline still showed the frames of the state you had left. Now every action is exactly one undo step, and undo puts everything back:</p>
+<ul>
+  <li><b>Sample frames</b>: undo puts back each span's baked frames and their times, including frames dragged by hand in a Manual span. There is no need to bake again after undo unless the shape of the path changed.</li>
+  <li><b>Cameras</b>: camera objects, their settings and the Sim Arm Cursor's camera.</li>
+  <li><b>Look At</b>: Look At on the Sim Arm Cursor and on waypoints, and the Look At row on the timeline.</li>
+  <li>Also saved points, renames, track keys and every other edit. A gizmo drag is one step however long it lasts.</li>
+  <li>Baking, scrubbing the playhead and selecting are never undo steps, so undo never seems to do nothing.</li>
+</ul>
+
+<h2>5. Timeline scroll bar for many tracks <span class="tag">NEW</span></h2>
+<p>With more than 3 track lanes on the timeline (the Arm track counts as 2: keyframes and speed), a vertical scroll bar appears to the right of the tracks. The mouse wheel over the track names scrolls the tracks too, and the ruler stays on top. The timeline header now counts the tracks.</p>
+<figure><img src="img/timeline_vscroll.png" alt="Timeline vertical scroll bar"><figcaption>The Arm track and four camera tracks, scrolled down.</figcaption></figure>
+
+<p class="note">Tried in the sandbox (Linux build of the Windows app, 3D view rendered in software) with a stand-in controller; not yet on Windows or the real arm.</p>
+
+<h1 class="page-break">Earlier: 27 November 2026</h1>
+<p class="sub">New and improved features since the controller rework</p>
 
 <figure>
   <img src="img/app_en.png" alt="The sandbox with CineRobo's figure-eight path open and baked">

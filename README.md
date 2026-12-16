@@ -386,6 +386,9 @@ Ported with those settings (`Sim.Dense.cs`, `Sim.Pad.cs`, `Sim.Live.cs`,
   moving it off the pause (gizmo or Properties) asks Break pause (keep it there),
   Move all (the rest follow, the pause stays) or Cancel (back where it was),
   `/api/pause_break`.
+- **Timeline scroll bar**: with more than 3 lanes (the Arm row counts as 2),
+  a vertical scroll bar shows right of the rows; the wheel over the names
+  scrolls them too. The header counts the tracks.
 - **Undo** (`Sim.Undo.cs`): every action is one step. Each POST route (and
   each gizmo drag, on release) compares the state with the last step and adds
   one when it changed, so edits that forget `PushHistory` still undo. The state

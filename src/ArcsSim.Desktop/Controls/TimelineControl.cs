@@ -81,6 +81,11 @@ public sealed partial class TimelineControl : Control
     double RowH(int row) => HasSpeedLane(row) || (row > 0 && IsAudioRow(row - 1)) ? 2 * TrackH : TrackH;
     /// <summary>Rows scrolled up under the ruler (the ruler stays on top); the wheel over the names scrolls them.</summary>
     public double ScrollY;
+    /// <summary>Lanes in all rows, each TrackH high (the Arm row is two: keys and speed track).</summary>
+    public int LaneCount { get { int n = 0; for (int r = 0; r <= Rows.Count; r++) n += (int)Math.Round(RowH(r) / TrackH); return n; } }
+    /// <summary>Height the rows can scroll (for the vertical scroll bar) and how much of it shows.</summary>
+    public double ScrollYMax => MaxScrollY;
+    public double ViewH => Math.Max(0, Bounds.Height - RulerH);
     double MaxScrollY => Math.Max(0, RowY(1 + Rows.Count) + ScrollY + (DevMode ? 30 : 4) - Bounds.Height);
     double ArmCy => RowY(0) + TrackH / 2;
     Rect RealPlus => new(NamesW - 56, RowY(0) + RowH(0) / 2 - 8, 16, 16);
