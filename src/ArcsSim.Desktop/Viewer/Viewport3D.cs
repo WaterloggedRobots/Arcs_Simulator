@@ -295,18 +295,21 @@ void main() {
             DrawLines(_gridPts, SceneBuilder.Hex(0x484848));
         }
         else DrawLines(FloorOutline, SceneBuilder.Hex(0xffffff));   // hidden floor: its white outline shows where it is
-        DrawLines(SceneBuilder.Seg(new(0, 0, 0.002f), new(0.15f, 0, 0.002f)), SceneBuilder.Hex(0xff3030));
-        DrawLines(SceneBuilder.Seg(new(0, 0, 0.002f), new(0, 0.15f, 0.002f)), SceneBuilder.Hex(0x30e030));
-        DrawLines(SceneBuilder.Seg(new(0, 0, 0.002f), new(0, 0, 0.15f)), SceneBuilder.Hex(0x3070ff));
+        if (!povMode)   // world axes are a helper: camera views leave them out
+        {
+            DrawLines(SceneBuilder.Seg(new(0, 0, 0.002f), new(0.15f, 0, 0.002f)), SceneBuilder.Hex(0xff3030));
+            DrawLines(SceneBuilder.Seg(new(0, 0, 0.002f), new(0, 0.15f, 0.002f)), SceneBuilder.Hex(0x30e030));
+            DrawLines(SceneBuilder.Seg(new(0, 0, 0.002f), new(0, 0, 0.15f)), SceneBuilder.Hex(0x3070ff));
+        }
 
         if (s != null)
         {
             foreach (var it in s.Opaque) if (!Hidden(it.Pick) && !(povMode && it.NoPov)) Draw(it);
-            foreach (var l in s.Lines) if (!Hidden(l.Owner)) DrawLines(l.Pts, l.Color);
+            foreach (var l in s.Lines) if (!Hidden(l.Owner) && !(povMode && l.NoPov)) DrawLines(l.Pts, l.Color);
             // see-through things last, back to front
             foreach (var it in s.Transparent.OrderByDescending(i => Vector3.DistanceSquared(i.Model.Translation, eye)))
             {
-                if (Hidden(it.Pick)) continue;
+                if (Hidden(it.Pick) || (povMode && it.NoPov)) continue;
                 if (it.NoDepthWrite) _gl.DepthMask(false);
                 Draw(it);
                 _gl.DepthMask(true);
