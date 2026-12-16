@@ -33,54 +33,68 @@
   kbd { font-family: inherit; font-size: 8.6pt; border: 1px solid #cfd3da; border-bottom-width: 2px; border-radius: 3px; padding: 0 4px; background: #fafbfc; }
   .page-break { page-break-before: always; }
   h1.part { font-size: 17pt; margin-top: 26px; color: var(--accent); }
-  .toc { list-style: none; padding-left: 0; } .toc li.grp { margin-top: 4px; } .toc li b { color: var(--accent); }
+  .toc { list-style: none; padding-left: 0; } .toc li.grp { margin-top: 4px; } .toc li b { color: var(--accent); } .toc li.sub { padding-left: 14px; color: var(--muted); }
+  h3 .tag { font-size: 7.5pt; font-weight: 600; color: var(--accent); background: var(--tag); border-radius: 3px; padding: 1px 5px; margin-left: 6px; vertical-align: 2px; }
+  h3 .date { font-size: 8pt; font-weight: 500; color: var(--muted); margin-left: 6px; }
+  h3 { font-size: 12pt; margin-top: 14px; }
 </style>
 </head>
 <body>
 
 <h1>Sandbox Patch Notes</h1>
-<p class="sub">Every update since the controller rework, oldest first · 27 November to 16 December 2026</p>
+<p class="sub">What is new since the controller rework, by topic · 27 November to 16 December 2026 (each change is dated)</p>
 
 
 
 
 <ul class="toc">
-  <li class="grp"><b>27 November</b></li>
-  <li>1. Game controller buttons</li>
-  <li>2. Simplified Chinese</li>
-  <li>3. Open CineRobo paths</li>
-  <li>4. Smoother real runs</li>
-  <li>5. Bake progress</li>
-  <li>6. Keyframe Smooth</li>
-  <li>7. Slow-down at the path's end</li>
-  <li>8. A much faster app</li>
-  <li class="grp"><b>8–9 December: the C# edition</b></li>
-  <li>9. The C# rewrite</li>
-  <li>10. Key mapping: keyboard and controller</li>
-  <li>11. Jog the arm from the keyboard</li>
-  <li>12. Robot speed control</li>
-  <li>13. Timeline: speed track and transitions</li>
-  <li>14. Speed graph against the real arm</li>
-  <li>15. Also new</li>
-  <li class="grp"><b>16 December</b></li>
-  <li>16. Pause blocks on the timeline</li>
-  <li>17. Pauses keep the path's shape</li>
-  <li>18. Reset Path Curve</li>
-  <li>19. Undo that undoes every action</li>
-  <li>20. Timeline scroll bar for many tracks</li>
+  <li class="grp"><b>1. The app</b></li>
+  <li class="sub">The C# rewrite</li>
+  <li class="sub">A much faster app</li>
+  <li class="grp"><b>2. Game controller and keyboard</b></li>
+  <li class="sub">Game controller buttons</li>
+  <li class="sub">Key mapping: keyboard and controller</li>
+  <li class="sub">Jog the arm from the keyboard</li>
+  <li class="grp"><b>3. Robot speed and real runs</b></li>
+  <li class="sub">Robot speed control</li>
+  <li class="sub">Smoother real runs</li>
+  <li class="sub">Slow-down at the path's end</li>
+  <li class="sub">Speed graph against the real arm</li>
+  <li class="grp"><b>4. Timeline and path editing</b></li>
+  <li class="sub">Timeline: speed track and transitions</li>
+  <li class="sub">Keyframe Smooth</li>
+  <li class="sub">Pause blocks on the timeline</li>
+  <li class="sub">Pauses keep the path's shape</li>
+  <li class="sub">Reset Path Curve</li>
+  <li class="sub">Timeline scroll bar for many tracks</li>
+  <li class="grp"><b>5. Undo</b></li>
+  <li class="grp"><b>6. Bake</b></li>
+  <li class="grp"><b>7. Open CineRobo paths</b></li>
+  <li class="grp"><b>8. Languages</b></li>
+  <li class="grp"><b>9. Also new</b></li>
 </ul>
 <figure><img src="img/app_csharp.png" alt="The C# edition"><figcaption>The app today: the C# edition with camera panes, a baked path with a pause block, and the speed track.</figcaption></figure>
 <div class="page-break"></div>
 
 
-<h1 class="part">Part 1 · 27 November 2026</h1>
-<p class="sub">New and improved features since the controller rework (Python edition)</p>
-<figure>
-  <img src="img/app_en.png" alt="The sandbox with CineRobo's figure-eight path open and baked">
-  <figcaption>The sandbox with CineRobo's figure-eight opened from its JSON file and baked: 18 waypoints, 176 sample points and 1,686 points of IK every 10 ms, ready to Simulate or upload.</figcaption>
-</figure>
+<h2>1. The app</h2>
+<h3>The C# rewrite <span class="tag">NEW</span> <span class="date">8 Dec</span></h3>
+<p>The sandbox is now a native Windows app written in C# (.NET 8) instead of a Python web page. <b>ArcsSimulator.exe</b> is one file with everything inside it, so the folder that <code>build.bat</code> makes runs on any PC with no installs: copy it to another computer or a USB stick and start it.</p>
+<ul>
+  <li>The window looks and works like the page: the same panels, Properties, timeline, speed graph and every Preferences tab, with a faster 3D view drawn by the graphics card.</li>
+  <li>The same thread layout as before: the 3D view, the real-arm link, the gimbals and autosave each run on their own, so a slow arm or a bake never freezes the window.</li>
+  <li>Project files (<code>.arcspath</code>) and settings are the same format as the Python app's: both open each other's work.</li>
+  <li>Everything came back: Look At (also aimed from a tool on the cursor, and Live), several Aubo Arms in one scene, Animate, colliders with several boxes, gimbals with their frames and calibration, camera panes and record keys, Sony live view, saved paths with hover previews, CineRobo import, dense IK and the measuring tool. Python is still used, as a helper, for camera scripts only.</li>
+  <li><code>--web</code> also serves the old web page, for scripting or a second screen.</li>
+</ul>
+<p class="where">The cover picture shows the C# edition.</p>
 
-<h2>1. Game controller buttons</h2>
+<h3>A much faster app <span class="tag">IMPROVED</span> <span class="date">27 Nov</span></h3>
+<p>Buttons and Simulate had become laggy. The 3D view's loop was rebuilding the whole 10 ms joint list on every tick, which held up every other request. That list is now built once per change, and the status reply is a third of its old size. Simulate now starts 50 ms after the click and plays in real time.</p>
+<figure class="chart"><img src="img/chart_speed.png" alt="Response times"><figcaption>Server answer times with the figure-eight loaded and baked.</figcaption></figure>
+
+<h2>2. Game controller and keyboard</h2>
+<h3>Game controller buttons <span class="date">27 Nov</span></h3>
 <p>An Xbox, PlayStation or other game controller (USB or wireless) now runs the whole workflow, not just jogging. Every button does what its on-screen button does, with the same checks and messages.</p>
 <div class="two">
   <div style="flex:1">
@@ -100,73 +114,7 @@
   <figure class="narrow" style="flex:1"><img src="img/prefs_controller.png" alt="Preferences, Controller"><figcaption>Preferences &gt; Controller.</figcaption></figure>
 </div>
 
-<h2>2. Simplified Chinese</h2>
-<p><b>Edit &gt; Preferences &gt; Language</b> (the globe tab) switches the whole app between English and 简体中文: menus, buttons, tabs, Properties, tooltips, dialogs, status messages and the timeline. <b>Apply</b> switches at once with no reload, and the choice is kept for the next start. The console's log lines and the names you give things stay as written.</p>
-<figure>
-  <img src="img/app_zh.png" alt="The sandbox in Simplified Chinese">
-  <figcaption>The same session in Simplified Chinese.</figcaption>
-</figure>
-
-<h2>3. Open CineRobo paths <span class="tag">NEW</span></h2>
-<p><b>File &gt; Open</b> now takes CineRobo's JSON files directly:</p>
-<ul>
-  <li><b>Trajectory</b> (dense camera positions every <code>delta_t</code>): becomes waypoints every second, with the handles fitted to the points between, and the camera aimed at the file's object as CineRobo aims it.</li>
-  <li><b>Trajpoints</b> (a few points, no timing): each point becomes a waypoint, timed at 0.2 m/s.</li>
-  <li><b>Joint command export</b>: the arm plays <b>CineRobo's own joints exactly as they are</b>, with no IK. You can still edit the waypoints: only spans you change are baked again, and the rest keep the file's joints.</li>
-</ul>
-<p>Measured against CineRobo's own planner, the joints agree within 0.5° at the waypoints. Played as is, a joint export reaches the arm identical to CineRobo's output (0.00°).</p>
-
-<h2>4. Smoother real runs <span class="tag">IMPROVED</span></h2>
-<p>The same path used to run noticeably rougher from the sandbox than CineRobo's output. The upload joined sample points about 0.1 s apart with straight lines, so the arm's speed changed abruptly about 10 times a second. Two new settings in <b>Preferences &gt; Robot Settings</b>, both on by default, fix most of it:</p>
-<ul>
-  <li><b>Smooth path upload</b>: the points sent to the arm every 10 ms lie on a smooth curve (no jumps in speed or acceleration). Pauses stay perfectly still, and the curve never swings past the path by more than 0.5°.</li>
-  <li><b>IK every 10 ms at bake</b>: after a bake the joints are solved every 10 ms along one smooth curve through the path, to a tighter tolerance than the sample points. Spans with Look At are re-aimed at every point. A point that won't solve is skipped, and unchanged spans aren't solved again.</li>
-</ul>
-<figure class="chart"><img src="img/chart_smoothness.png" alt="Joint smoothness chart"><figcaption>Acceleration ripple of the uploaded path, per joint (same figure-eight, same timing, controller playback modelled; log scale). Peak joint accelerations fell from 2,400–9,300 to 250–940 deg/s². A CineRobo joint export played as is matches CineRobo exactly.</figcaption></figure>
-<figure class="narrow"><img style="max-height:230px" src="img/prefs_robot_low.png" alt="Robot Settings"><figcaption>Preferences &gt; Robot Settings: <i>Smooth path upload</i>, <i>Slow down at the path's end</i> and <i>IK every 10 ms at bake</i>.</figcaption></figure>
-
-<h2>5. Bake progress <span class="tag">IMPROVED</span></h2>
-<ul>
-  <li>While a bake runs, the status line shows where it is: the span, the points solved and the time so far. Before, the page froze until the bake was done.</li>
-  <li>If a few sample points inside a span won't solve, the bake skips them (up to a quarter of the span, at most two in a row) instead of failing the whole span, and says how many it skipped.</li>
-  <li>View &gt; Console logs each span's IK time and the total, so a slow bake shows where its time goes.</li>
-</ul>
-<figure class="narrow"><img src="img/bake_progress.png" alt="Bake progress" style="max-height:44px"><figcaption>The status line during a bake.</figcaption></figure>
-
-<h2>6. Keyframe Smooth <span class="tag">NEW</span></h2>
-<p>Right-click a keyframe &gt; <b>Transition &gt; Smooth…</b> rounds the motion through it. Where the path turns at a keyframe, the joints change direction within a fraction of a second, and the arm feels that as a jolt. A small window opens above the timeline, so the track stays in view:</p>
-<ul>
-  <li><b>Strength</b> and <b>Range</b> sliders preview live. The moved sample points show in blue on the timeline. The graph compares the speed of the joint that changes most, before (grey) and after (blue). The note says how far the keyframe pose moves.</li>
-  <li><b>Apply</b> is one undo step and is saved with the project; Strength 0 removes it. Moved times follow the snap grid when snap is on.</li>
-  <li>The arm rounds the keyframe slightly, like a blend radius, instead of passing exactly through it.</li>
-</ul>
-<figure><img src="img/smooth_popup.png" alt="Keyframe Smooth popup"><figcaption>Smooth on keyframe 8 (7.00 s), ±0.6 s: the shaded window and the moved sample points (blue) preview on the timeline.</figcaption></figure>
-<figure class="chart"><img src="img/chart_keyframe_smooth.png" alt="J4 acceleration through a keyframe"><figcaption>On this keyframe, peak joint acceleration fell from 605 to 167 deg/s² on J4 (376 to 40 on J2, 264 to 61 on J6), for 3.8° of rounding.</figcaption></figure>
-
-<h2>7. Slow-down at the path's end <span class="tag">NEW</span></h2>
-<p>When the path's last span gets new sample points at a bake, the tool slows smoothly to a stop over its last <b>0.5 s</b> instead of halting from full speed. To keep the span's end time, the rest of that span runs a little faster. Set when the slow-down starts in <b>Preferences &gt; Robot Settings &gt; Slow down at the path's end (s)</b>; 0 turns it off. Sample points you've moved by hand keep their timing.</p>
-<figure class="chart"><img src="img/chart_end_slowdown.png" alt="End of path joint speed"><figcaption>The fastest joint over the path's last 1.5 s. The upload used to end at 41°/s, so the arm had to stop dead; it now comes down to rest.</figcaption></figure>
-
-<h2>8. A much faster app <span class="tag">IMPROVED</span></h2>
-<p>Buttons and Simulate had become laggy. The 3D view's loop was rebuilding the whole 10 ms joint list on every tick, which held up every other request. That list is now built once per change, and the status reply is a third of its old size. Simulate now starts 50 ms after the click and plays in real time.</p>
-<figure class="chart"><img src="img/chart_speed.png" alt="Response times"><figcaption>Server answer times with the figure-eight loaded and baked.</figcaption></figure>
-
-
-<h1 class="page-break part">Part 2 · 8–9 December 2026: the C# edition</h1>
-<p class="sub">The app rewritten as a Windows program, keyboard jogging, key mapping and new speed controls</p>
-
-<h2>9. The C# rewrite <span class="tag">NEW</span></h2>
-<p>The sandbox is now a native Windows app written in C# (.NET 8) instead of a Python web page. <b>ArcsSimulator.exe</b> is one file with everything inside it, so the folder that <code>build.bat</code> makes runs on any PC with no installs: copy it to another computer or a USB stick and start it.</p>
-<ul>
-  <li>The window looks and works like the page: the same panels, Properties, timeline, speed graph and every Preferences tab, with a faster 3D view drawn by the graphics card.</li>
-  <li>The same thread layout as before: the 3D view, the real-arm link, the gimbals and autosave each run on their own, so a slow arm or a bake never freezes the window.</li>
-  <li>Project files (<code>.arcspath</code>) and settings are the same format as the Python app's: both open each other's work.</li>
-  <li>Everything came back: Look At (also aimed from a tool on the cursor, and Live), several Aubo Arms in one scene, Animate, colliders with several boxes, gimbals with their frames and calibration, camera panes and record keys, Sony live view, saved paths with hover previews, CineRobo import, dense IK and the measuring tool. Python is still used, as a helper, for camera scripts only.</li>
-  <li><code>--web</code> also serves the old web page, for scripting or a second screen.</li>
-</ul>
-<p class="where">The cover picture shows the C# edition.</p>
-
-<h2>10. Key mapping: keyboard and controller <span class="tag">NEW</span></h2>
+<h3>Key mapping: keyboard and controller <span class="tag">NEW</span> <span class="date">8 Dec</span></h3>
 <p><b>Edit &gt; Preferences &gt; Keymapping</b> lets you change every shortcut and every controller button. Only the standard ones stay fixed (Ctrl+C / X / V / Z / Y, Ctrl+O / S, F11, Backspace, Esc).</p>
 <ul>
   <li><b>Keyboard</b>: the binds are listed by group. Click one and press the new key, or several keys together (a combo such as <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>S</kbd>); <kbd>Esc</kbd> cancels and × clears it. Two actions on one key show in red.</li>
@@ -178,7 +126,7 @@
   <figure><img src="img/keymap_controller.png" alt="Keymapping, Controller"><figcaption>Keymapping &gt; Controller: each button's action.</figcaption></figure>
 </div>
 
-<h2>11. Jog the arm from the keyboard <span class="tag">NEW</span></h2>
+<h3>Jog the arm from the keyboard <span class="tag">NEW</span> <span class="date">8 Dec</span></h3>
 <p>The arm can now be jogged from the keyboard as well as with a controller.</p>
 <table>
   <tr><th>Keys</th><th>Jog</th><th>Keys</th><th>Jog</th></tr>
@@ -194,7 +142,8 @@
   <li>While you jog, Move to Pose greys out and reads <b>Controlling Robot</b>.</li>
 </ul>
 
-<h2>12. Robot speed control <span class="tag">IMPROVED</span></h2>
+<h2>3. Robot speed and real runs</h2>
+<h3>Robot speed control <span class="tag">IMPROVED</span> <span class="date">8 Dec</span></h3>
 <div class="two">
   <div style="flex:1.5">
     <ul>
@@ -210,7 +159,24 @@
   <figure class="narrow" style="flex:1"><img src="img/control_panel.png" alt="Control panel" style="max-height:300px"><figcaption>The control panel: robot status, Move with the speed slider and Auto level, Bake, Preview.</figcaption></figure>
 </div>
 
-<h2>13. Timeline: speed track and transitions <span class="tag">NEW</span></h2>
+<h3>Smoother real runs <span class="tag">IMPROVED</span> <span class="date">27 Nov</span></h3>
+<p>The same path used to run noticeably rougher from the sandbox than CineRobo's output. The upload joined sample points about 0.1 s apart with straight lines, so the arm's speed changed abruptly about 10 times a second. Two new settings in <b>Preferences &gt; Robot Settings</b>, both on by default, fix most of it:</p>
+<ul>
+  <li><b>Smooth path upload</b>: the points sent to the arm every 10 ms lie on a smooth curve (no jumps in speed or acceleration). Pauses stay perfectly still, and the curve never swings past the path by more than 0.5°.</li>
+  <li><b>IK every 10 ms at bake</b>: after a bake the joints are solved every 10 ms along one smooth curve through the path, to a tighter tolerance than the sample points. Spans with Look At are re-aimed at every point. A point that won't solve is skipped, and unchanged spans aren't solved again.</li>
+</ul>
+<figure class="chart"><img src="img/chart_smoothness.png" alt="Joint smoothness chart"><figcaption>Acceleration ripple of the uploaded path, per joint (same figure-eight, same timing, controller playback modelled; log scale). Peak joint accelerations fell from 2,400–9,300 to 250–940 deg/s². A CineRobo joint export played as is matches CineRobo exactly.</figcaption></figure>
+<figure class="narrow"><img style="max-height:230px" src="img/prefs_robot_low.png" alt="Robot Settings"><figcaption>Preferences &gt; Robot Settings: <i>Smooth path upload</i>, <i>Slow down at the path's end</i> and <i>IK every 10 ms at bake</i>.</figcaption></figure>
+
+<h3>Slow-down at the path's end <span class="tag">NEW</span> <span class="date">27 Nov</span></h3>
+<p>When the path's last span gets new sample points at a bake, the tool slows smoothly to a stop over its last <b>0.5 s</b> instead of halting from full speed. To keep the span's end time, the rest of that span runs a little faster. Set when the slow-down starts in <b>Preferences &gt; Robot Settings &gt; Slow down at the path's end (s)</b>; 0 turns it off. Sample points you've moved by hand keep their timing.</p>
+<figure class="chart"><img src="img/chart_end_slowdown.png" alt="End of path joint speed"><figcaption>The fastest joint over the path's last 1.5 s. The upload used to end at 41°/s, so the arm had to stop dead; it now comes down to rest.</figcaption></figure>
+
+<h3>Speed graph against the real arm <span class="tag">IMPROVED</span> <span class="date">8 Dec</span></h3>
+<p>During a real run the sim arm plays along, so the speed graph draws the planned speed and the real arm's speed together. Hover it for both values at that moment; its playhead moves with the timeline's. <b>Export</b> saves the planned points and the real arm's joints from the last run.</p>
+
+<h2>4. Timeline and path editing</h2>
+<h3>Timeline: speed track and transitions <span class="tag">NEW</span> <span class="date">8 Dec</span></h3>
 <ul>
   <li>Under the keyframes, a <b>speed track</b> draws the speed through each span, with two arrowheads per span (where speeding up ends, where slowing down starts) that you drag to shape it.</li>
   <li>Right-click the speed track for the span's <b>transition</b>: Auto (default: eases in and out of the path's ends and of pauses), Linear, Manual (sample frames keep the times you drag them to), ease / sine / cubic curves and Custom.</li>
@@ -221,23 +187,17 @@
 </ul>
 <figure><img src="img/speed_track.png" alt="Speed track"><figcaption>Keyframes on top, the speed track with its arrowheads below.</figcaption></figure>
 
-<h2>14. Speed graph against the real arm <span class="tag">IMPROVED</span></h2>
-<p>During a real run the sim arm plays along, so the speed graph draws the planned speed and the real arm's speed together. Hover it for both values at that moment; its playhead moves with the timeline's. <b>Export</b> saves the planned points and the real arm's joints from the last run.</p>
-
-<h2>15. Also new</h2>
+<h3>Keyframe Smooth <span class="tag">NEW</span> <span class="date">27 Nov</span></h3>
+<p>Right-click a keyframe &gt; <b>Transition &gt; Smooth…</b> rounds the motion through it. Where the path turns at a keyframe, the joints change direction within a fraction of a second, and the arm feels that as a jolt. A small window opens above the timeline, so the track stays in view:</p>
 <ul>
-  <li><b>Japanese and Korean</b> join English and Simplified Chinese; translated text shrinks to fit.</li>
-  <li><b>Message bubbles</b>: errors and notices drop down at the top of the window, newest on top, and fade after a few seconds; click one to dismiss it.</li>
-  <li><b>View &gt; Fullscreen</b> (<kbd>F11</kbd>), <b>View &gt; All collision boxes</b>, and a <b>Program Settings</b> tab with frame-rate, CPU and memory caps.</li>
-  <li>The real arm is drawn in its own orange and black; camera types renamed (USB webcams open at 1080p); a new orange arm app icon.</li>
-  <li>An authentic AUBO iS7 model with its own joint limits.</li>
+  <li><b>Strength</b> and <b>Range</b> sliders preview live. The moved sample points show in blue on the timeline. The graph compares the speed of the joint that changes most, before (grey) and after (blue). The note says how far the keyframe pose moves.</li>
+  <li><b>Apply</b> is one undo step and is saved with the project; Strength 0 removes it. Moved times follow the snap grid when snap is on.</li>
+  <li>The arm rounds the keyframe slightly, like a blend radius, instead of passing exactly through it.</li>
 </ul>
+<figure><img src="img/smooth_popup.png" alt="Keyframe Smooth popup"><figcaption>Smooth on keyframe 8 (7.00 s), ±0.6 s: the shaded window and the moved sample points (blue) preview on the timeline.</figcaption></figure>
+<figure class="chart"><img src="img/chart_keyframe_smooth.png" alt="J4 acceleration through a keyframe"><figcaption>On this keyframe, peak joint acceleration fell from 605 to 167 deg/s² on J4 (376 to 40 on J2, 264 to 61 on J6), for 3.8° of rounding.</figcaption></figure>
 
-
-<h1 class="page-break part">Part 3 · 16 December 2026</h1>
-<p class="sub">Pauses, path curves and undo</p>
-
-<h2>16. Pause blocks on the timeline <span class="tag">NEW</span></h2>
+<h3>Pause blocks on the timeline <span class="tag">NEW</span> <span class="date">16 Dec</span></h3>
 <p>Keyframes in a row at one pose (a pause) now show on the Arm track as one block, with the pause's length (and the number of keyframes when there are more than two). Hover the block and it opens up see-through, like a placed saved path, so its keyframes show.</p>
 <figure><img src="img/pause_block.png" alt="A pause block"><figcaption>A one-second pause between the keyframes at 1 s and 2 s, drawn as one block.</figcaption></figure>
 <figure><img src="img/pause_block_open.png" alt="An opened pause block"><figcaption>Under the pointer the block opens to show the keyframes inside it.</figcaption></figure>
@@ -251,7 +211,7 @@
 </ul>
 <figure class="narrow"><img src="img/break_pause.png" alt="Break pause prompt" style="max-height:330px"><figcaption>Moving one keyframe out of a pause.</figcaption></figure>
 
-<h2>17. Pauses keep the path's shape <span class="tag">NEW</span></h2>
+<h3>Pauses keep the path's shape <span class="tag">NEW</span> <span class="date">16 Dec</span></h3>
 <p>Adding a pause in the middle of a path used to bend it: a keyframe pasted onto its neighbour kept the neighbour's handles, so the path looped through the stop. Now, when a keyframe is added or pasted at the pose of the keyframe next to it (for example: make a 3-point path, copy the middle point and paste it a second later), the bend is split around the stop:</p>
 <ul>
   <li>the first keyframe of the pause keeps the bend in from the keyframe before,</li>
@@ -260,11 +220,16 @@
 </ul>
 <p>The path runs as before, with a stop in it. Delete either keyframe of the pause and the bend is joined back into one.</p>
 
-<h2>18. Reset Path Curve <span class="tag">NEW</span></h2>
+<h3>Reset Path Curve <span class="tag">NEW</span> <span class="date">16 Dec</span></h3>
 <p>Right-click a keyframe &gt; <b>Reset Path Curve</b> straightens the path on both sides of it: its bend handles go back to thirds of the straight lines to the keyframes before and after, as when the keyframe was first added. On a keyframe of a pause it resets both sides of the whole pause and puts the handles inside the pause back on the keyframes. One undo step.</p>
 <figure class="narrow"><img src="img/reset_curve_menu.png" alt="Reset Path Curve in the keyframe menu" style="max-height:240px"><figcaption>The keyframe menu.</figcaption></figure>
 
-<h2>19. Undo that undoes every action <span class="tag">FIXED</span></h2>
+<h3>Timeline scroll bar for many tracks <span class="tag">NEW</span> <span class="date">16 Dec</span></h3>
+<p>With more than 3 track lanes on the timeline (the Arm track counts as 2: keyframes and speed), a vertical scroll bar appears to the right of the tracks. The mouse wheel over the track names scrolls the tracks too, and the ruler stays on top. The timeline header now counts the tracks.</p>
+<figure><img src="img/timeline_vscroll.png" alt="Timeline vertical scroll bar"><figcaption>The Arm track and four camera tracks, scrolled down.</figcaption></figure>
+
+<h2>5. Undo</h2>
+<h3>Undo that undoes every action <span class="tag">FIXED</span> <span class="date">16 Dec</span></h3>
 <p>Undo used to miss some actions, and after an undo the timeline still showed the frames of the state you had left. Now every action is exactly one undo step, and undo puts everything back:</p>
 <ul>
   <li><b>Sample frames</b>: undo puts back each span's baked frames and their times, including frames dragged by hand in a Manual span. There is no need to bake again after undo unless the shape of the path changed.</li>
@@ -274,12 +239,48 @@
   <li>Baking, scrubbing the playhead and selecting are never undo steps, so undo never seems to do nothing.</li>
 </ul>
 
-<h2>20. Timeline scroll bar for many tracks <span class="tag">NEW</span></h2>
-<p>With more than 3 track lanes on the timeline (the Arm track counts as 2: keyframes and speed), a vertical scroll bar appears to the right of the tracks. The mouse wheel over the track names scrolls the tracks too, and the ruler stays on top. The timeline header now counts the tracks.</p>
-<figure><img src="img/timeline_vscroll.png" alt="Timeline vertical scroll bar"><figcaption>The Arm track and four camera tracks, scrolled down.</figcaption></figure>
+<h2>6. Bake</h2>
+<h3>Bake progress <span class="tag">IMPROVED</span> <span class="date">27 Nov</span></h3>
+<ul>
+  <li>While a bake runs, the status line shows where it is: the span, the points solved and the time so far. Before, the page froze until the bake was done.</li>
+  <li>If a few sample points inside a span won't solve, the bake skips them (up to a quarter of the span, at most two in a row) instead of failing the whole span, and says how many it skipped.</li>
+  <li>View &gt; Console logs each span's IK time and the total, so a slow bake shows where its time goes.</li>
+</ul>
+<figure class="narrow"><img src="img/bake_progress.png" alt="Bake progress" style="max-height:44px"><figcaption>The status line during a bake.</figcaption></figure>
 
+<h2>7. Open CineRobo paths</h2>
+<h3>Open CineRobo paths <span class="tag">NEW</span> <span class="date">27 Nov</span></h3>
+<figure>
+  <img src="img/app_en.png" alt="The sandbox with CineRobo's figure-eight path open and baked">
+  <figcaption>The sandbox with CineRobo's figure-eight opened from its JSON file and baked: 18 waypoints, 176 sample points and 1,686 points of IK every 10 ms, ready to Simulate or upload.</figcaption>
+</figure>
+<p><b>File &gt; Open</b> now takes CineRobo's JSON files directly:</p>
+<ul>
+  <li><b>Trajectory</b> (dense camera positions every <code>delta_t</code>): becomes waypoints every second, with the handles fitted to the points between, and the camera aimed at the file's object as CineRobo aims it.</li>
+  <li><b>Trajpoints</b> (a few points, no timing): each point becomes a waypoint, timed at 0.2 m/s.</li>
+  <li><b>Joint command export</b>: the arm plays <b>CineRobo's own joints exactly as they are</b>, with no IK. You can still edit the waypoints: only spans you change are baked again, and the rest keep the file's joints.</li>
+</ul>
+<p>Measured against CineRobo's own planner, the joints agree within 0.5° at the waypoints. Played as is, a joint export reaches the arm identical to CineRobo's output (0.00°).</p>
 
-<p class="note" style="margin-top:18px">Images are screenshots of the sandbox (Linux build, 3D view rendered in software) and charts from measurements on CineRobo's figure-eight path with a stand-in controller. Nothing here has been tried on the real arm yet. Branches: Part 1 is on <code>main</code> history (Python edition); Part 2 is on <code>main</code> except key mapping, keyboard jogging, the speed override, Preview, message bubbles and Program Settings, which are on <code>keymapping</code>; Part 3 is on <code>claude/project-thread-x51vuv</code>.</p>
+<h2>8. Languages</h2>
+<h3>Languages <span class="date">27 Nov</span></h3>
+<p><b>Edit &gt; Preferences &gt; Language</b> (the globe tab) switches the whole app between English and 简体中文: menus, buttons, tabs, Properties, tooltips, dialogs, status messages and the timeline. <b>Apply</b> switches at once with no reload, and the choice is kept for the next start. The console's log lines and the names you give things stay as written.</p>
+<figure>
+  <img src="img/app_zh.png" alt="The sandbox in Simplified Chinese">
+  <figcaption>The same session in Simplified Chinese.</figcaption>
+</figure>
+<p><b>Japanese and Korean</b> joined on 8 December, and the C# edition translates its newer features too; translated text shrinks to fit where it is longer than the English.</p>
+
+<h2>9. Also new</h2>
+<h3>More <span class="date">8 Dec</span></h3>
+<ul>
+  <li><b>Message bubbles</b>: errors and notices drop down at the top of the window, newest on top, and fade after a few seconds; click one to dismiss it.</li>
+  <li><b>View &gt; Fullscreen</b> (<kbd>F11</kbd>), <b>View &gt; All collision boxes</b>, and a <b>Program Settings</b> tab with frame-rate, CPU and memory caps.</li>
+  <li>The real arm is drawn in its own orange and black; camera types renamed (USB webcams open at 1080p); a new orange arm app icon.</li>
+  <li>An authentic AUBO iS7 model with its own joint limits.</li>
+</ul>
+
+<p class="note" style="margin-top:18px">Images are screenshots of the sandbox (Linux build, 3D view rendered in software) and charts from measurements on CineRobo's figure-eight path with a stand-in controller. Nothing here has been tried on the real arm yet. Branches: 27 November changes are the Python edition; everything from 8 December is the C# edition, all on the <code>keymapping</code> branch.</p>
 
 </body>
 </html>
