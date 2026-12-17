@@ -28,7 +28,7 @@ public sealed partial class TimelineControl
     };
 
     /// <summary>Preferences > Path Bake > Smooth blocks.</summary>
-    public bool ShowSmooth = false;
+    public bool ShowSmooth = true;
 
     bool IsAnimRow(int r) => r >= 0 && r < Rows.Count && Rows[r]["kind"]?.ToString() is null or "anim" && (Rows[r]["anim"] as JsonObject)?["spans"] is JsonArray;
     bool HasSpeedLane(int row) => row == 0 || IsAnimRow(row - 1);

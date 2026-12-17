@@ -190,13 +190,13 @@
 </ul>
 <figure><img src="img/smooth_popup.png" alt="Keyframe Smooth popup"><figcaption>Smooth on keyframe 8 (7.00 s), ±0.6 s: the shaded window and the moved sample points (blue) preview on the timeline.</figcaption></figure>
 <figure class="chart"><img src="img/chart_keyframe_smooth.png" alt="J4 acceleration through a keyframe"><figcaption>On this keyframe, peak joint acceleration fell from 605 to 167 deg/s² on J4 (376 to 40 on J2, 264 to 61 on J6), for 3.8° of rounding.</figcaption></figure>
-<p class="note"><b>Now a hidden function (8 Dec).</b> The speed track below and Auto acceleration between keyframes made Keyframe Smooth obsolete: they shape the speed through every keyframe directly, without moving the keyframe's pose. Smooth has left the keyframe menu. It is kept as a hidden function in case it is ever needed again: switch on <b>Preferences &gt; Path Bake &gt; Smoothen Speed &gt; Smooth blocks</b> (off by default) and the Smooth blocks show on the speed track.</p>
+<p class="note"><b>Now a hidden function (8 Dec).</b> The speed track below and Auto acceleration between keyframes made Keyframe Smooth obsolete: they shape the speed through every keyframe directly, without moving the keyframe's pose. Smooth has left the keyframe menu. It is kept as a hidden function in case it is ever needed again: the Smooth blocks on the speed track reach it. They are controlled by <b>Preferences &gt; Path Bake &gt; Smoothen Speed &gt; Smooth blocks</b>, which is <b>on by default</b>; switch it off to hide the blocks and smooth no keyframe.</p>
 
 <h3>Timeline: speed track and transitions <span class="tag">NEW</span> <span class="date">8 Dec</span></h3>
 <ul>
   <li>Under the keyframes, a <b>speed track</b> draws the speed through each span, with two arrowheads per span (where speeding up ends, where slowing down starts) that you drag to shape it.</li>
   <li>Right-click the speed track for the span's <b>transition</b>: Auto (default: eases in and out of the path's ends and of pauses), Linear, Manual (sample frames keep the times you drag them to), ease / sine / cubic curves and Custom.</li>
-  <li><b>Smooth blocks</b> on inner keyframes, where the hidden Keyframe Smooth (above) lives on when switched on: drag their ends to set the range.</li>
+  <li><b>Smooth blocks</b> on inner keyframes, where the hidden Keyframe Smooth (above) lives on (on by default): drag their ends to set the range.</li>
   <li>A <b>Look At</b> row with a bar per target and blend blocks where the aim turns from one target to the next.</li>
   <li>Saved paths drag onto the timeline and show as named blocks that open on hover; snapping follows the grid drawn at the current zoom.</li>
   <li><b>Audio tracks</b>: mp3 clips with waveforms that drag, trim, copy and paste.</li>

@@ -323,7 +323,7 @@ Preferences (Edit > Preferences) has eight tabs: Robot Settings, Simulator,
 Path Bake, Keymapping, Real Time Motion, Program Settings, Language and Developer Mode (the
 page's Timeline tab is a Timeline section at the bottom of Path Bake). Path
 Bake > Smoothen Speed > Smooth blocks (`smooth_blocks`) turns the speed
-track's Smooth blocks on or off (off by default: Keyframe Smooth is a hidden
+track's Smooth blocks on or off (on by default; Keyframe Smooth is otherwise a hidden
 function since the speed track and Auto acceleration replaced it): off hides them and smooths no keyframe (each
 keyframe keeps its Smooth for when it is on again). Every field saves to `settings.json` as on the page (Real Time
 Motion as `live_tuning`, clamped to the page's ranges, each value with the page's

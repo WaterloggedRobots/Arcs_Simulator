@@ -229,7 +229,7 @@ public sealed partial class Sim
 
     int? _smoothSkip; bool _smoothing;
     /// <summary>Preferences > Path Bake > Smooth blocks (smooth_blocks): off hides the blocks and smooths no keyframe.</summary>
-    public bool SmoothBlocks = false;
+    public bool SmoothBlocks = true;
 
     /// <summary>After the profiles have spaced the frames: every keyframe with a Smooth re-times the frames either side of it.</summary>
     void ApplySmooths()
