@@ -237,6 +237,10 @@ public sealed partial class MainWindow
         _propsBody.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(10, 4), Children = { T("Index", 12, MutedB), idx } });
         if (Str(cam["type"]) == "webcam") AddWebcamDevice(cam, oid);
         _propsBody.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(10, 4), Children = { T("Script", 12, MutedB), script, pick } });
+        var calib = Btn("Calibrate…", "tiny"); calib.Width = 90;
+        ToolTip.SetTip(calib, "Find this camera's pose on the tool, or a target's position (example layout, not implemented yet)");
+        calib.Click += (_, _) => Dialogs.CalibrationWindow.ShowFor(this, _status, "hand", oid);
+        _propsBody.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(10, 4), Children = { T("Calibration", 12, MutedB), calib } });
         if (B(cam["rec_on"]))
             _propsBody.Children.Add(new TextBlock { Text = "● Recording in the camera", FontSize = 11, Foreground = Br("#e05555"), Margin = new Thickness(10, 2) });
         if (Str(cam["error"]) is { Length: > 0 } err)

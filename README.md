@@ -182,6 +182,29 @@ scripts.
   mount panel reads the gimbal and stores the home offsets in the model file (keeping `.orig`
   and `.bak` copies).
 
+## Calibration (example UI, not implemented)
+
+Tools > Calibrate camera on tool… / Calibrate target position… (or the Camera
+panel's Calibrate…, for a USB / OpenCV camera) opens the Calibration window
+(`Desktop/Dialogs/CalibrationWindow.cs`). It is a layout only: every button
+says what it will do, and nothing is computed or moved yet.
+
+- **1 Camera on tool**: eye-in-hand hand-eye calibration. A printed ChArUco
+  board lies still anywhere 0.3 to 0.6 m in front of the arm; its position is
+  never measured (it is solved with the camera), only the printed square size
+  is. The arm visits 15 to 25 generated poses around the board, takes a
+  picture at each, and the solve gives the lens values and the camera's pose
+  on the flange, written to the camera's local transform under the Sim Arm
+  Cursor.
+- **2 Target position**: with 1 done, the camera watches a still target from
+  several stations along a horizontal sideways move; the target is where the
+  rays from each station meet, and the target object moves there. Not for the
+  live Primary target. Depth error is about Z² × σ / (f × B), so the move's
+  length matters most.
+
+New strings in this window are not in the ja / ko / zh-CN files yet; they
+will be added once the layout is settled.
+
 ## Opening other paths
 
 File > Open also takes a document of points instead of editor waypoints (an
