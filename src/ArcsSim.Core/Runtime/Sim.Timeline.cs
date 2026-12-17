@@ -200,6 +200,7 @@ public sealed partial class Sim
         if (qb == null) { seg.Status = "fail"; seg.Error = $"span {i}: no IK at keyframe {i + 1} (Force FK)"; return seg; }
         a.Q = MathX.Copy(qa); a.QDirty = false; b.Q = MathX.Copy(qb); b.QDirty = false;
         seg.Samples[0].Q = MathX.Copy(qa); seg.Samples[1].Q = MathX.Copy(qb);
+        seg.JointSpace = true;
         seg.Status = "ok";
         return seg;
     }

@@ -14,6 +14,8 @@ public sealed class Waypoint
     public double AddedAt;
     public string Mode = "arc";
     public bool ForceFk, QDirty;
+    /// <summary>The joints were typed in (Properties › FK): the bake keeps them as they are and does not re-solve them by IK.</summary>
+    public bool JointsSet;
     public string AddedFrom;
     public Vec3? OutCtrl, InCtrl;    // Bezier handles (world); null = thirds
     public JsonObject TrackObject;
@@ -58,6 +60,7 @@ public sealed class Waypoint
         ["in_ctrl_pos"] = i == 0 || InCtrl == null ? null : InCtrl.Value.ToJson(),
         ["force_fk"] = ForceFk,
         ["q_dirty"] = QDirty,
+        ["joints_set"] = JointsSet,
         ["ik_stale"] = false,
         ["added_from"] = AddedFrom,
         ["track_object"] = TrackObject?.DeepClone(),
@@ -87,6 +90,7 @@ public sealed class Waypoint
             AddedAt = ArcsSim.Runtime.Sim.Num(o["added_at"]) ?? 0,
             ForceFk = o["force_fk"] is JsonNode f && (bool)f,
             QDirty = o["q_dirty"] is JsonNode qd && (bool)qd,
+            JointsSet = o["joints_set"] is JsonNode js && (bool)js,
             AddedFrom = S(o["added_from"]),
             TrackObject = o["track_object"]?.DeepClone() as JsonObject,
             ClipId = S(o["clip_id"]), ClipName = S(o["clip_name"]), ClipPath = S(o["clip_path"]),
@@ -145,4 +149,6 @@ public sealed class Segment
     public bool LimitFail;
     public List<(double t, double[] q, Vec3 pos, Quat wxyz)> Dense;   // dense IK points (Sim.Dense.cs)
     public string DenseSig, DenseTried;
+    /// <summary>Solved in joint space (Force FK, or a keyframe with typed-in joints the path could not reach by IK).</summary>
+    public bool JointSpace;
 }

@@ -102,7 +102,7 @@ public sealed partial class Sim
     static string CompareKey(JsonObject snap)
     {
         var c = (JsonObject)snap.DeepClone();
-        foreach (var w in (c["waypoints"] as JsonArray ?? new()).OfType<JsonObject>()) { w.Remove("joints"); w.Remove("q_dirty"); }
+        foreach (var w in (c["waypoints"] as JsonArray ?? new()).OfType<JsonObject>()) { if (w["joints_set"]?.GetValue<bool>() != true) w.Remove("joints"); w.Remove("q_dirty"); }   // typed-in joints are an edit
         foreach (var o in (c["objects"] as JsonArray ?? new()).OfType<JsonObject>())
         {
             o.Remove("pos"); o.Remove("wxyz"); o.Remove("mesh_error");

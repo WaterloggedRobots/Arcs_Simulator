@@ -26,7 +26,7 @@ public sealed partial class Sim
     {
         if (s.Status != "ok" || s.Samples.Count < 2 || s.Samples.Any(x => x.T == null || x.Q == null)) return false;
         if (s.Samples[^1].T - s.Samples[0].T < 2 * DenseDt) return false;
-        if (i + 1 < Waypoints.Count && (Waypoints[i].ForceFk || Waypoints[i + 1].ForceFk)) return false;
+        if (s.JointSpace || (i + 1 < Waypoints.Count && (Waypoints[i].ForceFk || Waypoints[i + 1].ForceFk))) return false;
         // a pause (both ends at one pose) needs no dense points
         var a = s.Samples[0]; var b = s.Samples[^1];
         double len = 0; for (int k = 1; k < s.Samples.Count; k++) len += (s.Samples[k].Pos - s.Samples[k - 1].Pos).Length;

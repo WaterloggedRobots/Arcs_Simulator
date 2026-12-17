@@ -133,7 +133,7 @@ public sealed partial class Sim
     }
 
     /// <summary>Move every keyframe of stop [a, b] to one pose; the stop's bends in / out ride along.</summary>
-    void MoveChainTo(int a, int b, Vec3 pos, Quat wxyz, double[] q)
+    void MoveChainTo(int a, int b, Vec3 pos, Quat wxyz, double[] q, bool jointsSet = false)
     {
         wxyz = wxyz.Normalized();
         var d = pos - Waypoints[a].Pos;
@@ -141,6 +141,7 @@ public sealed partial class Sim
         if (Waypoints[b].OutCtrl is Vec3 oc && b + 1 < Waypoints.Count) Waypoints[b].OutCtrl = oc + d;
         if (q == null)
         {
+            jointsSet = false;
             q = IkToPose(EeFromCursor(pos, wxyz), Waypoints[a].Q ?? SimQ);
         }
         for (int j = a; j <= b; j++)
@@ -150,6 +151,7 @@ public sealed partial class Sim
             if (j > a) w.InCtrl = pos;
             if (j < b) w.OutCtrl = pos;
             if (q != null) { w.Q = MathX.Copy(q); w.QDirty = false; } else w.QDirty = true;
+            w.JointsSet = q != null && jointsSet;
         }
         // a span out of the stop whose handles sat on its ends unfolds to thirds (as MoveWaypoint does)
         foreach (var (s0, s1) in new[] { (a - 1, a), (b, b + 1) })
@@ -166,7 +168,7 @@ public sealed partial class Sim
 
     /// <summary>The user moves waypoint i (gizmo or Properties). start: the first move of the drag. Picked as its
     /// stop (ChainMove), the whole stop moves; picked alone inside a stop, it moves alone and a break is pending.</summary>
-    public void MoveWaypointUser(int i, Vec3 pos, Quat wxyz, double[] q, bool start)
+    public void MoveWaypointUser(int i, Vec3 pos, Quat wxyz, double[] q, bool start, bool jointsSet = false)
     {
         if (i < 0 || i >= Waypoints.Count || EditsLocked) return;
         if (start)
@@ -175,8 +177,8 @@ public sealed partial class Sim
             _moveAll = ChainMove && _moveChain != null;
             PendingBreak = null;
         }
-        if (_moveAll && _moveChain is var (a, b) && i >= a && i <= b) { MoveChainTo(a, b, pos, wxyz, q); return; }
-        MoveWaypoint(i, pos, wxyz, q);
+        if (_moveAll && _moveChain is var (a, b) && i >= a && i <= b) { MoveChainTo(a, b, pos, wxyz, q, jointsSet); return; }
+        MoveWaypoint(i, pos, wxyz, q, jointsSet);
         if (_moveChain is var (ca, cb) && i >= ca && i <= cb)
             PendingBreak = new JsonObject { ["index"] = i, ["a"] = ca, ["b"] = cb };
     }
@@ -207,9 +209,9 @@ public sealed partial class Sim
         {
             case "move_all":
             {
-                var w = Waypoints[i]; var pos = w.Pos; var wxyz = w.Wxyz; var q = MathX.Copy(w.Q);
+                var w = Waypoints[i]; var pos = w.Pos; var wxyz = w.Wxyz; var q = MathX.Copy(w.Q); bool js = w.JointsSet;
                 RevertToBase();
-                MoveChainTo(a, b, pos, wxyz, q);
+                MoveChainTo(a, b, pos, wxyz, q, js);
                 _dragOpen = false; Commit();
                 break;
             }

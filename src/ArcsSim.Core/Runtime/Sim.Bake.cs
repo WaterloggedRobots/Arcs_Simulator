@@ -68,7 +68,18 @@ public sealed partial class Sim
         var a = Waypoints[i]; var b = Waypoints[i + 1];
         var (c1, c2) = Handles(i);
         return string.Join(",", new[] { a.Pos.X, a.Pos.Y, a.Pos.Z, b.Pos.X, b.Pos.Y, b.Pos.Z, a.Wxyz.W, a.Wxyz.X, a.Wxyz.Y, a.Wxyz.Z,
-            b.Wxyz.W, b.Wxyz.X, b.Wxyz.Y, b.Wxyz.Z, c1.X, c1.Y, c1.Z, c2.X, c2.Y, c2.Z, Spacing, AutoSample ? 1 : 0, a.ForceFk ? 1 : 0 }.Select(v => v.ToString("F5"))) + LookSig(i);
+            b.Wxyz.W, b.Wxyz.X, b.Wxyz.Y, b.Wxyz.Z, c1.X, c1.Y, c1.Z, c2.X, c2.Y, c2.Z, Spacing, AutoSample ? 1 : 0, a.ForceFk ? 1 : 0 }.Select(v => v.ToString("F5"))) + LookSig(i) + JointsSig(a) + JointsSig(b);
+    }
+
+    /// <summary>Typed-in joints of a keyframe: part of its spans' signature (a whole turn on a joint is the same pose).</summary>
+    static string JointsSig(Waypoint w) => w.JointsSet && w.Q != null ? "|q" + string.Join(",", w.Q.Select(v => v.ToString("F4"))) : "";
+
+    /// <summary>A keyframe's typed-in joints, when they still put the flange on its pose (else null).</summary>
+    double[] SetJoints(Waypoint w)
+    {
+        if (!w.JointsSet || w.QDirty || w.Q == null || w.Q.Length < Kin.Dof) return null;
+        var ee = Kin.Fk(w.Q); var want = EeFromCursor(w.Pos, w.Wxyz);
+        return (ee.P - want.P).Length < 0.002 && ee.Q.AngleTo(want.Q) < 0.01 ? w.Q : null;
     }
 
     (Vec3 c1, Vec3 c2) Handles(int i)
@@ -208,6 +219,18 @@ public sealed partial class Sim
     Segment BakeSegment(int i)
     {
         if (Waypoints[i].ForceFk) return BakeForceFk(i);
+        var seg = BakeSegmentIk(i);
+        // a keyframe with typed-in joints the path cannot reach by IK from there: joints straight between the keyframes
+        if (seg.Status != "ok" && (SetJoints(Waypoints[i]) != null || SetJoints(Waypoints[i + 1]) != null))
+        {
+            var fk = BakeForceFk(i);
+            if (fk.Status == "ok") { Log.Info($"{seg.Error}; typed-in joints at its ends: the span moves in joint space"); return fk; }
+        }
+        return seg;
+    }
+
+    Segment BakeSegmentIk(int i)
+    {
         if (!AutoSample) return BakeSegment(i, null);
         // Auto Sample (path_bake.run_optomise): the fewest frames that still IK, one more after each failure
         int nMax = SpacingCount(i), nMin = Math.Min(CurvatureMinCount(i), nMax);
@@ -258,6 +281,20 @@ public sealed partial class Sim
                 return seg;
             }
             sm.Q = q; prev = q;
+        }
+        // the end keyframe's joints were typed in: keep them. The path's own IK answer only replaces them when it is the
+        // same arm pose and at most whole turns apart (J6 at 340° after turning past 180°, typed as -20°); any other
+        // configuration (wrist or elbow flipped) cannot be reached along the path, so the span moves in joint space.
+        if (SetJoints(Waypoints[i + 1]) is double[] typed)
+        {
+            bool sameConfig = Enumerable.Range(0, Kin.Dof).All(j => Math.Abs(MathX.WrapPi(prev[j] - typed[j])) < 2 * MathX.Deg);
+            if (!sameConfig)
+            {
+                Log.Info($"span {i}: keyframe {i + 1}'s typed-in joints differ from the path's IK; the span moves in joint space");
+                return BakeForceFk(i);
+            }
+            var end = typed.Select((v, j) => v + Math.Round((prev[j] - v) / (2 * Math.PI)) * 2 * Math.PI).ToArray();
+            seg.Samples[^1].Q = end; prev = end;
         }
         Waypoints[i + 1].Q = MathX.Copy(prev); Waypoints[i + 1].QDirty = false;
         if (i == 0) Waypoints[0].Q = MathX.Copy(seg.Samples[0].Q);

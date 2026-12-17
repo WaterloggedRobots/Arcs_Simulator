@@ -307,7 +307,7 @@ public static class Routes
                 if (S.SelKind == "waypoint" && S.SelectedIdx is int wi && wi < S.Waypoints.Count)
                 {
                     var c = S.CursorFromEe(S.Kin.Fk(q));
-                    S.BeginDrag(); S.MoveWaypointUser(wi, c.P, c.Q, q, true);
+                    S.BeginDrag(); S.MoveWaypointUser(wi, c.P, c.Q, q, true, jointsSet: true);
                     if (S.FinishUserMove()) return new JsonObject { ["ok"] = true, ["pause_break"] = S.PendingBreak?.DeepClone() };
                 }
                 else S.SetSimQ(q);

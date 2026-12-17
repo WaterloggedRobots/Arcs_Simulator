@@ -391,7 +391,8 @@ public sealed partial class Sim
         }
     }
 
-    public void MoveWaypoint(int idx, Vec3 pos, Quat? wxyz = null, double[] q = null)
+    /// <summary>Move keyframe idx. q: its joints (none = solved by IK); jointsSet: q was typed in (FK) and is kept as it is.</summary>
+    public void MoveWaypoint(int idx, Vec3 pos, Quat? wxyz = null, double[] q = null, bool jointsSet = false)
     {
         if (idx < 0 || idx >= Waypoints.Count) return;
         var w = Waypoints[idx];
@@ -416,6 +417,7 @@ public sealed partial class Sim
             if ((b.Pos - a.Pos).Length < 1e-6) continue;
             a.OutCtrl = a.Pos + (b.Pos - a.Pos) / 3.0; b.InCtrl = a.Pos + (b.Pos - a.Pos) * (2.0 / 3.0);
         }
+        w.JointsSet = q != null && jointsSet;
         if (q != null) { w.Q = MathX.Copy(q); w.QDirty = false; }
         else
         {
