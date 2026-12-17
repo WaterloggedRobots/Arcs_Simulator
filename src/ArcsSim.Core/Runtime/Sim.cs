@@ -90,7 +90,7 @@ public sealed partial class Sim
         PreviewMps = Settings.Num(st, "preview_mps", PreviewMps);
         Robot.SmoothBuffer = Settings.Bool(st, "smooth_buffer", true);
         bool flow = FlowTiming, blocks = SmoothBlocks; double endS = EndDecelS;
-        SmoothBlocks = Settings.Bool(st, "smooth_blocks", true);
+        SmoothBlocks = Settings.Bool(st, "smooth_blocks", false);
         FlowTiming = Settings.Bool(st, "flow_timing", true);
         EndDecelS = Settings.Num(st, "end_decel_s", 0.5);
         if ((flow != FlowTiming || blocks != SmoothBlocks || Math.Abs(endS - EndDecelS) > 1e-9) && Segments.Count > 0 && !EditsLocked) { InvalidateTiming(); Version++; }   // Auto spans re-space

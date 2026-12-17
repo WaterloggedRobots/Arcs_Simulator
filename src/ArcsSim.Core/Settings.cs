@@ -26,7 +26,7 @@ public static class Settings
         ["dense_ik"] = true,
         ["flow_timing"] = true,
         ["end_decel_s"] = 0.5,
-        ["smooth_blocks"] = true,
+        ["smooth_blocks"] = false,
         ["ik_pref"] = "backup",
         ["language"] = "en",
         ["grid_spacing"] = 0.01,
