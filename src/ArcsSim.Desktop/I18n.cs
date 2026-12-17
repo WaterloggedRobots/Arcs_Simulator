@@ -9,7 +9,7 @@ using Avalonia.VisualTree;
 namespace ArcsSim.Desktop;
 
 /// <summary>
-/// Preferences > Language for the native window (the page's i18n_runtime.js): the app is written in English and this
+/// The menu bar's Language globe for the native window (the page's i18n_runtime.js): the app is written in English and this
 /// swaps visible text for the chosen language from backend/wwwroot/i18n/&lt;code&gt;.json. Every TextBlock (labels, button
 /// and menu captions, tool tips, combo items), text box hints and window titles go through it as they are set.
 /// Lookup, in order: the whole string; the string with its numbers as {n}; templates with {s} (any text, translated

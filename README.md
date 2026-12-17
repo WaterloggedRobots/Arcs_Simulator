@@ -319,8 +319,8 @@ Cursor, Aubo Arm, objects, waypoints, saved points) and the view's bottom left
 shows their x / y / z offset and distance over a dotted yellow line,
 following them while either is dragged.
 
-Preferences (Edit > Preferences) has nine tabs: Robot Settings, Simulator,
-Path Bake, Keymapping, Real Time Motion, End Effector Level, Program Settings, Language and Developer Mode (the
+Preferences (Edit > Preferences) has eight tabs: Robot Settings, Simulator,
+Path Bake, Keymapping, Real Time Motion, End Effector Level, Program Settings and Developer Mode (the
 page's Timeline tab is a Timeline section at the bottom of Path Bake). Path
 Bake > Smoothen Speed > Smooth blocks (`smooth_blocks`) turns the speed
 track's Smooth blocks on or off (on by default; Keyframe Smooth is otherwise a hidden
@@ -330,7 +330,8 @@ Motion as `live_tuning`, clamped to the page's ranges, each value with the page'
 "Higher:" / "This choice:" line of green and red arrows). Keyframes, sample
 frames and keys snap to the grid the timeline draws at its current zoom (the
 "tick" in the timeline header); Path Bake > Timeline > Grid spacing is only the fallback
-before the timeline has been drawn. Language switches the whole window at once
+before the timeline has been drawn. Language is the wireframe globe, always the rightmost item of the menu bar: it
+opens a small window (bold "Language" header, the language list and Apply, no tab list). It switches the whole window at once
 (`Desktop/I18n.cs`, the page's `wwwroot/i18n/*.json` dictionaries; names you
 typed stay as typed) and is applied again at start. Languages: English, Simplified
 Chinese (`zh-CN.json`), Japanese (`ja.json`) and Korean (`ko.json`). A translation

@@ -67,7 +67,11 @@ public sealed partial class MainWindow
         var panel = new MenuItem { Header = "Panel" };
         _spdMenu = Item("Speed graph ✓", ToggleSpeedGraph);
         panel.Items.Add(_spdMenu);
-        var menu = new Menu { Items = { file, edit, add, view, panel } };
+        // Language: the wireframe globe, always the last (rightmost) item of the bar
+        var lang = new MenuItem { Header = Dialogs.LanguageWindow.Globe(16) };
+        ToolTip.SetTip(lang, "Language");
+        lang.Click += async (_, _) => await new Dialogs.LanguageWindow().ShowDialog(this);
+        var menu = new Menu { Items = { file, edit, add, view, panel, lang } };
         _menuBar = menu;
         menu.Classes.Add("bar");
         return new Border { Background = Br("#22232a"), BorderBrush = LineB, BorderThickness = new Thickness(0, 0, 0, 1), Child = menu };

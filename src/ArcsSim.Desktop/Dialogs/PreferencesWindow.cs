@@ -8,7 +8,7 @@ using static ArcsSim.Desktop.Backend;
 
 namespace ArcsSim.Desktop.Dialogs;
 
-/// <summary>Edit > Preferences (index.html's #ctrlSettings): Robot Settings, Simulator, Path Bake, Keymapping (Keyboard / Controller), Real Time Motion, End Effector Level, Program Settings, Language, Developer Mode.</summary>
+/// <summary>Edit > Preferences (index.html's #ctrlSettings): Robot Settings, Simulator, Path Bake, Keymapping (Keyboard / Controller), Real Time Motion, End Effector Level, Program Settings, Developer Mode (Language is the menu bar's globe, LanguageWindow).</summary>
 public sealed partial class PreferencesWindow : Window
 {
     static IBrush Br(string c) => new SolidColorBrush(Color.Parse(c));
@@ -30,18 +30,9 @@ public sealed partial class PreferencesWindow : Window
     void Build()
     {
         var side = new StackPanel { Width = 170, Spacing = 2, Margin = new Thickness(0, 0, 12, 0) };
-        foreach (var (id, label, pane) in new[] { ("robot", "Robot Settings", RobotPane()), ("sim", "Simulator", SimPane()), ("bake", "Path Bake", BakePane()), ("keys", "Keymapping", KeysPane()), ("rtm", "Real Time Motion", RtmPane()), ("level", "End Effector Level", LevelPane()), ("app", "Program Settings", AppPane()), ("lang", "Language", LangPane()), ("dev", "Developer Mode", DevPane()) })
+        foreach (var (id, label, pane) in new[] { ("robot", "Robot Settings", RobotPane()), ("sim", "Simulator", SimPane()), ("bake", "Path Bake", BakePane()), ("keys", "Keymapping", KeysPane()), ("rtm", "Real Time Motion", RtmPane()), ("level", "End Effector Level", LevelPane()), ("app", "Program Settings", AppPane()), ("dev", "Developer Mode", DevPane()) })
         {
-            object content = label;
-            if (id == "lang")
-            {
-                var lg = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
-                var ico = Globe(); Grid.SetColumn(ico, 1);
-                lg.Children.Add(new TextBlock { Text = label, VerticalAlignment = VerticalAlignment.Center });
-                lg.Children.Add(ico);
-                content = lg;
-            }
-            var b = new Button { Content = content, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = id == "lang" ? HorizontalAlignment.Stretch : HorizontalAlignment.Left, Padding = new Thickness(10, 7) };
+            var b = new Button { Content = label, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Left, Padding = new Thickness(10, 7) };
             b.Classes.Add("htab");
             b.CornerRadius = new CornerRadius(5);
             b.FontSize = 12.5;
@@ -64,14 +55,6 @@ public sealed partial class PreferencesWindow : Window
         }, _overlay } };
         Show("robot");
     }
-
-    /// <summary>The page's wireframe globe beside Language (circle, meridian ellipse, three parallels).</summary>
-    static Control Globe() => new Avalonia.Controls.Shapes.Path
-    {
-        Data = Geometry.Parse("M3,12 A9,9 0 1 1 21,12 A9,9 0 1 1 3,12 Z M8,12 A4,9 0 1 1 16,12 A4,9 0 1 1 8,12 Z M3,12 L21,12 M4.6,7.5 L19.4,7.5 M4.6,16.5 L19.4,16.5"),
-        Stroke = Br("#c8c8cf"), StrokeThickness = 1.6, Width = 14, Height = 14, Stretch = Stretch.Uniform,
-        VerticalAlignment = VerticalAlignment.Center,
-    };
 
     static Control Top(Control c) { DockPanel.SetDock(c, Dock.Top); return c; }
 
@@ -369,31 +352,6 @@ public sealed partial class PreferencesWindow : Window
             }
         }
         sp.Children.Add(Note("Lag adds up from target smoothing, aim response time and joint smoothing (plus the controller's own queue). \"Least lag\" keeps the speed and acceleration limits."));
-        return sp;
-    }
-
-    Control LangPane()
-    {
-        var sp = new StackPanel();
-        var langs = I18n.Languages().ToList();
-        var combo = new ComboBox { ItemsSource = langs.Select(l => l.name).ToList(), HorizontalAlignment = HorizontalAlignment.Stretch };
-        combo.Classes.Add("noi18n");
-        combo.SelectedIndex = Math.Max(0, langs.FindIndex(l => l.code == Settings.Str(_st, "language", "en")));
-        var apply = new Button { Content = "Apply", Padding = new Thickness(14, 5) };
-        apply.Classes.Add("act");
-        var msg = Note("");
-        apply.Click += async (_, _) =>
-        {
-            var code = langs[Math.Max(0, combo.SelectedIndex)].code;
-            await Save(new JsonObject { ["language"] = code });
-            I18n.Apply(code);
-            msg.Text = I18n.T(code == "en" ? "English is on." : "Language applied.");
-        };
-        var row = new Grid { ColumnDefinitions = new ColumnDefinitions("*,8,Auto") };
-        Grid.SetColumn(apply, 2); row.Children.Add(combo); row.Children.Add(apply);
-        sp.Children.Add(Label("Language")); sp.Children.Add(row);
-        sp.Children.Add(Note("Choose a language for the whole app (menus, buttons, hints and messages; the console's log lines stay as written). Apply switches it at once and keeps it for the next start."));
-        sp.Children.Add(msg);
         return sp;
     }
 
