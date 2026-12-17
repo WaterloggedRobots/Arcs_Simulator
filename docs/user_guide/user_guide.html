@@ -358,20 +358,21 @@
 <div class="side">
   <figure class="narrow" style="flex:0 0 22%"><img src="img/transition_menu.png" alt="Transition menu"><figcaption>Right-click the speed track.</figcaption></figure>
   <div>
-    <figure class="chart"><img src="img/profiles.svg" alt="Speed shapes of the profiles"><figcaption>Speed over one span (left to right) for the factory profiles.</figcaption></figure>
+    <figure class="chart"><img src="img/profiles.svg" alt="Speed shapes of the profiles"><figcaption>Speed over one span (left to right) for the factory profiles, each scaled to its own peak. The in and out versions of Sine and Cubic are the first and second halves of their in-out shapes, as Ease in and Ease out are.</figcaption></figure>
   </div>
 </div>
 <table>
   <tr><th>Profile</th><th>Behaviour</th><th>Good for</th></tr>
   <tr><td class="k">Auto (default)</td><td>Constant speed, but speeds up from rest at the start of the path and after each pause, and slows to rest before each pause and at the end, over <i>Speed up / slow down</i> seconds (0.5 s; Path Bake). With <i>Carry speed through keyframes</i> on, the speed at each keyframe is the mean of the two spans, so it never jumps.</td><td>Most camera moves.</td></tr>
   <tr><td class="k">Linear</td><td>Frames evenly spaced in time: constant speed, no ramps.</td><td>Spans inside a long constant move.</td></tr>
-  <tr><td class="k">Ease in / out / in-out</td><td>Starts slow and speeds up / starts fast and slows down / both.</td><td>A move that starts or ends a shot.</td></tr>
-  <tr><td class="k">Cubic in / out / in-out</td><td>Like ease, with sharper ends and a longer middle.</td><td>Fast moves that settle quickly.</td></tr>
+  <tr><td class="k">Ease in / out / in-out</td><td>Starts slow and speeds up / starts fast and slows down / both. The speed changes evenly (quadratic).</td><td>A move that starts or ends a shot.</td></tr>
+  <tr><td class="k">Sine in / out / in-out</td><td>The same shape on a sine curve: the lowest peak speed of the three families.</td><td>Smooth moves that stay well under the limits.</td></tr>
+  <tr><td class="k">Cubic in / out / in-out</td><td>The same, slower at the ends and with the highest peak speed.</td><td>Fast moves that settle quickly.</td></tr>
   <tr><td class="k">Speed points</td><td>Ramps where you drag the arrowheads (sine-shaped ramps).</td><td>Fine control of one span.</td></tr>
   <tr><td class="k">Custom…</td><td>Draw the progress-over-time curve with two handles.</td><td>Anything else.</td></tr>
   <tr><td class="k">Manual</td><td>Frames keep the exact times you drag them to (greyed on the speed track). Frames a later bake adds start evenly spaced.</td><td>Hand timing.</td></tr>
 </table>
-<p class="note">There are also Sine in / out / in-out curves in the menu. Hovering a span always shows what it will really do, so check the speed track and the colours after choosing one.</p>
+<p class="note">"In" means the span starts slow, "out" that it ends slow. The steeper the curve, the higher the peak speed for the same span time, so check the colours after a bake: a span that turns orange needs more time or a gentler profile.</p>
 
 <h2>Pauses</h2>
 <figure><img src="img/pause_block.png" alt="A pause block"><figcaption>A one-second pause from 4 s to 5 s: the speed track ramps down into it and up out of it.</figcaption></figure>

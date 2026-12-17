@@ -18,12 +18,14 @@ public sealed partial class Sim
         u = Math.Clamp(u, 0, 1);
         switch (mode)
         {
-            case "ease_in": return Math.Sqrt(u);
+            // u is the path fraction, the result its time fraction: each case is the inverse of the
+            // usual easing curve (progress over time), so "in" starts slow and "out" ends slow.
+            case "ease_in": return Math.Sqrt(u);                                   // quadratic: u = t^2
             case "ease_out": return 1 - Math.Sqrt(Math.Max(0, 1 - u));
-            case "ease_in_out": { double x = Math.Clamp(u, 1e-9, 1 - 1e-9); return Math.Acos(1 - 2 * x) / Math.PI; }
-            case "sine_in": return 1 - Math.Cos(0.5 * Math.PI * u);
-            case "sine_out": return Math.Sin(0.5 * Math.PI * u);
-            case "sine_in_out": return 0.5 - 0.5 * Math.Cos(Math.PI * u);
+            case "ease_in_out": return u < 0.5 ? Math.Sqrt(u / 2) : 1 - Math.Sqrt((1 - u) / 2);
+            case "sine_in": return 2 / Math.PI * Math.Acos(1 - u);                 // u = 1 - cos(pi t / 2)
+            case "sine_out": return 2 / Math.PI * Math.Asin(u);                    // u = sin(pi t / 2)
+            case "sine_in_out": return Math.Acos(1 - 2 * u) / Math.PI;             // u = (1 - cos(pi t)) / 2
             case "cubic_in": return Math.Cbrt(u);
             case "cubic_out": return 1 - Math.Cbrt(1 - u);
             case "cubic_in_out": return u < 0.5 ? 0.5 * Math.Cbrt(2 * u) : 1 - 0.5 * Math.Cbrt(2 * (1 - u));
