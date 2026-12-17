@@ -10,17 +10,16 @@ using Avalonia.VisualTree;
 
 namespace ArcsSim.Desktop.Dialogs;
 
-/// <summary>Preferences > End Effector Level: the tool's pitch for Auto level (settings "ee_level_deg",
-/// Sim.LevelDirection). A side view of the last three joints (J4 block, J5 housing, the tool's line) turns
-/// with the value: drag anywhere on the drawing (or its ring) to turn it, or type the value in the box at
-/// the end of the line. 0 = straight down, + up (away from the base), - the other way. Nothing is stored
-/// until Confirm; Cancel goes back to the saved value.</summary>
+/// <summary>Preferences > End Effector Level: the end effector's angle for Auto level (settings "ee_level_deg"),
+/// as the angle of the tool's line on the page: 0 = straight down, + the way J4 turns positive, - the other way.
+/// The backend turns it into J4 / J5 (Sim.LevelWrist: J4 = line + 90 at the home elbow). A side view of the last
+/// three joints turns with the value: drag anywhere on the drawing, or type in the box at the end of the tool's
+/// line. Nothing is stored until Confirm; Cancel goes back to the saved value.</summary>
 public sealed partial class PreferencesWindow
 {
-    const double LvW = 480, LvH = 440, LvR = 160, LvRing = 205;
+    const double LvW = 480, LvH = 420, LvR = 150;
     readonly StackPanel _levelRow = new() { Orientation = Orientation.Horizontal, Spacing = 8, IsVisible = false };
     double _lvSaved, _lvPending;
-    Action _lvRender;
     Button _lvConfirm;
 
     static double WrapDeg(double v) { v %= 360; if (v > 180) v -= 360; if (v <= -180) v += 360; return Math.Round(v, 2); }
@@ -29,93 +28,84 @@ public sealed partial class PreferencesWindow
     Control LevelPane()
     {
         _lvSaved = _lvPending = Math.Clamp(Settings.Num(_st, "ee_level_deg", 0), -180, 180);
-        var ink = Br("#e8e8ea"); var paper = Br("#3a3b42"); var faint = Br("#5a5b64"); var accent = Br("#4a8fe7");
+        // the settings' own tones: dark fields, grey outlines, the blue accent
+        var bg = Br("#202126"); var edge = Br("#3a3b42"); var guide = Br("#303138");
+        var body = Br("#3a3c44"); var outline = Br("#8a8c96"); var hollow = Br("#26272c"); var accent = Br("#4a8fe7");
         var sp = new StackPanel();
-        sp.Children.Add(new TextBlock { Text = "The way the end effector points when Auto level runs. 0 is straight down; + turns it up, away from the base (90 = level, pointing out); - turns it the other way, towards the base.", FontSize = 11, Foreground = Br("#8a8a92"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8) });
+        sp.Children.Add(Note("The end effector's angle from straight down (0°): + turns it up the way J4 turns positive, - the other way. Auto level turns the end effector to this angle."));
+        sp.Children[^1].Margin = new Thickness(0, 0, 0, 10);
 
         var cx = LvW / 2; var cy = LvH / 2;
-        var canvas = new Canvas { Width = LvW, Height = LvH, Background = paper, ClipToBounds = true, Cursor = new Cursor(StandardCursorType.Hand) };
-        var frame = new Border { Child = canvas, CornerRadius = new CornerRadius(6), ClipToBounds = true, HorizontalAlignment = HorizontalAlignment.Left };
+        var canvas = new Canvas { Width = LvW, Height = LvH, Background = bg, ClipToBounds = true, Cursor = new Cursor(StandardCursorType.Hand) };
+        ToolTip.SetTip(canvas, "Drag to turn the end effector (Shift: 0.1° steps)");
+        var frame = new Border { Child = canvas, CornerRadius = new CornerRadius(6), BorderBrush = edge, BorderThickness = new Thickness(1), ClipToBounds = true, HorizontalAlignment = HorizontalAlignment.Left };
 
-        // reference lines and where each way is
-        canvas.Children.Add(new Line { StartPoint = new Point(0, cy), EndPoint = new Point(LvW, cy), Stroke = faint, StrokeThickness = 1, StrokeDashArray = new Avalonia.Collections.AvaloniaList<double> { 3, 4 } });
-        canvas.Children.Add(new Line { StartPoint = new Point(cx, 0), EndPoint = new Point(cx, LvH), Stroke = faint, StrokeThickness = 1, StrokeDashArray = new Avalonia.Collections.AvaloniaList<double> { 3, 4 } });
-        canvas.Children.Add(new Ellipse { Width = LvRing * 2, Height = LvRing * 2, Stroke = faint, StrokeThickness = 1, [Canvas.LeftProperty] = cx - LvRing, [Canvas.TopProperty] = cy - LvRing });
-        TextBlock Tag(string t, double x, double y, HorizontalAlignment ha)
+        canvas.Children.Add(new Line { StartPoint = new Point(0, cy), EndPoint = new Point(LvW, cy), Stroke = guide, StrokeThickness = 1 });
+        canvas.Children.Add(new Line { StartPoint = new Point(cx, 0), EndPoint = new Point(cx, LvH), Stroke = guide, StrokeThickness = 1 });
+        void Tag(string t, double x, double y, HorizontalAlignment ha)
         {
-            var tb = new TextBlock { Text = t, FontSize = 10.5, Foreground = Br("#9a9aa3") };
+            var tb = new TextBlock { Text = t, FontSize = 10.5, Foreground = Br("#6e6f78") };
+            tb.Classes.Add("noi18n");
             tb.Measure(Size.Infinity);
             double w = tb.DesiredSize.Width;
             Canvas.SetLeft(tb, ha == HorizontalAlignment.Left ? x : ha == HorizontalAlignment.Right ? x - w : x - w / 2);
             Canvas.SetTop(tb, y);
             canvas.Children.Add(tb);
-            return tb;
         }
-        Tag("Down (0°)", cx + 14, LvH - 18, HorizontalAlignment.Left);
-        Tag("Up (180°)", cx + 14, 4, HorizontalAlignment.Left);
-        Tag("Away from base (+90°)", LvW - 6, cy + 20, HorizontalAlignment.Right);
-        Tag("Towards base (-90°)", 6, cy + 20, HorizontalAlignment.Left);
+        Tag("0°", cx + 6, LvH - 18, HorizontalAlignment.Left);
+        Tag("180°", cx + 6, 4, HorizontalAlignment.Left);
+        Tag("+90°", LvW - 6, cy + 4, HorizontalAlignment.Right);
+        Tag("-90°", 6, cy + 4, HorizontalAlignment.Left);
 
-        // angle from straight down
-        var arc = new Avalonia.Controls.Shapes.Path { Stroke = accent, StrokeThickness = 2.5 };
+        var arc = new Avalonia.Controls.Shapes.Path { Stroke = accent, StrokeThickness = 1.5, Opacity = 0.7 };
         canvas.Children.Add(arc);
 
         // the last three joints, drawn pointing right about J5 (as in the owner's draft), turned as a whole
-        const double s = 0.85;
         var wrist = new Canvas { Width = 0, Height = 0, [Canvas.LeftProperty] = cx, [Canvas.TopProperty] = cy };
-        Rectangle Box(double x, double y, double w, double h, bool fill, double r = 3)
+        void Box(double x, double y, double w, double h, IBrush fill, IBrush stroke, double r)
         {
-            var b = new Rectangle { Width = w * s, Height = h * s, RadiusX = r, RadiusY = r };
-            if (fill) b.Fill = ink; else { b.Stroke = ink; b.StrokeThickness = 4; }
-            Canvas.SetLeft(b, x * s); Canvas.SetTop(b, y * s);
+            var b = new Rectangle { Width = w, Height = h, RadiusX = r, RadiusY = r, Fill = fill, Stroke = stroke, StrokeThickness = 1.5 };
+            Canvas.SetLeft(b, x); Canvas.SetTop(b, y);
             wrist.Children.Add(b);
-            return b;
         }
-        Box(-143, -34, 46, 64, true);                         // J4 end
-        Box(-99, -33, 58, 60, false, 0);                      // link to J5
-        wrist.Children.Add(new Line { StartPoint = new Point(-92 * s, 0), EndPoint = new Point(LvR - 34, 0), Stroke = ink, StrokeThickness = 5, StrokeDashArray = new Avalonia.Collections.AvaloniaList<double> { 3, 2.4 } });
-        Box(-40, -69, 80, 138, true);                         // J5 housing
-        wrist.Children.Add(new Polygon { Points = new Avalonia.Collections.AvaloniaList<Point> { new(-35 * s, -39 * s), new(35 * s, -25 * s), new(35 * s, 35 * s), new(-35 * s, 35 * s) }, Fill = paper });
-        wrist.Children.Add(new Line { StartPoint = new Point(-35 * s, 0), EndPoint = new Point(35 * s, 0), Stroke = ink, StrokeThickness = 5, StrokeDashArray = new Avalonia.Collections.AvaloniaList<double> { 3, 2.4 } });
+        Box(-118, -27, 38, 54, body, outline, 4);                 // J4 end
+        Box(-80, -24, 46, 48, hollow, outline, 2);                // link to J5
+        Box(-34, -56, 68, 112, body, outline, 6);                 // J5 housing
+        wrist.Children.Add(new Polygon { Points = new Avalonia.Collections.AvaloniaList<Point> { new(-27, -31), new(27, -20), new(27, 28), new(-27, 28) }, Fill = hollow, Stroke = outline, StrokeThickness = 1 });
+        wrist.Children.Add(new Line { StartPoint = new Point(-76, 0), EndPoint = new Point(LvR - 30, 0), Stroke = accent, StrokeThickness = 2.5, StrokeDashArray = new Avalonia.Collections.AvaloniaList<double> { 3, 2.5 } });
+        wrist.Children.Add(new Ellipse { Width = 8, Height = 8, Fill = accent, [Canvas.LeftProperty] = -4.0, [Canvas.TopProperty] = -4.0 });
         var turn = new RotateTransform();
         wrist.RenderTransform = turn; wrist.RenderTransformOrigin = new RelativePoint(0, 0, RelativeUnit.Absolute);
         canvas.Children.Add(wrist);
 
-        // drag handle on the ring and the value box at the end of the tool's line (both stay upright)
-        var handle = new Ellipse { Width = 18, Height = 18, Stroke = ink, StrokeThickness = 3, Fill = paper };
-        ToolTip.SetTip(handle, "Drag to turn the end effector (Shift: 0.1° steps)");
-        canvas.Children.Add(handle);
-        var box = new TextBox { Width = 74, Height = 30, MinHeight = 30, FontSize = 13, TextAlignment = TextAlignment.Center, Padding = new Thickness(4, 4), VerticalContentAlignment = VerticalAlignment.Center, Cursor = new Cursor(StandardCursorType.Ibeam) };
+        // the value box at the end of the tool's line, with its degree sign (stays upright)
+        var box = new TextBox { Width = 66, Height = 30, MinHeight = 30, FontSize = 13, Padding = new Thickness(4, 0), Background = Br("#16171b"), BorderBrush = edge, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(4), TextAlignment = TextAlignment.Center, HorizontalContentAlignment = HorizontalAlignment.Center, VerticalContentAlignment = VerticalAlignment.Center, Cursor = new Cursor(StandardCursorType.Ibeam) };
         box.Classes.Add("noi18n");
-        ToolTip.SetTip(box, "End effector level in degrees from straight down: + up, away from the base; - the other way, towards the base. Enter to apply");
-        canvas.Children.Add(box);
-
-        var readout = new TextBlock { FontSize = 11, Foreground = Br("#8a8a92"), Margin = new Thickness(0, 6, 0, 0), TextWrapping = TextWrapping.Wrap };
+        ToolTip.SetTip(box, "End effector angle from straight down: + the way J4 turns positive, - the other way. Enter to apply");
+        var deg = new TextBlock { Text = "°", FontSize = 20, Foreground = Br("#c8c8cf"), Margin = new Thickness(2, -5, 0, 0), VerticalAlignment = VerticalAlignment.Top };
+        var field = new StackPanel { Orientation = Orientation.Horizontal, Children = { box, deg } };
+        canvas.Children.Add(field);
 
         void Render()
         {
             double off = _lvPending, th = (90 - off) * Math.PI / 180;   // screen angle of the tool's line (y down)
             turn.Angle = 90 - off;
             double ux = Math.Cos(th), uy = Math.Sin(th);
-            Canvas.SetLeft(box, cx + ux * (LvR + 6) - box.Width / 2); Canvas.SetTop(box, cy + uy * (LvR + 6) - box.Height / 2);
-            Canvas.SetLeft(handle, cx + ux * LvRing - 9); Canvas.SetTop(handle, cy + uy * LvRing - 9);
+            field.Measure(Size.Infinity);
+            var fs = field.DesiredSize;
+            // centre the box itself (not the degree sign) on the end of the line
+            Canvas.SetLeft(field, cx + ux * LvR - box.Width / 2); Canvas.SetTop(field, cy + uy * LvR - fs.Height / 2);
             if (!box.IsFocused) box.Text = LvText(off);
-            const double ar = 92;
+            const double ar = 80;
             if (Math.Abs(off) < 0.05) arc.Data = null;
             else
             {
-                var start = new Point(cx, cy + ar); var end = new Point(cx + ux * ar, cy + uy * ar);
-                var fig = new PathFigure { StartPoint = start, IsClosed = false, IsFilled = false };
-                fig.Segments.Add(new ArcSegment { Point = end, Size = new Size(ar, ar), IsLargeArc = Math.Abs(off) > 180, SweepDirection = off > 0 ? SweepDirection.CounterClockwise : SweepDirection.Clockwise });
+                var fig = new PathFigure { StartPoint = new Point(cx, cy + ar), IsClosed = false, IsFilled = false };
+                fig.Segments.Add(new ArcSegment { Point = new Point(cx + ux * ar, cy + uy * ar), Size = new Size(ar, ar), IsLargeArc = Math.Abs(off) > 180, SweepDirection = off > 0 ? SweepDirection.CounterClockwise : SweepDirection.Clockwise });
                 arc.Data = new PathGeometry { Figures = new PathFigures { fig } };
             }
-            double fromLevel = Math.Abs(off) - 90;   // + above the horizontal, - below it (either side)
-            string lvl = Math.Abs(fromLevel) < 0.005 ? I18n.T("level") : fromLevel < 0 ? I18n.T($"{LvText(-fromLevel)}° below level") : I18n.T($"{LvText(fromLevel)}° above level");
-            readout.Text = (Math.Abs(off) < 0.005 ? I18n.T("Straight down.") : off > 0 ? I18n.T($"{LvText(off)}° up from straight down, away from the base") + $" ({lvl})." : I18n.T($"{LvText(-off)}° from straight down, towards the base") + $" ({lvl}).")
-                + (Math.Abs(_lvPending - _lvSaved) > 1e-9 ? "  " + I18n.T($"Saved: {LvText(_lvSaved)}°. Confirm to keep the new value.") : "");
             if (_lvConfirm != null) _lvConfirm.IsEnabled = Math.Abs(_lvPending - _lvSaved) > 1e-9;
         }
-        _lvRender = Render;
 
         void Set(double v) { _lvPending = WrapDeg(v); Render(); }
         void Typed()
@@ -163,8 +153,6 @@ public sealed partial class PreferencesWindow
         _levelRow.Children.Add(cancel); _levelRow.Children.Add(_lvConfirm);
 
         sp.Children.Add(frame);
-        sp.Children.Add(readout);
-        sp.Children.Add(Note("Auto level (hold the button beside Move) turns the real arm's J4 and J5 until the end effector points this way, in the arm's own upright plane; J1-J3 and J6 stay as they are. The value is the end effector's angle, not a joint angle: the app works out J4 and J5 from it."));
         Render();
         return sp;
     }

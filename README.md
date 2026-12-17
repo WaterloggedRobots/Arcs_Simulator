@@ -617,21 +617,19 @@ and safety modes are on its right. It replaces the old "Robot not connected"
 warning in the 3D view's top right box. Tested against a fake controller only.
 
 The arrows button right of Move (hint "Auto level (Hold)") is Auto level (hold, like Move): `/api/level_ee` ->
-`Sim.LevelRealArm` turns the real arm's tool straight down with J4 and J5 only
-(Gauss-Newton on the app's FK, the controller's TCP offset from `getTcpPose`),
-J1-J3 and J6 as read; refused past 120 deg of wrist turn.
+`Sim.LevelRealArm` turns the real arm's tool to the End Effector Level (below) with
+J4 and J5 only, J1-J3 and J6 as read; refused past 120 deg of wrist turn.
 
 Preferences > End Effector Level (`ee_level_deg`, `Dialogs/PreferencesWindow.EeLevel.cs`)
-sets where Auto level points the tool: a side view of the last three joints
-turns with the value (drag anywhere on it, Shift for 0.1° steps, or type in the
-box at the end of the tool's line); Cancel / Confirm beside OK, nothing saved
-before Confirm. 0 = straight down (the owner's "J4 at 90°"), + tilts up away from
-the base (90 = level, pointing out), - the other way, towards the base; -180 to 180.
-`Sim.LevelDirection` turns it into a direction in the arm's upright plane (normal to
-J2's axis, "out" = towards the wrist from the base axis) with elevation
-`ee_level_deg - 90`, and `LevelRealArm` solves J4 / J5 for it (seeds every 30° of J4,
-so a far tilt still finds the nearest wrist solution). Meant for camera calibration too
-once that lands. Checked against a
+sets where Auto level points the tool. The value is the angle of the tool's line on
+the page: 0 = straight down, + the way J4 turns positive, - the other way (-180 to 180).
+A side view of the last three joints turns with it (drag anywhere on it, Shift for
+0.1° steps, or type in the box at the end of the line); Cancel / Confirm beside OK,
+nothing saved before Confirm. Auto level and calibration use it in J4 terms
+(`Sim.LevelWrist` / `Sim.LevelJoints`, owner's rule): J4 = line + 90 with J5 = -90
+(straight down is J4 90 with J2 = J3), minus J2 - J3 since J2, J3 and J4 turn about
+parallel axes; the J5 = +90 branch has J4 180° round. The branch with less wrist
+turn within the limits is used, and the model's FK checks the result. Checked against a
 small fake controller (moveJoint changes J4 / J5 only, release stops).
 
 The 3D view's gizmo shows move arrows and rotate rings together (no key
