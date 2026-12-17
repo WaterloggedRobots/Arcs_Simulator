@@ -1,0 +1,599 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>ARCS Simulator User Guide</title>
+<style>
+  @page { size: A4; margin: 14mm 14mm 16mm; }
+  :root { --ink: #1d1f24; --muted: #5f636d; --line: #e3e5ea; --accent: #257de0; --tag: #eef4fd; --tip: #f3f8ee; --tipline: #9fcf7a; }
+  body { font-family: "Inter", "Segoe UI", Helvetica, Arial, sans-serif; color: var(--ink); font-size: 10.3pt; line-height: 1.45; margin: 0; background: #fff; }
+  h1 { font-size: 24pt; margin: 0 0 2px; letter-spacing: -0.01em; }
+  .sub { color: var(--muted); margin: 0 0 14px; }
+  h1.part { font-size: 18pt; margin: 0 0 6px; color: var(--accent); page-break-before: always; padding-top: 2px; }
+  h1.part .num { color: var(--muted); font-weight: 500; margin-right: 6px; }
+  .intro { color: var(--muted); margin: 0 0 10px; }
+  h2 { font-size: 13.5pt; margin: 20px 0 4px; padding-top: 10px; border-top: 1px solid var(--line); page-break-after: avoid; }
+  h3 { font-size: 11pt; margin: 12px 0 2px; page-break-after: avoid; }
+  p { margin: 4px 0 6px; }
+  ul, ol { margin: 4px 0 8px; padding-left: 18px; }
+  li { margin: 2px 0; }
+  figure { margin: 8px 0 10px; page-break-inside: avoid; }
+  figure img { width: auto; max-width: 100%; border: 1px solid var(--line); border-radius: 4px; display: block; margin: 0 auto; }
+  figure.short img { max-height: 300px; }
+  figcaption { text-align: left; }
+  figure.narrow img { width: auto; max-width: 100%; max-height: 250px; margin: 0 auto; }
+  figure.mid img { width: auto; max-width: 100%; max-height: 330px; margin: 0 auto; }
+  figure.chart img { border: 0; width: 100%; }
+  figcaption { color: var(--muted); font-size: 8.6pt; margin-top: 4px; }
+  .two { display: flex; gap: 10px; align-items: flex-start; }
+  .two > * { flex: 1; min-width: 0; }
+  .side { display: flex; gap: 14px; align-items: flex-start; page-break-inside: avoid; }
+  .side > figure { flex: 0 0 38%; margin-top: 4px; }
+  .side > div { flex: 1; min-width: 0; }
+  table { border-collapse: collapse; width: 100%; font-size: 9.2pt; margin: 6px 0 10px; page-break-inside: avoid; }
+  th, td { border-bottom: 1px solid var(--line); padding: 3px 6px; text-align: left; vertical-align: top; }
+  th { background: #f6f7f9; font-weight: 600; }
+  td.k { white-space: nowrap; font-weight: 600; }
+  .note { color: var(--muted); font-size: 9pt; }
+  .tip { background: var(--tip); border-left: 3px solid var(--tipline); padding: 5px 9px; margin: 6px 0 10px; font-size: 9.4pt; page-break-inside: avoid; }
+  .warn { background: #fdf3ea; border-left: 3px solid #f0a35a; padding: 5px 9px; margin: 6px 0 10px; font-size: 9.4pt; page-break-inside: avoid; }
+  kbd { font-family: inherit; font-size: 8.6pt; border: 1px solid #cfd3da; border-bottom-width: 2px; border-radius: 3px; padding: 0 4px; background: #fafbfc; white-space: nowrap; }
+  .ui { font-weight: 600; }
+  .sw { display: inline-block; width: 10px; height: 10px; border-radius: 2px; vertical-align: -1px; margin-right: 4px; border: 1px solid #0002; }
+  .toc { list-style: none; padding-left: 0; columns: 2; column-gap: 24px; margin: 8px 0; }
+  .toc li { break-inside: avoid; }
+  .toc li.grp { margin-top: 6px; }
+  .toc li.grp b { color: var(--accent); }
+  .toc li.s { padding-left: 14px; color: var(--muted); }
+  .cover-img { margin-top: 14px; }
+  .callouts { columns: 2; column-gap: 22px; padding-left: 20px; margin: 6px 0 8px; }
+  .callouts li { break-inside: avoid; }
+</style>
+</head>
+<body>
+
+<h1>ARCS Simulator User Guide</h1>
+<p class="sub">Path planning, cameras and real runs for AUBO i-series arms · C# edition (v_beta10.06) · December 2026</p>
+
+<ul class="toc">
+  <li class="grp"><b>1. Getting started</b></li>
+  <li class="s">Starting the app</li>
+  <li class="s">The window at a glance</li>
+  <li class="s">Menus</li>
+  <li class="s">The Path editor lists</li>
+  <li class="s">The robot control panel</li>
+  <li class="grp"><b>2. Basic operations</b></li>
+  <li class="s">Moving around the 3D view</li>
+  <li class="s">Selecting and moving things</li>
+  <li class="s">The Sim Arm Cursor: IK and FK</li>
+  <li class="s">Adding objects and their properties</li>
+  <li class="s">Parenting objects</li>
+  <li class="s">Connecting the robot</li>
+  <li class="s">Jogging the arm</li>
+  <li class="s">Robot speed</li>
+  <li class="grp"><b>3. Paths and the timeline</b></li>
+  <li class="s">Adding waypoints</li>
+  <li class="s">Bending the path</li>
+  <li class="s">The timeline</li>
+  <li class="s">Dragging keyframes and frames</li>
+  <li class="s">Baking and the colour code</li>
+  <li class="s">The speed track</li>
+  <li class="s">Transition profiles</li>
+  <li class="s">Pauses</li>
+  <li class="s">Simulate, Preview and real runs</li>
+  <li class="grp"><b>4. Cameras</b></li>
+  <li class="s">Adding a camera</li>
+  <li class="s">Camera panes, markers and record keys</li>
+  <li class="s">Camera types and hardware</li>
+  <li class="s">The Look At component</li>
+  <li class="s">Setting targets</li>
+  <li class="s">Animating objects</li>
+  <li class="s">Real-time tracking (Look At Live)</li>
+  <li class="grp"><b>5. Advanced pathing</b></li>
+  <li class="s">Saved points</li>
+  <li class="s">Saved paths: save, drag, unwrap</li>
+  <li class="s">Force FK</li>
+  <li class="s">Repeat and Delay</li>
+  <li class="grp"><b>Appendix: default keys</b></li>
+</ul>
+
+<figure class="cover-img"><img src="img/camera_panes.png" alt="Camera panes and the world view"><figcaption>A camera on the tool looking at the product (top left, with a thirds marker), a wide camera (bottom left, with safe areas) and the world view.</figcaption></figure>
+
+<!-- ================================================================ 1 -->
+<h1 class="part"><span class="num">1</span>Getting started</h1>
+<p class="intro">What is on screen, and where to find things.</p>
+
+<h2>Starting the app</h2>
+<ul>
+  <li>Run <span class="ui">ArcsSimulator.exe</span> in the <code>ArcsSimulator</code> folder. The folder runs on its own: copy it to another PC or a USB stick and start it there, nothing needs installing.</li>
+  <li>To build the folder from the source code, double-click <code>build.bat</code> in the repository. It makes <code>dist\ArcsSimulator\</code>, and never overwrites your own paths and settings in a folder that already exists.</li>
+  <li>Your work is in <code>user_files\</code>: <code>settings.json</code>, saved paths (<code>.arcspath</code>), exports, imported meshes and camera scripts. The app also autosaves every minute and shortly after each edit.</li>
+  <li>Without a robot the app works fully as a simulator. Connect a robot later in Preferences (see <i>Connecting the robot</i>).</li>
+</ul>
+
+<h2>The window at a glance</h2>
+<figure><img src="img/overview.png" alt="The main window"><figcaption>The main window with a baked path, two camera panes and the speed graph.</figcaption></figure>
+<ol class="callouts">
+  <li><b>Menu bar</b>: File, Edit, Add, View, Panel.</li>
+  <li><b>Path editor</b>: the document name (double-click to rename) and four list tabs: Objects, Waypoints, Bookmarks, Tracked Points.</li>
+  <li><b>The list</b> of the open tab. Click a row to select it, right-click for its menu, the eye shows or hides it in the 3D view.</li>
+  <li><b>Robot control panel</b>: robot status, Move Robot to Pose, speed slider, Bake, Preview, Simulate / Upload, Repeat and Delay.</li>
+  <li><b>Camera panes</b>: what each camera sees. They only show while a Camera is in the scene. Drag the bar on their right to resize them.</li>
+  <li><b>World view</b>: the 3D scene with the arm, the path, objects and the move gizmo.</li>
+  <li><b>View switches</b>: Axes Mode (gizmo in Local or Global axes), Path Window, Jog Mode (Sim or Real).</li>
+  <li><b>View cube</b>: click a face to look from that side.</li>
+  <li><b>Object Properties</b>: the fields of whatever is selected, plus its components ("+" at the bottom adds one).</li>
+  <li><b>Timeline</b>: keyframes, the speed track and one row per camera, Look At and animated object.</li>
+  <li><b>Speed graph</b>: the tool speed over time, simulated (blue) and real (orange). <span class="ui">Export</span> saves the data.</li>
+</ol>
+<p class="note">The bars above the timeline and the speed graph can be dragged to make the panels taller or shorter. Panel &gt; Speed graph hides the graph.</p>
+
+<h2>Menus</h2>
+<figure><img src="img/menus.png" alt="File, Edit, Add and View menus"><figcaption>File, Edit, Add and View.</figcaption></figure>
+<table>
+  <tr><th>Menu</th><th>What is in it</th></tr>
+  <tr><td class="k">File</td><td>New, Open (also CineRobo and raw point files), Save, Save as, Export (.json: every point sent to the arm), Exit.</td></tr>
+  <tr><td class="k">Edit</td><td>Undo / Redo (every action is one step), Copy, Cut, Paste and Delete of keyframes and keys, <span class="ui">Preferences</span>.</td></tr>
+  <tr><td class="k">Add</td><td>Empty object, Sphere, Cube, Camera, Gimbal, Import object (STL, FBX, OBJ, glTF, PLY, DAE, 3DS), another Aubo Arm, Audio Track.</td></tr>
+  <tr><td class="k">View</td><td>Console (log), show / hide the Real Robot, Saved Points, timeline and viewer sample dots, all collision boxes, Fullscreen (<kbd>F11</kbd>), camera presets (Front, Back, Left, Right, Top, Iso).</td></tr>
+  <tr><td class="k">Panel</td><td>Show or hide the speed graph.</td></tr>
+</table>
+
+<div style="page-break-before:always"></div>
+<h2 style="border-top:0;margin-top:0">The Path editor lists</h2>
+<div class="two">
+  <figure class="short"><img src="img/tab_waypoints.png" alt="Waypoints tab"><figcaption>Waypoints: every keyframe with its time. The orange + adds one at the real arm, the blue + at the Sim Arm Cursor.</figcaption></figure>
+  <figure class="short"><img src="img/tab_bookmarks.png" alt="Bookmarks tab"><figcaption>Bookmarks: Saved Points (→ moves the sim arm there) and Saved Paths (↓ places one on the timeline).</figcaption></figure>
+</div>
+<table>
+  <tr><th>Tab</th><th>Lists</th></tr>
+  <tr><td class="k">Objects</td><td>The Aubo Arm with its <span class="ui">Sim Arm Cursor</span> (the blue arm you plan with) and <span class="ui">Real Arm Cursor</span> (the robot as read, orange; "Robot Not Connected" while offline), then every scene object. Children sit indented under their parent. The + opens the Add menu.</td></tr>
+  <tr><td class="k">Waypoints</td><td>The path's keyframes. Right-click one for Go to (moves the playhead there), Copy, Cut, Delete.</td></tr>
+  <tr><td class="k">Bookmarks</td><td>Saved Points and Saved Paths (part 5).</td></tr>
+  <tr><td class="k">Tracked Points</td><td>Targets that OpenCV camera scripts report: the <span style="color:#d2304f">Primary target</span> and any other targets, with their positions (part 4).</td></tr>
+</table>
+
+<h2>The robot control panel</h2>
+<div class="side">
+  <figure><img src="img/panel_connected.png" alt="Control panel with a robot connected"><figcaption>Robot connected and ready.</figcaption></figure>
+  <div>
+    <ul>
+      <li><b>Status row</b>: <span class="sw" style="background:#2f9e57"></span>green ready, <span class="sw" style="background:#d84a4a"></span>red emergency stop, <span class="sw" style="background:#e39a3c"></span>orange protective stop, fault or powered off, <span class="sw" style="background:#555"></span>grey not connected. The robot and safety modes show on the right.</li>
+      <li><b>Move</b> (hold): moves the real arm to the Sim Arm Cursor's pose. Letting go slows it to a stop. The button on its right, <b>Auto level</b> (hold), turns the real tool straight down using J4 and J5 only.</li>
+      <li><b>Speed slider</b>: the teach pendant's speed % (see <i>Robot speed</i>).</li>
+      <li><b>Bake path</b> (<kbd>Ctrl+B</kbd>) solves the path; the bin clears the bake. The line under it counts the solved points and the path length.</li>
+      <li><b>Preview</b>: run the path at a constant speed without its pauses, to check its shape.</li>
+      <li><b>Simulate</b> plays the path on the sim arm; <b>Upload</b> sends it to the robot.</li>
+      <li><b>Repeat</b> and <b>Delay</b>: extra loops (∞ for endless) and the wait between them.</li>
+    </ul>
+    <figure><img src="img/message_bubble.png" alt="A message bubble"><figcaption>Messages (errors, warnings, "saved", upload progress) drop down as small bubbles at the top of the window and fade after a few seconds. Click one to close it.</figcaption></figure>
+  </div>
+</div>
+
+<!-- ================================================================ 2 -->
+<h1 class="part"><span class="num">2</span>Basic operations</h1>
+<p class="intro">Looking around, moving things, building a scene, and driving the arm by hand.</p>
+
+<h2>Moving around the 3D view</h2>
+<table>
+  <tr><th>Do this</th><th>To</th></tr>
+  <tr><td class="k">Left drag</td><td>Orbit around the scene.</td></tr>
+  <tr><td class="k">Right or middle drag</td><td>Pan.</td></tr>
+  <tr><td class="k">Mouse wheel</td><td>Zoom in and out.</td></tr>
+  <tr><td class="k">Click the view cube</td><td>Look from that face (Front, Top, Right...).</td></tr>
+  <tr><td class="k"><kbd>F</kbd> / View &gt; Camera</td><td>Front view / the other presets.</td></tr>
+  <tr><td class="k"><kbd>Ctrl</kbd>+click two items</td><td>Measure: the bottom left of the view shows their x / y / z offset and distance.</td></tr>
+</table>
+<p class="note">When the eye goes under the floor, the floor turns into a white outline so the scene stays visible. <kbd>F11</kbd> fills the whole screen; <kbd>Esc</kbd> leaves.</p>
+
+<h2>Selecting and moving things</h2>
+<div class="side">
+  <figure><img src="img/gizmo.png" alt="The move gizmo"><figcaption>The gizmo on a selected object.</figcaption></figure>
+  <div>
+    <p>Click an object, waypoint or the cursor in the 3D view or in the list to select it. It turns yellow and gets the <b>gizmo</b>:</p>
+    <ul>
+      <li><b>Arrows</b> move along one axis (red x, green y, blue z).</li>
+      <li><b>Rings</b> turn about one axis.</li>
+      <li><b>Small squares</b> between two arrows move on that plane.</li>
+    </ul>
+    <p><span class="ui">Axes Mode</span> in the view's top right switches the gizmo between the object's own (Local) axes and the world (Global) axes.</p>
+    <p>For exact values, type into Object Properties instead. Every move is one undo step (<kbd>Ctrl+Z</kbd>).</p>
+  </div>
+</div>
+
+<h2>The Sim Arm Cursor: IK and FK</h2>
+<div class="side">
+  <figure><img src="img/props_cursor.png" alt="Sim Arm Cursor properties"><figcaption>Sim Arm Cursor: IK on top, FK below.</figcaption></figure>
+  <div>
+    <p>The <b>Sim Arm Cursor</b> is the blue sphere at the tool of the sim arm. Drag it with the gizmo and the arm follows (inverse kinematics), or set it in Properties:</p>
+    <ul>
+      <li><b>IK</b>: the tool pose x, y, z (metres) and rx, ry, rz (radians) in the arm's base frame, as on the teach pendant. <i>linear speed</i> is the tool speed right now.</li>
+      <li><b>FK</b>: the six joint angles J1 to J6. Type one and the arm moves to it. The <span class="ui">rad / deg</span> switch changes the unit of these fields; each joint's live speed is on the right.</li>
+    </ul>
+    <p>Joint limits for the arm model come from Preferences &gt; Robot Settings. If a pose can't be reached, the arm stops at the closest pose it can solve.</p>
+  </div>
+</div>
+
+<h2>Adding objects and their properties</h2>
+<p>Use <span class="ui">Add</span> (or the + above the Objects list) for an Empty, Sphere, Cube, Camera, Gimbal or an imported mesh. Imported meshes are centred, and a mesh more than 2 m across (millimetre CAD) is scaled down to 0.25 m.</p>
+<div class="two">
+  <figure><img src="img/props_object.png" alt="Object properties"><figcaption>An object's properties.</figcaption></figure>
+  <div>
+    <ul>
+      <li><b>Name</b>: type a new name (or double-click the row in the list).</li>
+      <li><b>Pos</b>: position in metres. The <span class="ui">Local / Global</span> switch shows it relative to the parent or to the world.</li>
+      <li><b>Rot</b>: rotation as <span class="ui">Euler</span> angles (rx, ry, rz) or as a <span class="ui">Quat</span>ernion (w, x, y, z); the <span class="ui">rad / deg</span> switch sets the angle unit.</li>
+      <li><b>Scale</b> on x, y and z. A cube starts 10 cm on a side.</li>
+      <li><b>↻</b> at the end of Pos and Rot sets them back to zero.</li>
+    </ul>
+    <figure class="narrow"><img src="img/component_menu.png" alt="Component menu"><figcaption>"+" under Properties adds a component: Camera, Collider, Animate for scene objects; Look At and Camera for the Sim Arm Cursor and waypoints; Collider for the arm.</figcaption></figure>
+  </div>
+</div>
+<p class="note">A <b>Collider</b> wraps an object in boxes or spheres. While Simulate runs, touching colliders turn red and can pause the simulation ("Stop simulation if collide").</p>
+
+<h2>Parenting objects</h2>
+<div class="side">
+  <figure><img src="img/hierarchy_parent.png" alt="A parented object"><figcaption>Product is a child of Turntable pivot.</figcaption></figure>
+  <div>
+    <p>A child moves, turns and scales with its parent. To parent:</p>
+    <ul>
+      <li>drag the child's row onto the parent's row in the Objects list (drop it on empty space to unparent), or</li>
+      <li>right-click the child &gt; <span class="ui">Parent to …</span>, <span class="ui">Parent to Sim Arm Cursor</span> or <span class="ui">Unparent</span>.</li>
+    </ul>
+    <p>Objects parented to the <b>Sim Arm Cursor</b> ride on the tool: a camera, a gripper or a tool model. They can be used as the Look At <i>tool</i> (part 4). While the robot is connected, they are also drawn as see-through orange "ghosts" on the real arm.</p>
+  </div>
+</div>
+
+<h2>Connecting the robot</h2>
+<div class="side">
+  <figure><img src="img/prefs_robot.png" alt="Robot Settings"><figcaption>Edit &gt; Preferences &gt; Robot Settings.</figcaption></figure>
+  <div>
+    <ol>
+      <li>Open <span class="ui">Edit &gt; Preferences &gt; Robot Settings</span>.</li>
+      <li>Pick the <b>Robot type</b> (i5 or iS7; changing it reloads the arm and clears the waypoints after asking).</li>
+      <li>Enter the controller's <b>Robot IP</b> and <b>Port</b> (30004 for ARCS). The app connects, and reconnects on its own after a change or a dropped cable.</li>
+      <li>Check the <b>Joint limits</b>: the bake marks hops faster than these speeds and accelerations.</li>
+    </ol>
+    <p>When connected, the status row turns green, the orange <b>Real Arm Cursor</b> appears and Move and Upload are enabled.</p>
+    <figure><img src="img/hierarchy_real.png" alt="Real Arm Cursor in the list"><figcaption>The Real Arm Cursor in the Objects list.</figcaption></figure>
+  </div>
+</div>
+
+<h2>Jogging the arm</h2>
+<p>Hold the <b>jog safety key <kbd>M</kbd></b> and press a jog key. Without M held, the jog keys do nothing, so a stray key press never moves the arm. The <span class="ui">Jog Mode</span> switch in the 3D view (or <kbd>Tab</kbd>) picks which arm the keys and the controller move: the <b>Sim</b> cursor or the <b>Real</b> robot.</p>
+<table>
+  <tr><th>Keys</th><th>Jog</th><th>Keys</th><th>Jog</th></tr>
+  <tr><td class="k"><kbd>Y</kbd> / <kbd>H</kbd></td><td>+x / −x</td><td class="k"><kbd>O</kbd> / <kbd>L</kbd></td><td>roll + / − (about x)</td></tr>
+  <tr><td class="k"><kbd>G</kbd> / <kbd>J</kbd></td><td>+y / −y</td><td class="k"><kbd>K</kbd> / <kbd>;</kbd></td><td>pitch + / − (about y)</td></tr>
+  <tr><td class="k"><kbd>T</kbd> / <kbd>U</kbd></td><td>+z / −z</td><td class="k"><kbd>I</kbd> / <kbd>P</kbd></td><td>yaw + / − (about z)</td></tr>
+</table>
+<ul>
+  <li>Moves are along the base axes. Jogs ramp up and slow down smoothly (Preferences &gt; Keymapping &gt; Arm jog speed: linear and rotation acceleration). The real arm slows to a stop when you let go.</li>
+  <li>While you jog, Move Robot to Pose greys out and reads <i>Controlling Robot</i>.</li>
+  <li>A <b>game controller</b> (Xbox or PlayStation, USB or wireless) also jogs and runs the workflow. Its sticks move x / y and roll / pitch, the shoulders z and yaw; it needs no safety key.</li>
+  <li>Every key and button can be changed in <span class="ui">Preferences &gt; Keymapping</span>: click a bind, press the new key or combo, then <span class="ui">Apply</span>. Two actions on one key show in red.</li>
+</ul>
+<div class="two">
+  <figure><img src="img/prefs_keymapping.png" alt="Keymapping keyboard"><figcaption>Keymapping &gt; Keyboard.</figcaption></figure>
+  <figure><img src="img/prefs_controller.png" alt="Keymapping controller"><figcaption>Keymapping &gt; Controller: a menu per button.</figcaption></figure>
+</div>
+
+<h2>Robot speed</h2>
+<ul>
+  <li>The blue <b>speed slider</b> under Move is the teach pendant's speed %, both ways: moving it changes the pendant, and a change on the pendant shows here within half a second.</li>
+  <li><b>Move to Pose</b> and every jog run at that %. At 100% a jog goes at 0.25 m/s and 60°/s; a controller stick goes from 0 to that with how far it is pushed.</li>
+  <li><b>Speed override</b> (Robot Settings): a key that, while held, sets the speed to this % (the slider turns red); letting go puts the old % back. Give it a key in Keymapping.</li>
+  <li><b>Path runs</b> need 100% for their timing: they set it for the run and put the pendant's value back at the end. A path's own speed is set on the timeline (part 3).</li>
+  <li><b>Preview speed</b> (Robot Settings) is the constant speed of a Preview run.</li>
+</ul>
+
+<!-- ================================================================ 3 -->
+<h1 class="part"><span class="num">3</span>Paths and the timeline</h1>
+<p class="intro">A path is a set of <b>waypoints</b> (keyframes) at times on the timeline. The app joins them with curves, <b>bakes</b> them into joint positions, and plays them on the sim arm or the robot.</p>
+
+<h2>Adding waypoints</h2>
+<ol>
+  <li>Move the Sim Arm Cursor where the tool should be (gizmo, IK / FK fields, jog keys, or a saved point).</li>
+  <li>Put the playhead at the time you want (click the timeline).</li>
+  <li>Press <kbd>R</kbd>, or the blue <span class="ui">+</span> on the timeline's Arm row or in the Waypoints tab. <kbd>E</kbd> or the orange <span class="ui">+</span> adds one at the real robot's pose instead.</li>
+</ol>
+<p>Repeat for each pose. Select a waypoint and move it with the gizmo or its Properties to change it; <kbd>Delete</kbd> removes it. Copy / paste (<kbd>Ctrl+C</kbd>, <kbd>Ctrl+V</kbd>) puts a copy at the playhead.</p>
+
+<h2>Bending the path</h2>
+<div class="side">
+  <figure><img src="img/bezier_handles.png" alt="Bezier handles"><figcaption>A selected waypoint with its purple Bézier handles. Green diamonds are saved points.</figcaption></figure>
+  <div>
+    <p>Each span between two waypoints is a <b>Bézier curve</b>. Select a waypoint and its <b>purple handles</b> appear, with the far handles of its two spans. Drag a handle to bend the curve.</p>
+    <p>New waypoints get straight spans (handles at thirds of the line). <span class="ui">Right-click a keyframe &gt; Reset Path Curve</span> straightens both spans again.</p>
+    <p>The dotted line along the path shows the baked frames. A thin green straight line is a joint-space (Force FK) move.</p>
+  </div>
+</div>
+
+<h2>The timeline</h2>
+<figure><img src="img/unwrapped_tl.png" alt="The timeline"><figcaption>The timeline: the Arm row (keyframes on top, speed track below), two camera record rows, the Look At row, and an animated object's row.</figcaption></figure>
+<ul>
+  <li><b>Playhead</b>: click an empty spot or drag on the ruler to move it; the 3D view shows the path at that time.</li>
+  <li><b>Arm row</b>: diamonds are keyframes, dots between them are baked frames. Its lower lane is the <b>speed track</b>. The orange and blue + add a waypoint from the real or the sim arm.</li>
+  <li><b>Other rows</b>: one per camera (record keys), the Look At row, one per animated object, gimbal and audio track. With many rows, a scroll bar appears on the right; the wheel over the names scrolls them too.</li>
+  <li><b>Header</b> (right): playhead time · zoom · grid tick · number of tracks, then <span class="ui">⇋ Mirror</span> (appends the path played backwards from the playhead) and <span class="ui">⊓ Snap to grid</span>.</li>
+  <li><b>Zoom and scroll</b>: the wheel scrolls sideways, <kbd>Alt</kbd>+wheel zooms; or use the bar under the rows. The speed graph follows the same zoom and scroll.</li>
+  <li>Hovering a baked span shows its top speed and acceleration, and the joint nearest its limit.</li>
+</ul>
+
+<h2>Dragging keyframes and frames</h2>
+<ul>
+  <li><b>Keyframes</b> drag left and right to change their time; with Snap on they snap to the grid drawn at the current zoom. <kbd>Ctrl</kbd>+click adds a keyframe to the selection, <kbd>Shift</kbd>+click selects a range.</li>
+  <li><b>Sample frames</b> (the dots) drag only in spans with the <b>Manual</b> profile. Every other profile spaces them for you whenever the timeline changes.</li>
+  <li><b>Right-click a keyframe</b> for Copy, Cut, Paste, Delete, Unwrap path (on a placed saved path), Merge (two keyframes at one pose), Reset Path Curve and Force FK.</li>
+</ul>
+<figure class="mid"><img src="img/keyframe_menu.png" alt="Keyframe menu"><figcaption>The keyframe menu.</figcaption></figure>
+
+<h2>Baking and the colour code</h2>
+<p><span class="ui">Bake path</span> (<kbd>Ctrl+B</kbd>) cuts every span into frames about 2 cm apart (Path Bake &gt; Bake spacing), solves the arm's joints at each frame (IK), and checks each hop against the joint speed and acceleration limits. Simulate and Upload need a clean bake. A span you edit turns white again until it is baked.</p>
+<figure><img src="img/status_colours.png" alt="Status colours"><figcaption>Blue: a Force FK keyframe (6 s). Grey: a Manual span. Orange: keyframes on a span that is too fast (10 s, 12 s). Red: the last span can't be reached (IK failed).</figcaption></figure>
+<table>
+  <tr><th>Colour</th><th>Means</th><th>What to do</th></tr>
+  <tr><td><span class="sw" style="background:#f2f2f2"></span>White</td><td>Not baked yet (new or changed).</td><td>Bake.</td></tr>
+  <tr><td><span class="sw" style="background:#6ee08a"></span>Green</td><td>Baked and within the joint limits.</td><td>Ready to Simulate or Upload.</td></tr>
+  <tr><td><span class="sw" style="background:#8d8e96"></span>Grey</td><td>Baked but not checked yet, or a Manual span on the speed track.</td><td>Bake again if it stays grey.</td></tr>
+  <tr><td><span class="sw" style="background:#f08a3a"></span>Orange</td><td>Too fast: a hop is over a joint's speed or acceleration limit.</td><td>Give the span more time, change its transition, or move the waypoints closer.</td></tr>
+  <tr><td><span class="sw" style="background:#e25b5b"></span>Red</td><td>IK failed (out of reach or a joint limit), or a Manual frame left outside its span.</td><td>Move the waypoint back into reach, or use Force FK.</td></tr>
+  <tr><td><span class="sw" style="background:#4aa3ff"></span>Blue</td><td>Force FK: the span moves in joint space.</td><td>—</td></tr>
+  <tr><td><span class="sw" style="background:#ffd84a"></span>Yellow outline</td><td>Selected.</td><td>—</td></tr>
+</table>
+<p class="note">The 3D view uses the same colours on the path's dots. While a bake runs, the line under Bake shows its progress.</p>
+
+<h2>The speed track</h2>
+<figure><img src="img/speed_hover.png" alt="Speed track tooltip"><figcaption>Hovering a span on the speed track shows its profile, cruise speed, acceleration and deceleration.</figcaption></figure>
+<ul>
+  <li>The line is the tool speed through the path; dashed means not baked yet.</li>
+  <li>Each span has two yellow <b>arrowheads</b>: ▶ where speeding up ends and ◀ where slowing down starts. Drag them to reshape the span's speed; the span switches to the <b>Speed points</b> profile and keeps its total time.</li>
+  <li><b>Right-click</b> a span for its <b>Transition</b> (below) and <b>Linear speed…</b> (give the selected spans a tool speed in m/s; the keyframes after them move to fit).</li>
+  <li><b>Smooth blocks</b> (the small dashed boxes on inner keyframes, on by default in Path Bake &gt; Smoothen Speed): drag their ends to set the range over which the motion is rounded through the keyframe; right-click for Smooth… or Remove smooth. You can leave them alone: the transitions already shape the speed through each keyframe.</li>
+</ul>
+
+<div style="page-break-before:always"></div>
+<h2 style="border-top:0;margin-top:0">Transition profiles</h2>
+<p>A span's <b>transition</b> sets how its frames are spaced in time, which is its speed profile. The span always takes exactly its time on the timeline; the profile only changes how the speed is shared out inside it.</p>
+<div class="side">
+  <figure class="narrow" style="flex:0 0 22%"><img src="img/transition_menu.png" alt="Transition menu"><figcaption>Right-click the speed track.</figcaption></figure>
+  <div>
+    <figure class="chart"><img src="img/profiles.svg" alt="Speed shapes of the profiles"><figcaption>Speed over one span (left to right) for the factory profiles.</figcaption></figure>
+  </div>
+</div>
+<table>
+  <tr><th>Profile</th><th>Behaviour</th><th>Good for</th></tr>
+  <tr><td class="k">Auto (default)</td><td>Constant speed, but speeds up from rest at the start of the path and after each pause, and slows to rest before each pause and at the end, over <i>Speed up / slow down</i> seconds (0.5 s; Path Bake). With <i>Carry speed through keyframes</i> on, the speed at each keyframe is the mean of the two spans, so it never jumps.</td><td>Most camera moves.</td></tr>
+  <tr><td class="k">Linear</td><td>Frames evenly spaced in time: constant speed, no ramps.</td><td>Spans inside a long constant move.</td></tr>
+  <tr><td class="k">Ease in / out / in-out</td><td>Starts slow and speeds up / starts fast and slows down / both.</td><td>A move that starts or ends a shot.</td></tr>
+  <tr><td class="k">Cubic in / out / in-out</td><td>Like ease, with sharper ends and a longer middle.</td><td>Fast moves that settle quickly.</td></tr>
+  <tr><td class="k">Speed points</td><td>Ramps where you drag the arrowheads (sine-shaped ramps).</td><td>Fine control of one span.</td></tr>
+  <tr><td class="k">Custom…</td><td>Draw the progress-over-time curve with two handles.</td><td>Anything else.</td></tr>
+  <tr><td class="k">Manual</td><td>Frames keep the exact times you drag them to (greyed on the speed track). Frames a later bake adds start evenly spaced.</td><td>Hand timing.</td></tr>
+</table>
+<p class="note">There are also Sine in / out / in-out curves in the menu. Hovering a span always shows what it will really do, so check the speed track and the colours after choosing one.</p>
+
+<h2>Pauses</h2>
+<figure><img src="img/pause_block.png" alt="A pause block"><figcaption>A one-second pause from 4 s to 5 s: the speed track ramps down into it and up out of it.</figcaption></figure>
+<ul>
+  <li>A <b>pause</b> is two (or more) keyframes in a row at the same pose. Make one by copying a waypoint and pasting it later (<kbd>Ctrl+C</kbd>, move the playhead, <kbd>Ctrl+V</kbd>). The path keeps its shape around the stop.</li>
+  <li>The timeline draws it as one green block with its length. Hover the block to see its keyframes.</li>
+  <li>Click the block to move the whole pause (in time on the timeline, or in space with the gizmo). Click one keyframe inside it and drag it to change the pause's length.</li>
+  <li>Moving one keyframe of a pause away asks: <b>Break pause</b>, <b>Move all</b> or <b>Cancel</b>.</li>
+</ul>
+
+<h2>Simulate, Preview and real runs</h2>
+<div class="two">
+  <figure><img src="img/panel_simpaused.png" alt="Simulate paused"><figcaption>Simulate, paused: Resume or Stop.</figcaption></figure>
+  <figure><img src="img/panel_running.png" alt="Real run"><figcaption>A real run in progress: Stop.</figcaption></figure>
+</div>
+<table>
+  <tr><th>Mode</th><th>How</th></tr>
+  <tr><td class="k">Simulate</td><td><span class="ui">Simulate</span> (or <kbd>Space</kbd>) plays the baked path on the sim arm in real time, with animations, cameras and Look At. <kbd>Space</kbd> again pauses, then Resume or Stop. Stop puts the playhead back. Edits are locked while it plays (the timeline greys out).</td></tr>
+  <tr><td class="k">Scrub</td><td>Drag the playhead: the sim arm and the animated objects jump to that time.</td></tr>
+  <tr><td class="k">Preview</td><td>Tick <span class="ui">Preview</span> first: Simulate or Upload then run the path's shape at the constant <i>Preview speed</i>, without pauses, to check it quickly and safely.</td></tr>
+  <tr><td class="k">Real run</td><td><span class="ui">Upload</span> sends the baked path to the controller. Then hold <span class="ui">Move</span> until the arm reaches the path's start; the button becomes <span class="ui">Run</span>. <span class="ui">Run</span> plays it; <span class="ui">Stop</span> stops; <span class="ui">Clear</span> empties the uploaded path. During the run the sim arm plays along and the speed graph draws the planned (blue) and real (orange) speeds.</td></tr>
+</table>
+<div class="two">
+  <figure><img src="img/panel_uploaded.png" alt="Uploaded"><figcaption>After Upload: hold Move to go to the start.</figcaption></figure>
+  <figure><img src="img/panel_atstart.png" alt="At start"><figcaption>At the start: Run.</figcaption></figure>
+</div>
+<p class="note"><b>Path Window</b> (switch in the 3D view) hides the path more than a few seconds from the playhead, which helps with long or looping paths; the radius is in Preferences &gt; Simulator, with <b>Afterburner</b>, a purple trail behind the real tool.</p>
+
+<!-- ================================================================ 4 -->
+<h1 class="part"><span class="num">4</span>Cameras</h1>
+<p class="intro">Put virtual or real cameras in the scene, aim the tool at targets, animate the targets, and follow live targets from a camera script.</p>
+
+<h2>Adding a camera</h2>
+<ul>
+  <li><b>A camera in the scene</b>: <span class="ui">Add &gt; Camera</span>. It is an object with a Camera component; move it like any object. It looks along its own −z axis with y up.</li>
+  <li><b>A camera on the tool</b>: select the Sim Arm Cursor, "+" &gt; <span class="ui">Camera</span>. It looks along the tool's +z axis, so it sees what the tool points at. (A camera object parented to the Sim Arm Cursor works too.)</li>
+  <li>Any scene object can also get a Camera component from its "+" menu.</li>
+</ul>
+
+<h2>Camera panes, markers and record keys</h2>
+<figure><img src="img/camera_panes.png" alt="Camera panes"><figcaption>Two camera panes left of the world view. The tabs above them show All cameras stacked, or one.</figcaption></figure>
+<div class="two">
+  <figure class="mid"><img src="img/camera_marker.png" alt="Marker list"><figcaption>Marker: framing guides drawn over that camera's pane.</figcaption></figure>
+  <div>
+    <ul>
+      <li>Sim cameras draw only the 3D objects and the floor: no cursors, paths or gizmos, as the real camera would see.</li>
+      <li><b>Marker</b> draws a crosshair, centre dot, 2×2, 3×3 (thirds), 4×4, golden ratio, diagonals or safe areas over the pane.</li>
+      <li><b>Record keys</b>: each camera has a timeline row. Its ▶ adds a green start key and ❚❚ a red stop key at the playhead; the time between is shaded. During a real run the camera starts and stops recording at those keys (cameras that support it). Tick <b>Manual</b> to start and stop by hand with the Rec button.</li>
+    </ul>
+  </div>
+</div>
+<figure><img src="img/record_keys_tl.png" alt="Record keys"><figcaption>The Wide camera records from 1 s to 5 s.</figcaption></figure>
+
+<h2>Camera types and hardware</h2>
+<div class="side">
+  <figure><img src="img/camera_usb.png" alt="USB camera settings"><figcaption>A USB camera: Device, Index and Script.</figcaption></figure>
+  <div>
+    <table>
+      <tr><th>Type</th><th>What it shows</th></tr>
+      <tr><td class="k">Sim</td><td>The 3D scene rendered from the camera. Needs no hardware.</td></tr>
+      <tr><td class="k">USB</td><td>Any video device Windows lists: webcams, HDMI-to-USB dongles and capture cards (Elgato, Magewell, Blackmagic with Desktop Video). Asks for 1920 × 1080.</td></tr>
+      <tr><td class="k">OpenCV</td><td>A Python camera script (RealSense, Orbbec, YOLO detection...) that grabs frames and can report targets.</td></tr>
+    </table>
+    <p class="note">The Sim Arm Cursor's own camera is always Sim. Use a camera object for a real camera.</p>
+  </div>
+</div>
+<h3>Connecting a camera</h3>
+<ol>
+  <li>Plug the camera or capture card into the PC (for an HDMI camera: camera → capture card → USB).</li>
+  <li>Select the camera object and set <b>Type</b> to USB.</li>
+  <li>Pick it in the <b>Device</b> list (↻ lists the devices again), or type its <b>Index</b> (0 is the first camera Windows lists).</li>
+  <li>Place and turn the camera object where the real camera is, so the sim and real views match. For a camera on the tool, parent it to the Sim Arm Cursor.</li>
+</ol>
+<h3>Camera scripts (OpenCV)</h3>
+<ul>
+  <li><span class="ui">Script…</span> attaches a Python script. It is copied to <code>user_files\cam_scripts\</code>; examples are in <code>docs\examples\cam_scripts\</code>. A changed script reloads on its own.</li>
+  <li>A script gives frames and can set <code>primary_target</code> and <code>targets</code>. They show in the 3D view and in the <b>Tracked Points</b> tab.</li>
+  <li>Click the camera pane to send the script a point (<code>set_target</code>), or drag a box (<code>set_box</code>): for example, to pick the object to track.</li>
+</ul>
+
+<h2>The Look At component</h2>
+<div class="side">
+  <figure><img src="img/lookat_panel.png" alt="Look At panel"><figcaption>Look At and Camera on the Sim Arm Cursor.</figcaption></figure>
+  <div>
+    <p><b>Look At</b> turns the tool so it points at a target. Add it with "+" &gt; Look At on the Sim Arm Cursor (the cursor follows the target live) or on a waypoint (that waypoint is aimed now and before every bake). A waypoint added from the cursor keeps the cursor's Look At.</p>
+    <ul>
+      <li><b>Aim at the target</b>: switches the aim on or off.</li>
+      <li><b>Target</b>: any object, or the camera script's <i>Primary target</i>.</li>
+      <li><b>Tool</b>: aim from an object on the Sim Arm Cursor (for example a camera) instead of the cursor itself; ○ lets you click the tool in the 3D view. A camera tool aims along its view.</li>
+      <li><b>Rot offset</b> turns the aim by a few degrees (for example to frame the target off-centre); <b>Pos offset</b> moves the aiming point.</li>
+    </ul>
+  </div>
+</div>
+<h3>The Look At row and blend blocks</h3>
+<figure><img src="img/lookat_blend.png" alt="Look At blend"><figcaption>The aim turns from Product to Table between 2 s and 4 s and back after 6 s.</figcaption></figure>
+<p>The Look At row shows a bar for each target, named after it. Where two waypoints look at different targets, a <b>blend block</b> shows where the aim turns from one to the other: drag its ends to start or finish the turn earlier or later, then bake. Bake aims every frame of a Look At span at the target where it is at that frame's time, so moving targets are followed.</p>
+
+<h2>Setting targets</h2>
+<ul>
+  <li>Use an <b>Empty</b> as a target when there is nothing to see there: the centre of a product, a person's eye line.</li>
+  <li>Parent the target to the object it belongs to, so it moves with it.</li>
+  <li>A target can be <b>animated</b> (below): the aim follows it in Simulate and in the bake.</li>
+  <li>For a target the camera finds in real time, use an OpenCV script's <b>Primary target</b> (red in Tracked Points) and Look At Live.</li>
+</ul>
+
+<h2>Animating objects</h2>
+<figure><img src="img/animate_panel.png" alt="Animate panel" style="max-width:62%"><figcaption>The Animate component of Turntable pivot, with two keys.</figcaption></figure>
+<ol>
+  <li>Select the object, "+" &gt; <span class="ui">Animate</span>.</li>
+  <li>Put the playhead at the first time and press <span class="ui">Insert key at playhead</span>: the object's position, rotation and scale are stored.</li>
+  <li>Move the playhead, move or turn the object, and insert the next key.</li>
+</ol>
+<figure><img src="img/animate_row.png" alt="Animate row"><figcaption>The animated object's timeline row: keys on top, its own speed track below.</figcaption></figure>
+<ul>
+  <li>Each key has <b>Go</b> (playhead to that key) and ✕ (delete). On the timeline, drag keys, right-click for Insert key, Copy, Cut, Paste, Delete.</li>
+  <li>The object moves along a curve with purple handles in the 3D view; click a key's sphere to move it.</li>
+  <li><b>Max speed</b> and <b>Max accel</b>: bake checks the animation against them (red hops are too fast).</li>
+  <li>Animate spans start as Linear (constant speed); right-click the row's speed track to change the transition.</li>
+  <li>Simulate plays the animation with the arm path, or on its own.</li>
+</ul>
+
+<h2>Real-time tracking (Look At Live)</h2>
+<p>To keep the tool aimed at something that moves in the real world (a person, a product on a conveyor):</p>
+<ol>
+  <li>Attach an OpenCV camera script that reports a <code>primary_target</code>.</li>
+  <li>Set Look At's <b>Target</b> to <i>Primary target</i> on the waypoints that should follow it, and tick <b>Live: follow it as it moves</b>.</li>
+  <li>Bake as usual. Simulate and Run then re-aim the spans whose two waypoints both look at the primary target, at where the target is now. A real run streams the path from the app instead of uploading it. The Look At panel shows how far the aim turned from the bake and how far it lags.</li>
+</ol>
+<figure class="mid"><img src="img/prefs_realtime.png" alt="Real Time Motion"><figcaption>Preferences &gt; Real Time Motion. Hover a field for what it does.</figcaption></figure>
+<ul>
+  <li>Three presets: <b>Least lag</b>, <b>Defaults</b>, <b>Smoothest</b>. Each field says what a higher value does (green arrow better, red arrow worse).</li>
+  <li><b>Target</b>: smoothing (hides jitter, adds lag), deadband (ignores tiny moves), prediction (looks ahead).</li>
+  <li><b>Aim</b>: deadband, response time, turn speed and acceleration, solver (<i>Wrist first</i> turns mostly the wrist; <i>Exact pose</i>), position give, horizon correction.</li>
+  <li><b>Joints</b>: smoothing and speed / acceleration caps after the IK.</li>
+  <li><b>Streamed Run</b>: aim answers per second and the <b>Sender</b> (<i>Own connection</i> uses a second connection to the controller so the stream never waits behind other commands).</li>
+</ul>
+<div class="warn">Test Live tracking in Simulate first, then at a low speed on the arm with the emergency stop at hand. Repeat is not available for Live runs.</div>
+
+<!-- ================================================================ 5 -->
+<h1 class="part"><span class="num">5</span>Advanced pathing</h1>
+<p class="intro">Reuse poses and whole paths, mix joint-space moves into a path, and loop it.</p>
+
+<h2>Saved points</h2>
+<div class="side">
+  <figure><img src="img/tab_bookmarks.png" alt="Bookmarks"><figcaption>Bookmarks.</figcaption></figure>
+  <div>
+    <p>A <b>saved point</b> is a named arm pose to come back to.</p>
+    <ul>
+      <li><b>Save</b>: in Bookmarks &gt; Saved Points, the blue + saves the Sim Arm Cursor's pose, the orange + the real robot's.</li>
+      <li><b>Go (→)</b> moves the sim arm to the point. Then press <kbd>R</kbd> to add a waypoint there.</li>
+      <li>Right-click a point for <b>Move real arm here (hold)</b>, Rename, Delete.</li>
+      <li>Two built-in points can't be removed: <b>Real pose</b> (orange: Go copies the real robot's pose to the sim arm) and <b>Home</b>.</li>
+      <li>Saved points show as green diamonds in the 3D view; the eye or View &gt; Saved Points hides them.</li>
+    </ul>
+  </div>
+</div>
+
+<h2>Saved paths: save, drag, unwrap</h2>
+<p>A <b>saved path</b> stores the whole timeline's waypoints (with their curves, timing and Look At) so you can drop it into any path again.</p>
+<ol>
+  <li><b>Save</b>: Bookmarks &gt; Saved Paths &gt; + and give it a name. A short preview of the baked move is recorded from the world view.</li>
+  <li><b>Preview</b>: rest the pointer on a saved path to see it play.</li>
+  <li><b>Place</b>: drag the row onto the timeline (a dashed green line shows where it lands, snapped to the grid), or press ↓ to place it at the playhead.</li>
+  <li>Bake: the span that joins the placed path to the rest is new and needs baking.</li>
+</ol>
+<figure><img src="img/saved_path_preview.png" alt="Saved path preview" style="max-width:70%"><figcaption>The preview of a saved path, on hover.</figcaption></figure>
+<figure><img src="img/drag_saved_path.png" alt="Dragging a saved path"><figcaption>Dragging "Orbit left to right" onto the timeline: it will land at 8.00 s.</figcaption></figure>
+<figure><img src="img/placed_path.png" alt="Placed path"><figcaption>The placed path is one named block. Click or drag the block to move the whole path in time.</figcaption></figure>
+<figure><img src="img/placed_path_open.png" alt="Placed path opened"><figcaption>Hover the block and it opens to show its keyframes.</figcaption></figure>
+<ul>
+  <li><b>Unwrap path</b> (right-click the block or one of its keyframes) turns the placed path into ordinary keyframes that you can edit one by one.</li>
+  <li><b>Local or Global</b> (right-click the saved path): Local paths are kept in the file; Global paths are kept in <code>settings.json</code> and show in every file, marked "· global". Make a Global path Local before deleting it.</li>
+  <li>Right-click also has Place at playhead, Rename and Delete.</li>
+</ul>
+<figure><img src="img/unwrapped_view.png" alt="After unwrapping" style="max-width:72%"><figcaption>After Unwrap: the placed path's keyframes are selected (yellow) and editable. The thin green straight line is the Force FK span that joins the two passes.</figcaption></figure>
+
+<h2>Force FK</h2>
+<p>Normally the tool follows the curve exactly, and the arm's joints are solved at every frame (IK). <span class="ui">Right-click a keyframe &gt; Force FK</span> makes the span after it a <b>joint-space</b> move instead: only its two keyframes are solved, and the joints move straight from one to the other. The keyframe turns blue.</p>
+<ul>
+  <li>Use it for moves where the tool's path doesn't matter: going back to the start, repositioning between shots, or getting round a spot where IK fails or the wrist would flip.</li>
+  <li>The tool then does not follow the curve; check the 3D view for collisions before running it.</li>
+  <li>Choose Force FK again to switch it off.</li>
+</ul>
+
+<h2>Repeat and Delay</h2>
+<ul>
+  <li><b>Repeat</b> (bottom of the control panel): how many extra times the path plays after the first. 0 plays it once; <b>∞</b> loops until you stop.</li>
+  <li><b>Delay</b>: seconds to wait between loops.</li>
+  <li>They apply to Simulate and to real runs. A real run only loops when the path ends where it starts, so the arm is at the start for the next loop: end the path with a Force FK span (or a saved point) back to the first pose.</li>
+  <li>Live (streamed) runs play once.</li>
+</ul>
+<div class="tip">A looping turntable shot: an orbit path, a Force FK span back to the first waypoint, a pause at the start, Repeat ∞ and a Delay to reset the product.</div>
+
+<!-- ================================================================ A -->
+<h1 class="part"><span class="num">A</span>Default keys</h1>
+<p class="intro">All of these can be changed in Preferences &gt; Keymapping, except the standard ones in the last table.</p>
+<table>
+  <tr><th>Key</th><th>Action</th><th>Key</th><th>Action</th></tr>
+  <tr><td class="k"><kbd>M</kbd> (hold)</td><td>Jog safety key</td><td class="k"><kbd>R</kbd></td><td>Add a waypoint at the Sim Arm Cursor</td></tr>
+  <tr><td class="k"><kbd>Y</kbd> <kbd>H</kbd></td><td>Jog +x / −x</td><td class="k"><kbd>E</kbd></td><td>Add a waypoint at the real robot</td></tr>
+  <tr><td class="k"><kbd>G</kbd> <kbd>J</kbd></td><td>Jog +y / −y</td><td class="k"><kbd>Delete</kbd></td><td>Delete the selection</td></tr>
+  <tr><td class="k"><kbd>T</kbd> <kbd>U</kbd></td><td>Jog +z / −z</td><td class="k"><kbd>Ctrl+B</kbd></td><td>Bake</td></tr>
+  <tr><td class="k"><kbd>O</kbd> <kbd>L</kbd></td><td>Roll + / −</td><td class="k"><kbd>Space</kbd></td><td>Simulate / Pause</td></tr>
+  <tr><td class="k"><kbd>K</kbd> <kbd>;</kbd></td><td>Pitch + / −</td><td class="k"><kbd>Tab</kbd></td><td>Jog Mode: Sim / Real</td></tr>
+  <tr><td class="k"><kbd>I</kbd> <kbd>P</kbd></td><td>Yaw + / −</td><td class="k"><kbd>F</kbd></td><td>Front view</td></tr>
+</table>
+<table>
+  <tr><th>Fixed key</th><th>Action</th></tr>
+  <tr><td class="k"><kbd>Ctrl+Z</kbd> / <kbd>Ctrl+Shift+Z</kbd> (<kbd>Ctrl+Y</kbd>)</td><td>Undo / Redo</td></tr>
+  <tr><td class="k"><kbd>Ctrl+C</kbd> <kbd>Ctrl+X</kbd> <kbd>Ctrl+V</kbd></td><td>Copy, Cut, Paste (keyframes and keys)</td></tr>
+  <tr><td class="k"><kbd>Ctrl+O</kbd> <kbd>Ctrl+S</kbd> <kbd>Ctrl+Shift+S</kbd></td><td>Open, Save, Save as</td></tr>
+  <tr><td class="k"><kbd>F11</kbd> / <kbd>Esc</kbd></td><td>Fullscreen / leave fullscreen, cancel</td></tr>
+</table>
+<table>
+  <tr><th>Controller button</th><th>Default action</th></tr>
+  <tr><td class="k">A / B / X</td><td>Add waypoint / Delete / Bake</td></tr>
+  <tr><td class="k">Y</td><td>Sim: Simulate, Pause. Real: Upload, hold to move to the start, Run, Stop</td></tr>
+  <tr><td class="k">D-pad</td><td>Left / right: playhead back / on one mark; up / down: zoom the timeline</td></tr>
+  <tr><td class="k">View (hold) / Menu</td><td>Move the real arm to the sim pose / switch Sim and Real</td></tr>
+  <tr><td class="k">LB / LT, RB / RT</td><td>+z / −z, yaw + / −</td></tr>
+  <tr><td class="k">Sticks</td><td>Left: x / y. Right: roll / pitch</td></tr>
+</table>
+
+</body>
+</html>
