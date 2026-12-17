@@ -27,7 +27,7 @@ public static class Settings
         ["flow_timing"] = true,
         ["end_decel_s"] = 0.5,
         ["smooth_blocks"] = true,
-        ["ee_level_j4_deg"] = 90.0,   // Preferences > End Effector Level: the J4 Auto level turns to (0 = tool line forwards, 90 = up on the page; 90 = straight down at the home elbow)
+        ["ee_level_j4_deg"] = 0.0,   // Preferences > End Effector Level: the J4 Auto level turns to (= the line angle on the page: 0 forwards, 90 up)
         ["ik_pref"] = "backup",
         ["language"] = "en",
         ["grid_spacing"] = 0.01,

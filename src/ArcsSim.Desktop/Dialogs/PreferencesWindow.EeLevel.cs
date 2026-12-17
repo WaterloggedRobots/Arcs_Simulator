@@ -12,7 +12,7 @@ namespace ArcsSim.Desktop.Dialogs;
 
 /// <summary>Preferences > End Effector Level: the J4 value Auto level turns to (settings "ee_level_j4_deg"),
 /// shown as the angle of the tool's line on the page: 0 = line forwards (right), 90 = up, -90 = down
-/// (owner's rule: line angle = J4). The backend allows for J2 / J3 and picks J5 (Sim.LevelWrist). A side view of the last
+/// (owner's rule: J4 = line angle exactly; Sim.LevelJoints). A side view of the last
 /// three joints turns with the value: drag anywhere on the drawing, or type in the box at the end of the tool's
 /// line. Nothing is stored until Confirm; Cancel goes back to the saved value.</summary>
 public sealed partial class PreferencesWindow
@@ -27,12 +27,12 @@ public sealed partial class PreferencesWindow
 
     Control LevelPane()
     {
-        _lvSaved = _lvPending = Math.Clamp(Settings.Num(_st, "ee_level_j4_deg", 90), -180, 180);
+        _lvSaved = _lvPending = Math.Clamp(Settings.Num(_st, "ee_level_j4_deg", 0), -180, 180);
         // the settings' own tones: dark fields, grey outlines, the blue accent
         var bg = Br("#202126"); var edge = Br("#3a3b42"); var guide = Br("#303138");
         var body = Br("#3a3c44"); var outline = Br("#8a8c96"); var hollow = Br("#26272c"); var accent = Br("#4a8fe7");
         var sp = new StackPanel();
-        sp.Children.Add(Note("The line's angle is the J4 value: 0° points forwards, 90° up. Auto level turns the end effector to this level (J2 and J3 are allowed for)."));
+        sp.Children.Add(Note("Auto level turns J4 to this angle."));
         sp.Children[^1].Margin = new Thickness(0, 0, 0, 10);
 
         var cx = LvW / 2; var cy = LvH / 2;

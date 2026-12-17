@@ -1050,10 +1050,11 @@
     "Save this level for Auto level": "将此角度保存用于自动调平",
     "Auto level: already at the End Effector Level": "自动调平:已处于末端执行器水平",
     "Auto level: tool {n}° to straight down, tip moves {n} mm": "自动调平:工具转动 {n}° 至垂直向下,末端移动 {n} mm",
-    "The line's angle is the J4 value: 0° points forwards, 90° up. Auto level turns the end effector to this level (J2 and J3 are allowed for).": "线的角度即 J4 的值:0° 指向前方,90° 指向上方。自动调平会把末端执行器转到这个角度(已考虑 J2 和 J3)。",
     "J4 for Auto level: 0 = line forwards, 90 = up. Enter to apply": "自动调平的 J4:0 = 线指向前方,90 = 向上。按 Enter 应用",
     "Auto level: tool {n}° to the End Effector Level (J4 {n}°), tip moves {n} mm": "自动调平:工具转动 {n1}° 到末端执行器水平 (J4 {n2}°),末端移动 {n3} mm",
-    "J4 and J5 alone can't reach the End Effector Level ({n}°) here (or it takes them out of range)": "此处仅用 J4 和 J5 无法达到末端执行器水平 ({n}°)(或会超出范围)"
+    "Auto level turns J4 to this angle.": "自动调平会把 J4 转到这个角度。",
+    "J4 {n}° is outside its range": "J4 {n}° 超出范围",
+    "levelling would turn J4 by {n} deg: refused": "调平需要将 J4 转动 {n} 度:已拒绝"
   },
   "skip": []
 }
