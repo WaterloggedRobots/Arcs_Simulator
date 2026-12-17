@@ -656,8 +656,13 @@ public sealed partial class MainWindow
         {
             var r = await Call("/api/level_ee");
             if (!B(r["ok"])) SetNote("Auto level: " + (Str(r["error"]) ?? "failed"));
-            else if (!B(r["moved"])) SetNote("Auto level: already straight down");
-            else SetNote($"Auto level: tool {D(r["turn_deg"]):0.0}° to straight down, tip moves {D(r["shift_mm"]):0.0} mm");
+            else if (Math.Abs(D(r["level_deg"])) < 1e-9)
+            {
+                if (!B(r["moved"])) SetNote("Auto level: already straight down");
+                else SetNote($"Auto level: tool {D(r["turn_deg"]):0.0}° to straight down, tip moves {D(r["shift_mm"]):0.0} mm");
+            }
+            else if (!B(r["moved"])) SetNote("Auto level: already at the End Effector Level");
+            else SetNote($"Auto level: tool {D(r["turn_deg"]):0.0}° to the End Effector Level ({D(r["level_deg"]):0.#}°), tip moves {D(r["shift_mm"]):0.0} mm");
         });
         sp.Children.Add(new DockPanel { Margin = new Thickness(0, 0, 0, 4), Children = { DockRight(_levelBtn, new Thickness(8, 0, 0, 0)), _moveBtn } });
         sp.Children.Add(BuildSpeedSlider());

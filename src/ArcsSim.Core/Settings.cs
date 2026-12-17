@@ -27,6 +27,7 @@ public static class Settings
         ["flow_timing"] = true,
         ["end_decel_s"] = 0.5,
         ["smooth_blocks"] = true,
+        ["ee_level_deg"] = 0.0,   // Preferences > End Effector Level: 0 = tool straight down, + up (away from the base), - down past it (towards the base)
         ["ik_pref"] = "backup",
         ["language"] = "en",
         ["grid_spacing"] = 0.01,

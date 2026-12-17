@@ -8,7 +8,7 @@ using static ArcsSim.Desktop.Backend;
 
 namespace ArcsSim.Desktop.Dialogs;
 
-/// <summary>Edit > Preferences (index.html's #ctrlSettings): Robot Settings, Simulator, Path Bake, Keymapping (Keyboard / Controller), Real Time Motion, Language, Developer Mode.</summary>
+/// <summary>Edit > Preferences (index.html's #ctrlSettings): Robot Settings, Simulator, Path Bake, Keymapping (Keyboard / Controller), Real Time Motion, End Effector Level, Program Settings, Language, Developer Mode.</summary>
 public sealed partial class PreferencesWindow : Window
 {
     static IBrush Br(string c) => new SolidColorBrush(Color.Parse(c));
@@ -30,7 +30,7 @@ public sealed partial class PreferencesWindow : Window
     void Build()
     {
         var side = new StackPanel { Width = 170, Spacing = 2, Margin = new Thickness(0, 0, 12, 0) };
-        foreach (var (id, label, pane) in new[] { ("robot", "Robot Settings", RobotPane()), ("sim", "Simulator", SimPane()), ("bake", "Path Bake", BakePane()), ("keys", "Keymapping", KeysPane()), ("rtm", "Real Time Motion", RtmPane()), ("app", "Program Settings", AppPane()), ("lang", "Language", LangPane()), ("dev", "Developer Mode", DevPane()) })
+        foreach (var (id, label, pane) in new[] { ("robot", "Robot Settings", RobotPane()), ("sim", "Simulator", SimPane()), ("bake", "Path Bake", BakePane()), ("keys", "Keymapping", KeysPane()), ("rtm", "Real Time Motion", RtmPane()), ("level", "End Effector Level", LevelPane()), ("app", "Program Settings", AppPane()), ("lang", "Language", LangPane()), ("dev", "Developer Mode", DevPane()) })
         {
             object content = label;
             if (id == "lang")
@@ -52,7 +52,7 @@ public sealed partial class PreferencesWindow : Window
         var ok = new Button { Content = "OK", Width = 90, Height = 32, HorizontalAlignment = HorizontalAlignment.Right };
         ok.Classes.Add("act"); ok.Classes.Add("play");
         ok.Click += (_, _) => Close();
-        var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 8, 0, 0), Children = { _applyRow, ok } };
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 8, 0, 0), Children = { _applyRow, _levelRow, ok } };
         var main = new DockPanel();
         DockPanel.SetDock(buttons, Dock.Bottom); main.Children.Add(buttons); main.Children.Add(_main);
         var body = new DockPanel { Margin = new Thickness(16) };
@@ -81,6 +81,7 @@ public sealed partial class PreferencesWindow : Window
         _main.Content = _panes[id];
         _tab = id;
         _applyRow.IsVisible = id == "keys";
+        _levelRow.IsVisible = id == "level";
         FitSize();
         Redraw(_panes[id]);
     }
