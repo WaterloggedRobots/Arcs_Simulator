@@ -94,7 +94,7 @@ public sealed partial class Sim
         FlowTiming = Settings.Bool(st, "flow_timing", true);
         EndDecelS = Settings.Num(st, "end_decel_s", 0.5);
         if ((flow != FlowTiming || blocks != SmoothBlocks || Math.Abs(endS - EndDecelS) > 1e-9) && Segments.Count > 0 && !EditsLocked) { InvalidateTiming(); Version++; }   // Auto spans re-space
-        EeLevelDeg = Math.Clamp(Settings.Num(st, "ee_level_deg", 0), -180, 180);
+        EeLevelJ4Deg = Math.Clamp(Settings.Num(st, "ee_level_j4_deg", 90), -180, 180);
         IkPref = Settings.Str(st, "ik_pref", "backup");
         GridSpacing = Math.Max(0.001, Settings.Num(st, "grid_spacing", 0.01));
         ApplyPadSettings(st);

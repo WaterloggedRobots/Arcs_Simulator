@@ -1049,11 +1049,11 @@
     "Confirm": "確定",
     "Save this level for Auto level": "この角度を自動水平用に保存",
     "Auto level: already at the End Effector Level": "自動水平:すでにエンドエフェクタレベルです",
-    "Auto level: tool {n}° to the End Effector Level ({n}°), tip moves {n} mm": "自動水平:ツールをエンドエフェクタレベル ({n2}°) まで {n1}° 回転、先端は {n3} mm 移動",
     "Auto level: tool {n}° to straight down, tip moves {n} mm": "自動水平:ツールを真下まで {n}° 回転、先端は {n} mm 移動",
-    "J4 and J5 alone can't point the tool at the End Effector Level ({n}°) here (or it takes them out of range)": "ここでは J4 と J5 だけでツールをエンドエフェクタレベル ({n}°) に向けられません (または範囲外になります)",
-    "The end effector's angle from straight down (0°): + turns it up the way J4 turns positive, - the other way. Auto level turns the end effector to this angle.": "真下 (0°) からのエンドエフェクタの角度です。+ は J4 が正に回る向きに上へ、- はその逆です。自動水平はエンドエフェクタをこの角度に向けます。",
-    "End effector angle from straight down: + the way J4 turns positive, - the other way. Enter to apply": "真下からのエンドエフェクタの角度:+ は J4 が正に回る向き、- はその逆。Enter で適用"
+    "The line's angle is the J4 value: 0° points forwards, 90° up. Auto level turns the end effector to this level (J2 and J3 are allowed for).": "線の角度が J4 の値です。0° は前向き、90° は上向き。自動水平はエンドエフェクタをこのレベルに回します (J2 と J3 の分は補正されます)。",
+    "J4 for Auto level: 0 = line forwards, 90 = up. Enter to apply": "自動水平の J4:0 = 線が前向き、90 = 上向き。Enter で適用",
+    "Auto level: tool {n}° to the End Effector Level (J4 {n}°), tip moves {n} mm": "自動水平:ツールをエンドエフェクタレベル (J4 {n2}°) まで {n1}° 回転、先端は {n3} mm 移動",
+    "J4 and J5 alone can't reach the End Effector Level ({n}°) here (or it takes them out of range)": "ここでは J4 と J5 だけでエンドエフェクタレベル ({n}°) にできません (または範囲外になります)"
   },
   "skip": []
 }

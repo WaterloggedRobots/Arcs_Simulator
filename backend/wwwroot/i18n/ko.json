@@ -1049,11 +1049,11 @@
     "Confirm": "확인",
     "Save this level for Auto level": "이 각도를 자동 수평용으로 저장",
     "Auto level: already at the End Effector Level": "자동 수평: 이미 엔드 이펙터 수평에 있음",
-    "Auto level: tool {n}° to the End Effector Level ({n}°), tip moves {n} mm": "자동 수평: 툴을 엔드 이펙터 수평({n2}°)까지 {n1}° 회전, 끝이 {n3} mm 이동",
     "Auto level: tool {n}° to straight down, tip moves {n} mm": "자동 수평: 툴을 바로 아래까지 {n}° 회전, 끝이 {n} mm 이동",
-    "J4 and J5 alone can't point the tool at the End Effector Level ({n}°) here (or it takes them out of range)": "여기서는 J4와 J5만으로 툴을 엔드 이펙터 수평({n}°)으로 향하게 할 수 없습니다(또는 범위를 벗어남)",
-    "The end effector's angle from straight down (0°): + turns it up the way J4 turns positive, - the other way. Auto level turns the end effector to this angle.": "바로 아래(0°)에서부터의 엔드 이펙터 각도입니다. +는 J4가 양으로 도는 방향으로 위로, -는 그 반대입니다. 자동 수평은 엔드 이펙터를 이 각도로 돌립니다.",
-    "End effector angle from straight down: + the way J4 turns positive, - the other way. Enter to apply": "바로 아래에서부터의 엔드 이펙터 각도: +는 J4가 양으로 도는 방향, -는 그 반대. Enter로 적용"
+    "The line's angle is the J4 value: 0° points forwards, 90° up. Auto level turns the end effector to this level (J2 and J3 are allowed for).": "선의 각도가 J4 값입니다. 0°는 앞쪽, 90°는 위쪽. 자동 수평은 엔드 이펙터를 이 수평으로 돌립니다(J2와 J3은 보정됨).",
+    "J4 for Auto level: 0 = line forwards, 90 = up. Enter to apply": "자동 수평용 J4: 0 = 선이 앞쪽, 90 = 위쪽. Enter로 적용",
+    "Auto level: tool {n}° to the End Effector Level (J4 {n}°), tip moves {n} mm": "자동 수평: 툴을 엔드 이펙터 수평(J4 {n2}°)까지 {n1}° 회전, 끝이 {n3} mm 이동",
+    "J4 and J5 alone can't reach the End Effector Level ({n}°) here (or it takes them out of range)": "여기서는 J4와 J5만으로 엔드 이펙터 수평({n}°)에 도달할 수 없습니다(또는 범위를 벗어남)"
   },
   "skip": []
 }

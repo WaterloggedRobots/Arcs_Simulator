@@ -10,9 +10,9 @@ using Avalonia.VisualTree;
 
 namespace ArcsSim.Desktop.Dialogs;
 
-/// <summary>Preferences > End Effector Level: the end effector's angle for Auto level (settings "ee_level_deg"),
-/// as the angle of the tool's line on the page: 0 = straight down, + the way J4 turns positive, - the other way.
-/// The backend turns it into J4 / J5 (Sim.LevelWrist: J4 = line + 90 at the home elbow). A side view of the last
+/// <summary>Preferences > End Effector Level: the J4 value Auto level turns to (settings "ee_level_j4_deg"),
+/// shown as the angle of the tool's line on the page: 0 = line forwards (right), 90 = up, -90 = down
+/// (owner's rule: line angle = J4). The backend allows for J2 / J3 and picks J5 (Sim.LevelWrist). A side view of the last
 /// three joints turns with the value: drag anywhere on the drawing, or type in the box at the end of the tool's
 /// line. Nothing is stored until Confirm; Cancel goes back to the saved value.</summary>
 public sealed partial class PreferencesWindow
@@ -27,12 +27,12 @@ public sealed partial class PreferencesWindow
 
     Control LevelPane()
     {
-        _lvSaved = _lvPending = Math.Clamp(Settings.Num(_st, "ee_level_deg", 0), -180, 180);
+        _lvSaved = _lvPending = Math.Clamp(Settings.Num(_st, "ee_level_j4_deg", 90), -180, 180);
         // the settings' own tones: dark fields, grey outlines, the blue accent
         var bg = Br("#202126"); var edge = Br("#3a3b42"); var guide = Br("#303138");
         var body = Br("#3a3c44"); var outline = Br("#8a8c96"); var hollow = Br("#26272c"); var accent = Br("#4a8fe7");
         var sp = new StackPanel();
-        sp.Children.Add(Note("The end effector's angle from straight down (0°): + turns it up the way J4 turns positive, - the other way. Auto level turns the end effector to this angle."));
+        sp.Children.Add(Note("The line's angle is the J4 value: 0° points forwards, 90° up. Auto level turns the end effector to this level (J2 and J3 are allowed for)."));
         sp.Children[^1].Margin = new Thickness(0, 0, 0, 10);
 
         var cx = LvW / 2; var cy = LvH / 2;
@@ -52,10 +52,10 @@ public sealed partial class PreferencesWindow
             Canvas.SetTop(tb, y);
             canvas.Children.Add(tb);
         }
-        Tag("0°", cx + 6, LvH - 18, HorizontalAlignment.Left);
-        Tag("180°", cx + 6, 4, HorizontalAlignment.Left);
-        Tag("+90°", LvW - 6, cy + 4, HorizontalAlignment.Right);
-        Tag("-90°", 6, cy + 4, HorizontalAlignment.Left);
+        Tag("-90°", cx + 6, LvH - 18, HorizontalAlignment.Left);
+        Tag("90°", cx + 6, 4, HorizontalAlignment.Left);
+        Tag("0°", LvW - 6, cy + 4, HorizontalAlignment.Right);
+        Tag("180°", 6, cy + 4, HorizontalAlignment.Left);
 
         var arc = new Avalonia.Controls.Shapes.Path { Stroke = accent, StrokeThickness = 1.5, Opacity = 0.7 };
         canvas.Children.Add(arc);
@@ -81,15 +81,15 @@ public sealed partial class PreferencesWindow
         // the value box at the end of the tool's line, with its degree sign (stays upright)
         var box = new TextBox { Width = 66, Height = 30, MinHeight = 30, FontSize = 13, Padding = new Thickness(4, 0), Background = Br("#16171b"), BorderBrush = edge, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(4), TextAlignment = TextAlignment.Center, HorizontalContentAlignment = HorizontalAlignment.Center, VerticalContentAlignment = VerticalAlignment.Center, Cursor = new Cursor(StandardCursorType.Ibeam) };
         box.Classes.Add("noi18n");
-        ToolTip.SetTip(box, "End effector angle from straight down: + the way J4 turns positive, - the other way. Enter to apply");
+        ToolTip.SetTip(box, "J4 for Auto level: 0 = line forwards, 90 = up. Enter to apply");
         var deg = new TextBlock { Text = "°", FontSize = 20, Foreground = Br("#c8c8cf"), Margin = new Thickness(2, -5, 0, 0), VerticalAlignment = VerticalAlignment.Top };
         var field = new StackPanel { Orientation = Orientation.Horizontal, Children = { box, deg } };
         canvas.Children.Add(field);
 
         void Render()
         {
-            double off = _lvPending, th = (90 - off) * Math.PI / 180;   // screen angle of the tool's line (y down)
-            turn.Angle = 90 - off;
+            double off = _lvPending, th = -off * Math.PI / 180;   // screen angle of the tool's line (y down): 0 right, 90 up
+            turn.Angle = -off;
             double ux = Math.Cos(th), uy = Math.Sin(th);
             field.Measure(Size.Infinity);
             var fs = field.DesiredSize;
@@ -100,7 +100,7 @@ public sealed partial class PreferencesWindow
             if (Math.Abs(off) < 0.05) arc.Data = null;
             else
             {
-                var fig = new PathFigure { StartPoint = new Point(cx, cy + ar), IsClosed = false, IsFilled = false };
+                var fig = new PathFigure { StartPoint = new Point(cx + ar, cy), IsClosed = false, IsFilled = false };
                 fig.Segments.Add(new ArcSegment { Point = new Point(cx + ux * ar, cy + uy * ar), Size = new Size(ar, ar), IsLargeArc = Math.Abs(off) > 180, SweepDirection = off > 0 ? SweepDirection.CounterClockwise : SweepDirection.Clockwise });
                 arc.Data = new PathGeometry { Figures = new PathFigures { fig } };
             }
@@ -122,7 +122,7 @@ public sealed partial class PreferencesWindow
             var p = e.GetPosition(canvas);
             double dx = p.X - cx, dy = p.Y - cy;
             if (dx * dx + dy * dy < 16) return;
-            double off = Math.Atan2(dx, dy) * 180 / Math.PI;               // tool line = (sin off, cos off) on screen
+            double off = Math.Atan2(-dy, dx) * 180 / Math.PI;              // 0 right, 90 up
             Set((e.KeyModifiers & KeyModifiers.Shift) != 0 ? Math.Round(off, 1) : Math.Round(off));
         }
         canvas.PointerPressed += (_, e) =>
@@ -146,8 +146,8 @@ public sealed partial class PreferencesWindow
         _lvConfirm.Click += async (_, _) =>
         {
             Typed();
-            await Save(new JsonObject { ["ee_level_deg"] = _lvPending });
-            _lvSaved = Math.Clamp(Settings.Num(_st, "ee_level_deg", _lvPending), -180, 180);
+            await Save(new JsonObject { ["ee_level_j4_deg"] = _lvPending });
+            _lvSaved = Math.Clamp(Settings.Num(_st, "ee_level_j4_deg", _lvPending), -180, 180);
             Render();
         };
         _levelRow.Children.Add(cancel); _levelRow.Children.Add(_lvConfirm);

@@ -620,16 +620,16 @@ The arrows button right of Move (hint "Auto level (Hold)") is Auto level (hold, 
 `Sim.LevelRealArm` turns the real arm's tool to the End Effector Level (below) with
 J4 and J5 only, J1-J3 and J6 as read; refused past 120 deg of wrist turn.
 
-Preferences > End Effector Level (`ee_level_deg`, `Dialogs/PreferencesWindow.EeLevel.cs`)
-sets where Auto level points the tool. The value is the angle of the tool's line on
-the page: 0 = straight down, + the way J4 turns positive, - the other way (-180 to 180).
-A side view of the last three joints turns with it (drag anywhere on it, Shift for
-0.1° steps, or type in the box at the end of the line); Cancel / Confirm beside OK,
-nothing saved before Confirm. Auto level and calibration use it in J4 terms
-(`Sim.LevelWrist` / `Sim.LevelJoints`, owner's rule): J4 = line + 90 with J5 = -90
-(straight down is J4 90 with J2 = J3), minus J2 - J3 since J2, J3 and J4 turn about
-parallel axes; the J5 = +90 branch has J4 180° round. The branch with less wrist
-turn within the limits is used, and the model's FK checks the result. Checked against a
+Preferences > End Effector Level (`ee_level_j4_deg`, default 90, `Dialogs/PreferencesWindow.EeLevel.cs`)
+sets where Auto level points the tool. The value is the J4 value and is drawn as the
+angle of the tool's line (owner's rule): 0 = line forwards (right), 90 = up, -90 = down,
+-180 to 180. A side view of the last three joints turns with it (drag anywhere on it,
+Shift for 0.1° steps, or type in the box at the end of the line); Cancel / Confirm
+beside OK, nothing saved before Confirm. `Sim.LevelWrist` / `Sim.LevelJoints` (also
+for calibration): J4 = value with J5 = -90, less J2 - J3 since J2, J3 and J4 turn about
+parallel axes (on the arm, J4 90 at J2 = J3 is the tool straight down); the J5 = +90
+branch has J4 180° round. The branch with less wrist turn within the limits is used,
+and the model's FK checks the result. Checked against a
 small fake controller (moveJoint changes J4 / J5 only, release stops).
 
 The 3D view's gizmo shows move arrows and rotate rings together (no key
