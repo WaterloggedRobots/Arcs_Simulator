@@ -1,0 +1,408 @@
+{
+  "format": "arcspath",
+  "version": 3,
+  "saved_at": "2026-12-17T07:11:15",
+  "title": "Face track home",
+  "spacing": 0.05,
+  "cursor": {
+    "ik": [
+      0.47850170067990033,
+      -0.12150251062266797,
+      0.435997865867619,
+      -3.141581633974483,
+      6.746049186898606e-11,
+      1.5707889803846902
+    ],
+    "joints": [
+      0,
+      0,
+      1.5707963267948966,
+      0,
+      1.5707963267948966,
+      0
+    ]
+  },
+  "sim_track": {
+    "added": false,
+    "on": false,
+    "name": "",
+    "offset": [
+      0,
+      0,
+      0
+    ],
+    "pos_offset": [
+      0,
+      0,
+      0
+    ],
+    "tool": "",
+    "live": true
+  },
+  "bot_collider": null,
+  "arm_base": {
+    "pos": [
+      0,
+      0,
+      0
+    ],
+    "wxyz": [
+      1,
+      0,
+      0,
+      0
+    ]
+  },
+  "tracks": [
+    {
+      "id": "cam_o2",
+      "name": "Orbbec Gemini 335 camera",
+      "camera": true,
+      "keys": []
+    },
+    {
+      "id": "look_sim",
+      "name": "Look At",
+      "look": true,
+      "keys": []
+    }
+  ],
+  "sim_poses": [],
+  "saved_paths": [],
+  "objects": [
+    {
+      "id": "o1",
+      "kind": "empty",
+      "name": "Aim point",
+      "pos": [
+        0.4785011496991348,
+        -0.12150251062199326,
+        0.3859978658706548
+      ],
+      "wxyz": [
+        0.49999908169450735,
+        0.5000045914886709,
+        0.5000009182970592,
+        0.4999954084759124
+      ],
+      "local_pos": [
+        0,
+        0,
+        0
+      ],
+      "local_wxyz": [
+        0.7071067811865476,
+        -0.7071067811865476,
+        0,
+        0
+      ],
+      "parent_id": "sim",
+      "space": "local",
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "camera": null,
+      "offset": null,
+      "collider": null,
+      "comp_order": [],
+      "mesh_path": null,
+      "mesh_error": null,
+      "gimbal": null
+    },
+    {
+      "id": "o2",
+      "kind": "cube",
+      "name": "Orbbec Gemini 335",
+      "pos": [
+        0.25,
+        -0.55,
+        0.4
+      ],
+      "wxyz": [
+        0.553702851679637,
+        0.6383228290124867,
+        -0.40395089179368915,
+        -0.3504009061381219
+      ],
+      "local_pos": [
+        0.25,
+        -0.55,
+        0.4
+      ],
+      "local_wxyz": [
+        0.553702851679637,
+        0.6383228290124867,
+        -0.40395089179368915,
+        -0.3504009061381219
+      ],
+      "parent_id": null,
+      "space": "world",
+      "scale": [
+        0.5,
+        0.4,
+        0.3
+      ],
+      "camera": {
+        "type": "opencv",
+        "enabled": true,
+        "fov": 55,
+        "vfov": 55,
+        "hfov": 86,
+        "record": false,
+        "script": "orbbec_face_track.py",
+        "no_script": false
+      },
+      "offset": null,
+      "collider": null,
+      "comp_order": [],
+      "mesh_path": null,
+      "mesh_error": null,
+      "gimbal": null
+    }
+  ],
+  "sim_camera": null,
+  "look_bars": [
+    {
+      "t0": 0,
+      "t1": 5,
+      "name": "Primary target",
+      "tool": "Aim point",
+      "offset": [
+        1.5707963267948968,
+        0,
+        0
+      ],
+      "pos_offset": [
+        0,
+        0,
+        0
+      ],
+      "single": false
+    }
+  ],
+  "last_save_ts": 1797491475.942,
+  "last_autosave_ts": 1797491474.852,
+  "source_path": null,
+  "robot_type": "aubo_i5",
+  "edition": "csharp",
+  "waypoints": [
+    {
+      "name": "Waypoint 1",
+      "added_at": 1797491343.19,
+      "t": 0,
+      "dur": 0,
+      "ik": [
+        0.47850170067990033,
+        -0.12150251062266797,
+        0.435997865867619,
+        -3.141581633974483,
+        6.746049186898606e-11,
+        1.5707889803846902
+      ],
+      "joints": [
+        0,
+        0,
+        1.5707963267948966,
+        0,
+        1.5707963267948966,
+        0
+      ],
+      "mode": "arc",
+      "pos": [
+        0.4785011496991348,
+        -0.12150251062199326,
+        0.3859978658706548
+      ],
+      "wxyz": [
+        -3.89601281599622e-06,
+        0.7071093785192814,
+        0.7071041838228068,
+        -3.896031895989082e-06
+      ],
+      "out_ctrl_pos": [
+        0.4785011496991348,
+        -0.12150251062199326,
+        0.3859978658706548
+      ],
+      "in_ctrl_pos": null,
+      "force_fk": false,
+      "q_dirty": false,
+      "joints_set": false,
+      "ik_stale": false,
+      "added_from": "sim",
+      "track_object": {
+        "added": true,
+        "on": true,
+        "name": "Primary target",
+        "offset": [
+          1.5707963267948968,
+          0,
+          0
+        ],
+        "pos_offset": [
+          0,
+          0,
+          0
+        ],
+        "tool": "Aim point"
+      },
+      "is_waypoint": true,
+      "clip_id": null,
+      "clip_path": null,
+      "clip_name": null,
+      "clip_locked": false,
+      "clip_head": false,
+      "transition": null,
+      "lin_speed": null,
+      "smooth": null,
+      "trans_c1": null,
+      "trans_c2": null,
+      "speed_a": null,
+      "speed_d": null,
+      "look_blend": null,
+      "manual_times": null,
+      "sample_locks": null
+    },
+    {
+      "name": "Waypoint 2",
+      "added_at": 1797491343.212,
+      "t": 5,
+      "dur": 5,
+      "ik": [
+        0.47850170067990033,
+        -0.12150251062266797,
+        0.435997865867619,
+        -3.141581633974483,
+        6.746049186898606e-11,
+        1.5707889803846902
+      ],
+      "joints": [
+        0,
+        0,
+        1.5707963267948966,
+        0,
+        1.5707963267948966,
+        0
+      ],
+      "mode": "arc",
+      "pos": [
+        0.4785011496991348,
+        -0.12150251062199326,
+        0.3859978658706548
+      ],
+      "wxyz": [
+        -3.89601281599622e-06,
+        0.7071093785192814,
+        0.7071041838228068,
+        -3.896031895989082e-06
+      ],
+      "out_ctrl_pos": null,
+      "in_ctrl_pos": [
+        0.4785011496991348,
+        -0.12150251062199326,
+        0.3859978658706548
+      ],
+      "force_fk": false,
+      "q_dirty": false,
+      "joints_set": false,
+      "ik_stale": false,
+      "added_from": "sim",
+      "track_object": {
+        "added": true,
+        "on": true,
+        "name": "Primary target",
+        "offset": [
+          1.5707963267948968,
+          0,
+          0
+        ],
+        "pos_offset": [
+          0,
+          0,
+          0
+        ],
+        "tool": "Aim point"
+      },
+      "is_waypoint": true,
+      "clip_id": null,
+      "clip_path": null,
+      "clip_name": null,
+      "clip_locked": false,
+      "clip_head": false,
+      "transition": null,
+      "lin_speed": null,
+      "smooth": null,
+      "trans_c1": null,
+      "trans_c2": null,
+      "speed_a": null,
+      "speed_d": null,
+      "look_blend": null,
+      "manual_times": null,
+      "sample_locks": null
+    }
+  ],
+  "bake": {
+    "spacing": 0.05,
+    "segments": [
+      {
+        "status": "ok",
+        "timing": "ok",
+        "sig": "0.47850,-0.12150,0.38600,0.47850,-0.12150,0.38600,-0.00000,0.70711,0.70710,-0.00000,-0.00000,0.70711,0.70710,-0.00000,0.47850,-0.12150,0.38600,0.47850,-0.12150,0.38600,0.05000,0.00000,0.00000|look:0.000-5.000:Primary target@->Primary target@-:0.0000-1.0000:[1.5707963267948968,-0,-0][1.5707963267948968,-0,-0][0,0,0][0,0,0]",
+        "samples": [
+          {
+            "t": 0,
+            "u": 0,
+            "pos": [
+              0.4785011496991348,
+              -0.12150251062199326,
+              0.3859978658706548
+            ],
+            "wxyz": [
+              -3.89601281599622e-06,
+              0.7071093785192814,
+              0.7071041838228068,
+              -3.896031895989082e-06
+            ],
+            "q": [
+              0,
+              0,
+              1.5707963267948966,
+              0,
+              1.5707963267948966,
+              0
+            ]
+          },
+          {
+            "t": 5,
+            "u": 1,
+            "pos": [
+              0.4785011496991348,
+              -0.12150251062199326,
+              0.3859978658706548
+            ],
+            "wxyz": [
+              -3.89601281599622e-06,
+              0.7071093785192814,
+              0.7071041838228068,
+              -3.896031895989082e-06
+            ],
+            "q": [
+              0,
+              0,
+              1.5707963267948966,
+              0,
+              1.5707963267948966,
+              0
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "repeat": {
+    "loops": -1,
+    "delay": 0
+  }
+}

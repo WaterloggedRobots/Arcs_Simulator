@@ -499,9 +499,26 @@ Ported with those settings (`Sim.Dense.cs`, `Sim.Pad.cs`, `Sim.Live.cs`,
   the path from the app (`trackJoint` every 20 ms, kept a few points ahead
   using `getTrajectoryQueueSize`) instead of the controller's path buffer.
   Upload opens the stream's own connection when Sender is "Own connection";
-  Start needs the arm on the first point; Pause stops a stream; Repeat plays
-  once. The Look At panel shows how far the aim turned from the bake and how
+  Start needs the arm on the first point; Pause stops a stream. Repeat
+  (∞ included) streams on without stopping when the path ends where it starts
+  (within 0.5°), holding the last pose through the Delay; any other path plays
+  once. In Simulate such a path also loops on without the aim jumping back to
+  the bake. The Look At panel shows how far the aim turned from the bake and how
   far it lags. Checked against a fake controller only.
+
+Repeat and Delay (under Simulate / Run) are saved in the `.arcspath`
+(`"repeat": {"loops": -1, "delay": 0}`, -1 = ∞) and set again when the file is
+opened; files without them open with 0 / 0.
+
+**Face tracking example**: `docs/examples/cam_scripts/orbbec_face_track.py`
+(copy in `user_files/cam_scripts/` with its YuNet model) finds faces with an
+Orbbec depth camera (Gemini 335 and the rest of pyorbbecsdk's cameras),
+publishes the followed face as the primary target and the others as targets;
+click a face in the camera pane to follow it. `user_files/paths/Face track
+home.arcspath` uses it: two Home-pose keyframes with Look At Live on the
+Primary target from an Empty at the cursor (local 0, 0, 0), Repeat ∞, Delay
+0, and the Orbbec as a free Camera object right of the arm base (move it to
+where the real camera stands).
 
 Bookmarks › Saved Points always starts with two built-in points that can't be
 removed: **Real pose** (orange; Go (→) moves the sim arm to the real arm's current

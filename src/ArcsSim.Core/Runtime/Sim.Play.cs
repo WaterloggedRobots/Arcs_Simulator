@@ -34,6 +34,9 @@ public sealed partial class Sim
     public PlayState Pb = new();
     public RealRunState Rp = new();
     public RobotArcs Robot = new();
+    /// <summary>Repeat (-1 = infinite) and Delay (s) under Simulate and Run: saved with the path, so a file
+    /// opens with its own; PlayRepeatVersion moves when a file sets them (the window copies them then).</summary>
+    public int PlayLoops; public double PlayDelay; public int PlayRepeatVersion;
     public double PreviewMps = 0.1;
     /// <summary>Move to Pose joint speed / acceleration at 100% on the pendant (rad/s, rad/s²); the controller scales
     /// both by the pendant's speed %. AUBO's own moveJoint defaults (60°/s, 80°/s²).</summary>
@@ -106,6 +109,9 @@ public sealed partial class Sim
         Version++;
     }
 
+    /// <summary>The path's last joints are its first (within 0.5°): Repeat plays it on without a jump.</summary>
+    public static bool PathCloses(List<(double t, double[] q, Vec3 pos, Quat wxyz)> s) => s is { Count: >= 2 } && MathX.MaxAbsDiff(s[0].q.Take(6).ToArray(), s[^1].q.Take(6).ToArray()) < 0.5 * MathX.Deg;
+
     /// <summary>One viewer-loop step of the Simulate clock.</summary>
     void TickSimulation()
     {
@@ -116,6 +122,8 @@ public sealed partial class Sim
             if (Pb.LoopsLeft != 0)
             {
                 if (Pb.LoopsLeft > 0) Pb.LoopsLeft--;
+                // a path that ends where it starts loops on without a jump: the Live aim carries on as it was
+                if (_simAimer != null && PathCloses(_playSamples)) _simAimer.Wrap(Pb.T);
                 Pb.OriginT = 0; Pb.WallTicks = Stopwatch.GetTimestamp(); t = 0;
             }
             else { Pb.T = Pb.TEnd; ApplySimQAt(Pb.TEnd); ExitSimulation(false); return; }
@@ -362,9 +370,12 @@ public sealed partial class Sim
         if (!RealAtStart()) return "not at start pose";
         if (Rp.Live)
         {
-            if (Rp.LoopsLeft != 0) { Log.Info("live run: Repeat is not supported, playing once"); Rp.LoopsLeft = 0; }
+            // Repeat streams on without stopping when the path ends where it starts; otherwise it plays once
+            int loops = Rp.LoopsLeft;
+            if (loops != 0 && !PathCloses(Rp.Samples)) { Log.Info("live run: Repeat needs a path that ends where it starts: playing once"); loops = 0; }
+            Rp.LoopsLeft = 0;
             var bot = _streamBot ?? Robot; bool own = _streamBot != null; _streamBot = null;
-            _streamer = new Streamer(this, bot, own, Rp.Samples.Select(x => (x.t, x.q)).ToList());
+            _streamer = new Streamer(this, bot, own, Rp.Samples.Select(x => (x.t, x.q)).ToList(), loops, Rp.LoopDelay);
             try { _streamer.Start(); } catch (Exception e) { _streamer = null; return e.Message; }
             Rp.Active = true; Rp.Paused = false; Rp.Phase = "streaming"; Rp.T = 0; Rp.StartTicks = Stopwatch.GetTimestamp(); RealTrace = new();
             Log.Info("live run start (" + _streamer.Sender + ")");
@@ -411,6 +422,7 @@ public sealed partial class Sim
         {
             var st = _streamer;
             if (st == null) { Rp.Active = false; return; }
+            if (!Rp.Preview) Playhead = st.PathTime(Math.Max(0, Rp.T - Streamer.LeadPoints * Streamer.Dt));
             if (st.QLast is double[] ql) { var pe = SimEe.P; SimQ = Kin.Clamp(ql.Take(Kin.Dof).ToArray()); var c = CursorFromEe(SimEe); SimCursorPos = c.P; SimCursorWxyz = c.Q; NoteMotion("sim", pe, SimEe.P, Rp.T); Version++; }
             if (!string.IsNullOrEmpty(st.Error)) { Rp.Active = false; Rp.Uploaded = false; Rp.Phase = "stream stopped: " + st.Error; Rp.Error = st.Error; LiveStreamStop(); }
             else if (st.Done || !st.Running) { Rp.Active = false; Rp.Uploaded = false; Rp.Phase = "done"; LiveStreamStop(); Log.Info("real run finished (streamed)"); }

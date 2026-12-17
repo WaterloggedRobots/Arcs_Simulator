@@ -165,6 +165,7 @@ public sealed partial class MainWindow
             var title = Str(st["doc_title"]) ?? "Path editor";
             if (_docTitle.Text != title) _docTitle.Text = title;
             Title = "AUBO ARCS Simulator · " + title;
+            SyncRepeat(st["repeat"] as JsonObject);
             // timeline
             _tl.Keyframes = st["keyframes"] as JsonArray ?? new();
             _tl.Samples = st["samples"] as JsonArray ?? new();
@@ -709,6 +710,19 @@ public sealed partial class MainWindow
             await PollStatus();
         }
     }
+
+    int _repeatVer = -1;
+    /// <summary>A file opened with its own Repeat / Delay: show them (once per file, so typing isn't overwritten).</summary>
+    void SyncRepeat(JsonObject r)
+    {
+        if (r == null || !(D(r["version"]) is double v) || (int)v == _repeatVer) return;
+        _repeatVer = (int)v;
+        _repeat.Text = ((int)(D(r["loops"]))).ToString(CultureInfo.InvariantCulture);
+        _delay.Text = (D(r["delay"])).ToString("0.###", CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>Repeat / Delay typed in: kept for the next save.</summary>
+    void RepeatEdited() { int n = Loops(); double d = Math.Max(0, Delay()); _ = Locked(s => { s.PlayLoops = n; s.PlayDelay = d; }); }
 
     int Loops() => int.TryParse(_repeat.Text, out var n) ? n : 0;
     double Delay() => double.TryParse(_delay.Text, NumberStyles.Float, CultureInfo.InvariantCulture, out var d) ? d : 0;

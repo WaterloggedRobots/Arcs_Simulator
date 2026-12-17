@@ -700,6 +700,8 @@ public sealed partial class MainWindow
         _infBtn = Btn("∞", "tiny sim"); _infBtn.Width = 28; _infBtn.Height = 28; ToolTip.SetTip(_infBtn, "Infinite");
         _infBtn.Click += (_, _) => _repeat.Text = _repeat.Text == "-1" ? "0" : "-1";
         _delay = new TextBox { Text = "0", Width = 56, Classes = { "big" } };
+        _repeat.TextChanged += (_, _) => RepeatEdited();
+        _delay.TextChanged += (_, _) => RepeatEdited();
         sp.Children.Add(new StackPanel
         {
             Orientation = Orientation.Horizontal, Spacing = 6, Margin = new Thickness(0, 31, 0, 0),

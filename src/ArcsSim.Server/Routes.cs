@@ -573,6 +573,7 @@ public static class Routes
         Post(app, "/api/simulate", b =>
         {
             int loops = I(b["loops"] ?? b["repeat"]) ?? 0; double delay = D(b["delay"]) ?? 0; bool preview = B(b["preview"]);
+            S.PlayLoops = loops; S.PlayDelay = Math.Max(0, delay);
             var res = S.EachArm(() => S.LoadedArm == S.ActiveArm || S.Waypoints.Count >= 2 ? S.EnterSimulation(loops, delay, preview) : false);
             return new JsonObject { ["ok"] = res.Any(r => r.r), ["sim"] = S.SimStatus() };
         });
@@ -587,6 +588,7 @@ public static class Routes
         Post(app, "/api/real/upload", b =>
         {
             int loops = I(b["loops"] ?? b["repeat"]) ?? 0; double delay = D(b["delay"]) ?? 0; bool preview = B(b["preview"]);
+            S.PlayLoops = loops; S.PlayDelay = Math.Max(0, delay);
             // every connected arm with a path uploads its own (the active one also its gimbal-only run)
             var res = S.EachArm(() => S.LoadedArm == S.ActiveArm || (S.Waypoints.Count >= 2 && S.RobotConnected) ? (ok: S.UploadRealPath(loops, delay, preview), ph: S.Rp.Phase) : (ok: false, ph: (string)null));
             bool ok = res.Any(r => r.r.ok);

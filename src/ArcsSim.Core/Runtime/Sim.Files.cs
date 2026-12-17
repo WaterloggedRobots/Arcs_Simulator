@@ -24,6 +24,7 @@ public sealed partial class Sim
     {
         JsonObject doc;
         using (UsingArm(DefaultArmId)) doc = BuildDocOne(tracks);
+        doc["repeat"] = new JsonObject { ["loops"] = PlayLoops, ["delay"] = PlayDelay };
         if (_armList.Count > 1) { doc["arms"] = ExtraArmsDoc(); doc["active_arm"] = _activeArm; }
         return doc;
     }
@@ -118,6 +119,10 @@ public sealed partial class Sim
         Gimbals.AfterRestore(this);
         DeselectAll();
         Playhead = 0;
+        // Repeat / Delay under Simulate and Run are kept with the path (0 / 0 when the file has none)
+        PlayLoops = doc["repeat"]?["loops"] is JsonNode rl && Num(rl) is double lv ? (int)lv : 0;
+        PlayDelay = doc["repeat"]?["delay"] is JsonNode rd && Num(rd) is double dv ? Math.Max(0, dv) : 0;
+        PlayRepeatVersion++;
         Version++;
         return res;
     }

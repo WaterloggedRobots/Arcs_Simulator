@@ -40,8 +40,17 @@ public sealed class Aimer
 
     double T(string k) => _s.Tune(k);
 
+    /// <summary>The path time went back by `by` for a Repeat of a path that ends where it starts: the aim keeps
+    /// its state (no Reset), so the tracking carries on across the loop.</summary>
+    public void Wrap(double by) { if (_tPrev is double p) _tPrev = p - by; _ikT -= by; }
+
+    /// <summary>Spans are looked up at t modulo Period (a looping stream counts time on; 0 = no loop),
+    /// held at PathEnd during the Delay between loops.</summary>
+    public double Period, PathEnd;
+
     JsonObject SpecAt(double t)
     {
+        if (Period > 1e-9) { t -= Math.Floor(t / Period) * Period; t = Math.Min(t, PathEnd); }
         foreach (var (a, b, sp) in _specs) if (a - 1e-6 <= t && t <= b + 1e-6) return sp;
         return null;
     }
@@ -221,6 +230,9 @@ public sealed class Streamer
     readonly Sim _s; readonly RobotArcs _bot; readonly bool _ownBot;
     readonly List<(double t, double[] q)> _samples;
     public readonly double TEnd;
+    /// <summary>Repeat: stream time runs on to RunEnd (infinite for Repeat ∞) and plays the path every Period
+    /// (its length plus the Delay, holding the last pose meanwhile). Only for a path that ends where it starts.</summary>
+    public readonly double Period, RunEnd;
     public readonly Aimer Aimer;
     volatile bool _stop;
     Thread _send, _aim;
@@ -235,16 +247,32 @@ public sealed class Streamer
     public string Sender => _ownBot ? "own connection" : "app";
     public RobotArcs Bot => _bot;
 
-    public Streamer(Sim s, RobotArcs bot, bool ownBot, List<(double t, double[] q)> samples)
+    public Streamer(Sim s, RobotArcs bot, bool ownBot, List<(double t, double[] q)> samples, int loops = 0, double delay = 0)
     {
         _s = s; _bot = bot; _ownBot = ownBot; _samples = samples;
         TEnd = samples.Count > 0 ? samples[^1].t : 0;
         Aimer = new Aimer(s);
+        if (loops != 0 && TEnd > 1e-6)
+        {
+            Period = TEnd + Math.Max(0, delay);
+            RunEnd = loops < 0 ? double.PositiveInfinity : TEnd + loops * Period;
+            Aimer.Period = Period; Aimer.PathEnd = TEnd;
+        }
+        else RunEnd = TEnd;
         QLast = Interp(0);
+    }
+
+    /// <summary>Stream time to path time (the same unless the run repeats).</summary>
+    public double PathTime(double t)
+    {
+        if (Period <= 1e-9 || t <= TEnd) return t;
+        if (t >= RunEnd) return TEnd;
+        return Math.Min(TEnd, t - Math.Floor(t / Period) * Period);
     }
 
     double[] Interp(double t)
     {
+        t = PathTime(t);
         var a = _samples;
         if (a.Count == 0) return new double[6];
         if (t <= a[0].t) return a[0].q.Take(6).ToArray();
@@ -280,9 +308,9 @@ public sealed class Streamer
         while (!_stop)
         {
             double step = 1.0 / Math.Max(1, _s.Tune("aim_hz")), sSent = _sSent;
-            if (last is double l && l >= TEnd - 1e-9) { Thread.Sleep(10); continue; }
+            if (last is double l && l >= RunEnd - 1e-9) { Thread.Sleep(10); continue; }
             double k = Math.Floor((last ?? sSent) / step + 1e-9) + 1;
-            double s = Math.Min(TEnd, Math.Max(k * step, Math.Ceiling(sSent / step - 1e-9) * step));
+            double s = Math.Min(RunEnd, Math.Max(k * step, Math.Ceiling(sSent / step - 1e-9) * step));
             if (last != null && s - sSent > AimLead()) { Thread.Sleep(5); continue; }
             try
             {
@@ -371,14 +399,14 @@ public sealed class Streamer
                 {
                     double behind = sw.Elapsed.TotalSeconds - LeadPoints * Dt - s;
                     double step = behind > 2 * Dt ? Math.Min(4 * Dt, Math.Max(Dt, behind)) : Dt;
-                    sNew = Math.Min(s + step, TEnd); dur = Math.Max(Dt, sNew - s);
+                    sNew = Math.Min(s + step, RunEnd); dur = Math.Max(Dt, sNew - s);
                     qBase = Interp(sNew);
                     var dl = StepDelta(dur, DeltaGoal(sNew));
                     q = qBase.Zip(dl, (a, b) => a + b).ToArray();
                 }
                 else
                 {
-                    sNew = TEnd; dur = Dt; qBase = qbPrev;
+                    sNew = s; dur = Dt; qBase = qbPrev;
                     var dl = StepDelta(dur, _aimD);
                     q = qBase.Zip(dl, (a, b) => a + b).ToArray();
                 }
@@ -395,7 +423,7 @@ public sealed class Streamer
                     double follow = MathX.MaxAbsDiff(c2.Take(6).ToArray(), QLast) / MathX.Deg;
                     if (follow > FollowStopDeg) throw new Exception($"the arm is {follow:F1}° behind the stream: stopped");
                 }
-                if (settle == null && s >= TEnd - 1e-9) settle = now;
+                if (settle == null && s >= RunEnd - 1e-9) settle = now;
                 if (settle != null && (now - settle > SettleMaxS || _dv.Max(Math.Abs) < 0.5 * MathX.Deg)) break;
                 if (now - due > ResyncS) due = now;
                 else if (qn is int qq && qq <= 1) due = Math.Min(due, now);
@@ -409,6 +437,6 @@ public sealed class Streamer
             _bot.StopSpeed(1.0, 2.0, 3.0);
         }
         finally { _stop = true; Done = true; }
-        Log.Info($"live stream done: {Sent} points, path {s:F2} s of {TEnd:F2} s in {sw.Elapsed.TotalSeconds:F2} s ({Sender})");
+        Log.Info($"live stream done: {Sent} points, path {s:F2} s of {(double.IsInfinity(RunEnd) ? "∞" : RunEnd.ToString("F2"))} s in {sw.Elapsed.TotalSeconds:F2} s ({Sender})");
     }
 }
