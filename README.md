@@ -417,8 +417,8 @@ Ported with those settings (`Sim.Dense.cs`, `Sim.Pad.cs`, `Sim.Live.cs`,
   turn away (J6 typed as -20° but reached at 340° after turning past 180°) the keyframe takes the path's
   value; any other configuration (wrist or elbow flipped), or an IK failure next to such a keyframe, moves
   that span in joint space, as Force FK does. Moving the keyframe by gizmo or the IK fields clears it.
-- **Joint limits** come from the URDF. The i3 / i5 / i5L / i10 files hold the AUBO i-series ranges:
-  ±360° on J1, J2, J4, J5, J6 and ±175° on J3 (the iS7 file: ±360° on all). Placed saved paths show as a named bar; clicking the bar or
+- **Joint limits** come from the URDF. The i3 / i5 / i5L / i10 files hold the owner's arm's ranges:
+  J1 ±350°, J2 ±180°, J3 ±300°, J4 / J5 / J6 ±350° (the iS7 file: ±360° on all). Placed saved paths show as a named bar; clicking the bar or
   one of its keyframes selects and drags the whole clip.
   Reset Path Curve: the spans either side of the keyframe (or of its pause)
   go straight again, bend handles at thirds of the lines to the keyframes

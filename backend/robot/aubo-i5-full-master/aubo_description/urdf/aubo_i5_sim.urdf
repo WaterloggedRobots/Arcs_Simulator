@@ -56,7 +56,7 @@
     <parent link="base_link" />
     <child link="shoulder_Link" />
     <axis xyz="0 0 1" />
-    <limit lower="-6.283185307179586" upper="6.283185307179586" effort="0" velocity="3.892" />
+    <limit lower="-6.108652382" upper="6.108652382" effort="0" velocity="3.892" />
   </joint>
 
   <link name="upperArm_Link">
@@ -87,7 +87,7 @@
     <parent link="shoulder_Link" />
     <child link="upperArm_Link" />
     <axis xyz="0 0 1" />
-    <limit lower="-6.283185307179586" upper="6.283185307179586" effort="0" velocity="3.892" />
+    <limit lower="-3.1415926536" upper="3.1415926536" effort="0" velocity="3.892" />
   </joint>
 
   <link name="foreArm_Link">
@@ -118,7 +118,7 @@
     <parent link="upperArm_Link" />
     <child link="foreArm_Link" />
     <axis xyz="0 0 1" />
-    <limit lower="-3.05" upper="3.05" effort="0" velocity="3.892" />
+    <limit lower="-5.235987756" upper="5.235987756" effort="0" velocity="3.892" />
   </joint>
 
   <link name="wrist1_Link">
@@ -149,7 +149,7 @@
     <parent link="foreArm_Link" />
     <child link="wrist1_Link" />
     <axis xyz="0 0 1" />
-    <limit lower="-6.283185307179586" upper="6.283185307179586" effort="0" velocity="4.136" />
+    <limit lower="-6.108652382" upper="6.108652382" effort="0" velocity="4.136" />
   </joint>
 
   <link name="wrist2_Link">
@@ -180,7 +180,7 @@
     <parent link="wrist1_Link" />
     <child link="wrist2_Link" />
     <axis xyz="0 0 1" />
-    <limit lower="-6.283185307179586" upper="6.283185307179586" effort="0" velocity="4.136" />
+    <limit lower="-6.108652382" upper="6.108652382" effort="0" velocity="4.136" />
   </joint>
 
   <link name="wrist3_Link">
@@ -211,7 +211,7 @@
     <parent link="wrist2_Link" />
     <child link="wrist3_Link" />
     <axis xyz="0 0 1" />
-    <limit lower="-6.283185307179586" upper="6.283185307179586" effort="0" velocity="4.136" />
+    <limit lower="-6.108652382" upper="6.108652382" effort="0" velocity="4.136" />
   </joint>
 
   <link name="world" />
