@@ -521,7 +521,9 @@ publishes the followed face as the primary target and the others as targets;
 click a face in the camera pane to follow it. It opens the Device picked on
 the Camera object: an Orbbec / Gemini entry through pyorbbecsdk (colour and
 depth), any other camera as a plain webcam (colour only); Auto takes the
-Orbbec. The pane shows which camera is open. `user_files/paths/Face track
+Orbbec. The pane shows which camera is open; with no picture for 2 s it
+shows a grey card saying why (the error, the device, whether pyorbbecsdk is
+installed in the Python the app runs), and an all-black picture is flagged. `user_files/paths/Face track
 home.arcspath` uses it: two Home-pose keyframes with Look At Live on the
 Primary target from an Empty at the cursor (local 0, 0, 0), Repeat ∞, Delay
 0, and the Orbbec as a free Camera object right of the arm base (move it to

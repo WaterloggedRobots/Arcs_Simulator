@@ -37,6 +37,7 @@
 # Standalone (no sandbox):  python orbbec_face_track.py   (click a face, q quits)
 
 import os
+import sys
 import time
 
 import numpy as np
@@ -51,6 +52,7 @@ DEPTH_CORE = 0.5             # depth from the middle 50 % of the face box
 DEPTH_RANGE_M = (0.2, 6.0)   # depth readings outside this are ignored
 FACE_WIDTH_M = 0.16          # face width used to guess the distance without depth
 STICK_PX = 0.6               # the followed face may move this many face widths a frame
+NO_FRAME_S = 2.0             # this long without a frame: show why in the pane
 LOST_AFTER_S = 0.7           # the followed face missing this long: pick again
 CLICK_PICK_PX = 40           # a click this close to a face box picks that face
 WEBCAM_INDEX = -1            # standalone runs: camera number in the list, -1 = auto
@@ -73,6 +75,11 @@ except ValueError:
 
 # --- state ------------------------------------------------------------------
 _device = ""                 # "1: Orbbec Gemini 335 RGB (pyorbbecsdk)", shown in the pane
+_got_at = time.time()        # last frame received
+_why = ""                    # why there is no frame (shown on the card)
+_empty_n = 0                 # SDK frame sets in a row without a colour frame
+_listed = False              # the camera list was printed
+_dark = ""                   # note drawn when the picture is all black
 _pipe = None
 _align = None
 _cap = None
@@ -116,12 +123,19 @@ def clear_target():
 
 
 def get_frame():
-    """BGR frame for the camera pane; updates primary_target and targets."""
-    global last_error
+    """BGR frame for the camera pane; updates primary_target and targets.
+    Without a frame for NO_FRAME_S, a grey card saying why (never a silent black pane)."""
+    global last_error, _got_at
     grabbed = _grab()
+    now = time.time()
     if grabbed is None:
-        return None
+        if now - _got_at < NO_FRAME_S:
+            return None
+        return _card()
+    _got_at = now
     bgr, depth_m = grabbed
+    global _dark
+    _dark = "black picture: pick the RGB entry, or install pyorbbecsdk2" if int(bgr.max()) < 12 else ""
     if not last_error.startswith("face detector"):
         last_error = ""
     try:
@@ -291,6 +305,31 @@ def _to_target(face, img_w):
     return [u, v, z]
 
 
+def _have_sdk():
+    try:
+        import pyorbbecsdk  # noqa: F401
+        return True
+    except Exception:
+        return False
+
+
+def _card():
+    """A grey 640x360 picture with the camera state, for the pane while no frame comes."""
+    import cv2
+    img = np.full((360, 640, 3), 48, np.uint8)
+    lines = ["no picture from the camera for %.0f s" % (time.time() - _got_at),
+             _device or "no camera open", last_error or _why or "waiting for frames",
+             "pyorbbecsdk: " + ("installed" if _have_sdk() else "not installed (pip install pyorbbecsdk2)"),
+             "python: " + sys.executable]
+    y = 60
+    for ln in lines:
+        for k in range(0, max(1, len(ln)), 58):
+            cv2.putText(img, ln[k:k + 58], (16, y), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (235, 235, 235), 1, cv2.LINE_AA)
+            y += 30
+        y += 10
+    return img
+
+
 def _draw(bgr):
     import cv2
     vis = bgr.copy() if not bgr.flags.writeable else bgr
@@ -305,8 +344,8 @@ def _draw(bgr):
         cv2.putText(vis, label, (int(x), max(12, int(y) - 6)), cv2.FONT_HERSHEY_SIMPLEX, 0.55, col, 2, cv2.LINE_AA)
         if is_pri:
             cv2.drawMarker(vis, (int(cx), int(cy)), col, cv2.MARKER_CROSS, 18, 2)
-    txt = _status
-    if primary_target is not None:
+    txt = _dark or _status
+    if primary_target is not None and not _dark:
         txt += "  z %.2f m" % float(primary_target[2])
     # Centred at the top: the camera pane crops the image's sides to fill the pane.
     (tw, _th), _b = cv2.getTextSize(txt, cv2.FONT_HERSHEY_SIMPLEX, 0.6, 1)
@@ -471,8 +510,15 @@ def _open_webcam(index):
         cap = cv2.VideoCapture(index)
     if not cap.isOpened():
         raise RuntimeError("no camera at index %d" % index)
+    # MJPG first (most USB cameras need it for 720p and up), raw formats if that gives nothing (as webcam_proc.py)
+    cap.set(cv2.CAP_PROP_FOURCC, cv2.VideoWriter_fourcc(*"MJPG"))
     cap.set(cv2.CAP_PROP_FRAME_WIDTH, COLOR_SIZE[0])
     cap.set(cv2.CAP_PROP_FRAME_HEIGHT, COLOR_SIZE[1])
+    ok, f = cap.read()
+    if not ok or f is None:
+        cap.set(cv2.CAP_PROP_FOURCC, 0)
+        cap.set(cv2.CAP_PROP_FRAME_WIDTH, COLOR_SIZE[0])
+        cap.set(cv2.CAP_PROP_FRAME_HEIGHT, COLOR_SIZE[1])
     _cap, _mode, _intr = cap, "webcam", None
 
 
@@ -491,7 +537,9 @@ def _ensure():
         except ImportError:
             have_sdk = False
         names = _device_names()
-        if _fail_n == 0:
+        global _listed
+        if not _listed:
+            _listed = True
             print("cameras: " + (" | ".join("%d %s" % (i, n) for i, n in enumerate(names)) or "(no list on this system)"))
         kind, which, label = _choose(names, have_sdk)
         if kind == "orbbec":
@@ -568,22 +616,35 @@ def _grab():
     global last_error
     if not _ensure():
         return None
+    global _why, _empty_n, _align
     if _mode == "webcam":
         ok, bgr = _cap.read()
         if not ok or bgr is None:
-            last_error = "webcam: no frame"
+            last_error = "webcam: no frame (in use by another program or another Camera object?)"
+            if time.time() - _got_at > 5.0:
+                _close()  # open it again
             return None
         return bgr, None
     try:
         frames = _pipe.wait_for_frames(100)
         if frames is None:
+            _why = "Orbbec: no frame set from the SDK yet"
             return None
+        raw = frames
         if _align is not None:
             frames = _align.process(frames)
-            frames = frames.as_frame_set() if hasattr(frames, "as_frame_set") else frames
-        color = frames.get_color_frame()
+            frames = frames.as_frame_set() if frames is not None and hasattr(frames, "as_frame_set") else frames
+            if frames is None:
+                frames = raw
+        color = frames.get_color_frame() or raw.get_color_frame()
         if color is None:
+            _empty_n += 1
+            _why = "Orbbec: frame sets without a colour frame (%d)" % _empty_n
+            if _empty_n == 30 and _align is not None:
+                print("orbbec: no colour frames with depth alignment on: turning alignment off")
+                _align = None
             return None
+        _empty_n = 0
         bgr = _color_to_bgr(color)
         depth_m = None
         depth = frames.get_depth_frame()

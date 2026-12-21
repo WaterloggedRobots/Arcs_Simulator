@@ -306,7 +306,7 @@ public sealed partial class MainWindow
         int cur = cam["cv_index"] is JsonNode ci ? (int)D(ci) : script ? -1 : 0;
         int off = script ? 1 : 0;   // the "Auto" row
         var items = names.Select((n, i) => $"{i}: {n}").ToList();
-        if (script) items.Insert(0, "Auto (the script picks)");
+        if (script) items.Insert(0, "Auto");
         if (names.Count == 0) items = new List<string> { _webcamListing ? "listing…" : "no cameras listed" };
         var box = new ComboBox { ItemsSource = items, SelectedIndex = names.Count == 0 ? 0 : Math.Clamp(cur, -1, names.Count - 1) + off, Width = 190, IsEnabled = names.Count > 0 };
         ToolTip.SetTip(box, script ? "The camera the script opens, as Windows lists them; choosing one sets the Index and restarts the script" : "The cameras Windows lists; choosing one sets the Index");
