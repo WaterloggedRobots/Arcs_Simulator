@@ -92,13 +92,16 @@ def _jsonable(v):
 
 
 def run_camera(path, index=-1):
+    log("python %s, loading OpenCV" % sys.version.split()[0])
     import cv2
     import numpy as np
+    log("OpenCV %s, numpy %s; loading %s (device index %s)" % (cv2.__version__, np.__version__, os.path.basename(path), index))
     # The Device / Index picked on the Camera object (its index in Windows' camera list, -1 = not picked):
     # ARCS_CAM_INDEX while the script loads, and camera_index on the script afterwards.
     os.environ["ARCS_CAM_INDEX"] = str(index)
     mod = load(path)
     mod.camera_index = index
+    log("script loaded, asking it for frames")
     cmds = []
     stop = threading.Event()
 

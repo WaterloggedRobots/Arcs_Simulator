@@ -23,6 +23,14 @@ public sealed class PyHost : IDisposable
     public bool Alive => !_p.HasExited;
     public string LastError { get; private set; } = "";
     public readonly string Name;
+    public readonly DateTime StartedAt = DateTime.UtcNow;
+    /// <summary>When the process last sent a message on stdout (null: never).</summary>
+    public DateTime? LastMessageAt { get; private set; }
+    readonly Queue<string> _tail = new();
+    /// <summary>The last lines the process wrote (stderr and log lines), newest last.</summary>
+    public string Tail(int n = 3) { lock (_tail) return string.Join("\n", _tail.Skip(Math.Max(0, _tail.Count - n))); }
+    void Note(string l) { if (string.IsNullOrWhiteSpace(l)) return; lock (_tail) { _tail.Enqueue(l.Trim()); while (_tail.Count > 12) _tail.Dequeue(); } }
+    public int? ExitCode { get { try { return _p.HasExited ? _p.ExitCode : null; } catch { return null; } } }
 
     static PyHost()
     {
@@ -63,7 +71,7 @@ public sealed class PyHost : IDisposable
         _reader.Start();
         _errReader = new Thread(() =>
         {
-            try { string l; while ((l = _p.StandardError.ReadLine()) != null) Log.Info($"[{Name}] {l}"); } catch { }
+            try { string l; while ((l = _p.StandardError.ReadLine()) != null) { Note(l); Log.Info($"[{Name}] {l}"); } } catch { }
         }) { IsBackground = true, Name = "py-err-" + name };
         _errReader.Start();
     }
@@ -81,13 +89,16 @@ public sealed class PyHost : IDisposable
                 var body = new byte[n];
                 if (Read(s, body, n) < n) break;
                 char kind = (char)hdr[0];
-                if (kind == 'L') Log.Info($"[{Name}] {Encoding.UTF8.GetString(body)}");
+                LastMessageAt = DateTime.UtcNow;
+                if (kind == 'L') { var t = Encoding.UTF8.GetString(body); Note(t); Log.Info($"[{Name}] {t}"); }
                 else if (kind == 'E') { LastError = Encoding.UTF8.GetString(body); Log.Info($"[{Name}] error: {LastError}"); }
                 try { Message?.Invoke(kind, body); } catch (Exception e) { Log.Error("py message", e); }
             }
         }
         catch { }
-        if (string.IsNullOrEmpty(LastError)) LastError = "script process ended";
+        try { _p.WaitForExit(2000); } catch { }
+        _errReader?.Join(1000);
+        if (string.IsNullOrEmpty(LastError)) LastError = $"script process ended (exit code {ExitCode?.ToString() ?? "?"})";
         try { Message?.Invoke('X', Array.Empty<byte>()); } catch { }
     }
 
@@ -129,7 +140,26 @@ public sealed class CameraScriptHost : IDisposable
     public readonly DateTime MTime;
     public volatile byte[] LastJpeg;
     public volatile JsonObject LastInfo;
-    public string Error => _h.Alive ? (LastInfo?["error"]?.ToString() ?? "") : _h.LastError;
+    /// <summary>The script's own error, else why there is nothing: the process ended (with its last output), or
+    /// it started but has not answered yet (what it last printed, and which Python runs it).</summary>
+    public string Error
+    {
+        get
+        {
+            if (!_h.Alive)
+            {
+                var t = _h.Tail(4);
+                return _h.LastError + (t.Length > 0 && !_h.LastError.Contains(t) ? "\n" + t : "") + "\n" + PyHost.PythonExe;
+            }
+            var e = LastInfo?["error"]?.ToString() ?? "";
+            if (e.Length > 0 || LastJpeg != null) return e;
+            double since = (DateTime.UtcNow - (_h.LastMessageAt ?? _h.StartedAt)).TotalSeconds;
+            if (since < 3) return "";
+            var tail = _h.Tail(3);
+            return (_h.LastMessageAt == null ? $"script started {since:0} s ago, no answer yet" : $"script silent for {since:0} s")
+                + (tail.Length > 0 ? "; last output:\n" + tail : " (it printed nothing)") + "\n" + PyHost.PythonExe;
+        }
+    }
     public bool Alive => _h.Alive;
 
     /// <summary>The device chosen on the Camera object: its index in Windows' camera list, -1 = not chosen.</summary>
