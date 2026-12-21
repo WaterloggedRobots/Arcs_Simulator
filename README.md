@@ -38,7 +38,7 @@ except the camera scripts in `user_files\cam_scripts`, which are updated when
 the repo's copy is newer (scripts of your own there stay). The first time it
 downloads embeddable Python into `build\python`; every build then brings
 its packages up to date: `backend\python\requirements.txt` (numpy,
-opencv-python 4.10+, python-can, pygrabber), `pyorbbecsdk2` (Orbbec depth
+opencv-python 4.10 to 4.x, python-can, pygrabber), `pyorbbecsdk2` (Orbbec depth
 cameras; optional) and `pyaubo-sdk` (only for robot passwords other than the
 default). No pip or copying by hand after a build. Delete `build\python` to
 reinstall it.
@@ -527,7 +527,8 @@ the Camera object: an Orbbec / Gemini entry through pyorbbecsdk (colour and
 depth), or without it through OpenCV's own Orbbec backend (`CAP_OBSENSOR`,
 colour and depth), else as a plain webcam (colour only; formats are tried
 until one isn't black); any other camera as a plain webcam; Auto takes the
-Orbbec. The pane shows which camera is open; with no picture for 2 s it
+Orbbec. The camera opens in a thread of its own, so the pane shows what it is
+trying meanwhile. The pane shows which camera is open; with no picture for 2 s it
 shows a grey card saying why (the error, the device, whether pyorbbecsdk is
 installed in the Python the app runs), and an all-black picture is flagged. `user_files/paths/Face track
 home.arcspath` uses it: two Home-pose keyframes with Look At Live on the

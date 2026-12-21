@@ -80,7 +80,9 @@ _device = ""                 # "1: Orbbec Gemini 335 RGB (pyorbbecsdk)", shown i
 _got_at = time.time()        # last frame received
 _why = ""                    # why there is no frame (shown on the card)
 _empty_n = 0                 # SDK frame sets in a row without a colour frame
-_listed = False              # the camera list was printed
+_names = None                # Windows' camera names, listed once
+_opener = None               # the thread opening the camera
+_open_step = ""              # what it is doing now
 _dark = ""                   # note drawn when the picture is all black
 _pipe = None
 _align = None
@@ -131,7 +133,7 @@ def get_frame():
     grabbed = _grab()
     now = time.time()
     if grabbed is None:
-        if now - _got_at < NO_FRAME_S:
+        if now - _got_at < NO_FRAME_S and not _open_step:
             return None
         return _card()
     _got_at = now
@@ -160,7 +162,8 @@ def _model_path():
         import urllib.request
         print("face: downloading the YuNet model to", dest)
         tmp = dest + ".part"
-        urllib.request.urlretrieve(YUNET_URL, tmp)
+        with urllib.request.urlopen(YUNET_URL, timeout=20) as r, open(tmp, "wb") as f:
+            f.write(r.read())
         if os.path.getsize(tmp) > 100000:
             os.replace(tmp, dest)
             return dest
@@ -319,8 +322,8 @@ def _card():
     """A grey 640x360 picture with the camera state, for the pane while no frame comes."""
     import cv2
     img = np.full((360, 640, 3), 48, np.uint8)
-    lines = ["no picture from the camera for %.0f s" % (time.time() - _got_at),
-             _device or "no camera open", last_error or _why or "waiting for frames",
+    lines = [("%s ..." % _open_step) if _open_step else "no picture from the camera for %.0f s" % (time.time() - _got_at),
+             _device or "no camera open", last_error or _why or ("" if _open_step else "waiting for frames"),
              "pyorbbecsdk: " + ("installed" if _have_sdk() else "not installed (pip install pyorbbecsdk2)"),
              "python: " + sys.executable]
     y = 60
@@ -503,12 +506,15 @@ def _lit(f):
     return f is not None and getattr(f, "size", 0) > 0 and int(f.max()) >= 12
 
 
-def _first_lit(cap, tries=20):
-    """The first non-black frame in `tries` reads (cameras start dark for a few frames), or None."""
+def _first_lit(cap, tries=15, max_s=4.0):
+    """The first non-black frame in `tries` reads or `max_s` (cameras start dark for a few frames), or None."""
+    t0 = time.time()
     for _ in range(tries):
         ok, f = cap.read()
         if ok and _lit(f):
             return f
+        if time.time() - t0 > max_s:
+            break
     return None
 
 
@@ -554,6 +560,8 @@ def _open_webcam(index):
     opened = False
     for be in backends:  # DirectShow first: the same numbering as the Device list
         for fourcc, size in trials:
+            _step("trying camera %d: %s, %s, %s" % (index, "DirectShow" if be == getattr(cv2, "CAP_DSHOW", -1) else "Media Foundation" if be == getattr(cv2, "CAP_MSMF", -2) else "default",
+                                                     fourcc or "default format", "%dx%d" % size if size else "default size"))
             cap = cv2.VideoCapture(index, be)
             if not cap.isOpened():
                 cap.release()
@@ -574,27 +582,49 @@ def _open_webcam(index):
     raise RuntimeError("camera %d opens but gives only black frames in every format" % index)
 
 
+def _step(text):
+    """What the camera opener is doing now (shown on the card, and in the console)."""
+    global _open_step
+    _open_step = text
+    if text:
+        print("camera: " + text)
+
+
 def _ensure():
-    global last_error, _fail_n, _fail_at
+    """True once a camera is open. Opening runs in a thread of its own (an SDK load, a driver
+    or a format that makes reads wait can take seconds): meanwhile the pane shows its progress."""
+    global _opener, _names
     if _mode is not None:
         return True
+    if _opener is not None and _opener.is_alive():
+        time.sleep(0.03)
+        return False
     if time.time() - _fail_at < RETRY_S:
         time.sleep(0.05)
         return False
-    global _device
+    if _names is None:
+        # listed here, in the script's main thread: the DirectShow list needs COM, set up for this thread
+        _names = _device_names()
+        print("cameras: " + (" | ".join("%d %s" % (i, n) for i, n in enumerate(_names)) or "(no list on this system)"))
+    import threading
+    _opener = threading.Thread(target=_open_camera, args=(list(_names),), daemon=True)
+    _opener.start()
+    time.sleep(0.03)
+    return False
+
+
+def _open_camera(names):
+    global last_error, _fail_n, _fail_at, _device
     try:
-        try:
-            import pyorbbecsdk  # noqa: F401
-            have_sdk = True
-        except ImportError:
-            have_sdk = False
-        names = _device_names()
-        global _listed
-        if not _listed:
-            _listed = True
-            print("cameras: " + (" | ".join("%d %s" % (i, n) for i, n in enumerate(names)) or "(no list on this system)"))
+        idx = camera_index if camera_index is not None and camera_index >= 0 else WEBCAM_INDEX
+        wants_orbbec = idx is None or idx < 0 or (idx < len(names) and _is_orbbec(names[idx]))
+        have_sdk = False
+        if wants_orbbec:
+            _step("loading pyorbbecsdk")
+            have_sdk = _have_sdk()
         kind, which, label = _choose(names, have_sdk)
         if kind == "orbbec":
+            _step("opening %s with the Orbbec SDK" % label)
             _open_orbbec(which)
             _device = label + " (Orbbec SDK, depth)"
         else:
@@ -605,6 +635,7 @@ def _ensure():
                 orb = [i for i, n in enumerate(names) if _is_orbbec(n)]
                 nth = sum(1 for i in orb if i < which and names[i] == names[which]) if which < len(names) else 0
                 try:
+                    _step("opening %s with OpenCV's Orbbec backend" % label)
                     _open_obsensor(nth)
                     _device = label + " (OpenCV Orbbec backend, depth)"
                     opened = True
@@ -615,21 +646,21 @@ def _ensure():
                         if rgb:
                             which, label = rgb[0], "%d: %s" % (rgb[0], names[rgb[0]])
             if not opened:
+                _step("opening %s as a webcam" % label)
                 _open_webcam(which)
                 _device = label + " (colour only)"
         print("camera opened: " + _device)
         last_error = ""
         _fail_n = 0
-        return True
+        _step("")
     except Exception as e:
         _close()
         last_error = "camera start failed: %s" % e
-        if _fail_n < 2:
-            print(last_error)
+        print(last_error)
         _fail_n += 1
         # trying every format takes a while: a camera that only gives black frames is tried again after 30 s
         _fail_at = time.time() + (28.0 if "black" in str(e) else 0.0)
-        return False
+        _step("")
 
 
 def _color_to_bgr(frame):
