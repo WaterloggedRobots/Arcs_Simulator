@@ -23,6 +23,9 @@
 # next to this script and downloaded there once if missing; without it (or
 # with an OpenCV older than 4.8) the Haar cascade that ships with OpenCV is used.
 #
+# Orbbec cameras open with OpenCV's own Orbbec backend first (CAP_OBSENSOR,
+# OpenCV 4.10+, no SDK needed), then pyorbbecsdk if that fails (USE_ORBBEC_SDK).
+#
 # Which camera: pick it on the Camera object (Properties > Device, the cameras
 # Windows lists, or type its number in Index). The script gets that number:
 #   - an Orbbec / Gemini device: opened with pyorbbecsdk (colour + depth); with
@@ -59,6 +62,9 @@ LOST_AFTER_S = 0.7           # the followed face missing this long: pick again
 CLICK_PICK_PX = 40           # a click this close to a face box picks that face
 WEBCAM_INDEX = -1            # standalone runs: camera number in the list, -1 = auto
 ORBBEC_NAMES = ("orbbec", "gemini", "femto", "astra")   # names that mean an Orbbec device
+USE_ORBBEC_SDK = True        # fall back to pyorbbecsdk when OpenCV's Orbbec backend can't open the camera
+SDK_CALLBACK = False         # pyorbbecsdk frames by callback (False: wait_for_frames in the reader thread)
+SCRIPT_VERSION = "2026-12-21 e (OpenCV Orbbec backend first)"
 YUNET_FILE = "face_detection_yunet_2023mar.onnx"
 YUNET_URL = ("https://github.com/opencv/opencv_zoo/raw/main/models/"
              "face_detection_yunet/face_detection_yunet_2023mar.onnx")
@@ -68,6 +74,8 @@ primary_target = None        # [x, y, z] of the face followed (see target_space)
 targets = []                 # the other faces
 target_space = "pixel"       # "camera" once the intrinsics are known
 last_error = ""
+
+print("orbbec_face_track.py version " + SCRIPT_VERSION)
 
 # The camera picked on the Camera object (set by the sandbox; -1 = auto).
 try:
@@ -346,6 +354,12 @@ def _to_target(face, img_w):
     return [u, v, z]
 
 
+def _sdk_installed():
+    """Whether pyorbbecsdk is installed, without loading it (loading starts the SDK)."""
+    import importlib.util
+    return importlib.util.find_spec("pyorbbecsdk") is not None
+
+
 def _have_sdk():
     try:
         import pyorbbecsdk  # noqa: F401
@@ -361,7 +375,7 @@ def _card():
     lines = [("%s ..." % _open_step) if _open_step else "no picture from the camera for %.0f s" % (time.time() - _got_at),
              _device or "no camera open", last_error or _why or ("" if _open_step else "waiting for frames"),
              ("reader at: " + _rstep) if _rstep and not _open_step else "",
-             "pyorbbecsdk: " + ("installed" if _have_sdk() else "not installed (pip install pyorbbecsdk2)"),
+             "pyorbbecsdk: " + ("installed" if _sdk_installed() else "not installed"),
              "python: " + sys.executable]
     y = 60
     for ln in lines:
@@ -543,6 +557,8 @@ def _open_orbbec(nth=0):
             _sdk_frames = frames
             _sdk_n += 1
     try:
+        if not SDK_CALLBACK:
+            raise TypeError
         pipe.start(cfg, on_frames)
         mode = "callback"
     except TypeError:
@@ -711,38 +727,41 @@ def _open_camera(names):
     global last_error, _fail_n, _fail_at, _device
     try:
         idx = camera_index if camera_index is not None and camera_index >= 0 else WEBCAM_INDEX
-        wants_orbbec = idx is None or idx < 0 or (idx < len(names) and _is_orbbec(names[idx]))
-        have_sdk = False
-        if wants_orbbec:
-            _step("loading pyorbbecsdk")
-            have_sdk = _have_sdk()
-        kind, which, label = _choose(names, have_sdk)
-        if kind == "orbbec":
-            _step("opening %s with the Orbbec SDK" % label)
-            _open_orbbec(which)
-            _device = label + " (Orbbec SDK, depth)"
-        else:
-            # An Orbbec without pyorbbecsdk: OpenCV's own Orbbec backend first (colour + depth),
-            # its RGB entry as a plain webcam if that fails
-            opened = False
-            if _is_orbbec(label):
-                orb = [i for i, n in enumerate(names) if _is_orbbec(n)]
-                nth = sum(1 for i in orb if i < which and names[i] == names[which]) if which < len(names) else 0
-                try:
-                    _step("opening %s with OpenCV's Orbbec backend" % label)
-                    _open_obsensor(nth)
-                    _device = label + " (OpenCV Orbbec backend, depth)"
-                    opened = True
-                except Exception as e:
-                    print("orbbec: %s; as a webcam (colour only)" % e)
-                    if "depth" in label.lower():
-                        rgb = [i for i in orb if any(k in names[i].lower() for k in ("rgb", "color", "colour"))]
-                        if rgb:
-                            which, label = rgb[0], "%d: %s" % (rgb[0], names[rgb[0]])
-            if not opened:
-                _step("opening %s as a webcam" % label)
-                _open_webcam(which)
-                _device = label + " (colour only)"
+        auto = idx is None or idx < 0
+        kind, which, label = _choose(names, False)
+        orbbec = _is_orbbec(label) or (auto and not names)
+        opened = False
+        if orbbec:
+            # 1. OpenCV's own Orbbec backend: colour + depth, no SDK in the process
+            nth = sum(1 for n in names[:which] if n == names[which]) if which < len(names) else 0
+            try:
+                _step("opening %s with OpenCV's Orbbec backend" % label)
+                _open_obsensor(nth)
+                _device = label + " (OpenCV Orbbec backend, depth)"
+                opened = True
+            except Exception as e:
+                print("orbbec: %s" % e)
+            # 2. the Orbbec SDK (pyorbbecsdk), if installed and allowed
+            if not opened and USE_ORBBEC_SDK:
+                _step("loading pyorbbecsdk")
+                if _have_sdk():
+                    try:
+                        _step("opening %s with the Orbbec SDK" % label)
+                        _open_orbbec(nth)
+                        _device = label + " (Orbbec SDK, depth)"
+                        opened = True
+                    except Exception as e:
+                        _close()
+                        print("orbbec SDK: %s" % e)
+            # 3. its RGB entry as a plain webcam (colour only)
+            if not opened and "depth" in label.lower():
+                rgb = [i for i, n in enumerate(names) if _is_orbbec(n) and any(k in n.lower() for k in ("rgb", "color", "colour"))]
+                if rgb:
+                    which, label = rgb[0], "%d: %s" % (rgb[0], names[rgb[0]])
+        if not opened:
+            _step("opening %s as a webcam" % label)
+            _open_webcam(which)
+            _device = label + " (colour only)"
         print("camera opened: " + _device)
         last_error = ""
         _fail_n = 0

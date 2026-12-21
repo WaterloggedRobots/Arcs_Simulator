@@ -523,9 +523,10 @@ opened; files without them open with 0 / 0.
 Orbbec depth camera (Gemini 335 and the rest of pyorbbecsdk's cameras),
 publishes the followed face as the primary target and the others as targets;
 click a face in the camera pane to follow it. It opens the Device picked on
-the Camera object: an Orbbec / Gemini entry through pyorbbecsdk (colour and
-depth), or without it through OpenCV's own Orbbec backend (`CAP_OBSENSOR`,
-colour and depth), else as a plain webcam (colour only; formats are tried
+the Camera object: an Orbbec / Gemini entry through OpenCV's own Orbbec
+backend (`CAP_OBSENSOR`, colour and depth), then pyorbbecsdk if that fails
+(with the SDK loaded, the script froze after its first frame on the owner's
+Gemini 335), else as a plain webcam (colour only; formats are tried
 until one isn't black); any other camera as a plain webcam; Auto takes the
 Orbbec. The camera opens in a thread of its own, so the pane shows what it is
 trying meanwhile. The pane shows which camera is open; with no picture for 2 s it

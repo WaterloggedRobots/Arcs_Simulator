@@ -155,7 +155,7 @@ public sealed class CameraScriptHost : IDisposable
             if (e.Length > 0 || LastJpeg != null) return e;
             double since = (DateTime.UtcNow - (_h.LastMessageAt ?? _h.StartedAt)).TotalSeconds;
             if (since < 3) return "";
-            var tail = _h.Tail(3);
+            var tail = _h.Tail(6);
             return (_h.LastMessageAt == null ? $"script started {since:0} s ago, no answer yet" : $"script silent for {since:0} s")
                 + (tail.Length > 0 ? "; last output:\n" + tail : " (it printed nothing)") + "\n" + PyHost.PythonExe;
         }
