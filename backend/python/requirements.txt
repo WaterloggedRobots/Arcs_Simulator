@@ -1,6 +1,6 @@
 # Python side of the C# edition: only camera scripts, webcams, the Sony live view and gimbal drivers run in Python.
 numpy
-opencv-python
+opencv-python>=4.10  # 4.10+: OpenCV's own Orbbec support (CAP_OBSENSOR)
 python-can
 pygrabber; sys_platform == "win32"
 pyusb

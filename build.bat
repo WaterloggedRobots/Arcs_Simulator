@@ -9,8 +9,10 @@ rem    build\python\       a private Python for camera scripts, webcams and gimb
 rem  Steps:
 rem    1. checks for the .NET 8 SDK (installs it with winget when missing)
 rem    2. publishes the app as a single self-contained exe
-rem    3. copies backend\ (replaced) and user_files\ (only files the dist lacks: your data stays)
-rem    4. installs embeddable Python 3.12 + packages into build\python (once; delete it to redo)
+rem    3. copies backend\ (replaced) and user_files\ (only files the dist lacks: your data stays;
+rem       the shipped camera scripts are updated when the repo has a newer copy)
+rem    4. installs embeddable Python 3.12 once, then brings its packages up to date on every build
+rem       (requirements.txt, pyorbbecsdk2)
 rem  Run it by double-clicking, or from a terminal: build.bat [--no-pause] [--no-python]
 rem ==========================================================================
 setlocal EnableExtensions
@@ -74,6 +76,8 @@ if not exist "%OUT%\backend\state" mkdir "%OUT%\backend\state"
 echo.
 echo [3/4] user_files (only files the dist folder does not have yet)...
 robocopy "%ROOT%user_files" "%OUT%\user_files" /E /XC /XN /XO /XD __pycache__ /NFL /NDL /NJH /NJS /NP >nul
+rem the camera scripts shipped in user_files\cam_scripts are updated when the repo's copy is newer (your own scripts stay)
+robocopy "%ROOT%user_files\cam_scripts" "%OUT%\user_files\cam_scripts" /XO /XD __pycache__ /NFL /NDL /NJH /NJS /NP >nul
 
 echo.
 echo [4/4] Python for camera scripts, webcams and gimbal drivers...
@@ -97,6 +101,9 @@ del "%PYDIR%\get-pip.py" >nul 2>nul
 :py_packages
 "%PYDIR%\python.exe" -m pip install --no-warn-script-location --upgrade -r "%ROOT%backend\python\requirements.txt"
 if errorlevel 1 echo Some Python packages did not install; camera scripts that need them will show an error.
+rem Orbbec depth cameras (Gemini 335...) for the face / box tracking scripts; optional: without it they use OpenCV's Orbbec support
+"%PYDIR%\python.exe" -m pip install --no-warn-script-location --upgrade pyorbbecsdk2
+if errorlevel 1 echo pyorbbecsdk2 did not install; the Orbbec scripts fall back to OpenCV's Orbbec support.
 rem optional: only for robot passwords other than the default
 "%PYDIR%\python.exe" -m pip install --no-warn-script-location pyaubo-sdk >nul 2>nul
 

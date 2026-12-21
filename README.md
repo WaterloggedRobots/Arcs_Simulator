@@ -33,11 +33,15 @@ ArcsSimulator\
 Steps: checks for the .NET 8 SDK (installs it with `winget` if missing),
 publishes the app as a single self-contained exe, replaces `backend\` (except
 `state\`), copies `user_files\` from the repo **only for files the dist folder
-doesn't have yet** (your paths and settings in dist are never overwritten), and
-the first time downloads embeddable Python into `build\python` and installs
-`backend\python\requirements.txt` (numpy, opencv-python, python-can,
-pygrabber; `pyaubo-sdk` too, only needed for robot passwords other than the
-default). Delete `build\python` to reinstall it.
+doesn't have yet** (your paths and settings in dist are never overwritten),
+except the camera scripts in `user_files\cam_scripts`, which are updated when
+the repo's copy is newer (scripts of your own there stay). The first time it
+downloads embeddable Python into `build\python`; every build then brings
+its packages up to date: `backend\python\requirements.txt` (numpy,
+opencv-python 4.10+, python-can, pygrabber), `pyorbbecsdk2` (Orbbec depth
+cameras; optional) and `pyaubo-sdk` (only for robot passwords other than the
+default). No pip or copying by hand after a build. Delete `build\python` to
+reinstall it.
 
 `build.bat --no-pause` skips the final pause; `--no-python` skips step 4.
 
