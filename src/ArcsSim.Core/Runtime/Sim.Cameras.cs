@@ -51,14 +51,16 @@ public sealed partial class Sim
                 if (path == null) { cam["error"] = "script not found"; continue; }
                 if (path == "") { cam["error"] = "No OpenCV script attached"; continue; }
                 wantScripts.Add(id);
-                if (_camHosts.TryGetValue(id, out var h) && (h.Path != path || h.MTime != File.GetLastWriteTimeUtc(path)))
+                // the Device / Index chosen in Properties goes to the script (camera_index); a change restarts it
+                int devIdx = cam["cv_index"] is JsonNode cvi && Num(cvi) is double dv ? (int)dv : -1;
+                if (_camHosts.TryGetValue(id, out var h) && (h.Path != path || h.MTime != File.GetLastWriteTimeUtc(path) || h.Index != devIdx))
                 {
-                    Log.Info("camera script changed, reloading " + path);
+                    Log.Info(h.Index == devIdx ? "camera script changed, reloading " + path : $"camera device changed to index {devIdx}, restarting " + path);
                     h.Dispose(); _camHosts.Remove(id); h = null;
                 }
                 if (h == null && !_camHosts.ContainsKey(id))
                 {
-                    try { h = new CameraScriptHost(id, path); _camHosts[id] = h; cam["error"] = ""; }
+                    try { h = new CameraScriptHost(id, path, devIdx); _camHosts[id] = h; cam["error"] = ""; }
                     catch (Exception e) { cam["error"] = "python not found: " + e.Message; continue; }
                 }
                 if (h == null) continue;

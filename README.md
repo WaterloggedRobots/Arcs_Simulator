@@ -276,7 +276,10 @@ Properties: an object's rotation shows as Euler (rad or deg) or as a
 quaternion (w, x, y, z), and ↻ at the end of the position and rotation rows
 sets them back to 0. Look At's ○ beside Tool waits for a click on the tool in
 the 3D view or the object list (Esc cancels). A USB camera has a Device list
-(the cameras Windows lists; ↻ lists them again) that sets its Index.
+(the cameras Windows lists; ↻ lists them again) that sets its Index. An
+OpenCV camera has the same list with "Auto" first (Index -1): its script gets
+the Index as `camera_index` (and `ARCS_CAM_INDEX` while it loads), and a new
+Device or Index restarts the script.
 
 Camera types in the Camera component: Sim, USB, OpenCV. USB (stored as
 `webcam`) is any DirectShow video device: webcams, HDMI-to-USB dongles and
@@ -515,7 +518,10 @@ opened; files without them open with 0 / 0.
 (copy in `user_files/cam_scripts/` with its YuNet model) finds faces with an
 Orbbec depth camera (Gemini 335 and the rest of pyorbbecsdk's cameras),
 publishes the followed face as the primary target and the others as targets;
-click a face in the camera pane to follow it. `user_files/paths/Face track
+click a face in the camera pane to follow it. It opens the Device picked on
+the Camera object: an Orbbec / Gemini entry through pyorbbecsdk (colour and
+depth), any other camera as a plain webcam (colour only); Auto takes the
+Orbbec. The pane shows which camera is open. `user_files/paths/Face track
 home.arcspath` uses it: two Home-pose keyframes with Look At Live on the
 Primary target from an Empty at the cursor (local 0, 0, 0), Repeat ∞, Delay
 0, and the Orbbec as a free Camera object right of the arm base (move it to

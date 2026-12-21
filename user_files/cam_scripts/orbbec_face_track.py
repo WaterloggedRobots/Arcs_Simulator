@@ -22,8 +22,17 @@
 # The YuNet model (face_detection_yunet_2023mar.onnx, 230 KB) is looked for
 # next to this script and downloaded there once if missing; without it (or
 # with an OpenCV older than 4.8) the Haar cascade that ships with OpenCV is used.
-# Without pyorbbecsdk it reads the Orbbec's colour stream as a plain webcam
-# (WEBCAM_INDEX) and guesses the distance from the face size.
+#
+# Which camera: pick it on the Camera object (Properties > Device, the cameras
+# Windows lists, or type its number in Index). The script gets that number:
+#   - an Orbbec / Gemini device: opened with pyorbbecsdk (colour + depth); with
+#     several Orbbecs, the nth Orbbec in the list is the nth the SDK finds;
+#   - any other device: opened as a webcam (colour only, distance from the
+#     face size), with the same numbering as the list (DirectShow on Windows).
+# Device "Auto" (Index -1): the Orbbec through pyorbbecsdk, else the first
+# camera whose name says Orbbec / Gemini, else camera 0. The camera pane shows
+# which one is open; the console lists them all when the script starts.
+# Without pyorbbecsdk an Orbbec is read as a plain webcam (colour only).
 #
 # Standalone (no sandbox):  python orbbec_face_track.py   (click a face, q quits)
 
@@ -44,7 +53,8 @@ FACE_WIDTH_M = 0.16          # face width used to guess the distance without dep
 STICK_PX = 0.6               # the followed face may move this many face widths a frame
 LOST_AFTER_S = 0.7           # the followed face missing this long: pick again
 CLICK_PICK_PX = 40           # a click this close to a face box picks that face
-WEBCAM_INDEX = 0             # fallback colour source without pyorbbecsdk
+WEBCAM_INDEX = -1            # standalone runs: camera number in the list, -1 = auto
+ORBBEC_NAMES = ("orbbec", "gemini", "femto", "astra")   # names that mean an Orbbec device
 YUNET_FILE = "face_detection_yunet_2023mar.onnx"
 YUNET_URL = ("https://github.com/opencv/opencv_zoo/raw/main/models/"
              "face_detection_yunet/face_detection_yunet_2023mar.onnx")
@@ -55,7 +65,14 @@ targets = []                 # the other faces
 target_space = "pixel"       # "camera" once the intrinsics are known
 last_error = ""
 
+# The camera picked on the Camera object (set by the sandbox; -1 = auto).
+try:
+    camera_index = int(os.environ.get("ARCS_CAM_INDEX", "-1"))
+except ValueError:
+    camera_index = -1
+
 # --- state ------------------------------------------------------------------
+_device = ""                 # "1: Orbbec Gemini 335 RGB (pyorbbecsdk)", shown in the pane
 _pipe = None
 _align = None
 _cap = None
@@ -296,6 +313,11 @@ def _draw(bgr):
     org = (max(4, (vis.shape[1] - tw) // 2), 22)
     cv2.putText(vis, txt, org, cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 0, 0), 3, cv2.LINE_AA)
     cv2.putText(vis, txt, org, cv2.FONT_HERSHEY_SIMPLEX, 0.6, (255, 255, 255), 1, cv2.LINE_AA)
+    if _device:
+        (dw, _dh), _b = cv2.getTextSize(_device, cv2.FONT_HERSHEY_SIMPLEX, 0.5, 1)
+        org = (max(4, (vis.shape[1] - dw) // 2), vis.shape[0] - 10)
+        cv2.putText(vis, _device, org, cv2.FONT_HERSHEY_SIMPLEX, 0.5, (0, 0, 0), 3, cv2.LINE_AA)
+        cv2.putText(vis, _device, org, cv2.FONT_HERSHEY_SIMPLEX, 0.5, (255, 255, 255), 1, cv2.LINE_AA)
     return vis
 
 
@@ -350,10 +372,65 @@ def _intrinsics(pipe, color_profile):
         return None
 
 
-def _open_orbbec():
+def _device_names():
+    """Windows' camera names in index order (DirectShow, as the app's Device list), [] elsewhere."""
+    if os.name != "nt":
+        return []
+    try:
+        from pygrabber.dshow_graph import FilterGraph
+        return [str(n) for n in (FilterGraph().get_input_devices() or [])]
+    except Exception:
+        pass
+    try:
+        import re
+        import subprocess
+        r = subprocess.run(["ffmpeg", "-hide_banner", "-list_devices", "true", "-f", "dshow", "-i", "dummy"],
+                           stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=8)
+        return re.findall(r'"([^"]+)"\s*\(video\)', (r.stdout or b"").decode("utf-8", "replace"))
+    except Exception:
+        return []
+
+
+def _is_orbbec(name):
+    n = (name or "").lower()
+    return any(k in n for k in ORBBEC_NAMES)
+
+
+def _choose(names, have_sdk):
+    """("orbbec", nth Orbbec, label) or ("webcam", index, label) for the camera picked."""
+    idx = camera_index if camera_index is not None and camera_index >= 0 else WEBCAM_INDEX
+    if idx is not None and idx >= 0:
+        name = names[idx] if idx < len(names) else ""
+        label = "%d: %s" % (idx, name or "camera %d" % idx)
+        if _is_orbbec(name) and have_sdk:
+            # Orbbecs may list more than one entry each (RGB, Depth): count those like this one
+            last = name.split()[-1].lower() if name.split() else ""
+            nth = sum(1 for n in names[:idx] if _is_orbbec(n) and (n.split()[-1].lower() if n.split() else "") == last)
+            return "orbbec", nth, label
+        return "webcam", idx, label
+    if have_sdk:
+        return "orbbec", 0, "auto: Orbbec"
+    orb = [i for i, n in enumerate(names) if _is_orbbec(n)]
+    rgb = [i for i in orb if any(k in names[i].lower() for k in ("rgb", "color", "colour"))]
+    i = (rgb or orb or [0])[0]
+    return "webcam", i, "auto %d: %s" % (i, names[i] if i < len(names) else "camera %d" % i)
+
+
+def _open_orbbec(nth=0):
     global _pipe, _align, _mode, _intr
     from pyorbbecsdk import Config, OBSensorType, Pipeline
-    pipe = Pipeline()
+    pipe = None
+    if nth > 0:
+        try:
+            from pyorbbecsdk import Context
+            devs = Context().query_devices()
+            if nth < devs.get_count():
+                pipe = Pipeline(devs.get_device_by_index(nth))
+            else:
+                print("orbbec: only %d Orbbec device(s), opening the first" % devs.get_count())
+        except Exception as e:
+            print("orbbec: device %d failed (%s), opening the first" % (nth, e))
+    pipe = pipe or Pipeline()
     cfg = Config()
     cprof = _pick_profile(pipe.get_stream_profile_list(OBSensorType.COLOR_SENSOR), COLOR_SIZE[0])
     cfg.enable_stream(cprof)
@@ -381,12 +458,19 @@ def _open_orbbec():
     print("orbbec: started, intrinsics", _intr)
 
 
-def _open_webcam():
+def _open_webcam(index):
     global _cap, _mode, _intr
     import cv2
-    cap = cv2.VideoCapture(WEBCAM_INDEX)
+    cap = None
+    if os.name == "nt":  # DirectShow: the same numbering as the Device list
+        cap = cv2.VideoCapture(index, cv2.CAP_DSHOW)
+        if not cap.isOpened():
+            cap.release()
+            cap = None
+    if cap is None:
+        cap = cv2.VideoCapture(index)
     if not cap.isOpened():
-        raise RuntimeError("no camera at index %d" % WEBCAM_INDEX)
+        raise RuntimeError("no camera at index %d" % index)
     cap.set(cv2.CAP_PROP_FRAME_WIDTH, COLOR_SIZE[0])
     cap.set(cv2.CAP_PROP_FRAME_HEIGHT, COLOR_SIZE[1])
     _cap, _mode, _intr = cap, "webcam", None
@@ -399,20 +483,32 @@ def _ensure():
     if time.time() - _fail_at < RETRY_S:
         time.sleep(0.05)
         return False
+    global _device
     try:
         try:
             import pyorbbecsdk  # noqa: F401
+            have_sdk = True
         except ImportError:
-            _open_webcam()
-            last_error = ""
-            print("orbbec: pyorbbecsdk missing (pip install pyorbbecsdk2), colour only (webcam %d)" % WEBCAM_INDEX)
+            have_sdk = False
+        names = _device_names()
+        if _fail_n == 0:
+            print("cameras: " + (" | ".join("%d %s" % (i, n) for i, n in enumerate(names)) or "(no list on this system)"))
+        kind, which, label = _choose(names, have_sdk)
+        if kind == "orbbec":
+            _open_orbbec(which)
+            _device = label + " (Orbbec SDK, depth)"
         else:
-            _open_orbbec()
+            _open_webcam(which)
+            _device = label + " (colour only)"
+            if _is_orbbec(label) and not have_sdk:
+                print("orbbec: pyorbbecsdk missing (pip install pyorbbecsdk2): colour only, distance from face size")
+        print("camera opened: " + _device)
+        last_error = ""
         _fail_n = 0
         return True
     except Exception as e:
         _close()
-        last_error = "Orbbec start failed: %s" % e
+        last_error = "camera start failed: %s" % e
         if _fail_n < 2:
             print(last_error)
         _fail_n += 1

@@ -230,12 +230,14 @@ public sealed partial class MainWindow
         if (oid == "sim") return;
         var idx = Field("cv_index", true, () => _ = Call("/api/object_props", new JsonObject { ["id"] = oid, ["camera"] = new JsonObject { ["cv_index"] = (int)(Parse(_fields["cv_index"].Text) ?? 0) } }));
         idx.Width = 60;
-        SetFieldNow(idx, Str(cam["cv_index"]) ?? "0");
+        bool isScript = Str(cam["type"]) == "opencv";
+        SetFieldNow(idx, Str(cam["cv_index"]) ?? (isScript ? "-1" : "0"));
+        if (isScript) ToolTip.SetTip(idx, "The camera the script opens: its number in Windows' camera list (Device). -1 = the script picks.");
         var script = new TextBlock { Text = System.IO.Path.GetFileName(Str(cam["script"]) ?? "") is { Length: > 0 } s ? s : "no script", FontSize = 12, Foreground = MutedB, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 170 };
         var pick = Btn("Script…", "tiny"); pick.Width = 64;
         pick.Click += async (_, _) => await PickCamScript(oid);
         _propsBody.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(10, 4), Children = { T("Index", 12, MutedB), idx } });
-        if (Str(cam["type"]) == "webcam") AddWebcamDevice(cam, oid);
+        if (Str(cam["type"]) is "webcam" or "opencv") AddWebcamDevice(cam, oid, isScript);
         _propsBody.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(10, 4), Children = { T("Script", 12, MutedB), script, pick } });
         if (B(cam["rec_on"]))
             _propsBody.Children.Add(new TextBlock { Text = "● Recording in the camera", FontSize = 11, Foreground = Br("#e05555"), Margin = new Thickness(10, 2) });
@@ -296,19 +298,22 @@ public sealed partial class MainWindow
     }
 
     static JsonArray _webcamNames; static bool _webcamListing;
-    /// <summary>Webcam: pick the camera by the name Windows lists (sets the Index); ↻ lists them again.</summary>
-    void AddWebcamDevice(JsonObject cam, string oid)
+    /// <summary>Webcam: pick the camera by the name Windows lists (sets the Index); ↻ lists them again.
+    /// An OpenCV script camera gets "Auto" first (Index -1: the script picks) and passes the Index to the script.</summary>
+    void AddWebcamDevice(JsonObject cam, string oid, bool script = false)
     {
         var names = (_webcamNames ?? new JsonArray()).Select(n => n?.ToString() ?? "").ToList();
-        int cur = (int)D(cam["cv_index"]);
+        int cur = cam["cv_index"] is JsonNode ci ? (int)D(ci) : script ? -1 : 0;
+        int off = script ? 1 : 0;   // the "Auto" row
         var items = names.Select((n, i) => $"{i}: {n}").ToList();
-        if (items.Count == 0) items.Add(_webcamListing ? "listing…" : "no cameras listed");
-        var box = new ComboBox { ItemsSource = items, SelectedIndex = names.Count == 0 ? 0 : Math.Clamp(cur, -1, names.Count - 1), Width = 190, IsEnabled = names.Count > 0 };
-        ToolTip.SetTip(box, "The cameras Windows lists; choosing one sets the Index");
+        if (script) items.Insert(0, "Auto (the script picks)");
+        if (names.Count == 0) items = new List<string> { _webcamListing ? "listing…" : "no cameras listed" };
+        var box = new ComboBox { ItemsSource = items, SelectedIndex = names.Count == 0 ? 0 : Math.Clamp(cur, -1, names.Count - 1) + off, Width = 190, IsEnabled = names.Count > 0 };
+        ToolTip.SetTip(box, script ? "The camera the script opens, as Windows lists them; choosing one sets the Index and restarts the script" : "The cameras Windows lists; choosing one sets the Index");
         box.SelectionChanged += async (_, _) =>
         {
             if (_syncing || names.Count == 0 || box.SelectedIndex < 0) return;
-            await Call("/api/object_props", new JsonObject { ["id"] = oid, ["camera"] = new JsonObject { ["cv_index"] = box.SelectedIndex } });
+            await Call("/api/object_props", new JsonObject { ["id"] = oid, ["camera"] = new JsonObject { ["cv_index"] = box.SelectedIndex - off } });
             _propKey = null; await PollStatus();
         };
         var again = Btn("↻", "tiny"); again.Width = 30; ToolTip.SetTip(again, "List the cameras again");

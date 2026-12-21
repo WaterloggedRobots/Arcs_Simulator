@@ -132,10 +132,13 @@ public sealed class CameraScriptHost : IDisposable
     public string Error => _h.Alive ? (LastInfo?["error"]?.ToString() ?? "") : _h.LastError;
     public bool Alive => _h.Alive;
 
-    public CameraScriptHost(string oid, string path)
+    /// <summary>The device chosen on the Camera object: its index in Windows' camera list, -1 = not chosen.</summary>
+    public readonly int Index;
+
+    public CameraScriptHost(string oid, string path, int index = -1)
     {
-        Path = path; MTime = File.GetLastWriteTimeUtc(path);
-        _h = new PyHost("cam " + oid, "script_host.py", "camera", path);
+        Path = path; MTime = File.GetLastWriteTimeUtc(path); Index = index;
+        _h = new PyHost("cam " + oid, "script_host.py", "camera", path, index.ToString(System.Globalization.CultureInfo.InvariantCulture));
         _h.Message += (k, b) =>
         {
             if (k == 'F') LastJpeg = b;

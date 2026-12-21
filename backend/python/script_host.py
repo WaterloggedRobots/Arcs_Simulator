@@ -5,7 +5,7 @@ driver scripts) and runs each in its own process through this host, so a
 script that blocks or crashes cannot hold up the app (the Python app already
 moved webcams into processes for that reason).
 
-    python script_host.py camera <script.py>
+    python script_host.py camera <script.py> [device index]
     python script_host.py gimbal <script.py>
 
 stdin:  one JSON object per line (commands from the app)
@@ -91,10 +91,14 @@ def _jsonable(v):
     return str(v)
 
 
-def run_camera(path):
+def run_camera(path, index=-1):
     import cv2
     import numpy as np
+    # The Device / Index picked on the Camera object (its index in Windows' camera list, -1 = not picked):
+    # ARCS_CAM_INDEX while the script loads, and camera_index on the script afterwards.
+    os.environ["ARCS_CAM_INDEX"] = str(index)
     mod = load(path)
+    mod.camera_index = index
     cmds = []
     stop = threading.Event()
 
@@ -212,7 +216,11 @@ def main():
     kind, path = sys.argv[1], sys.argv[2]
     try:
         if kind == "camera":
-            run_camera(path)
+            try:
+                index = int(sys.argv[3]) if len(sys.argv) > 3 else -1
+            except ValueError:
+                index = -1
+            run_camera(path, index)
         elif kind == "gimbal":
             run_gimbal(path)
         else:

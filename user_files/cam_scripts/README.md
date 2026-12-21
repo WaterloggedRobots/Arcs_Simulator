@@ -9,4 +9,4 @@ Clicking the camera pane calls the script's `set_target(u, v)`; dragging a recta
 
 The camera runs the copy here, not the example it came from: attach the example again (or copy it over) after it is updated. A changed script is reloaded on its own (its `close()` runs first, if it has one).
 
-`orbbec_face_track.py` (with `face_detection_yunet_2023mar.onnx` beside it) follows human faces with an Orbbec Gemini 335 (or another Orbbec depth camera): the followed face is the primary target, the others are targets, and a click on a face follows that one. Needs `pip install pyorbbecsdk2`. `paths/Face track home.arcspath` uses it.
+`orbbec_face_track.py` (with `face_detection_yunet_2023mar.onnx` beside it) follows human faces with an Orbbec Gemini 335 (or another Orbbec depth camera): the followed face is the primary target, the others are targets, and a click on a face follows that one. Choose the camera with Device on the Camera object (Auto = the Orbbec); the script gets it as `camera_index`. Needs `pip install pyorbbecsdk2`. `paths/Face track home.arcspath` uses it.
