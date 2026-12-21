@@ -146,7 +146,9 @@ public sealed partial class Sim
         Version++;
     }
 
-    public double? PlayheadNow() => Pb.Active && !Pb.Preview ? Pb.T : Rp.Active ? Rp.T : Playhead;
+    /// <summary>The playhead the timeline shows: a repeating Live stream's time runs on, so it shows the path time
+    /// (TickRealPath sets Playhead from Streamer.PathTime), which loops back with each repeat.</summary>
+    public double? PlayheadNow() => Pb.Active && !Pb.Preview ? Pb.T : Rp.Active ? (Rp.Live && !Rp.Preview ? Playhead : Rp.T) : Playhead;
 
     // ------------------------------------------------------------ speed graph
     Dictionary<string, (Vec3 p, double t)?> _lastMotion = new() { ["sim"] = null, ["real"] = null };
