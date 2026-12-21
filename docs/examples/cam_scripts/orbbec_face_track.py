@@ -32,7 +32,9 @@
 # Device "Auto" (Index -1): the Orbbec through pyorbbecsdk, else the first
 # camera whose name says Orbbec / Gemini, else camera 0. The camera pane shows
 # which one is open; the console lists them all when the script starts.
-# Without pyorbbecsdk an Orbbec is read as a plain webcam (colour only).
+# Without pyorbbecsdk an Orbbec is opened with OpenCV's own Orbbec backend
+# (CAP_OBSENSOR, OpenCV 4.10+: colour + depth), else as a plain webcam (colour
+# only; formats are tried until one gives a picture that isn't black).
 #
 # Standalone (no sandbox):  python orbbec_face_track.py   (click a face, q quits)
 
@@ -442,9 +444,8 @@ def _choose(names, have_sdk):
         name = names[idx] if idx < len(names) else ""
         label = "%d: %s" % (idx, name or "camera %d" % idx)
         if _is_orbbec(name) and have_sdk:
-            # Orbbecs may list more than one entry each (RGB, Depth): count those like this one
-            last = name.split()[-1].lower() if name.split() else ""
-            nth = sum(1 for n in names[:idx] if _is_orbbec(n) and (n.split()[-1].lower() if n.split() else "") == last)
+            # each Orbbec lists several entries (RGB, Depth): the nth with this same name is the nth device
+            nth = sum(1 for n in names[:idx] if n == name)
             return "orbbec", nth, label
         return "webcam", idx, label
     if have_sdk:
@@ -497,29 +498,80 @@ def _open_orbbec(nth=0):
     print("orbbec: started, intrinsics", _intr)
 
 
-def _open_webcam(index):
+def _lit(f):
+    """A real picture, not an empty / all-black one."""
+    return f is not None and getattr(f, "size", 0) > 0 and int(f.max()) >= 12
+
+
+def _first_lit(cap, tries=20):
+    """The first non-black frame in `tries` reads (cameras start dark for a few frames), or None."""
+    for _ in range(tries):
+        ok, f = cap.read()
+        if ok and _lit(f):
+            return f
+    return None
+
+
+def _open_obsensor(nth=0):
+    """OpenCV's own Orbbec backend (no Orbbec SDK needed): colour + depth in mm, aligned to colour."""
     global _cap, _mode, _intr
     import cv2
-    cap = None
-    if os.name == "nt":  # DirectShow: the same numbering as the Device list
-        cap = cv2.VideoCapture(index, cv2.CAP_DSHOW)
-        if not cap.isOpened():
-            cap.release()
-            cap = None
-    if cap is None:
-        cap = cv2.VideoCapture(index)
+    if not hasattr(cv2, "CAP_OBSENSOR"):
+        raise RuntimeError("this OpenCV has no Orbbec backend")
+    cap = cv2.VideoCapture(nth, cv2.CAP_OBSENSOR)
     if not cap.isOpened():
+        cap.release()
+        raise RuntimeError("OpenCV's Orbbec backend did not open device %d" % nth)
+    t0 = time.time()
+    while time.time() - t0 < 3.0:
+        if cap.grab():
+            ok, bgr = cap.retrieve(None, cv2.CAP_OBSENSOR_BGR_IMAGE)
+            if ok and _lit(bgr):
+                break
+        time.sleep(0.02)
+    else:
+        cap.release()
+        raise RuntimeError("OpenCV's Orbbec backend gave no colour picture")
+    intr = None
+    try:
+        fx, fy = cap.get(cv2.CAP_PROP_OBSENSOR_INTRINSIC_FX), cap.get(cv2.CAP_PROP_OBSENSOR_INTRINSIC_FY)
+        cx, cy = cap.get(cv2.CAP_PROP_OBSENSOR_INTRINSIC_CX), cap.get(cv2.CAP_PROP_OBSENSOR_INTRINSIC_CY)
+        if fx > 1 and fy > 1:
+            intr = (float(fx), float(fy), float(cx), float(cy))
+    except Exception:
+        pass
+    _cap, _mode, _intr = cap, "obsensor", intr
+    print("orbbec: OpenCV backend, intrinsics", intr)
+
+
+def _open_webcam(index):
+    """A plain camera, colour only. Tries formats until one gives a real (not black) picture:
+    some devices (the Orbbec's RGB entry among them) send black frames in some formats."""
+    global _cap, _mode, _intr
+    import cv2
+    backends = [cv2.CAP_DSHOW, cv2.CAP_MSMF] if os.name == "nt" else [cv2.CAP_ANY]
+    trials = [("MJPG", COLOR_SIZE), ("YUY2", COLOR_SIZE), ("NV12", COLOR_SIZE), (None, (640, 480)), (None, None)]
+    opened = False
+    for be in backends:  # DirectShow first: the same numbering as the Device list
+        for fourcc, size in trials:
+            cap = cv2.VideoCapture(index, be)
+            if not cap.isOpened():
+                cap.release()
+                break  # this backend can't open it at all
+            opened = True
+            if fourcc:
+                cap.set(cv2.CAP_PROP_FOURCC, cv2.VideoWriter_fourcc(*fourcc))
+            if size:
+                cap.set(cv2.CAP_PROP_FRAME_WIDTH, size[0])
+                cap.set(cv2.CAP_PROP_FRAME_HEIGHT, size[1])
+            if _first_lit(cap) is not None:
+                _cap, _mode, _intr = cap, "webcam", None
+                print("webcam %d: picture with %s %s" % (index, fourcc or "default format", size or "default size"))
+                return
+            cap.release()
+    if not opened:
         raise RuntimeError("no camera at index %d" % index)
-    # MJPG first (most USB cameras need it for 720p and up), raw formats if that gives nothing (as webcam_proc.py)
-    cap.set(cv2.CAP_PROP_FOURCC, cv2.VideoWriter_fourcc(*"MJPG"))
-    cap.set(cv2.CAP_PROP_FRAME_WIDTH, COLOR_SIZE[0])
-    cap.set(cv2.CAP_PROP_FRAME_HEIGHT, COLOR_SIZE[1])
-    ok, f = cap.read()
-    if not ok or f is None:
-        cap.set(cv2.CAP_PROP_FOURCC, 0)
-        cap.set(cv2.CAP_PROP_FRAME_WIDTH, COLOR_SIZE[0])
-        cap.set(cv2.CAP_PROP_FRAME_HEIGHT, COLOR_SIZE[1])
-    _cap, _mode, _intr = cap, "webcam", None
+    raise RuntimeError("camera %d opens but gives only black frames in every format" % index)
 
 
 def _ensure():
@@ -546,10 +598,25 @@ def _ensure():
             _open_orbbec(which)
             _device = label + " (Orbbec SDK, depth)"
         else:
-            _open_webcam(which)
-            _device = label + " (colour only)"
-            if _is_orbbec(label) and not have_sdk:
-                print("orbbec: pyorbbecsdk missing (pip install pyorbbecsdk2): colour only, distance from face size")
+            # An Orbbec without pyorbbecsdk: OpenCV's own Orbbec backend first (colour + depth),
+            # its RGB entry as a plain webcam if that fails
+            opened = False
+            if _is_orbbec(label):
+                orb = [i for i, n in enumerate(names) if _is_orbbec(n)]
+                nth = sum(1 for i in orb if i < which and names[i] == names[which]) if which < len(names) else 0
+                try:
+                    _open_obsensor(nth)
+                    _device = label + " (OpenCV Orbbec backend, depth)"
+                    opened = True
+                except Exception as e:
+                    print("orbbec: %s; as a webcam (colour only)" % e)
+                    if "depth" in label.lower():
+                        rgb = [i for i in orb if any(k in names[i].lower() for k in ("rgb", "color", "colour"))]
+                        if rgb:
+                            which, label = rgb[0], "%d: %s" % (rgb[0], names[rgb[0]])
+            if not opened:
+                _open_webcam(which)
+                _device = label + " (colour only)"
         print("camera opened: " + _device)
         last_error = ""
         _fail_n = 0
@@ -560,7 +627,8 @@ def _ensure():
         if _fail_n < 2:
             print(last_error)
         _fail_n += 1
-        _fail_at = time.time()
+        # trying every format takes a while: a camera that only gives black frames is tried again after 30 s
+        _fail_at = time.time() + (28.0 if "black" in str(e) else 0.0)
         return False
 
 
@@ -617,6 +685,20 @@ def _grab():
     if not _ensure():
         return None
     global _why, _empty_n, _align
+    if _mode == "obsensor":
+        import cv2
+        if not _cap.grab():
+            _why = "Orbbec (OpenCV backend): no frame"
+            if time.time() - _got_at > 5.0:
+                _close()
+            return None
+        ok, bgr = _cap.retrieve(None, cv2.CAP_OBSENSOR_BGR_IMAGE)
+        if not ok or bgr is None:
+            _why = "Orbbec (OpenCV backend): no colour frame"
+            return None
+        okd, dep = _cap.retrieve(None, cv2.CAP_OBSENSOR_DEPTH_MAP)
+        depth_m = dep.astype(np.float32) * 0.001 if okd and dep is not None and dep.size else None
+        return bgr, depth_m
     if _mode == "webcam":
         ok, bgr = _cap.read()
         if not ok or bgr is None:

@@ -520,7 +520,9 @@ Orbbec depth camera (Gemini 335 and the rest of pyorbbecsdk's cameras),
 publishes the followed face as the primary target and the others as targets;
 click a face in the camera pane to follow it. It opens the Device picked on
 the Camera object: an Orbbec / Gemini entry through pyorbbecsdk (colour and
-depth), any other camera as a plain webcam (colour only); Auto takes the
+depth), or without it through OpenCV's own Orbbec backend (`CAP_OBSENSOR`,
+colour and depth), else as a plain webcam (colour only; formats are tried
+until one isn't black); any other camera as a plain webcam; Auto takes the
 Orbbec. The pane shows which camera is open; with no picture for 2 s it
 shows a grey card saying why (the error, the device, whether pyorbbecsdk is
 installed in the Python the app runs), and an all-black picture is flagged. `user_files/paths/Face track
