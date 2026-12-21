@@ -81,7 +81,16 @@ _got_at = time.time()        # last frame received
 _why = ""                    # why there is no frame (shown on the card)
 _empty_n = 0                 # SDK frame sets in a row without a colour frame
 _names = None                # Windows' camera names, listed once
-_opener = None               # the thread opening the camera
+_opener = None               # the thread that opens the camera and then reads it (it alone touches the device)
+_stop_cap = False            # asks that thread to stop
+_lock = None                 # guards _latest
+_latest = None               # newest (bgr, depth_m) read, for the script's main thread
+_latest_n = 0                # frames read so far
+_taken_n = 0                 # frames the main thread has taken
+_rstep = ""                  # what the reader is doing (shown when frames stop)
+_sdk_frames = None           # newest frame set from the Orbbec SDK's callback
+_sdk_n = 0                   # frame sets the callback has delivered
+_sdk_mode = ""               # "callback" | "wait"
 _open_step = ""              # what it is doing now
 _dark = ""                   # note drawn when the picture is all black
 _pipe = None
@@ -324,6 +333,7 @@ def _card():
     img = np.full((360, 640, 3), 48, np.uint8)
     lines = [("%s ..." % _open_step) if _open_step else "no picture from the camera for %.0f s" % (time.time() - _got_at),
              _device or "no camera open", last_error or _why or ("" if _open_step else "waiting for frames"),
+             ("reader at: " + _rstep) if _rstep and not _open_step else "",
              "pyorbbecsdk: " + ("installed" if _have_sdk() else "not installed (pip install pyorbbecsdk2)"),
              "python: " + sys.executable]
     y = 60
@@ -385,6 +395,10 @@ def _close():
 
 def close():
     """Release the camera (the sandbox calls it before reloading a changed script)."""
+    global _stop_cap
+    _stop_cap = True
+    if _opener is not None and _opener.is_alive():
+        _opener.join(1.5)
     _close()
 
 
@@ -495,7 +509,21 @@ def _open_orbbec(nth=0):
                 cfg.set_align_mode(OBAlignMode.SW_MODE)
             except Exception:
                 pass
-    pipe.start(cfg)
+    def on_frames(frames):
+        # the SDK's own thread hands each frame set over: no blocking wait_for_frames
+        global _sdk_frames, _sdk_n
+        if frames is not None:
+            _sdk_frames = frames
+            _sdk_n += 1
+    try:
+        pipe.start(cfg, on_frames)
+        mode = "callback"
+    except TypeError:
+        pipe.start(cfg)
+        mode = "wait"
+    global _sdk_mode
+    _sdk_mode = mode
+    print("orbbec: streaming (%s)" % mode)
     _pipe, _align, _mode = pipe, align, "orbbec"
     _intr = _intrinsics(pipe, cprof)
     print("orbbec: started, intrinsics", _intr)
@@ -591,14 +619,15 @@ def _step(text):
 
 
 def _ensure():
-    """True once a camera is open. Opening runs in a thread of its own (an SDK load, a driver
-    or a format that makes reads wait can take seconds): meanwhile the pane shows its progress."""
-    global _opener, _names
-    if _mode is not None:
-        return True
+    """True while a camera is open and being read. One thread of its own opens the camera and then
+    reads it (an SDK load, a driver or a read that waits can take seconds, and some SDKs want one
+    thread for a device): the script's main thread only takes its newest frame, so the pane always
+    answers, with the opener's progress or why frames stopped."""
+    global _opener, _names, _lock, _stop_cap
     if _opener is not None and _opener.is_alive():
-        time.sleep(0.03)
-        return False
+        if _mode is None:
+            time.sleep(0.03)
+        return _mode is not None
     if time.time() - _fail_at < RETRY_S:
         time.sleep(0.05)
         return False
@@ -607,10 +636,47 @@ def _ensure():
         _names = _device_names()
         print("cameras: " + (" | ".join("%d %s" % (i, n) for i, n in enumerate(_names)) or "(no list on this system)"))
     import threading
-    _opener = threading.Thread(target=_open_camera, args=(list(_names),), daemon=True)
+    _lock = _lock or threading.Lock()
+    _stop_cap = False
+    _opener = threading.Thread(target=_capture, args=(list(_names),), daemon=True)
     _opener.start()
     time.sleep(0.03)
     return False
+
+
+def _rs(step):
+    """The reader's current step (printed the first time, so a hang shows where in the app's console)."""
+    global _rstep
+    if step != _rstep and step not in _rsteps_seen:
+        _rsteps_seen.add(step)
+        print("camera reader: " + step)
+    _rstep = step
+
+
+_rsteps_seen = set()
+
+
+def _capture(names):
+    """Open the camera, then read it until close() or it stops giving frames (then it is opened again)."""
+    global _latest, _latest_n, _fail_at, last_error
+    _open_camera(names)
+    if _mode is None:
+        return
+    try:
+        while not _stop_cap and _mode is not None:
+            r = _read_once()
+            if r is None:
+                time.sleep(0.005)
+                continue
+            with _lock:
+                _latest = r
+                _latest_n += 1
+    except Exception as e:
+        last_error = "camera read failed: %s" % e
+        print(last_error)
+        _fail_at = time.time()
+    finally:
+        _close()
 
 
 def _open_camera(names):
@@ -711,13 +777,23 @@ def _color_to_bgr(frame):
 
 
 def _grab():
-    """(bgr, depth in metres or None), or None without a frame."""
-    global last_error
+    """The newest (bgr, depth in metres or None) the reader thread has, or None without a new one."""
+    global _taken_n
     if not _ensure():
         return None
-    global _why, _empty_n, _align
+    with _lock:
+        if _latest_n == _taken_n or _latest is None:
+            return None
+        _taken_n = _latest_n
+        return _latest
+
+
+def _read_once():
+    """One frame from the open camera (in the reader thread): (bgr, depth in metres or None), or None."""
+    global last_error, _why, _empty_n, _align, _sdk_frames
     if _mode == "obsensor":
         import cv2
+        _rs("grab (OpenCV Orbbec backend)")
         if not _cap.grab():
             _why = "Orbbec (OpenCV backend): no frame"
             if time.time() - _got_at > 5.0:
@@ -731,6 +807,7 @@ def _grab():
         depth_m = dep.astype(np.float32) * 0.001 if okd and dep is not None and dep.size else None
         return bgr, depth_m
     if _mode == "webcam":
+        _rs("read (webcam)")
         ok, bgr = _cap.read()
         if not ok or bgr is None:
             last_error = "webcam: no frame (in use by another program or another Camera object?)"
@@ -739,12 +816,20 @@ def _grab():
             return None
         return bgr, None
     try:
-        frames = _pipe.wait_for_frames(100)
+        if _sdk_n > 0 or _sdk_frames is not None:
+            frames, _sdk_frames = _sdk_frames, None   # newest from the SDK's callback
+        else:
+            _rs("wait_for_frames (Orbbec SDK)")
+            frames = _pipe.wait_for_frames(100) if _sdk_n == 0 and _callback_off() else None
         if frames is None:
-            _why = "Orbbec: no frame set from the SDK yet"
+            _why = "Orbbec: no frame set from the SDK yet (%d so far)" % _sdk_n
+            if _sdk_n == 0 and time.time() - _got_at > 8.0:
+                _why += "; on Windows, run Orbbec's obsensor_metadata_win10.ps1 once (as admin) and plug the camera in again"
+            time.sleep(0.01)
             return None
         raw = frames
         if _align is not None:
+            _rs("align (Orbbec SDK)")
             frames = _align.process(frames)
             frames = frames.as_frame_set() if frames is not None and hasattr(frames, "as_frame_set") else frames
             if frames is None:
@@ -758,6 +843,7 @@ def _grab():
                 _align = None
             return None
         _empty_n = 0
+        _rs("colour convert (Orbbec SDK)")
         bgr = _color_to_bgr(color)
         depth_m = None
         depth = frames.get_depth_frame()
@@ -765,10 +851,17 @@ def _grab():
             dw, dh = depth.get_width(), depth.get_height()
             raw = np.frombuffer(depth.get_data(), dtype=np.uint16).reshape(dh, dw)
             depth_m = raw.astype(np.float32) * float(depth.get_depth_scale()) / 1000.0
+        _rs("frame ready")
         return bgr, depth_m
     except Exception as e:
         last_error = "Orbbec frame: %s" % e
+        time.sleep(0.05)
         return None
+
+
+def _callback_off():
+    """True when the SDK took no callback (pipe.start(cfg) only): frames come from wait_for_frames."""
+    return _sdk_mode == "wait"
 
 
 # ---------------------------------------------------------------------------
