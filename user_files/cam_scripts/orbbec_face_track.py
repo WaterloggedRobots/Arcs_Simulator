@@ -146,16 +146,31 @@ def get_frame():
             return None
         return _card()
     _got_at = now
+    _ms("frame taken")
     bgr, depth_m = grabbed
     global _dark
     _dark = "black picture: pick the RGB entry, or install pyorbbecsdk2" if int(bgr.max()) < 12 else ""
     if not last_error.startswith("face detector"):
         last_error = ""
     try:
+        _ms("finding faces")
         _track(bgr, depth_m)
     except Exception as e:
         last_error = "face tracking: %s" % e
-    return _draw(bgr)
+    _ms("drawing")
+    out = _draw(bgr)
+    _ms("frame sent")
+    return out
+
+
+_ms_seen = set()
+
+
+def _ms(step):
+    """The main loop's steps, printed the first time each happens (a hang shows where in the console)."""
+    if step not in _ms_seen:
+        _ms_seen.add(step)
+        print("face script: " + step)
 
 
 # ---------------------------------------------------------------------------
@@ -190,12 +205,24 @@ def _detector():
     if hasattr(cv2, "FaceDetectorYN"):
         p = _model_path()
         if p:
-            try:
-                _det = ("yunet", cv2.FaceDetectorYN.create(p, "", (320, 320), SCORE_MIN, 0.3, 50))
-                print("face: YuNet", p)
+            # loaded in a helper thread: if it hangs (a DLL clash, a slow disk), the Haar cascade takes over
+            import threading
+            box = {}
+
+            def load():
+                try:
+                    box["det"] = cv2.FaceDetectorYN.create(p, "", (320, 320), SCORE_MIN, 0.3, 50)
+                except Exception as e:
+                    box["err"] = e
+            print("face: loading YuNet", p)
+            t = threading.Thread(target=load, daemon=True)
+            t.start()
+            t.join(15.0)
+            if "det" in box:
+                _det = ("yunet", box["det"])
+                print("face: YuNet ready")
                 return _det
-            except Exception as e:
-                print("face: YuNet failed to load:", e)
+            print("face: YuNet %s" % ("failed to load: %s" % box["err"] if "err" in box else "took over 15 s to load"))
     xml = os.path.join(getattr(getattr(cv2, "data", None), "haarcascades", ""), "haarcascade_frontalface_default.xml")
     casc = cv2.CascadeClassifier(xml) if os.path.isfile(xml) else None
     if casc is None or casc.empty():
@@ -631,6 +658,7 @@ def _ensure():
     if time.time() - _fail_at < RETRY_S:
         time.sleep(0.05)
         return False
+    _detector()  # the face model first, before any camera SDK is loaded
     if _names is None:
         # listed here, in the script's main thread: the DirectShow list needs COM, set up for this thread
         _names = _device_names()

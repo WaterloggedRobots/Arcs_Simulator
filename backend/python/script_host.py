@@ -115,6 +115,7 @@ def run_camera(path, index=-1):
 
     threading.Thread(target=reader, daemon=True).start()
     last_click = None
+    sent_any = False
     while not stop.is_set():
         t0 = time.time()
         while cmds:
@@ -154,9 +155,14 @@ def run_camera(path, index=-1):
                 arr = np.asarray(frame)
                 if arr.ndim == 2:
                     arr = np.stack([arr, arr, arr], axis=-1)
+                if not sent_any:
+                    log("first frame from the script (%s), encoding" % (arr.shape,))
                 ok, buf = cv2.imencode(".jpg", arr, [int(cv2.IMWRITE_JPEG_QUALITY), 70])
                 if ok:
                     send(b"F", bytes(buf))
+                    if not sent_any:
+                        sent_any = True
+                        log("first frame sent to the app")
                 h, w = int(arr.shape[0]), int(arr.shape[1])
             except Exception as e:
                 err = "jpeg failed: %s" % e
