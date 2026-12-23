@@ -55,13 +55,19 @@ public sealed partial class MainWindow
         HoldToStart(_playBtn, () => _progReal);
         _stepBtn = Make(Glyph("M9,2 L11,2 L11,12 L9,12 Z M2,2 L8,7 L2,12 Z"), "Step forward: run one block, then pause", () => Act(new() { ["act"] = "step", ["dir"] = 1, ["real"] = _progReal }));
         _progStop = Make(Glyph("M3,3 L11,3 L11,11 L3,11 Z"), "Stop the program and go back to its beginning", () => Act(new() { ["act"] = "stop" }));
-        _progSwitch = new ToggleSwitch { Margin = new Thickness(4, 0), Focusable = false };
+        _progSwitch = new ToggleSwitch { Margin = new Thickness(4, 0), Focusable = false, Classes = { "simreal" } };
         ToolTip.SetTip(_progSwitch, "Which arm the run buttons work on. The jog keys keep their own switch");
         _progSwitch.IsCheckedChanged += (_, _) =>
         {
             bool real = _progSwitch.IsChecked == true;
             if (real == _progReal) return;
-            if (real && !RealConnected) { ToastError(I18n.T("Robot not connected")); real = false; }
+            if (real && !RealConnected)
+            {
+                // back to Sim once the switch is through with this click: turned back in the middle of it, its dot would stay on Real
+                ToastError(I18n.T("Robot not connected"));
+                Avalonia.Threading.Dispatcher.UIThread.Post(() => SetProgReal(false));
+                return;
+            }
             SetProgReal(real); SyncPlayButton();
         };
         var sw = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 12, 0), Children = { T("Sim", 12), _progSwitch, T("Real", 12) } };
@@ -155,6 +161,7 @@ public sealed partial class MainWindow
         var split = new GridSplitter { Width = 5, Background = Br("#111216"), ResizeDirection = GridResizeDirection.Columns, HorizontalAlignment = HorizontalAlignment.Stretch };
         _progBody = new Grid { IsVisible = false, ColumnDefinitions = new ColumnDefinitions { new ColumnDefinition(1, GridUnitType.Star) { MinWidth = 420 }, new ColumnDefinition(5, GridUnitType.Pixel), new ColumnDefinition(280, GridUnitType.Pixel) { MinWidth = 120 } } };
         _prog.IsVisible = true;
+        _prog.Canvas.PaletteChanged += () => Avalonia.Threading.Dispatcher.UIThread.Post(() => _progBody.ColumnDefinitions[0].MinWidth = _prog.Canvas.PaletteW + 40);   // room for some workspace beside the block list
         Grid.SetColumn(split, 1); Grid.SetColumn(side, 2);
         _progBody.Children.Add(_prog); _progBody.Children.Add(split); _progBody.Children.Add(side);
         // copy, cut, paste and delete go to the blocks unless the last click was outside the panel (an object, the 3D view)

@@ -234,6 +234,20 @@ public sealed class RobotArcs
     public int MoveLineCode(double[] pose, double acc, double vel) =>
         Code(Call(M("moveLine"), new JsonObject { ["pose"] = A(pose.Take(6)), ["a"] = acc, ["v"] = vel, ["blend_radius"] = 0.0, ["duration"] = 0.0 }));
 
+    /// <summary>An arc from where the tool is, through via's place, to `end`; the tool turns evenly from its start to its end orientation.</summary>
+    public int MoveCircleCode(double[] via, double[] end, double acc, double vel)
+    {
+        Try(M("setCirclePathMode"), new JsonObject { ["mode"] = 1 });
+        return Code(Call(M("moveCircle"), new JsonObject { ["via_pose"] = A(via.Take(6)), ["end_pose"] = A(end.Take(6)), ["a"] = acc, ["v"] = vel, ["blend_radius"] = 0.0, ["duration"] = 0.0 }));
+    }
+    /// <summary>A curve through every set of joints: one call for each, and one without joints ends the list.</summary>
+    public int MoveSplineCode(IEnumerable<double[]> points, double acc, double vel)
+    {
+        foreach (var q in points.Select(p => p.Take(6)).Append(Enumerable.Empty<double>()))
+            if (Code(Call(M("moveSpline"), new JsonObject { ["q"] = A(q), ["a"] = acc, ["v"] = vel, ["duration"] = 0.0 })) is int c && c != 0) { StopMove(); return c; }
+        return 0;
+    }
+
     // ---------------------------------------------------------------- end effector (the tool flange's four digital IOs)
     string Io(string fn) => _name + ".IoControl." + fn;
     public int SetToolIoInput(int index, bool input) => Code(Call(Io("setToolIoInput"), new JsonObject { ["index"] = index, ["input"] = input }));

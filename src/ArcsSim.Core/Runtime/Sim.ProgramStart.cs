@@ -16,16 +16,48 @@ public sealed partial class Sim
         return new JsonObject { ["ok"] = false, ["error"] = e, ["block"] = block };
     }
 
+    JsonObject ProgRefuse(ProgError e)
+    {
+        var r = ProgRefuse(e.Message, e.Block);
+        foreach (var x in e.All?.Skip(1) ?? Enumerable.Empty<ProgError>()) ProgLog("error", x.Message, x.Block);
+        return r;
+    }
+
+    /// <summary>Every input of a block, and of the blocks in it, that nothing has been put in: no block where one is needed, a pose
+    /// that was never set, no name, script or function chosen. A typed text may be empty, and so may the poses of an offset.</summary>
+    static void EmptyInputs(JsonObject b, List<ProgError> o)
+    {
+        var id = ProgBlocks.Id(b); var type = ProgBlocks.Type(b); var spec = ProgBlocks.Get(type);
+        void Bad(string at, string why) => o.Add(new ProgError(at, (spec.Rows[0].Find(i => i.Kind == "text")?.Text is string name ? $"empty input in \"{name}\": " : "empty input: ") + why));
+        foreach (var i in spec.Items)
+        {
+            if (i.Kind is not ("name" or "file") || type is "comment" || !string.IsNullOrWhiteSpace(b[i.Key]?.ToString())) continue;
+            if (i.Kind == "file") Bad(id, "choose a script first");
+            else if (i.Variable) Bad(id, "the variable needs a name");
+            else if (i.Key == "fn") Bad(id, "choose a function first");
+            else if (type is "call" or "define") Bad(id, "the block needs a name");
+        }
+        int filled = 0;
+        foreach (var s in ProgBlocks.SlotsOf(b))
+        {
+            if (ProgBlocks.Plugged(b, s.Key) is not JsonObject p) { if (!s.Literal && spec.Grows == null) Bad(id, ProgBlocks.Needs(s.Accepts)); continue; }
+            filled++;
+            if (ProgBlocks.ArmPose(p) && ProgBlocks.Unset(p)) Bad(ProgBlocks.Id(p), ProgBlocks.NoArmPose(p));
+            else if (type != "offset" && ProgBlocks.EmptyPose(p)) Bad(ProgBlocks.Id(p), "every value of this pose is 0: type them in, or put another pose there");
+            EmptyInputs(p, o);
+        }
+        if (spec.Grows == "point" && filled < 2) Bad(id, ProgBlocks.Needs("point"));
+    }
+
     JsonObject ProgStartBlock() => ProgBlocks.Stacks(ProgDoc).Select(s => ProgBlocks.List(s["blocks"]).FirstOrDefault()).First(b => ProgBlocks.Type(b) == "start");
 
     /// <summary>The start pose; with its joints when it was given as joints (a saved point). ProgError when it isn't set or isn't fixed.</summary>
     ProgVal ProgStartPose()
     {
         var b = ProgStartBlock(); var id = ProgBlocks.Id(b);
-        if (ProgBlocks.Plugged(b, "pose") is not JsonObject p || ProgBlocks.EmptyPose(p)) throw new ProgError(id, "the start pose is empty: drag a pose in");
-        if (ProgBlocks.Unset(p)) throw new ProgError(id, ProgBlocks.NoArmPose(p));
+        var empty = new List<ProgError>(); EmptyInputs(b, empty); if (empty.Count > 0) { empty[0].All = empty; throw empty[0]; }
         const string moving = "the start pose has to be a fixed one: a pose, joints or a saved point";
-        if (ProgBlocks.Walk(p).Any(x => ProgBlocks.Type(x) is "cur" or "target")) throw new ProgError(id, moving);
+        if (ProgBlocks.Walk(b).Any(x => ProgBlocks.Type(x) is "cur" or "target")) throw new ProgError(id, moving);
         try { return new ProgEval(this, SimQ).In(b, "pose"); } catch (ProgUnknown) { throw new ProgError(id, moving); }
     }
 
@@ -56,7 +88,7 @@ public sealed partial class Sim
         if (!ProgramMode || EditsLocked) return new JsonObject { ["ok"] = false, ["error"] = "not now" };
         if (!RobotConnected || RealQ == null) return ProgRefuse("the robot isn't connected");
         if (ArmTrouble(ArmState) is string why) return ProgRefuse("the robot can't move: " + why);
-        double[] q; try { q = ProgStartQ(RealQ); } catch (ProgError e) { return ProgRefuse(e.Message, e.Block); }
+        double[] q; try { q = ProgStartQ(RealQ); } catch (ProgError e) { return ProgRefuse(e); }
         if (_run.Error != null) { _run.ClearResults(); Version++; }
         return new JsonObject { ["ok"] = StartHoldMove(q, "fk") };
     }

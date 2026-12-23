@@ -631,6 +631,17 @@ class Robot:
         """All joints at once (moveJoint)."""
         self._start(self._move, wait, True, as_joints(target), self._percent, self._seconds)
 
+    def move_arc(self, via, target, wait=True):
+        """An arc (moveCircle) from where the tool is, through via's place, to a pose. The tool turns evenly to the
+        target's rx, ry, rz; via's own aren't used."""
+        self._start(self._arc, wait, as_pose(via), self._faced(as_pose(target)), self._percent, self._seconds)
+
+    def move_spline(self, *points, wait=True):
+        """One smooth curve (moveSpline) through poses and joints, without stopping at them."""
+        if len(points) < 2:
+            raise ProgramError("a spline needs at least two points")
+        self._start(self._spline, wait, points, self._percent, self._seconds)
+
     def move_path(self, name, wait=True):
         """A saved path (data/paths) at its own speed; first to its start at the set speed."""
         path = _load(os.path.join("paths", name + ".json"), None)
@@ -711,13 +722,95 @@ class Robot:
             speed = Speed(float(np.linalg.norm(b[:3, 3] - a[:3, 3])), turn, percent, self.setup["max_mps"])
         if speed.nothing():
             return
-        if seconds is not None and not speed.fit(seconds):
-            warn("too fast: %g s asked, it takes %.2f s at 100%%" % (seconds, speed.time))
+        self._fit(speed, seconds)
         way = [q0, np.array(target)] if joint else self._line(q0, a, b, speed)
         if not SIMULATE:
             self._ready()
             self._send("the move", self._motion.moveJoint if joint else self._motion.moveLine, [float(x) for x in target], speed.a, speed.v, 0.0, 0.0)
         self._follow(speed.time, lambda t: self._along(way, speed.part(t)), lambda q: self._there(joint, target, q))
+
+    def _arc(self, via, target, percent, seconds):
+        q0 = np.array(self.read_joints())
+        start, end = inverse(self.arm.base) @ self.arm.flange(q0), matrix(target)
+        a, b = matrix(via)[:3, 3] - start[:3, 3], end[:3, 3] - start[:3, 3]
+        n = np.cross(a, b)
+        la, lb, ln = np.linalg.norm(a), np.linalg.norm(b), np.linalg.norm(n)
+        if min(la, lb, np.linalg.norm(a - b)) < 1e-3 or ln < 1e-3 * la * lb:
+            raise ProgramError("no arc goes through these places: they are on one line or two of them are the same (use move)")
+        c = np.cross(b * (a @ a) - a * (b @ b), n) / (2 * ln * ln)       # the centre, seen from the start
+        axis, out = n / ln, -c
+        sweep = math.atan2(np.cross(out, b - c) @ axis, out @ (b - c)) % (2 * math.pi)
+
+        def at(u):
+            m = np.eye(4)
+            m[:3, :3] = turn_part(start[:3, :3], end[:3, :3], u)
+            m[:3, 3] = start[:3, 3] + c + rot_vec(axis * sweep * u) @ out
+            return m
+
+        turn = float(np.linalg.norm(vec_rot(end[:3, :3] @ start[:3, :3].T)))
+        speed = Speed(float(np.linalg.norm(c)) * sweep, turn, percent, self.setup["max_mps"])
+        self._fit(speed, seconds)
+        way = self._tool_way(q0, speed, at, "the arm can't reach along this arc", "this arc passes a singularity or a joint limit")
+        if not SIMULATE:
+            self._ready()
+            self._call(self._motion.setCirclePathMode, 1)
+            self._send("the arc", self._motion.moveCircle, [float(x) for x in via], [float(x) for x in target], speed.a, speed.v, 0.0, 0.0)
+        self._follow(speed.time, lambda t: self._along(way, speed.part(t)), lambda q: self._there(False, target, q))
+
+    def _spline(self, points, percent, seconds):
+        q0 = np.array(self.read_joints())
+        way = [q0]
+        for p in points:
+            if isinstance(p, Joints):
+                q = p
+            else:
+                p = as_pose(p)
+                q = p.q if p.q is not None else self.arm.solve_any(self.arm.base @ matrix(p), way[-1])
+                if q is None:
+                    raise ProgramError("the arm can't reach this pose")
+            if np.linalg.norm(np.array(q) - way[-1]) > 1e-4:             # the same place twice is one point
+                way.append(np.array(q, float))
+        if len(way) < 2:
+            return
+        points, (curve, turn) = way[1:], self._curve(way)
+        speed = Speed(0, turn, percent, self.setup["max_mps"], True)
+        self._fit(speed, seconds)
+        if not SIMULATE:
+            self._ready()
+            if len(points) == 1:
+                self._send("the move", self._motion.moveJoint, points[0].tolist(), speed.a, speed.v, 0.0, 0.0)
+            else:
+                for q in points:
+                    self._send("the spline", self._motion.moveSpline, q.tolist(), speed.a, speed.v, 0.0)
+                self._send("the spline", self._motion.moveSpline, [], speed.a, speed.v, 0.0)     # no joints: the list ends here
+        self._follow(speed.time, lambda t: self._along(curve, speed.part(t)), lambda q: self._there(True, points[-1], q))
+
+    def _curve(self, p):
+        """A natural cubic spline through joints: points an equal turn of the busiest joint apart, and its whole turn."""
+        p = np.array(p)
+        h = np.linalg.norm(np.diff(p, axis=0), axis=1)
+        n = len(h)
+        m = np.zeros_like(p)                     # second derivatives, 0 at both ends
+        if n > 1:
+            k = np.diag(2 * (h[:-1] + h[1:])) + np.diag(h[1:-1], 1) + np.diag(h[1:-1], -1)
+            slope = np.diff(p, axis=0) / h[:, None]
+            m[1:-1] = np.linalg.solve(k, 6 * np.diff(slope, axis=0))
+        fine = [p[:1]]
+        for i in range(n):
+            b = np.linspace(0, 1, max(4, int(math.ceil(h[i] / math.radians(0.5)))) + 1)[1:, None]
+            a = 1 - b
+            fine.append(a * p[i] + b * p[i + 1] + ((a ** 3 - a) * m[i] + (b ** 3 - b) * m[i + 1]) * h[i] ** 2 / 6)
+        fine = np.concatenate(fine)
+        if np.any(fine < self.arm.lower - 1e-3) or np.any(fine > self.arm.upper + 1e-3):
+            raise ProgramError("the curve goes past a joint limit (put another point in between)")
+        turn = np.concatenate([[0], np.cumsum(np.max(np.abs(np.diff(fine, axis=0)), axis=1))])
+        at = np.linspace(0, turn[-1], max(3, int(math.ceil(turn[-1] / math.radians(0.5))) + 1))
+        return np.stack([np.interp(at, turn, fine[:, j]) for j in range(6)], axis=1), float(turn[-1])
+
+    @staticmethod
+    def _fit(speed, seconds):
+        if seconds is not None and not speed.fit(seconds):
+            warn("too fast: %g s asked, it takes %.2f s at 100%%" % (seconds, speed.time))
 
     @staticmethod
     def _along(way, u):
@@ -726,17 +819,22 @@ class Robot:
         return way[i] + (way[i + 1] - way[i]) * (x - i)
 
     def _line(self, q0, a, b, speed):
-        """Joints every 5 mm / 1 degree of the straight line, checked before the arm sets off."""
+        def at(u):
+            m = np.eye(4)
+            m[:3, :3], m[:3, 3] = turn_part(a[:3, :3], b[:3, :3], u), a[:3, 3] + (b[:3, 3] - a[:3, 3]) * u
+            return m
+        return self._tool_way(q0, speed, at, "the arm can't reach along this straight line (try move_joints)", "this straight line passes a singularity or a joint limit (try move_joints)")
+
+    def _tool_way(self, q0, speed, at, unreachable, singular):
+        """Joints every 5 mm / 1 degree of the tool's way, checked before the arm sets off."""
         n = int(max(1, min(2000, math.ceil(max(speed.dist / 0.005, speed.turn / math.radians(1))))))
         way = [q0]
         for i in range(1, n + 1):
-            m = np.eye(4)
-            m[:3, :3], m[:3, 3] = turn_part(a[:3, :3], b[:3, :3], i / n), a[:3, 3] + (b[:3, 3] - a[:3, 3]) * (i / n)
-            q = self.arm.solve(self.arm.base @ m, way[-1])
+            q = self.arm.solve(self.arm.base @ at(i / n), way[-1])
             if q is None:
-                raise ProgramError("the arm can't reach along this straight line (try move_joints)")
+                raise ProgramError(unreachable)
             if np.max(np.abs(q - way[-1])) > math.radians(20):
-                raise ProgramError("this straight line passes a singularity or a joint limit (try move_joints)")
+                raise ProgramError(singular)
             way.append(q)
         return way
 

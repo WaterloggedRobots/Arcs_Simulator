@@ -232,8 +232,7 @@ one, so saved points and paths still drag over, and shortcuts work in both. Code
   square inputs take a number or a condition. Only the stack under *start at* runs.
 - **Start at** a pose: the first block holds where the arm stands when the program
   starts. Its input starts empty: drag in a Sim pose, a Real pose, a typed pose or a saved
-  point (all of these but a typed pose also fix the joints). It must be a fixed pose; without one the program
-  doesn't run. The sim arm is put there at each start, the real arm has to be
+  point (all of these but a typed pose also fix the joints). It must be a fixed pose. The sim arm is put there at each start, the real arm has to be
   moved there first (`Sim.ProgramStart.cs`).
 - **Moves**: *move to* is `moveLine`, *move joints to* is `moveJoint`, one at a
   time with a stop at each. The program waits for a move to arrive, unless the
@@ -249,6 +248,18 @@ one, so saved points and paths still drag over, and shortcuts work in both. Code
   instead: the distance is measured as each move starts, and the last *set
   speed* or *set move time* wins. A time the arm can't make runs at 100 % with a
   warning.
+- **Move arc** (`moveCircle`) goes along a circle: from where the tool is, through
+  the first pose's place, to the second pose. The rx, ry, rz of the first pose
+  aren't used: the tool turns evenly to the second's (`setCirclePathMode` 1; with
+  Look At on, to the ones that face the target from there). Three places on a line, or two
+  in one place, are an error. **Move spline** (`moveSpline`) is one smooth curve through
+  two or more poses or joints without a stop; a filled input gets a blank one after
+  it. It runs in the joints, so between two poses the tool isn't on a straight
+  line, and Look At doesn't change it. The sim arm's curve is the app's own natural
+  cubic spline: the controller's can differ a little between the points. Both take their speed or
+  time from the speed blocks and have no other settings (blend radius and
+  duration are sent as 0). After a pause the rest of the arc or of the points is
+  sent (`Sim.ProgramCurves.cs`).
 - **Move path** plays a saved path: drag one in from Bookmarks. The arm first goes
   to the path's start at the set speed, then the path runs at its own times. Every
   path is baked when the program starts, so one that can't run stops it before
@@ -258,6 +269,14 @@ one, so saved points and paths still drag over, and shortcuts work in both. Code
   uploads the rest of the path. Resting the pointer on the block shows the path's
   preview, as in Bookmarks. Look At doesn't change a path
   (`Sim.ProgramPath.cs`).
+- **Empty inputs**: before anything moves, every input that needs something is
+  checked, in the start block, the blocks under it and the threads and own blocks they use: one without a block, a
+  pose whose six values are all 0, a Sim / Real pose that was never read, a script, function or name
+  not chosen. Each one is a line in the log (a click goes to the block) and the program doesn't
+  start. An empty text is allowed, and so is an all-0 pose in *offset*
+  (`EmptyInputs` in `Sim.ProgramStart.cs`).
+- **Comments**: the *#* block, in its own category at the bottom of the list, holds a
+  note and does nothing; it can stand between blocks or loose.
 - **Poses** are the flange in the arm's base frame (m, and deg or rad by the
   switch on the block). *Sim pose* and *Real pose* (blue and orange
   `↻`) store an arm's pose when they are added: from the list, with the `+` buttons of
@@ -294,7 +313,7 @@ one, so saved points and paths still drag over, and shortcuts work in both. Code
   drives back to where it was), but not a script, a recording or a log line.
   Stop ends the program and puts the sim arm back where it started; the real arm
   stays where it stopped.
-- **Sim / Real** beside them picks the arm they work on; it is separate from Jog
+- **Sim / Real** beside them picks the arm they work on, blue on Sim and orange on Real like Jog Mode's; it is separate from Jog
   Mode, goes back to Sim when the robot disconnects or after an emergency stop,
   and can't be flipped during a run. On Real the play button shows **M** until the
   arm is at the start pose: hold it to move there (letting go stops, the pendant's
@@ -325,7 +344,7 @@ one, so saved points and paths still drag over, and shortcuts work in both. Code
   arrives facing the target: when the block runs, its rx, ry, rz are replaced by
   the ones that look at the target from there (shown under the block; an error if
   the arm can't reach that). The values typed in the block stay as they are and
-  count again once Look At is off. *Move joints* and *move path* go as they are.
+  count again once Look At is off. *Move arc* does the same for its end. *Move joints*, *move spline* and *move path* go as they are.
   The tool doesn't follow a target that moves between blocks (`Sim.ProgramLook.cs`).
 - **Primary target**: with several cameras it is the one of the camera that was
   added to the scene first; while that one sees none, the next one's.

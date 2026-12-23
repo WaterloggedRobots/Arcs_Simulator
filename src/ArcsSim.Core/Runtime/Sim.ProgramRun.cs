@@ -59,9 +59,22 @@ public sealed partial class Sim
 
     /// <summary>What stops a run before it starts: missing inputs, objects without the component, scripts that aren't there,
     /// break outside a loop, calls to blocks that aren't defined, moves in a thread, a move right after one the program doesn't wait for.</summary>
-    void CheckProgram(List<JsonObject> main, Dictionary<string, List<JsonObject>> defs, Dictionary<string, List<JsonObject>> heads)
+    void CheckProgram(JsonObject start, List<JsonObject> main, Dictionary<string, List<JsonObject>> defs, Dictionary<string, List<JsonObject>> heads)
     {
-        var seen = new HashSet<string>();
+        var seen = new HashSet<string>(); 
+        // empty inputs come first, all of them at once
+        var empty = new List<ProgError>(); var ran = new HashSet<string>(); EmptyInputs(start, empty); Empty(main);
+        void Empty(IEnumerable<JsonObject> list)
+        {
+            foreach (var b in list)
+            {
+                EmptyInputs(b, empty); var type = ProgBlocks.Type(b);
+                if (ProgBlocks.Joins(type)) Empty(heads[b["pair"].ToString()]);
+                if (type == "call" && b["name"]?.ToString() is string n && defs.TryGetValue(n, out var body) && ran.Add(n)) Empty(body);
+                foreach (var k in ProgBlocks.Get(type).Bodies) Empty(ProgBlocks.List(b[k]));
+            }
+        }
+        if (empty.Count > 0) { empty[0].All = empty; throw empty[0]; }
         void Go(IEnumerable<JsonObject> list, bool loop, bool thread = false)
         {
             foreach (var b in list)
@@ -71,9 +84,7 @@ public sealed partial class Sim
                 if (thread && (IsMove(type) || type is "look_at" or "look_off" && RefIn(b, "who")?.Split('@')[0] == "sim")) throw new ProgError(id, "blocks that move the arm only work in the main program, not in a thread");
                 if (type == "split") Go(heads[b["pair"].ToString()], false, true);
                 if (type == "extend") Go(heads[b["pair"].ToString()], loop, thread);
-                if (spec.Py && string.IsNullOrWhiteSpace(b["fn"]?.ToString())) throw new ProgError(id, "choose a function first");
                 if (type is "break" or "continue" && !loop) throw new ProgError(id, type + " only works inside a loop");
-                if (type is "set_var" or "for" && string.IsNullOrWhiteSpace(b[type == "for" ? "var" : "name"]?.ToString())) throw new ProgError(id, "the variable needs a name");
                 if (spec.Items.Any(i => i.Kind == "file")) FileThere(b);
                 if (type == "call")
                 {
@@ -87,9 +98,7 @@ public sealed partial class Sim
         static void FileThere(JsonObject b)
         {
             var id = ProgBlocks.Id(b); var path = b["path"]?.ToString();
-            if (string.IsNullOrWhiteSpace(path)) throw new ProgError(id, "choose a script first");
             if (!File.Exists(ProgBlocks.AbsPath(path))) throw new ProgError(id, "script not found: " + System.IO.Path.GetFileName(path));
-            if (ProgBlocks.Get(ProgBlocks.Type(b)).Py && string.IsNullOrWhiteSpace(b["fn"]?.ToString())) throw new ProgError(id, "choose a function first");
         }
         // the move the program went on from and nothing has asked about yet, block by block
         var calls = new HashSet<string>();
@@ -117,7 +126,6 @@ public sealed partial class Sim
         void Inputs(JsonObject b)
         {
             foreach (var s in ProgBlocks.SlotsOf(b))
-            {
                 if (ProgBlocks.Plugged(b, s.Key) is JsonObject p)
                 {
                     if (ProgBlocks.Type(p) == "obj" && ProgObjectCheck(p["ref"]?.ToString(), s.Accepts, s.Key == "at" ? RefIn(b, "who") : null) is string why) throw new ProgError(ProgBlocks.Id(b), why);
@@ -125,12 +133,10 @@ public sealed partial class Sim
                     if (ProgBlocks.Type(p) == "path" && SavedPath(p["ref"]?.ToString()) == null) throw new ProgError(ProgBlocks.Id(b), "this saved path is gone");
                     Inputs(p);
                 }
-                else if (!s.Literal) throw new ProgError(ProgBlocks.Id(b), ProgBlocks.Needs(s.Accepts));
-            }
         }
         Go(main, false); Moves(main, null);
     }
-    static bool IsMove(string type) => type is "move" or "movej" or "move_path";
+    static bool IsMove(string type) => type is "move" or "movej" or "move_arc" or "move_spline" or "move_path";
     /// <summary>A move the next block doesn't wait for.</summary>
     static bool GoesOn(JsonObject b) => b["wait"]?.ToString() == "and go on";
 
@@ -152,7 +158,7 @@ public sealed partial class Sim
         if (Holding || _jog.Jogging) return Err("let go of the arm first");
         ProgHighlight(null);
         List<JsonObject> main; Dictionary<string, List<JsonObject>> defs, heads; double[] q0 = null; bool there;
-        try { (main, defs, heads) = ProgParts(); there = ProgAtStart(); if (!real) q0 = ProgStartQ(SimQ); } catch (ProgError e) { return Err(e.Message, e.Block); }
+        try { (main, defs, heads) = ProgParts(); there = ProgAtStart(); if (!real) q0 = ProgStartQ(SimQ); } catch (ProgError e) { return ProgRefuse(e); }
         if (real)
         {
             if (!RobotConnected) return Err("the robot isn't connected");
@@ -504,6 +510,12 @@ public sealed partial class Sim
                 case "stop": _stack.RemoveRange(1, _stack.Count - 1); Top.At = Top.List.Count; break;   // this thread is through, the others go on
                 case "move": { var to = Facing(id, Value(() => _ev.In(b, "pose")).V); var t = _time; Go(id, b, r => r.Way(id, false, to, t)); break; }
                 case "movej": { var to = Value(() => _ev.In(b, "q")).V; var t = _time; Go(id, b, r => r.Way(id, true, to, t)); break; }
+                case "move_arc":
+                {
+                    double[] via = null, to = null; Value(() => { via = _ev.In(b, "via").V; to = _ev.In(b, "to").V; return true; });
+                    to = Facing(id, to); var t = _time; Go(id, b, r => r.Arc(id, via, to, t)); break;
+                }
+                case "move_spline": { var pts = Value(() => _s.SplinePoints(_ev, b)); var t = _time; Go(id, b, r => r.Spline(id, pts, t)); break; }
                 case "move_path": Go(id, b, r => r.PlayPath(id, RefOf(b, "p"))); break;
                 case "interrupt": Interrupt(id); break;
                 case "split": Split(id, b["pair"].ToString()); break;
@@ -734,6 +746,12 @@ public sealed partial class Sim
                 way = joint ? new List<double[]> { q0, target } : LineWay(id, q0, target, mv);
                 return true;
             });
+            return Ride(id, mv, way, pct, slow, joint, target, () => joint ? _r.Bot.MoveJointCode(target, mv.A, mv.V) : _r.Bot.MoveLineCode(target, mv.A, mv.V));
+        }
+
+        /// <summary>Send a move and see it through, the sim arm playing along `way`. False when a pause stopped the real arm part-way.</summary>
+        bool Ride(string id, ProgMove mv, List<double[]> way, double pct, bool slow, bool joint, double[] target, Func<int> send)
+        {
             if (mv.Nothing) return true;
             if (slow) Warn(id, _r.Results[id].Replace("⚠ ", ""));
             if (_r.Real)
@@ -741,7 +759,7 @@ public sealed partial class Sim
                 {
                     Check();
                     if (Locked(() => ArmTrouble(_s.ArmState)) is string why) throw new ProgError(id, "the robot can't move: " + why);
-                    int code = joint ? _r.Bot.MoveJointCode(target, mv.A, mv.V) : _r.Bot.MoveLineCode(target, mv.A, mv.V);
+                    int code = send();
                     if (code != 0) throw new ProgError(id, $"the robot refused the move (code {code})");
                 }
             double at = 0; bool started = false; int idle = 0; double nextPoll = 0;
@@ -823,20 +841,27 @@ public sealed partial class Sim
             });
         }
 
-        /// <summary>Joints every 5 mm / 1° of the straight line, each solved from the one before.</summary>
+        /// <summary>The joints along the straight line.</summary>
         List<double[]> LineWay(string id, double[] q0, double[] to, ProgMove mv)
         {
             var a = ProgEval.Of(_ev.Pose); var b = ProgEval.Of(to);
+            return ToolWay(q0, mv, u => new Pose(Vec3.Lerp(a.P, b.P, u), Quat.Slerp(a.Q, b.Q, u)),
+                () => new ProgError(id, "the arm can't reach along this straight line (try move joints)"), () => new ProgError(id, "this straight line passes a singularity or a joint limit (try move joints)"));
+        }
+
+        /// <summary>Joints every 5 mm / 1° of the tool's way (`at`: where it is after a part of it, 0 to 1), each solved from the one before.</summary>
+        List<double[]> ToolWay(double[] q0, ProgMove mv, Func<double, Pose> at, Func<ProgError> unreachable, Func<ProgError> singular)
+        {
             int n = (int)Math.Clamp(Math.Ceiling(Math.Max(mv.Dist / 0.005, mv.Turn / MathX.Deg)), 1, 2000);
             var o = new List<double[]> { q0 };
             for (int i = 1; i <= n; i++)
             {
                 double u = (double)i / n;
-                var p = _s.ArmBase * new Pose(Vec3.Lerp(a.P, b.P, u), Quat.Slerp(a.Q, b.Q, u));
+                var p = _s.ArmBase * at(u);
                 var q = _s.Kin.Ik(p, o[^1], 1e-4, 5e-4);
-                if (q == null) throw new ProgError(id, "the arm can't reach along this straight line (try move joints)");
+                if (q == null) throw unreachable();
                 q = _s.Kin.UnwrapToward(q, o[^1]);
-                if (!_s.Kin.WithinLimits(q) || MathX.MaxAbsDiff(q, o[^1]) > 20 * MathX.Deg) throw new ProgError(id, "this straight line passes a singularity or a joint limit (try move joints)");
+                if (!_s.Kin.WithinLimits(q) || MathX.MaxAbsDiff(q, o[^1]) > 20 * MathX.Deg) throw singular();
                 o.Add(q);
             }
             return o;

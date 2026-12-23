@@ -49,7 +49,7 @@ public sealed partial class ProgramCanvas
     }
 
     /// <summary>What an empty input for an object asks for.</summary>
-    static string Hint(string accepts) => accepts switch { "cam" => "camera", "look" => "cursor / gimbal", "aimat" => "target", "path" => "saved path", _ => null };
+    static string Hint(string accepts) => accepts switch { "cam" => "camera", "look" => "cursor / gimbal", "aimat" => "target", "path" => "saved path", "point" => "pose / joints", _ => null };
     static bool Named(Node n) => n.Sp.Type is "saved" or "obj" or "path";
 
     string NameText(Node n, ProgItem it)

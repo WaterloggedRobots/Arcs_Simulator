@@ -99,6 +99,9 @@
     <Style Selector="ComboBox"><Setter Property="Background" Value="#16171b" /><Setter Property="FontSize" Value="12" /></Style>
     <Style Selector="ToggleSwitch"><Setter Property="OnContent" Value="" /><Setter Property="OffContent" Value="" /><Setter Property="MinWidth" Value="0" /></Style>
     <Style Selector="ToggleSwitch:checked /template/ Border#SwitchKnobBounds"><Setter Property="Background" Value="#e39a3c" /></Style>
+    <!-- Sim / Real switches: blue on Sim, orange on Real -->
+    <Style Selector="ToggleSwitch.simreal /template/ Border#OuterBorder"><Setter Property="Background" Value="#3d6ebd" /><Setter Property="BorderBrush" Value="#3d6ebd" /></Style>
+    <Style Selector="ToggleSwitch.simreal /template/ Ellipse#SwitchKnobOff"><Setter Property="Fill" Value="White" /></Style>
     <Style Selector="ToggleSwitch.blue:checked /template/ Border#SwitchKnobBounds"><Setter Property="Background" Value="#3d6ebd" /></Style>
     <Style Selector="ListBox"><Setter Property="Background" Value="Transparent" /></Style>
     <Style Selector="ListBoxItem"><Setter Property="Padding" Value="10,5" /><Setter Property="MinHeight" Value="0" /></Style>

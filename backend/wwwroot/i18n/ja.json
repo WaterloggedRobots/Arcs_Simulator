@@ -1133,7 +1133,6 @@
     "print": "表示",
     "Shows a value on the block and in View › Console": "値をブロック上と「表示 › コンソール」に出します",
     "comment": "コメント",
-    "A note; does nothing": "メモです。何もしません",
     "needs a pose block": "ポーズのブロックが必要です",
     "needs a joints block": "関節のブロックが必要です",
     "needs a condition block": "条件のブロックが必要です",
@@ -1470,7 +1469,23 @@
     "no pose stored yet: press ↻": "まだ姿勢がありません: ↻ を押してください",
     "Add a Real pose block with the arm's pose now (E)": "アームの今の姿勢で「実機姿勢」ブロックを追加 (E)",
     "Add a Sim pose block with the arm's pose now (R)": "アームの今の姿勢で「シミュレーション姿勢」ブロックを追加 (R)",
-    "the start pose is empty: drag a pose in": "開始姿勢が空です: 姿勢をドラッグして入れてください"
+    "Comments": "コメント",
+    "move arc via": "円弧移動 経由",
+    "move spline through": "スプライン移動 通過点",
+    "pose / joints": "ポーズ / 関節",
+    "A note for whoever reads the program; it does nothing when it runs": "プログラムを読む人へのメモ。実行時には何もしません",
+    "Move the tool along a circle's arc (moveCircle), at the set speed: from where it is, through the first pose's place, to the second pose. The tool turns evenly to the second pose's rx, ry, rz; the first one's aren't used": "ツールを設定速度で円弧に沿って動かします（moveCircle）: 今の位置から 1 つ目のポーズの位置を通り、2 つ目のポーズへ。ツールは 2 つ目の rx、ry、rz へ均等に回り、1 つ目の向きは使いません",
+    "One smooth curve through every pose in the list without stopping (moveSpline), at the set speed. Every filled input gets a blank one after it; put in poses or joints, at least two. The joints follow the curve, so the tool's way between two poses isn't a straight line": "一覧のすべてのポーズを、止まらずに 1 本の滑らかな曲線で設定速度で通ります（moveSpline）。入力を埋めると次の空欄が出ます。ポーズか関節を 2 つ以上入れてください。曲線は関節空間のものなので、ポーズ間のツールの動きは直線になりません",
+    "no arc goes through these places: they are on one line or two of them are the same (use move to)": "この位置を通る円弧がありません: 一直線上にあるか、2 つが同じです（移動先を使ってください）",
+    "the arm can't reach along this arc": "アームはこの円弧に沿って届きません",
+    "this arc passes a singularity or a joint limit": "この円弧は特異点か関節の限界を通ります",
+    "the curve goes past a joint limit (put another point in between)": "曲線が関節の限界を越えます（間に点を追加してください）",
+    "needs at least two poses or joints to go through": "通過するポーズか関節が 2 つ以上必要です",
+    "empty input: {s}": "入力が空です: {s}",
+    "empty input in \"{s}\": {s}": "「{s1}」の入力が空です: {s2}",
+    "the block needs a name": "ブロックに名前が必要です",
+    "every value of this pose is 0: type them in, or put another pose there": "このポーズの値はすべて 0 です: 値を入力するか、別のポーズを入れてください",
+    "to": "→"
   },
   "skip": []
 }

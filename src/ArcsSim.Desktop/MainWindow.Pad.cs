@@ -28,7 +28,7 @@ public partial class MainWindow
 
     Control BuildPadHud(Func<string, string, ToggleSwitch, string, Control> hudRow)
     {
-        _padSwitch = new ToggleSwitch { Margin = new Thickness(4, 0) };
+        _padSwitch = new ToggleSwitch { Margin = new Thickness(4, 0), Classes = { "simreal" } };
         ToolTip.SetTip(_padSwitch, "Which bot the arm jog keys and the game controller move (Preferences > Keymapping)");
         _padSwitch.IsCheckedChanged += async (_, _) =>
         {

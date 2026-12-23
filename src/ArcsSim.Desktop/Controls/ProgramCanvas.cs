@@ -31,9 +31,11 @@ public sealed partial class ProgramCanvas : Control
     /// <summary>A typed value or name was clicked: (block id, item, its place in this control, text now).</summary>
     public event Action<string, ProgItem, Rect, string> EditField;
 
-    const double CatW = 98, ListW = 288, PalZ = 0.92, SnapPx = 30, HeadH = 34;   // HeadH: a category's heading above its blocks
-    public const double PaletteW = CatW + ListW;
-    Vector _pan = new(PaletteW + 10, 0); double _zoom = 1;
+    const double CatW = 98, PalZ = 0.92, SnapPx = 30, HeadH = 34;   // HeadH: a category's heading above its blocks
+    double _listW = 320;   // as wide as the widest block in the list
+    public double PaletteW => CatW + _listW;
+    Vector _pan = new(428, 0); /// <summary>The block list has another width now.</summary>
+    public event Action PaletteChanged; double _zoom = 1;
     List<(JsonObject stack, List<Node> nodes)> _stacks = new();
     List<(string group, double y, Node n)> _palette; double _palScroll, _palH; string _palLang; double _palFor;
 
@@ -64,7 +66,7 @@ public sealed partial class ProgramCanvas : Control
 
     void Edited()
     {
-        foreach (var b in ProgBlocks.WalkAll(Doc).Where(b => ProgBlocks.Get(ProgBlocks.Type(b)).Py).ToList()) ProgBlocks.FixArgs(b);
+        foreach (var b in ProgBlocks.WalkAll(Doc).Where(b => ProgBlocks.Get(ProgBlocks.Type(b)).Grows != null).ToList()) ProgBlocks.FixArgs(b);
         Rebuild();
         ProgBlocks.Pair(Doc, HeadPlace);
         Rebuild(); Changed?.Invoke();
@@ -120,6 +122,8 @@ public sealed partial class ProgramCanvas : Control
             if (Note(id) != null) y += 20;
             y += 8;
         }
+        double wide = Math.Max(300, Math.Ceiling((_palette.Max(p => p.n.W) + 16) * PalZ));
+        if (wide != _listW) { _pan += new Vector(wide - _listW, 0); _listW = wide; PaletteChanged?.Invoke(); }
         _palH = Math.Max(y, _palette.Last(p => p.group != null).y - HeadH + Bounds.Height / PalZ);   // the last category can reach the top too
     }
 
@@ -152,8 +156,8 @@ public sealed partial class ProgramCanvas : Control
         }
 
         // the block list
-        g.FillRectangle(PalB, new Rect(CatW, 0, ListW, all.Height));
-        using (g.PushClip(new Rect(CatW, 0, ListW, all.Height)))
+        g.FillRectangle(PalB, new Rect(CatW, 0, _listW, all.Height));
+        using (g.PushClip(new Rect(CatW, 0, _listW, all.Height)))
         using (g.PushTransform(Matrix.CreateScale(PalZ, PalZ) * Matrix.CreateTranslation(CatW, -_palScroll)))
             foreach (var (grp, y, n) in _palette)
             {

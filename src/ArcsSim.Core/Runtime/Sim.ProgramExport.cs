@@ -115,13 +115,13 @@ public sealed partial class Sim
     (List<JsonObject> main, Dictionary<string, List<JsonObject>> defs, Dictionary<string, List<JsonObject>> heads) ProgParts()
     {
         var stacks = ProgBlocks.Stacks(ProgDoc).Select(s => ProgBlocks.List(s["blocks"]).Select(b => (JsonObject)b.DeepClone()).ToList()).ToList();
-        var main = stacks.FirstOrDefault(s => ProgBlocks.Type(s[0]) == "start")?.Skip(1).ToList();
+        var begin = stacks.FirstOrDefault(s => ProgBlocks.Type(s[0]) == "start"); var main = begin?.Skip(1).ToList();
         if (main == null || main.Count == 0) throw new ProgError(null, "put blocks under Start first");
         var defs = new Dictionary<string, List<JsonObject>>();
         foreach (var s in stacks.Where(s => ProgBlocks.Type(s[0]) == "define"))
             if (!defs.TryAdd(s[0]["name"]?.ToString() ?? "", s.Skip(1).ToList())) throw new ProgError(ProgBlocks.Id(s[0]), $"\"{s[0]["name"]}\" is defined twice");
         var heads = stacks.Where(s => ProgBlocks.Type(s[0]) is "thread" or "ext").ToDictionary(s => s[0]["pair"]?.ToString() ?? "", s => s.Skip(1).ToList());
-        CheckProgram(main, defs, heads);
+        CheckProgram(begin[0], main, defs, heads);
         return (main, defs, heads);
     }
 
@@ -366,6 +366,8 @@ public sealed partial class Sim
                 {
                     case "move": L($"robot.move({In(b, "pose")}{on})"); break;
                     case "movej": L($"robot.move_joints({In(b, "q")}{on})"); break;
+                    case "move_arc": L($"robot.move_arc({In(b, "via")}, {In(b, "to")}{on})"); break;
+                    case "move_spline": L($"robot.move_spline({string.Join(", ", ProgBlocks.SlotsOf(b).Where(s => ProgBlocks.Plugged(b, s.Key) != null).Select(s => In(b, s.Key)))}{on})"); break;
                     case "move_path": L($"robot.move_path({Q(Path(id, RefOf(b, "p")))}{on})"); break;
                     case "interrupt": L("robot.interrupt()"); break;
                     case "delay": L($"wait({In(b, "t")})"); break;

@@ -1133,7 +1133,6 @@
     "print": "출력",
     "Shows a value on the block and in View › Console": "값을 블록과 보기 › 콘솔에 표시합니다",
     "comment": "주석",
-    "A note; does nothing": "메모이며 아무 동작도 하지 않습니다",
     "needs a pose block": "포즈 블록이 필요합니다",
     "needs a joints block": "관절 블록이 필요합니다",
     "needs a condition block": "조건 블록이 필요합니다",
@@ -1470,7 +1469,23 @@
     "no pose stored yet: press ↻": "아직 저장된 자세가 없습니다: ↻를 누르세요",
     "Add a Real pose block with the arm's pose now (E)": "암의 지금 자세로 실제 자세 블록 추가 (E)",
     "Add a Sim pose block with the arm's pose now (R)": "암의 지금 자세로 시뮬레이션 자세 블록 추가 (R)",
-    "the start pose is empty: drag a pose in": "시작 자세가 비어 있습니다: 자세를 끌어다 놓으세요"
+    "Comments": "주석",
+    "move arc via": "원호 이동, 경유",
+    "move spline through": "스플라인 이동, 경유점",
+    "pose / joints": "포즈 / 관절",
+    "A note for whoever reads the program; it does nothing when it runs": "프로그램을 읽는 사람을 위한 메모로, 실행할 때는 아무 일도 하지 않습니다",
+    "Move the tool along a circle's arc (moveCircle), at the set speed: from where it is, through the first pose's place, to the second pose. The tool turns evenly to the second pose's rx, ry, rz; the first one's aren't used": "도구를 설정 속도로 원호를 따라 움직입니다(moveCircle): 현재 위치에서 첫 번째 포즈의 위치를 지나 두 번째 포즈까지. 도구는 두 번째 포즈의 rx, ry, rz로 고르게 회전하며, 첫 번째 포즈의 방향은 쓰지 않습니다",
+    "One smooth curve through every pose in the list without stopping (moveSpline), at the set speed. Every filled input gets a blank one after it; put in poses or joints, at least two. The joints follow the curve, so the tool's way between two poses isn't a straight line": "목록의 모든 포즈를 멈추지 않고 하나의 부드러운 곡선으로 설정 속도로 지납니다(moveSpline). 입력을 채우면 다음 빈 입력이 생깁니다. 포즈나 관절을 두 개 이상 넣으세요. 곡선은 관절 공간의 것이므로 두 포즈 사이에서 도구는 직선으로 움직이지 않습니다",
+    "no arc goes through these places: they are on one line or two of them are the same (use move to)": "이 위치들을 지나는 원호가 없습니다: 한 직선 위에 있거나 두 곳이 같습니다(이동을 쓰세요)",
+    "the arm can't reach along this arc": "로봇 팔이 이 원호를 따라 도달할 수 없습니다",
+    "this arc passes a singularity or a joint limit": "이 원호는 특이점이나 관절 한계를 지납니다",
+    "the curve goes past a joint limit (put another point in between)": "곡선이 관절 한계를 넘습니다(사이에 점을 하나 더 넣으세요)",
+    "needs at least two poses or joints to go through": "지나갈 포즈나 관절이 두 개 이상 필요합니다",
+    "empty input: {s}": "입력이 비어 있습니다: {s}",
+    "empty input in \"{s}\": {s}": "\"{s1}\"의 입력이 비어 있습니다: {s2}",
+    "the block needs a name": "블록에 이름이 필요합니다",
+    "every value of this pose is 0: type them in, or put another pose there": "이 포즈의 값이 모두 0입니다: 값을 입력하거나 다른 포즈를 넣으세요",
+    "to": "→"
   },
   "skip": []
 }

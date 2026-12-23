@@ -62,6 +62,8 @@ public sealed class ProgVal
 public sealed class ProgError : Exception
 {
     public readonly string Block;
+    /// <summary>Every empty input when that is what is wrong, this one first.</summary>
+    public List<ProgError> All;
     public ProgError(string block, string message) : base(message) { Block = block; }
 }
 
@@ -129,7 +131,7 @@ public sealed class ProgEval
             case "num" or "speed" when v.Kind is not ("num" or "bool"):
                 return v.Kind == "text" && double.TryParse(v.S, NumberStyles.Float, CultureInfo.InvariantCulture, out var d) ? ProgVal.Num(d) : throw new ProgError(id, $"needs a number, but got {got()}");
             case "bool" when v.Kind is not ("num" or "bool"): return ProgVal.Bool(v.Kind == "none" ? false : v.S is not ("" or "[]" or "{}"));
-            case "pose" or "aimat" when v.Kind != "pose":
+            case "pose" or "aimat" or "point" when v.Kind != "pose" && !(accepts == "point" && v.Kind == "joints"):
                 return v.Kind == "list" && v.V?.Length == 6 ? ProgVal.Pose(v.V) : throw new ProgError(id, $"needs a pose, a list of 6 numbers (x, y, z in m, rx, ry, rz in rad), but got {got()}");
             case "joints" when v.Kind != "joints":
                 return v.Kind == "list" && v.V?.Length == 6 ? ProgVal.Joints(Limits(id, v.V)) : throw new ProgError(id, $"needs joint angles, a list of 6 numbers (rad), but got {got()}");
@@ -322,6 +324,8 @@ public sealed class ProgMove
         var pa = ProgEval.Of(a); var pb = ProgEval.Of(b);
         return new ProgMove { Dist = (pb.P - pa.P).Length, Turn = pa.Q.AngleTo(pb.Q) }.At(pct);
     }
+    public static ProgMove Arc(double length, double turn, double pct) => new ProgMove { Dist = length, Turn = turn }.At(pct);
+    public static ProgMove Spline(double turn, double pct) => new ProgMove { Joint = true, Turn = turn }.At(pct);
     public static ProgMove Joints(double[] a, double[] b, double pct) => new ProgMove { Joint = true, Turn = MathX.MaxAbsDiff(a, b) }.At(pct);
 
     public ProgMove At(double pct)

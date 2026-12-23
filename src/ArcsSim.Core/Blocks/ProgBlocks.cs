@@ -10,7 +10,7 @@ public sealed class ProgItem
     public string Kind;
     public string Text;          // text: the word; name: what an empty field shows
     public string Key;           // slot / menu / name: the block's field
-    public string Accepts;       // slot: num | bool | any | text | speed | pose | joints | arg (of a Python function), or an object: cam (with a camera) | look (with Look At) | aimat (one to look at, or a pose)
+    public string Accepts;       // slot: num | bool | any | text | speed | pose | joints | arg (of a Python function) | point (a pose or joints), or an object: cam (with a camera) | look (with Look At) | aimat (one to look at, or a pose)
     public double Def;           // slot: the typed value it starts with
     public string[] Options;     // menu
     /// <summary>Inputs you can type a number into (pose, joints and condition inputs only take blocks).</summary>
@@ -34,6 +34,8 @@ public sealed class ProgSpec
     public string[] Bodies = Array.Empty<string>();
     /// <summary>A Python function's block: an input for every argument (see <see cref="ProgBlocks.RowsOf"/>).</summary>
     public bool Py => Type is "py_func" or "py_call";
+    /// <summary>What the inputs of a growing list take (a blank one follows the last filled one): a Python function's arguments, a spline's points.</summary>
+    public string Grows => Py ? "arg" : Type == "move_spline" ? "point" : null;
     /// <summary>A conversion block: always shows its result.</summary>
     public bool Result;
     /// <summary>Not in the block list (made another way, like a saved point).</summary>
@@ -54,7 +56,7 @@ public static class ProgBlocks
     public static readonly (string id, string name)[] Groups =
     {
         ("motion", "Motion"), ("speed", "Speed"), ("pose", "Poses"), ("joints", "Joints"), ("ee", "End Effector"), ("look", "Look At"), ("cam", "Cameras"), ("control", "Control"),
-        ("cond", "Conditions"), ("math", "Arithmetic"), ("var", "Variables"), ("log", "Logs"), ("script", "Scripts"), ("custom", "My Blocks"),
+        ("cond", "Conditions"), ("math", "Arithmetic"), ("var", "Variables"), ("log", "Logs"), ("script", "Scripts"), ("custom", "My Blocks"), ("note", "Comments"),
     };
 
     static readonly List<ProgSpec> _all = new();
@@ -99,6 +101,8 @@ public static class ProgBlocks
 
         Add("motion", "move", "stmt", "#3d6ebd", "move to {pose:pose} [wait:and wait|and go on]", "Move the tool in a straight line (moveLine) to a pose, at the set speed. With \"and go on\" the next block runs while the arm is on its way");
         Add("motion", "movej", "stmt", "#5a55c8", "move joints to {q:joints} [wait:and wait|and go on]", "Turn the joints to these angles (moveJoint) at the set speed: no straight line, so singularities don't matter");
+        Add("motion", "move_arc", "stmt", "#4a7bd8", "move arc via {via:pose}\nto {to:pose} [wait:and wait|and go on]", "Move the tool along a circle's arc (moveCircle), at the set speed: from where it is, through the first pose's place, to the second pose. The tool turns evenly to the second pose's rx, ry, rz; the first one's aren't used");
+        Add("motion", "move_spline", "stmt", "#3c5da6", "move spline through [wait:and wait|and go on]", "One smooth curve through every pose in the list without stopping (moveSpline), at the set speed. Every filled input gets a blank one after it; put in poses or joints, at least two. The joints follow the curve, so the tool's way between two poses isn't a straight line");
         Add("motion", "move_path", "stmt", "#2d8fc9", "move path {p:path} [wait:and wait|and go on]", "Plays a saved path at its own speed; the arm goes to the path's start first, at the set speed. On the robot the path is uploaded when the program gets here");
         Add("motion", "path", "path", "#2a6f9c", "★ <label:saved path>", "A saved path from Bookmarks").Hidden = true;
         Add("motion", "interrupt", "stmt", "#c0483c", "interrupt motion", "Stops the move that is going on; the program goes on once the arm stands");
@@ -192,7 +196,7 @@ public static class ProgBlocks
 
         Add("custom", "define", "hat", "#6b6f9c", "define <name:my block>", "The blocks under it run wherever \"run\" has the same name");
         Add("custom", "call", "stmt", "#6b6f9c", "run <name:my block>", "Runs your block of this name");
-        Add("custom", "comment", "stmt", "#8a8250", "# <text:comment>", "A note; does nothing");
+        Add("note", "comment", "stmt", "#8a8250", "# <text:comment>", "A note for whoever reads the program; it does nothing when it runs");
     }
 
     /// <summary>A block of type `give` fits an input that takes `accepts`.</summary>
@@ -204,6 +208,7 @@ public static class ProgBlocks
         "any" => give is "num" or "bool" or "py",
         "text" or "arg" => give is "text" or "num" or "bool" or "pose" or "joints" or "py",
         "speed" => give is "num" or "py",
+        "point" => give is "pose" or "joints" or "py",
         _ => give == accepts || give == "py",
     };
 
@@ -233,7 +238,7 @@ public static class ProgBlocks
                 case "units": b["units"] = "deg"; break;
                 case "name": b[i.Key] = type is "for" or "var" or "set_var" ? "i" : type is "define" or "call" ? "my block" : ""; break;
             }
-        if (s.Py) inp["a0"] = new JsonObject { ["v"] = "" };
+        if (s.Grows != null) inp["a0"] = Blank(s);
         b["in"] = inp;
         foreach (var k in s.Bodies) b[k] = new JsonArray();
         if (type == "for")
@@ -325,7 +330,7 @@ public static class ProgBlocks
         if (string.IsNullOrEmpty(id) || !ids.Add(id)) { id = NewId(); ids.Add(id); }
         var o = new JsonObject { ["id"] = id, ["type"] = s.Type };
         var inp = new JsonObject();
-        foreach (var i in s.Py ? RowsOf(b).SelectMany(r => r) : s.Items)
+        foreach (var i in s.Grows != null ? RowsOf(b).SelectMany(r => r) : s.Items)
             switch (i.Kind)
             {
                 case "slot":
@@ -339,7 +344,7 @@ public static class ProgBlocks
                 case "name" or "file": o[i.Key] = b[i.Key]?.ToString() ?? ""; break;
             }
         o["in"] = inp;
-        if (s.Py) FixArgs(o);
+        if (s.Grows != null) FixArgs(o);
         if (Joins(s.Type) || s.Type is "thread" or "ext") o["pair"] = b["pair"]?.ToString();
         if (s.Type == "saved") o["ref"] = b["ref"]?.ToString();
         if (s.Type == "saved" || ArmPose(o)) o["q"] = b["q"] is JsonArray q ? q.DeepClone() : null;
@@ -349,16 +354,19 @@ public static class ProgBlocks
         return o;
     }
 
-    // ------------------------------------------------------------ Python functions
-    static readonly List<ProgItem> _args = new();
+    // ------------------------------------------------------------ lists of inputs that grow
+    static readonly List<ProgItem> _args = new(), _points = new(), _nums = new();
+    static JsonObject Blank(ProgSpec s) => s.Py ? new JsonObject { ["v"] = "" } : new JsonObject();
+    static ProgItem Point(int i) { lock (_points) { while (_points.Count <= i) { _nums.Add(new ProgItem { Kind = "text", Text = $"{_nums.Count + 1}" }); _points.Add(new ProgItem { Kind = "slot", Key = "a" + _points.Count, Accepts = "point" }); } return _points[i]; } }
     static readonly ProgItem Comma = new() { Kind = "text", Text = "," }, Close = new() { Kind = "text", Text = ")" };
     static ProgItem Arg(int i) { lock (_args) { while (_args.Count <= i) _args.Add(new ProgItem { Kind = "slot", Key = "a" + _args.Count, Accepts = "arg" }); return _args[i]; } }
     static int ArgCount(JsonObject b) { int n = 0; while (SlotOf(b, "a" + n) != null) n++; return Math.Max(1, n); }
 
-    /// <summary>The block's rows: its type's, and for a Python function an input for every argument.</summary>
+    /// <summary>The block's rows: its type's, and an input for every argument of a Python function or point of a spline.</summary>
     public static List<List<ProgItem>> RowsOf(JsonObject b)
     {
         var s = Get(Type(b));
+        if (s.Type == "move_spline") return s.Rows.Concat(Enumerable.Range(0, ArgCount(b)).Select(i => { var p = Point(i); return new List<ProgItem> { _nums[i], p }; })).ToList();
         if (!s.Py) return s.Rows;
         var o = s.Rows[0].ToList();
         for (int i = 0, n = ArgCount(b); i < n; i++) { if (i > 0) o.Add(Comma); o.Add(Arg(i)); }
@@ -371,13 +379,13 @@ public static class ProgBlocks
 
     public static IEnumerable<ProgItem> SlotsOf(JsonObject b) => RowsOf(b).SelectMany(r => r).Where(i => i.Kind == "slot");
 
-    /// <summary>Filled arguments move together and one blank input follows them.</summary>
+    /// <summary>Filled inputs move together and one blank input follows them.</summary>
     public static void FixArgs(JsonObject b)
     {
         if (b["in"] is not JsonObject inp) return;
         var full = Enumerable.Range(0, ArgCount(b)).Select(i => SlotOf(b, "a" + i)).Where(s => s != null && (s["b"] is JsonObject || Text(s["v"]).Trim() != "")).Select(s => s.DeepClone()).ToList();
         foreach (var k in inp.Select(k => k.Key).Where(k => k[0] == 'a').ToList()) inp.Remove(k);
-        full.Add(new JsonObject { ["v"] = "" });
+        full.Add(Blank(Get(Type(b))));
         for (int i = 0; i < full.Count; i++) inp["a" + i] = full[i];
     }
 
@@ -465,7 +473,7 @@ public static class ProgBlocks
     /// <summary>What an input that only takes blocks says while it is empty.</summary>
     public static string Needs(string accepts) => accepts switch
     {
-        "pose" => "needs a pose block", "joints" => "needs a joints block", "path" => "needs a saved path: drag one in from Bookmarks", "bool" => "needs a condition block",
+        "pose" => "needs a pose block", "joints" => "needs a joints block", "path" => "needs a saved path: drag one in from Bookmarks", "bool" => "needs a condition block", "point" => "needs at least two poses or joints to go through",
         "cam" => "needs a camera: drag in an object with a Camera component", "look" => "needs something with Look At: drag in the Sim Arm Cursor or a gimbal",
         "aimat" => "needs a target: drag in an object, primary target or a pose", _ => "needs a block",
     };

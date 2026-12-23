@@ -1133,7 +1133,6 @@
     "print": "打印",
     "Shows a value on the block and in View › Console": "在积木上和“视图 › 控制台”中显示一个值",
     "comment": "注释",
-    "A note; does nothing": "备注，不执行任何操作",
     "needs a pose block": "需要一个位姿积木",
     "needs a joints block": "需要一个关节积木",
     "needs a condition block": "需要一个条件积木",
@@ -1470,7 +1469,23 @@
     "no pose stored yet: press ↻": "尚未保存位姿：请按 ↻",
     "Add a Real pose block with the arm's pose now (E)": "添加真实姿态积木，存入机械臂当前位姿 (E)",
     "Add a Sim pose block with the arm's pose now (R)": "添加仿真姿态积木，存入机械臂当前位姿 (R)",
-    "the start pose is empty: drag a pose in": "起始位姿为空：请拖入一个位姿"
+    "Comments": "注释",
+    "move arc via": "圆弧移动，经过",
+    "move spline through": "样条移动，依次经过",
+    "pose / joints": "位姿 / 关节",
+    "A note for whoever reads the program; it does nothing when it runs": "写给阅读程序的人的注释；运行时不起作用",
+    "Move the tool along a circle's arc (moveCircle), at the set speed: from where it is, through the first pose's place, to the second pose. The tool turns evenly to the second pose's rx, ry, rz; the first one's aren't used": "让工具以设定速度沿圆弧移动（moveCircle）：从当前位置经过第一个位姿的位置，到达第二个位姿。工具均匀转到第二个位姿的 rx、ry、rz；第一个位姿的姿态不使用",
+    "One smooth curve through every pose in the list without stopping (moveSpline), at the set speed. Every filled input gets a blank one after it; put in poses or joints, at least two. The joints follow the curve, so the tool's way between two poses isn't a straight line": "以设定速度沿一条平滑曲线不停顿地经过列表中的每个位姿（moveSpline）。每个填好的输入后面会出现一个空输入；可放入位姿或关节，至少两个。曲线是在关节空间里的，所以两个位姿之间工具走的不是直线",
+    "no arc goes through these places: they are on one line or two of them are the same (use move to)": "没有圆弧能经过这些位置：它们在一条直线上，或其中两个相同（请用移动到）",
+    "the arm can't reach along this arc": "机械臂无法沿此圆弧到达",
+    "this arc passes a singularity or a joint limit": "此圆弧经过奇异点或关节限位",
+    "the curve goes past a joint limit (put another point in between)": "曲线超出关节限位（请在中间再加一个点）",
+    "needs at least two poses or joints to go through": "需要至少两个要经过的位姿或关节",
+    "empty input: {s}": "输入为空：{s}",
+    "empty input in \"{s}\": {s}": "“{s1}”有空输入：{s2}",
+    "the block needs a name": "积木需要名称",
+    "every value of this pose is 0: type them in, or put another pose there": "此位姿的所有值都是 0：请输入数值，或换成另一个位姿",
+    "to": "到"
   },
   "skip": []
 }
