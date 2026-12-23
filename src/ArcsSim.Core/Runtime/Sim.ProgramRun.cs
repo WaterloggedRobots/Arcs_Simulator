@@ -17,6 +17,10 @@ public sealed partial class Sim
     {
         public volatile bool Active, Paused, Stop;
         public bool Real;
+        /// <summary>One move on its own (a voice command), not the block program: the sim arm stays where it ends, the playhead doesn't move.</summary>
+        public bool Single;
+        /// <summary>Single moves: told how it ended (null = there, else why not), under the lock.</summary>
+        public Action<string> Done;
         public string Arm, Block, Error, ErrorBlock, Finish;
         public double T;
         public int Seq;                       // one per run, so the window reports an error once
@@ -88,19 +92,34 @@ public sealed partial class Sim
         foreach (var s in stacks.Where(s => ProgBlocks.Type(s[0]) == "define"))
             if (!defs.TryAdd(s[0]["name"]?.ToString() ?? "", s.Skip(1).ToList())) return Err($"\"{s[0]["name"]}\" is defined twice", ProgBlocks.Id(s[0]));
         try { CheckProgram(main, defs); } catch (ProgError e) { return Err(e.Message, e.Block); }
-        if (real)
-        {
-            if (!RobotConnected) return Err("the robot isn't connected");
-            if (ArmTrouble(ArmState) is string why) return Err("the robot can't move: " + why);
-        }
-        var run = _run = new ProgRun { Active = true, Real = real, Arm = _activeArm, Bot = Robot, SavedQ = MathX.Copy(SimQ), Seq = _run.Seq + 1 };
+        if (real && RealTrouble() is string why) return Err(why);
+        StartRun(new ProgRun { Real = real }, main, defs);
+        return new JsonObject { ["ok"] = true };
+    }
+
+    string RealTrouble() => !RobotConnected ? "the robot isn't connected" : ArmTrouble(ArmState) is string why ? "the robot can't move: " + why : null;
+
+    void StartRun(ProgRun run, List<JsonObject> main, Dictionary<string, List<JsonObject>> defs)
+    {
+        bool real = run.Real;
+        run.Active = true; run.Arm = _activeArm; run.Bot = Robot; run.SavedQ = MathX.Copy(SimQ); run.Seq = _run.Seq + 1;
+        _run = run;
         _lastMotion["sim"] = null; SimGizmo = false; LinSim = 0;
         double pct = Math.Clamp((real ? Robot.Fraction : RobotConnected ? Robot.Fraction : null) ?? 1, 0.01, 1) * 100;
         run.Thread = new Thread(() => new Runner(this, run, defs, pct).Main(main)) { IsBackground = true, Name = "program" };
         run.Thread.Start();
         Version++;
-        Log.Info($"program start ({(real ? "real arm" : "sim")}, {pct:0}% until a set speed block)");
-        return new JsonObject { ["ok"] = true };
+        Log.Info($"{(run.Single ? "single move" : "program")} start ({(real ? "real arm" : "sim")}, {pct:0}%{(run.Single ? "" : " until a set speed block")})");
+    }
+
+    /// <summary>One move / movej block on its own, in either mode. Null when it started, else why not; `done` gets the ending.</summary>
+    string RunSingle(bool real, JsonObject block, Action<string> done)
+    {
+        if (EditsLocked) return "already running";
+        if (Holding || _jog.Jogging) return "let go of the arm first";
+        if (real && RealTrouble() is string why) return why;
+        StartRun(new ProgRun { Real = real, Single = true, Done = done }, new List<JsonObject> { block }, new());
+        return null;
     }
 
     /// <summary>Simulated runs pause where they are; a real one can only be stopped.</summary>
@@ -166,8 +185,9 @@ public sealed partial class Sim
             {
                 _r.Active = false; _r.Paused = false; _r.Error = err; _r.ErrorBlock = block; _r.Finish = finish;
                 _s.LinSim = 0; _s._progStaticKey = null;
-                if (!_r.Real) { _s.SimQ = _r.SavedQ; _s.SnapCursorToEe(); _s.MoveCursorChildren(); }
+                if (!_r.Real && !_r.Single) { _s.SimQ = _r.SavedQ; _s.SnapCursorToEe(); _s.MoveCursorChildren(); }
                 _s.Version++;
+                _r.Done?.Invoke(err ?? (finish == "stopped" ? "stopped" : null));
             }); } catch (ProgStop) { }
             Log.Info($"program {finish}{(err != null ? ": " + err : "")} ({_r.T:0.0} s)");
         }

@@ -93,7 +93,7 @@ open each other's work.
 | Path upload | upload thread | `path-upload`: resample, `pathBufferAppend`, wait valid |
 | Block program | - | `program`: runs program mode's blocks, one move at a time; `program-stop` sends a stop |
 | Gimbal (10 Hz) | `gimbal` | `gimbal`: all gimbal I/O, requests queued |
-| Voice | - | `voice`: loads the speech model and turns recordings into text, never takes `Sim.Lock`; `microphone`: reads the PC's microphone while listening |
+| Voice | - | `voice`: loads the speech model and turns recordings into text without holding `Sim.Lock`, then does the command (moves run on `program`); `microphone`: reads the PC's microphone while listening |
 | Autosave | `_autosave_loop` | `autosave`: every 60 s and ~2 s after an edit |
 | UI | Flask requests from the page | Avalonia UI thread; every backend call runs on a worker (`Backend.Call` -> `Routes.Call` under `Sim.Lock`) so a bake never freezes the window. Status polled every 250 ms, clock every 50 ms; the 3D scene is rebuilt from `Sim.SceneFrame()` when `Sim.Version` changes (16 ms pump, `Monitor.TryEnter`), gizmo drags go through one coalescing worker to `Sim.ViewerInput` |
 | Camera scripts / webcams / gimbal drivers | threads / processes | one Python process each (`script_host.py`, `webcam_proc.py`), read by a C# thread per process |
@@ -105,13 +105,46 @@ existing API (`get_frame`, `set_target`, `set_box`, `primary_target`,
 `targets`, `close`); gimbal drivers keep theirs (`connect`, `get_angles`,
 `move_to`, `track_*`, `close`).
 
-## Voice input (in progress, branch `voice-control`)
+## Voice control (branch `voice-control`; the phone page is still to come)
 
-Speech to text runs on the PC, without internet: SenseVoice through sherpa-onnx
-(`src/ArcsSim.Core/Voice`), for Chinese, English, Japanese, Korean and
-Cantonese. Numbers come out as digits ("向前十厘米" is `向前10厘米`, "thirty
-percent" is `30%`). So far it only reports what it heard: there are no commands,
-no panel in the window and no phone page yet, and nothing here moves the arm.
+Panel > Voice control. Hold the button (or a key / controller button set for
+"Voice control: talk" in Preferences > Keymapping, none by default), speak, let
+go. English, Mandarin and Cantonese all work without switching; or type a
+command. What was understood is shown, and it waits up to 15 s for Confirm or
+Cancel, by button or by saying so ("confirm", "确认", "確認").
+
+Speech to text runs on the PC, without internet or an LLM: SenseVoice through
+sherpa-onnx (`src/ArcsSim.Core/Voice`). On Automatic, what isn't a command is
+listened to a second time as Cantonese, because a short word on its own ("停")
+is easily taken for another language; that second copy of the model loads the
+first time it is needed (about 1.5 s and 230 MB of memory).
+
+**The command table** has a row per command: what it does, its phrases in the
+three languages, and whether it asks first. It is kept in
+`user_files\voice_commands.json` once edited; "Reset to defaults" removes that.
+
+- Several phrases in a cell are separated by `;`. `[word]` may be left out,
+  `(one|other)` is either of them.
+- `{distance}`, `{angle}`, `{percent}`, `{point}` or `{path}` is where the number
+  or name goes. Value is what is meant when none is said; when it is empty, the
+  app asks for it.
+- Numbers: digits, words ("two point five", "二十五", "廿五", "兩", "五厘米半"), with
+  mm, cm, m or inches. Without a unit it is cm (can be changed).
+- Points and paths go by name or number: "load path 1" is the one called
+  "Path 1", else the first in the list.
+- Chinese is matched by sound, pinyin in the Mandarin column and jyutping in the
+  Cantonese one, so 家在路径一 is still 加载路径一. Every other word has to
+  fit: "don't move forward 10 cm" does nothing.
+
+Moves are along the base's axes, as with the jog keys, at the Move to Pose
+speed %, on the arm the Jog Mode switch is set to. Reach, joint limits and the
+arm's safety state are checked as for a block program. A step over "Largest
+move" (300 mm) or "Largest turn" (90°) is refused.
+
+Anything that moves the real arm asks first, whatever its row says. "Stop" acts
+at once, also in the middle of a sentence. **It is not a safety stop**: it takes a
+moment to be recognised and may be misheard. Keep the emergency stop within
+reach.
 
 `/api/voice` (POST JSON, with `--web`; in the window `Routes.Call`), by `act`:
 
@@ -120,11 +153,16 @@ no panel in the window and no phone page yet, and nothing here moves the arm.
 | `status` | state (`no_model`, `idle`, `loading`, `ready`, `listening`, `recognising`, `error`), input level, and `results` newer than the id in `after` |
 | `start` / `stop` / `cancel` | hold to talk on the PC's microphone: `stop` recognises, `cancel` drops it. The text comes as a result |
 | `warm` | loads the model ahead of the first word (1 to 2 s) |
+| `say` | `text`: a typed command, handled like a spoken one |
+| `confirm` / `cancel_command` | yes / no to the command waiting, by its `id` |
+| `table` / `table_set` / `table_reset` | the command table: read it, replace it (`commands`), back to the defaults |
 | `devices` | the microphones |
-| `set` | `language` (`auto`, `zh`, `en`, `ja`, `ko`, `yue`) and `mic` (a name from `devices`, empty = the system's default), kept in settings.json |
+| `set` | `language` (`auto`, `zh`, `en`, `ja`, `ko`, `yue`), `mic` (a name from `devices`, empty = the system's default), `unit` (`mm`, `cm`, `m`), `max_move_mm`, `max_turn_deg`; kept in settings.json |
 
 `POST /api/voice/audio` takes a WAV as its body (16-bit or float, any rate) and
-answers with the text; the phone will use it. A recording is 0.2 to 20 s; a
+answers with the text and the `command` it was (`state`: `ask`, `running`,
+`done`, `failed`, `cancelled`, `expired`, `none`); `status` has the latest one.
+The phone will use it. A recording is 0.2 to 20 s; a
 longer one is refused rather than cut, as half a command could read as another.
 The web server still listens on this PC only (127.0.0.1).
 

@@ -12,4 +12,7 @@
     <PackageReference Include="Silk.NET.Assimp" Version="2.22.0" />
     <PackageReference Include="org.k2fsa.sherpa.onnx" Version="2.0.4" />
   </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Voice\readings.txt" LogicalName="voice.readings.txt" />
+  </ItemGroup>
 </Project>

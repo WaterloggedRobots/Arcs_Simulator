@@ -16,8 +16,8 @@ public interface IMicrophone
 
 /// <summary>
 /// Voice input: hold to talk on the PC microphone, or a recording from elsewhere (a phone), to text.
-/// It only says what it heard (<see cref="Heard"/>, <see cref="Status"/>) and never moves the arm.
-/// The "voice" thread owns the speech model and never takes Sim.Lock, so recognising can't hold up a run.
+/// The "voice" thread owns the speech model and doesn't hold Sim.Lock while recognising, so it can't hold up a run.
+/// What the words do is up to <see cref="Command"/> (Server/VoiceCommands.cs).
 /// </summary>
 public static class VoiceHub
 {
@@ -41,8 +41,13 @@ public static class VoiceHub
     static List<float> _take;
 
     public static IMicrophone Mic;
-    /// <summary>A new result {id, text, raw, source, audio_s, took_s}, on the "voice" thread.</summary>
-    public static event Action<JsonObject> Heard;
+    /// <summary>Does what was said and tells what came of it (kept with the result as "command"). On the "voice" thread.</summary>
+    public static Func<string, JsonObject> Command;
+    /// <summary>Whether a text is a command. In "auto", what isn't is listened to again as Cantonese: a short word on its
+    /// own ("停") is easily taken for another language.</summary>
+    public static Func<string, bool> Understood;
+    /// <summary>What <see cref="Status"/> adds: the command waiting to be confirmed or under way.</summary>
+    public static Func<JsonObject> CommandState;
 
     /// <summary>Loads the model ahead of the first word (it takes a moment). Safe to call again.</summary>
     public static void Warm()
@@ -59,7 +64,7 @@ public static class VoiceHub
 
     static void Loop()
     {
-        SpeechModel model = null;
+        SpeechModel model = null, second = null;
         foreach (var job in _jobs.GetConsumingEnumerable())
         {
             JsonObject res;
@@ -69,7 +74,7 @@ public static class VoiceHub
                 if (model == null || model.Language != want)
                 {
                     lock (_lock) { _ready = false; _loading = SpeechModel.Installed; }
-                    model?.Dispose(); model = null;
+                    model?.Dispose(); model = null; second?.Dispose(); second = null;
                     var t = System.Diagnostics.Stopwatch.StartNew();
                     model = new SpeechModel(want);
                     Log.Info($"voice: speech model ready in {t.Elapsed.TotalSeconds:0.0} s (language {want})");
@@ -77,19 +82,25 @@ public static class VoiceHub
                 lock (_lock) { _ready = true; _loading = false; _error = ""; }
                 if (job == null) continue;
                 var r = model.Transcribe(job.Samples, job.Rate);
+                if (want == "auto" && Understood != null && !Understood(r.Text))
+                {
+                    var again = (second ??= new SpeechModel("yue")).Transcribe(job.Samples, job.Rate);
+                    if (Understood(again.Text)) r = again with { TookS = r.TookS + again.TookS };
+                }
                 res = new JsonObject
                 {
                     ["ok"] = true, ["text"] = r.Text, ["raw"] = r.Raw, ["source"] = job.Source,
                     ["audio_s"] = Math.Round(r.AudioS, 2), ["took_s"] = Math.Round(r.TookS, 3),
                 };
+                Log.Info($"voice ({job.Source}): \"{r.Text}\" ({r.TookS * 1000:0} ms)");
+                try { res["command"] = Command?.Invoke(r.Text); }
+                catch (Exception e) { Log.Error("voice command", e); res["command"] = new JsonObject { ["state"] = "failed", ["error"] = e.Message }; }
                 lock (_lock)
                 {
                     res["id"] = _nextId++;
                     _results.Add(res);
                     if (_results.Count > KeepResults) _results.RemoveAt(0);
                 }
-                Log.Info($"voice ({job.Source}): \"{r.Text}\" ({r.TookS * 1000:0} ms)");
-                try { Heard?.Invoke((JsonObject)res.DeepClone()); } catch (Exception e) { Log.Error("voice command", e); }
             }
             catch (Exception e)
             {
@@ -189,6 +200,7 @@ public static class VoiceHub
     /// <summary>For the window and /api/voice: state, input level and the results after `afterId`.</summary>
     public static JsonObject Status(long afterId = 0)
     {
+        var cmd = CommandState?.Invoke();
         lock (_lock)
         {
             var rs = new JsonArray();
@@ -197,7 +209,7 @@ public static class VoiceHub
             {
                 ["ok"] = true,
                 ["state"] = !SpeechModel.Installed ? "no_model" : _listening ? "listening" : _loading ? "loading" : _pending > 0 ? "recognising" : _ready ? "ready" : _error != "" ? "error" : "idle",
-                ["error"] = _error, ["level"] = Math.Round(_level, 3), ["language"] = _language, ["mic"] = Mic != null, ["results"] = rs,
+                ["error"] = _error, ["level"] = Math.Round(_level, 3), ["language"] = _language, ["mic"] = Mic != null, ["results"] = rs, ["command"] = cmd,
             };
         }
     }

@@ -48,7 +48,7 @@ public static partial class Routes
     static bool NeedsTimeline(string path, JsonObject b) => path switch
     {
         "/api/add_waypoint_sim" or "/api/add_waypoint_real" or "/api/paste" or "/api/mirror_path" or "/api/cam_rec_key" or "/api/track_keys" or "/api/dev_track" or "/api/audio" => true,
-        "/api/saved_paths" => Str(b["act"]) is "place" or "add",
+        "/api/saved_paths" => Str(b["act"]) is "place" or "add" or "load",
         "/api/anim" => Str(b["action"]) is "insert_key" or "paste",
         "/api/gimbal" => Str(b["action"]) is "insert_frame" or "paste_frames",
         _ => false,
@@ -747,18 +747,20 @@ public static partial class Routes
             else if (post && act == "store") rec = S.SetPathStore(Str(b["id"]), Str(b["store"]));
             else if (post && act == "select") S.SelectedPathId = Str(b["id"]);
             else if (post && act == "unwrap") return new JsonObject { ["ok"] = true, ["n"] = S.UnwrapClip(Str(b["clip_id"])) };
-            else if (post && act == "place")
+            else if (post && act is "place" or "load")   // load: in place of the waypoints there are, from 0 s
             {
                 rec = S.SavedPaths.FirstOrDefault(p => Str(p["id"]) == Str(b["id"]));
                 if (rec?["waypoints"] is JsonArray wps && wps.Count > 0)
                 {
-                    double t0 = D(b["t"]) ?? S.Playhead;
+                    bool load = act == "load";
+                    double t0 = load ? 0 : D(b["t"]) ?? S.Playhead;
                     var list = wps.OfType<JsonObject>().Select(Path.Waypoint.FromJson).ToList();
                     double first = list[0].T ?? 0; var clip = "clip_" + Guid.NewGuid().ToString("N")[..6];
                     double span = (list[^1].T ?? 0) - first;
-                    if (S.Waypoints.Any(w => w.T >= t0 - 1e-6 && w.T <= t0 + span + 1e-6) && !B(b["confirm"]))
+                    if (!load && S.Waypoints.Any(w => w.T >= t0 - 1e-6 && w.T <= t0 + span + 1e-6) && !B(b["confirm"]))
                         return new JsonObject { ["ok"] = false, ["needs_confirm"] = true, ["error"] = "the range is taken" };
                     S.PushHistory();
+                    if (load) { S.Waypoints.Clear(); S.SeekPlayhead(0); }
                     foreach (var w in list)
                     {
                         w.T = Math.Round((t0 + (w.T ?? 0) - first) * 100) / 100; w.ClipId = clip; w.ClipName = Str(rec["name"]); w.ClipPath = Str(rec["id"]); w.ClipLocked = true; w.ClipHead = w == list[0];

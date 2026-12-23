@@ -260,7 +260,7 @@ public sealed partial class Sim
             ["run"] = new JsonObject
             {
                 ["active"] = _run.Active, ["real"] = _run.Real, ["paused"] = _run.Paused, ["block"] = _run.Active ? _run.Block : null, ["seq"] = _run.Seq,
-                ["error"] = _run.Error, ["error_block"] = _run.ErrorBlock, ["t"] = _run.T, ["note"] = _run.Finish,
+                ["error"] = _run.Single ? null : _run.Error, ["error_block"] = _run.ErrorBlock, ["t"] = _run.T, ["note"] = _run.Finish,
             },
         };
     }

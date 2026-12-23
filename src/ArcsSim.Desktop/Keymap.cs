@@ -50,6 +50,8 @@ public static class Keymap
         new("zoom_out", "Zoom the timeline out", "Timeline", false, "", "DPAD_DOWN"),
 
         new("view_front", "3D view: front", "View", false, "F", null),
+
+        new("voice_talk", "Voice control: talk (hold)", "Voice", true, "", ""),
     };
     public static readonly Dictionary<string, Act> ById = Actions.ToDictionary(a => a.Id);
 

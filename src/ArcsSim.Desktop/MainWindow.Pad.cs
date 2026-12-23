@@ -72,6 +72,7 @@ public partial class MainWindow
     async Task ActionDown(string id, string from)
     {
         if (id.StartsWith("jog_") && id != "jog_target") return;
+        if (id == "voice_talk") { Dialogs.VoiceWindow.ShowFor(this, activate: false); await Dialogs.VoiceWindow.Talk(true); return; }
         var st = _status ?? new JsonObject();
         var sim = st["sim"] as JsonObject ?? new(); var real = st["real"] as JsonObject ?? new();
         bool locked = B(sim["active"]) || B(real["active"]);
@@ -172,6 +173,7 @@ public partial class MainWindow
     async Task ActionUp(string id)
     {
         if (id == "speed_override") { SpeedOverride(false); return; }
+        if (id == "voice_talk") { await Dialogs.VoiceWindow.Talk(false); return; }
         if (_actHolds.Remove(id)) await Call("/api/move_release");
     }
 }
