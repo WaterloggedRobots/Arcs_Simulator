@@ -212,11 +212,10 @@ CineRobo files open the same way, as the Python app:
 
 The blue `</>` button at the right of the timeline's header swaps the timeline for a workspace of
 blocks (Scratch style) that drives the arm; the orange clock button swaps back.
-Swapping erases what is on the panel being left (waypoints, animation and
-gimbal keys, record keys, audio; or the blocks), so it asks first unless that
-panel is empty. Undo brings it back. "Pop out" beside it moves
+Each keeps what is on it, and one `.arcspath` holds both; Simulate and Run play
+the one that is shown. "Pop out" beside it moves
 the panel, in either mode, into its own window (`MainWindow.PanelWindow.cs`);
-"Put back" or closing that window returns it. That window stays above the main
+a note stands in its place, and "Put back" or closing that window returns it. That window stays above the main
 one, so saved points and paths still drag over, and shortcuts work in both. Code: `Core/Blocks` (block list, values),
 `Sim.Program.cs`, `Sim.ProgramRun.cs`, `Desktop/Controls/ProgramCanvas*.cs`,
 `MainWindow.Program.cs`; everything goes through `POST /api/program`.
@@ -240,6 +239,14 @@ one, so saved points and paths still drag over, and shortcuts work in both. Code
   instead: the distance is measured as each move starts, and the last *set
   speed* or *set move time* wins. A time the arm can't make runs at 100 % with a
   warning.
+- **Move path** plays a saved path: drag one in from Bookmarks. The arm first goes
+  to the path's start at the set speed, then the path runs at its own times. Every
+  path is baked when the program starts, so one that can't run stops it before
+  anything moves. On the robot the block uploads the path to the controller's
+  buffer, waits 0.5 s, runs it, and the next block starts 0.5 s after the path's
+  time (and not before the arm has arrived). A pause stops the arm; going on
+  uploads the rest of the path. Look At waits while a path plays
+  (`Sim.ProgramPath.cs`).
 - **Poses** are the flange in the arm's base frame (m, and deg or rad by the
   switch on the block). The `+` on an empty one (all 0) fills in the sim arm's
   pose. *Offset* adds along the base's axes or the first pose's
@@ -267,7 +274,7 @@ one, so saved points and paths still drag over, and shortcuts work in both. Code
 - **Log panel** (right side): *print*, *warning* and *error* blocks and the
   program's own messages, headed Log:, Warning: and Error:. Warnings (yellow
   text) and errors (red text) also show as a grey bubble at the top of the
-  window. An *error* block doesn't stop the program. *Join* puts texts and
+  window. An *error* block stops the program, a *warning* block doesn't. "Timestamp" shows or hides each line's time. *Join* puts texts and
   values together.
 - **Objects as inputs**: drag them in from the Objects list. One without the
   component the input needs shows an error and the drop is undone.
@@ -290,9 +297,10 @@ one, so saved points and paths still drag over, and shortcuts work in both. Code
   there is only a system Python).
 - **End effector** blocks set and read the tool flange's four digital IOs
   (`setToolDigitalOutput` 0 to 3, switched to outputs first).
-- **Files**: the workspace is saved in the `.arcspath` (`program`). File ›
+- **Files**: the workspace is saved in the `.arcspath` (`program`), next to the timeline. File ›
   Import / Export handle a workspace `.json` (`"format": "arcs_workspace"`) in
-  program mode and a path `.json` in timeline mode; each refuses the other's.
+  program mode (with the saved paths its blocks play) and a path `.json` in timeline
+  mode; each refuses the other's.
 
 The web page (`--web`) has no block workspace.
 

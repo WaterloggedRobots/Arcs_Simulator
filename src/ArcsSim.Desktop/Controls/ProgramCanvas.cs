@@ -92,7 +92,7 @@ public sealed partial class ProgramCanvas : Control
     }
 
     /// <summary>What can be dragged in from the side panel, under its category.</summary>
-    static string Note(string group) => group switch { "pose" => "★ Drag saved points in from Bookmarks", "look" or "cam" => "Drag objects in from the Objects list", _ => null };
+    static string Note(string group) => group switch { "motion" => "★ Drag saved paths in from Bookmarks", "pose" => "★ Drag saved points in from Bookmarks", "look" or "cam" => "Drag objects in from the Objects list", _ => null };
 
     // ------------------------------------------------------------------ render
     static readonly IBrush WorkB = B("#1a1b20"), PalB = B("#202127"), CatB = B("#26272e"), CatOn = B("#33353f"), HeadT = B("#b9bac4"), DotB = B("#30323b");
@@ -517,6 +517,8 @@ public sealed partial class ProgramCanvas : Control
         _drag ??= new Drag { New = true, Moving = true, Grab = new Vector(12, 10), Blocks = new JsonArray(block.DeepClone()) };
         DragTo(p);
     }
+    /// <summary>Is there an input for a saved path at this point?</summary>
+    public bool PathInputAt(Point p) { var w = ToWorld(p); return p.X >= PaletteW && AllNodes.SelectMany(n => n.Pieces).Any(q => q.It.Accepts == "path" && new Rect(q.X, q.Y, q.W, q.H).Contains(w)); }
     public void ExternalLeave() { _drag = null; InvalidateVisual(); }
     public void ExternalDrop(Point p, JsonObject block)
     {

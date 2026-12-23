@@ -542,6 +542,7 @@ public sealed partial class MainWindow
 
     async Task PlacePath(string id, double? at = null)
     {
+        if (_progMode) { SetNote("Drag the path into the blocks, or switch to the timeline"); return; }
         double t = at ?? _tl.Playhead;
         var r = await Call("/api/saved_paths", new JsonObject { ["act"] = "place", ["id"] = id, ["t"] = t });
         if (B(r["needs_confirm"]) && await Dialogs.Dialogs.Confirm(this, "Place path", "Waypoints already sit in that range. Place the path anyway?"))
@@ -566,9 +567,9 @@ public sealed partial class MainWindow
         double TimeAt(Point p) => Math.Max(0, _tl.SnapTime(_tl.XToTime(p.X)));
         bool Can(PixelPoint at, out Point p) => Over(_tl, at, out p) && !B((_status["real"] as JsonObject)?["locked"]);
         TrackRowDrag(() => _pathPress, () => _pathPress = null, _ => { },
-            (_, at) => { bool ok = Can(at, out var p); Hint(ok ? TimeAt(p) : null); return ok; },
-            async (id, at) => { Hint(null); if (Can(at, out var p)) await PlacePath(id, TimeAt(p)); },
-            () => Hint(null));
+            (id, at) => { if (_progMode) return PathDragOver(id, at); bool ok = Can(at, out var p); Hint(ok ? TimeAt(p) : null); return ok; },
+            async (id, at) => { Hint(null); if (_progMode) PathDragDrop(id, at); else if (Can(at, out var p)) await PlacePath(id, TimeAt(p)); },
+            () => { Hint(null); if (_progMode) PathDragEnd(); });
         DragDrop.SetAllowDrop(_tl, true);
         _tl.AddHandler(DragDrop.DragOverEvent, (_, e) =>
         {

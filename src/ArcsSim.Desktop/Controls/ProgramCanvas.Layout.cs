@@ -36,7 +36,7 @@ public sealed partial class ProgramCanvas
         if (_texts.Count > 3000) _texts.Clear();
         return _texts[key] = new FormattedText(s, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, mono ? FaceRes : Face, size, br);
     }
-    static double PadX(string o) => o switch { "bool" => 15, "joints" => 15, "speed" => 12, "num" => 11, _ => 10 };
+    static double PadX(string o) => o switch { "bool" => 15, "joints" => 15, "path" => 13, "speed" => 12, "num" => 11, _ => 10 };
     static string Num(double v) => Math.Round(v, 4).ToString("0.####", CultureInfo.InvariantCulture);
 
     /// <summary>Words, cut short when they would make the block too wide.</summary>
@@ -49,13 +49,13 @@ public sealed partial class ProgramCanvas
     }
 
     /// <summary>What an empty input for an object asks for.</summary>
-    static string Hint(string accepts) => accepts switch { "cam" => "camera", "look" => "cursor / gimbal", "aimat" => "target", _ => null };
-    static bool Named(Node n) => n.Sp.Type is "saved" or "obj";
+    static string Hint(string accepts) => accepts switch { "cam" => "camera", "look" => "cursor / gimbal", "aimat" => "target", "path" => "saved path", _ => null };
+    static bool Named(Node n) => n.Sp.Type is "saved" or "obj" or "path";
 
     string NameText(Node n, ProgItem it)
     {
         if (n.Sp.Type == "obj") return ObjectNames.GetValueOrDefault((n.B["ref"]?.ToString() ?? "").Split('#')[0]) is string on ? I18n.T(on) : I18n.T(n.B["label"]?.ToString() ?? "?");
-        if (n.Sp.Type == "saved") return SavedNames.GetValueOrDefault(n.B["ref"]?.ToString() ?? "") ?? n.B["label"]?.ToString() ?? "?";
+        if (n.Sp.Type is "saved" or "path") return SavedNames.GetValueOrDefault(n.B["ref"]?.ToString() ?? "") ?? n.B["label"]?.ToString() ?? "?";
         return n.B[it.Key]?.ToString() ?? "";
     }
 
@@ -172,6 +172,7 @@ public sealed partial class ProgramCanvas
             case "speed": { double c = Math.Min(h / 2, 9); return Poly((x, y), (X - c, y), (X, y + h / 2), (X - c, Y), (x, Y), (x + c * 0.6, y + h / 2)); }
             case "pose": { const double c = 6; return Poly((x + c, y), (X, y), (X, Y - c), (X - c, Y), (x, Y), (x, y + c)); }
             case "joints": { const double c = 8; return Poly((x + c, y), (X, y), (X - c, Y), (x, Y)); }
+            case "path": { const double c = 7; return Poly((x + c, y), (X - c, y), (X, Y), (x, Y)); }
             case "obj" or "cam" or "look" or "aimat": return new RectangleGeometry(r, Math.Min(h / 2, 8), Math.Min(h / 2, 8));
             case "num": return new RectangleGeometry(r, Math.Min(h / 2, 11), Math.Min(h / 2, 11));
             default: return new RectangleGeometry(r, 4, 4);

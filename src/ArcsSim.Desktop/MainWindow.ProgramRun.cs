@@ -71,7 +71,7 @@ public sealed partial class MainWindow
 
     // ------------------------------------------------------------------ the log
     sealed record LogLine(string Kind, string Text, string Block, string At, int N, long Seq);
-    Grid _progBody; ListBox _log; long _logSeq = -1, _logShown = -1; bool _logBusy, _progKeys;
+    Grid _progBody; ListBox _log; long _logSeq = -1, _logShown = -1; bool _logBusy, _progKeys; static bool _logTime = true;
 
     Control BuildProgramBody()
     {
@@ -87,7 +87,16 @@ public sealed partial class MainWindow
         _log.ContextMenu = new ContextMenu { ItemsSource = new[] { copy, all } };
         var clear = Btn("Clear", "tiny"); clear.Width = double.NaN; clear.Padding = new Thickness(8, 0); clear.Height = 22; clear.FontSize = 11;
         clear.Click += async (_, _) => { await Call("/api/program", new JsonObject { ["act"] = "log_clear" }); await PollStatus(); };
-        var head = new Border { Background = PanelB, BorderBrush = LineB, BorderThickness = new Thickness(0, 0, 0, 1), Padding = new Thickness(10, 4, 6, 4), Child = new DockPanel { Children = { DockRight(clear), T("Log", 12) } } };
+        _logTime = Settings.Load()["log_time"] is not JsonNode lt || B(lt);
+        var time = Btn("Timestamp", "tiny"); time.Width = double.NaN; time.Padding = new Thickness(8, 0); time.Height = 22; time.FontSize = 11; time.Margin = new Thickness(0, 0, 4, 0);
+        void SyncTime() { time.Classes.Set("sim", _logTime); ToolTip.SetTip(time, _logTime ? "Hide timestamps" : "Show timestamps"); }
+        SyncTime();
+        time.Click += (_, _) =>
+        {
+            _logTime = !_logTime; SyncTime(); Settings.Save(new JsonObject { ["log_time"] = _logTime });
+            if (_log.ItemsSource is IEnumerable<LogLine> now) _log.ItemsSource = now.ToList();   // every row again
+        };
+        var head = new Border { Background = PanelB, BorderBrush = LineB, BorderThickness = new Thickness(0, 0, 0, 1), Padding = new Thickness(10, 4, 6, 4), Child = new DockPanel { Children = { DockRight(clear), DockRight(time), T("Log", 12) } } };
         DockPanel.SetDock(head, Dock.Top);
         var side = new DockPanel { Children = { head, _log } };
         var split = new GridSplitter { Width = 5, Background = Br("#111216"), ResizeDirection = GridResizeDirection.Columns, HorizontalAlignment = HorizontalAlignment.Stretch };
@@ -109,7 +118,7 @@ public sealed partial class MainWindow
         var colour = l.Kind switch { "warning" => WarnText, "error" => ErrText, "print" => Br("#eceaf0"), "script" => Br("#a9c4dc"), _ => Br("#83848f") };
         var t = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 12, Foreground = colour, Margin = new Thickness(10, 1, 8, 1) };
         t.Classes.Add("noi18n");
-        t.Inlines.Add(new Run(l.At + "  ") { Foreground = Br("#5d5e68"), FontSize = 10 });
+        if (_logTime) t.Inlines.Add(new Run(l.At + " -> ") { Foreground = Br("#5d5e68"), FontSize = 10 });
         if (LogHead(l.Kind) is { Length: > 0 } h) t.Inlines.Add(new Run(I18n.T(h) + " ") { FontWeight = FontWeight.SemiBold });
         t.Inlines.Add(new Run(LogText(l)));
         if (l.N > 1) t.Inlines.Add(new Run($"  ×{l.N}") { Foreground = Br("#83848f"), FontSize = 11 });
@@ -119,7 +128,7 @@ public sealed partial class MainWindow
     void CopyLog(bool all = false)
     {
         var lines = all ? (_log.ItemsSource as IEnumerable<LogLine>)?.ToList() : _log.SelectedItem is LogLine one ? new() { one } : null;
-        if (lines?.Count > 0) _ = GetTopLevel(_log)?.Clipboard?.SetTextAsync(string.Join("\n", lines.Select(l => $"{l.At}  {I18n.T(LogHead(l.Kind))} {LogText(l)}{(l.N > 1 ? $"  ×{l.N}" : "")}")));
+        if (lines?.Count > 0) _ = GetTopLevel(_log)?.Clipboard?.SetTextAsync(string.Join("\n", lines.Select(l => $"{(_logTime ? l.At + " -> " : "")}{I18n.T(LogHead(l.Kind))} {LogText(l)}{(l.N > 1 ? $"  ×{l.N}" : "")}")));
     }
 
     /// <summary>New lines since the last poll: into the panel, warnings and errors as bubbles too.</summary>

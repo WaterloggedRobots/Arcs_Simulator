@@ -11,7 +11,7 @@ namespace ArcsSim.Runtime;
 /// moveJoint, one move at a time, the sim arm playing along. State changes are made under <see cref="Lock"/>;
 /// waiting and the arm's moves are outside it. Any error stops the program and is shown on its block.
 /// The runner keeps its own stack of block lists, so it can stop between any two blocks, go on, and step back.
-/// Look At is in Sim.ProgramLook.cs, camera and object blocks in Sim.ProgramObjects.cs.
+/// Look At is in Sim.ProgramLook.cs, saved paths in Sim.ProgramPath.cs, camera and object blocks in Sim.ProgramObjects.cs.
 /// </summary>
 public sealed partial class Sim
 {
@@ -82,6 +82,7 @@ public sealed partial class Sim
                 if (ProgBlocks.Plugged(b, s.Key) is JsonObject p)
                 {
                     if (ProgBlocks.Type(p) == "obj" && ProgObjectCheck(p["ref"]?.ToString(), s.Accepts, s.Key == "at" ? RefIn(b, "who") : null) is string why) throw new ProgError(ProgBlocks.Id(b), why);
+                    if (ProgBlocks.Type(p) == "path" && SavedPath(p["ref"]?.ToString()) == null) throw new ProgError(ProgBlocks.Id(b), "this saved path is gone");
                     Inputs(p);
                 }
                 else if (!s.Literal) throw new ProgError(ProgBlocks.Id(b), ProgBlocks.Needs(s.Accepts));
@@ -92,6 +93,9 @@ public sealed partial class Sim
 
     /// <summary>The object dragged into an input, or null.</summary>
     static string RefIn(JsonObject b, string key) => ProgBlocks.Plugged(b, key) is JsonObject p && ProgBlocks.Type(p) == "obj" ? p["ref"]?.ToString() : null;
+
+    /// <summary>The saved path dragged into an input, or null.</summary>
+    static string RefOf(JsonObject b, string key) => ProgBlocks.Plugged(b, key)?["ref"]?.ToString();
 
     /// <summary>Why the real arm must not move now, or null.</summary>
     static string ArmTrouble(JsonObject st) => Truthy(st?["emergency_stop"]) ? "emergency stop" : Truthy(st?["protective_stop"]) || Truthy(st?["collision"]) ? "protective stop" : Truthy(st?["fault"]) ? "robot fault" : null;
@@ -228,6 +232,7 @@ public sealed partial class Sim
                     if (Truthy(_s.SimTrack["added"]) && Truthy(_s.SimTrack["on"]) && _s.SimTrack["name"]?.ToString() is { Length: > 0 } n)
                         start = new Aim(IsPrimary(n) ? "the primary target" : _s.ProgObjectName(n), IsPrimary(n), n, null);
                 });
+                BakePaths(main);
                 _last = _sw.Elapsed.TotalSeconds;
                 if (start != null) LookAt(start, 0, null);
                 _stack.Add(new Frame { Kind = "main", List = main });
@@ -446,6 +451,7 @@ public sealed partial class Sim
                 case "stop": throw new ProgStop();
                 case "move": Way(id, false, Value(() => _ev.In(b, "pose")).V, _time); break;
                 case "movej": Way(id, true, Value(() => _ev.In(b, "q")).V, _time); break;
+                case "move_path": PlayPath(id, RefOf(b, "p")); break;
                 case "delay": Wait(Value(() => _ev.N(b, "t"))); break;
                 case "set_speed":
                 {
@@ -516,12 +522,12 @@ public sealed partial class Sim
                     });
                     break;
                 }
+                case "error": throw new ProgError(id, Value(() => _ev.In(b, "v").ToString()) is { Length: > 0 } why ? why : "stopped by an error block");
                 case "print":
                 case "warn":
-                case "error":
                 {
                     var text = Value(() => _ev.In(b, "v").ToString());
-                    _s.ProgLog(ProgBlocks.Type(b) switch { "warn" => "warning", "error" => "error", _ => "print" }, text, id);
+                    _s.ProgLog(ProgBlocks.Type(b) == "warn" ? "warning" : "print", text, id);
                     if (ProgBlocks.Plugged(b, "v") != null) Locked(() => { _r.Results[id] = text; _s.Version++; });
                     break;
                 }
@@ -699,12 +705,21 @@ public sealed partial class Sim
                         // nothing is moving any more: it must be there
                         if (Arrived(joint, target)) return true;
                         Check();
-                        var why = Locked(() => ArmTrouble(_s.ArmState));
-                        if (started ? idle >= 8 : at > 3) throw new ProgError(id, why != null ? "the robot stopped: " + why : started ? "the robot stopped before it got there" : "the robot didn't start moving");
+                        if (started ? idle >= 8 : at > 3) throw new ProgError(id, WhyStopped() is string why ? "the robot stopped: " + why : started ? "the robot stopped before it got there" : "the robot didn't start moving");
                     }
                 }
                 try { at += Tick(hold: !_r.Real); }
                 catch (ProgBack) when (_r.Real) { Halt(); throw; }
+            }
+        }
+        /// <summary>The arm stands though it shouldn't: its state is read twice a second, so give the reason time to come in.</summary>
+        string WhyStopped()
+        {
+            for (int i = 0; ; i++)
+            {
+                if (Locked(() => ArmTrouble(_s.ArmState)) is string why) return why;
+                if (i >= 35) return null;
+                Thread.Sleep(20); Check();
             }
         }
         double? _held;   // the speed of the move a pause interrupted

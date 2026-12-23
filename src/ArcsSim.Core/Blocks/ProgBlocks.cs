@@ -23,7 +23,7 @@ public sealed class ProgItem
 public sealed class ProgSpec
 {
     public string Type, Group, Color;
-    /// <summary>hat | stmt (stack blocks), or the value the block gives: num | bool | text | pose | joints | obj.</summary>
+    /// <summary>hat | stmt (stack blocks), or the value the block gives: num | bool | text | pose | joints | obj | path (a saved path).</summary>
     public string Out;
     public List<List<ProgItem>> Rows;
     /// <summary>Mouths that hold other blocks: "body", and "else" for if / else.</summary>
@@ -92,6 +92,8 @@ public static class ProgBlocks
 
         Add("motion", "move", "stmt", "#3d6ebd", "move to {pose:pose}", "Move the tool in a straight line (moveLine) to a pose, at the set speed");
         Add("motion", "movej", "stmt", "#5a55c8", "move joints to {q:joints}", "Turn the joints to these angles (moveJoint) at the set speed: no straight line, so singularities don't matter");
+        Add("motion", "move_path", "stmt", "#2d8fc9", "move path {p:path}", "Plays a saved path at its own speed; the arm goes to the path's start first, at the set speed. On the robot the path is uploaded when the program gets here");
+        Add("motion", "path", "path", "#2a6f9c", "★ <label:saved path>", "A saved path from Bookmarks").Hidden = true;
         Add("motion", "delay", "stmt", "#b98a1e", "delay {t:num=1} s", "Hold the arm still for this many seconds");
 
         Add("speed", "set_speed", "stmt", "#16858f", "set speed to {v:speed=50} %", "Speed of every move after this block, 1 to 100 %");
@@ -151,7 +153,7 @@ public static class ProgBlocks
 
         Add("log", "print", "stmt", "#5f7480", "print {v:text}", "Writes a line in the log panel: type a text or plug in any value");
         Add("log", "warn", "stmt", "#b7791f", "warning {v:text}", "A warning in the log panel, and a bubble at the top of the window");
-        Add("log", "error", "stmt", "#b23a3a", "error {v:text}", "An error in the log panel, and a bubble at the top of the window; the program goes on");
+        Add("log", "error", "stmt", "#b23a3a", "error {v:text}", "An error in the log panel, and a bubble at the top of the window; the program stops here");
 
         Add("script", "run_py", "stmt", "#3572a5", "run: %file\n[wait:wait until program finishes|run independently]", "Runs a Python script with the app's own Python. Waiting, the program goes on when the script ends and stops if it fails");
 
@@ -282,7 +284,7 @@ public static class ProgBlocks
             }
         o["in"] = inp;
         if (s.Type == "saved") { o["ref"] = b["ref"]?.ToString(); o["q"] = b["q"] is JsonArray q ? q.DeepClone() : null; }
-        if (s.Type == "obj") o["ref"] = b["ref"]?.ToString();
+        if (s.Type is "obj" or "path") o["ref"] = b["ref"]?.ToString();
         foreach (var k in s.Bodies)
             o[k] = new JsonArray(List(b[k]).Where(c => Get(Type(c))?.Out == "stmt").Select(c => (JsonNode)CleanBlock(c, ids, depth + 1)).Where(c => c != null).ToArray());
         return o;
@@ -294,7 +296,7 @@ public static class ProgBlocks
     /// <summary>What an input that only takes blocks says while it is empty.</summary>
     public static string Needs(string accepts) => accepts switch
     {
-        "pose" => "needs a pose block", "joints" => "needs a joints block", "bool" => "needs a condition block",
+        "pose" => "needs a pose block", "joints" => "needs a joints block", "path" => "needs a saved path: drag one in from Bookmarks", "bool" => "needs a condition block",
         "cam" => "needs a camera: drag in an object with a Camera component", "look" => "needs something with Look At: drag in the Sim Arm Cursor or a gimbal",
         "aimat" => "needs a target: drag in an object, primary target or a pose", _ => "needs a block",
     };

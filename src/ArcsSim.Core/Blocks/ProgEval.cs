@@ -134,7 +134,7 @@ public sealed class ProgEval
             }
             case "text": return In(b, "v");
             case "join": return ProgVal.Text(In(b, "a").ToString() + In(b, "b"));
-            case "obj": throw new ProgUnknown();   // only read by the block it is plugged into
+            case "obj" or "path": throw new ProgUnknown();   // only read by the block it is plugged into
             case "pose":
             {
                 var k = Angle(b);

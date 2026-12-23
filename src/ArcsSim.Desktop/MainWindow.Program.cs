@@ -74,14 +74,6 @@ public sealed partial class MainWindow
         _prog.Commit();
         string to = _progMode ? "timeline" : "program";
         var r = await Call("/api/program", new JsonObject { ["act"] = "mode", ["mode"] = to });
-        if (B(r["needs_confirm"]))
-        {
-            bool ok = _progMode
-                ? await Dialogs.Dialogs.Confirm(this, "Switch to the timeline?", "This erases every block in the program workspace.", "Erase and switch")
-                : await Dialogs.Dialogs.Confirm(this, "Switch to program mode?", "This erases everything on the timeline: waypoints, animation and gimbal keys, camera record keys and audio.", "Erase and switch");
-            if (!ok) return;
-            r = await Call("/api/program", new JsonObject { ["act"] = "mode", ["mode"] = to, ["force"] = true });
-        }
         if (!B(r["ok"])) SetNote(Str(r["error"]) ?? "Can't switch now");
         _sceneDirty = true; await PollStatus();
     }
@@ -98,7 +90,7 @@ public sealed partial class MainWindow
             foreach (var c in _tlTools) c.IsVisible = !on;
             _tlTitle.Text = on ? "Program" : "Timeline";
             SyncModeButton();
-            if (_panelWin != null) _panelWin.Title = PanelTitle;
+            SyncPopNote();
             _exportMenu.Header = on ? "Export workspace (.json)" : "Export path (.json)";
             _importMenu.Header = on ? "Import workspace (.json)…" : "Import path (.json)…";
             _repeat.IsEnabled = _infBtn.IsEnabled = _delay.IsEnabled = _previewChk.IsEnabled = !on;
@@ -112,6 +104,7 @@ public sealed partial class MainWindow
         cv.Locked = _progRunning;
         var res = (p["results"] as JsonObject ?? new()).ToDictionary(kv => kv.Key, kv => (Str(kv.Value["text"]) ?? "", B(kv.Value["err"])));
         var names = (_status["sim_poses"] as JsonArray ?? new()).OfType<JsonObject>().ToDictionary(x => Str(x["id"]) ?? "", x => Str(x["name"]));
+        foreach (var x in (_status["saved_paths"] as JsonArray ?? new()).OfType<JsonObject>()) names[Str(x["id"]) ?? ""] = Str(x["name"]);
         string rb = Str(run["block"]), eb = Str(run["error_block"]);
         var objs = (_status["scene_objects"] as JsonArray ?? new()).OfType<JsonObject>().ToDictionary(x => Str(x["id"]) ?? "", x => Str(x["name"]));
         SyncRunButtons(run, B(p["empty"]), (int)D(p["scripts"]));
@@ -213,6 +206,28 @@ public sealed partial class MainWindow
             (id, at) => { if (block != null && _progMode && Over(_prog.Canvas, at, out var p)) _prog.Canvas.ExternalDrop(p, block); else _prog.Canvas.ExternalLeave(); },
             () => _prog.Canvas.ExternalLeave());
     }
+
+    // ------------------------------------------------------------------ saved paths dragged in from Bookmarks
+    JsonObject _pathBlock; bool _pathInput; string _pathBlockId;
+    /// <summary>A saved path over the workspace: over an empty path input it is just the path, anywhere else a whole move path block.</summary>
+    bool PathDragOver(string id, PixelPoint at)
+    {
+        var c = _prog.Canvas;
+        if (c.Locked || !Over(c, at, out var p)) { c.ExternalLeave(); return false; }
+        bool input = c.PathInputAt(p);
+        if (_pathBlock == null || _pathInput != input || _pathBlockId != id)
+        {
+            c.ExternalLeave();
+            var b = ProgBlocks.New("path"); b["ref"] = id;
+            b["label"] = Str((_status["saved_paths"] as JsonArray ?? new()).OfType<JsonObject>().FirstOrDefault(x => Str(x["id"]) == id)?["name"]) ?? id;
+            if (!input) { var m = ProgBlocks.New("move_path"); m["in"]["p"]["b"] = b; b = m; }
+            (_pathBlock, _pathInput, _pathBlockId) = (b, input, id);
+        }
+        c.ExternalDrag(p, _pathBlock);
+        return true;
+    }
+    void PathDragDrop(string id, PixelPoint at) { if (PathDragOver(id, at) && Over(_prog.Canvas, at, out var p)) _prog.Canvas.ExternalDrop(p, _pathBlock); PathDragEnd(); }
+    void PathDragEnd() { _prog.Canvas.ExternalLeave(); _pathBlock = null; }
 
     /// <summary>Is this screen point over a control (in whichever window it is)?</summary>
     static bool Over(Control c, PixelPoint at, out Point p)

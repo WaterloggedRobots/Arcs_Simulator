@@ -44,10 +44,10 @@ public static class JointSpline
         {
             while (j + 1 < n && t[j + 1] < tt) j++;
             if (j + 1 >= n) { o.Add((double[])q[^1].Clone()); continue; }
-            var run = runs.FirstOrDefault(r => j >= r.a && j + 1 <= r.b);
+            int at = runs.FindIndex(r => j >= r.a && j + 1 <= r.b);
             double h = t[j + 1] - t[j];
-            if (h < 1e-9 || (run.a == 0 && run.b == 0 && !slopes.ContainsKey(0)) || !slopes.TryGetValue(run.a, out var m))
-            { o.Add((double[])q[j].Clone()); continue; }
+            if (h < 1e-9 || at < 0) { o.Add((double[])q[j].Clone()); continue; }   // a hold is in no run
+            var run = runs[at]; var m = slopes[run.a];
             double u = Math.Clamp((tt - t[j]) / h, 0, 1), u2 = u * u, u3 = u2 * u;
             var row = new double[dof];
             for (int k = 0; k < dof; k++)

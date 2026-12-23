@@ -5,13 +5,13 @@ using Avalonia.Media;
 
 namespace ArcsSim.Desktop;
 
-/// <summary>The timeline / program panel in a window of its own: the header's "Pop out" button moves the panel there (the 3D
-/// view takes its room), "Put back" or closing that window returns it. The same controls move, so nothing is lost;
+/// <summary>The timeline / program panel in a window of its own: the header's "Pop out" button moves the panel there and
+/// leaves a note in its place, "Put back" or closing that window returns it. The same controls move, so nothing is lost;
 /// keys, messages and questions follow whichever of the two windows is in front.</summary>
 public sealed partial class MainWindow
 {
     Window _panelWin; Control _tlPanel; Button _popBtn; Panel _overlayHost;
-    double _panelRowH; PixelPoint? _panelPos; Size _panelSize = new(1200, 760); WindowState _panelState = WindowState.Normal;
+    Control _popNote; TextBlock _popText; PixelPoint? _panelPos; Size _panelSize = new(1200, 760); WindowState _panelState = WindowState.Normal;
 
     /// <summary>The app window being worked in: questions open over it.</summary>
     public Window FrontWindow => _panelWin?.IsActive == true ? _panelWin : this;
@@ -48,10 +48,8 @@ public sealed partial class MainWindow
     void PopOutPanel()
     {
         _prog.Commit();
-        var rows = _rootGrid.RowDefinitions;
-        _panelRowH = rows[3].ActualHeight;
         _rootGrid.Children.Remove(_tlPanel);
-        _tlSplit.IsVisible = false; rows[2].Height = new GridLength(0); rows[3].Height = new GridLength(0);
+        _popNote ??= BuildPopNote(); _rootGrid.Children.Add(_popNote);
 
         var host = new Panel { Children = { _tlPanel } };
         var w = _panelWin = new Window
@@ -74,8 +72,26 @@ public sealed partial class MainWindow
             _panelState = w.WindowState == WindowState.Maximized ? WindowState.Maximized : WindowState.Normal;
         };
         w.Closed += (_, _) => PutPanelBack(host);
-        SyncPopButton();
+        SyncPopButton(); SyncPopNote();
         w.Show(this);   // stays above the main window, so saved points can be dragged over from Bookmarks
+    }
+
+    /// <summary>What stands in the panel's place while it has its own window.</summary>
+    Control BuildPopNote()
+    {
+        _popText = new TextBlock { FontSize = 14, Foreground = Br("#9a9ba6"), TextAlignment = TextAlignment.Center, TextWrapping = TextWrapping.Wrap };
+        var back = Btn("Put back", "tiny"); back.Width = double.NaN; back.Padding = new Thickness(12, 0); back.HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Center;
+        back.Click += (_, _) => _panelWin?.Close();
+        var note = new Border { Background = Br("#1b1c21"), ClipToBounds = true, Child = new StackPanel { Spacing = 10, Margin = new Thickness(16, 6), VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center, Children = { _popText, back } } };
+        Grid.SetRow(note, 3); Grid.SetColumn(note, 1);
+        return note;
+    }
+
+    void SyncPopNote()
+    {
+        if (_panelWin == null) return;
+        _panelWin.Title = PanelTitle;
+        _popText.Text = _progMode ? "Workspace popped out in a separate window" : "Timeline popped out in a separate window";
     }
 
     void PutPanelBack(Panel host)
@@ -84,8 +100,7 @@ public sealed partial class MainWindow
         MoveToasts(_overlayHost);
         host.Children.Remove(_tlPanel);
         _panelWin = null;
-        var rows = _rootGrid.RowDefinitions;
-        rows[2].Height = new GridLength(6); rows[3].Height = new GridLength(_panelRowH); _tlSplit.IsVisible = true;
+        _rootGrid.Children.Remove(_popNote);
         _rootGrid.Children.Add(_tlPanel);
         SyncPopButton();
         AlignTimeline();

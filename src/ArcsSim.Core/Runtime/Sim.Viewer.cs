@@ -61,7 +61,7 @@ public sealed partial class Sim
     public bool PathWinOn; public double PathWinR = 1.0;
     bool InPathWindow(double? t)
     {
-        if (!PathWinOn || t == null || PlayheadNow() is not double ph) return false;
+        if (!PathWinOn || t == null || (_run.Active ? Playhead : PlayheadNow()) is not double ph) return false;
         return Math.Abs(t.Value - ph) <= PathWinR + 1e-9;
     }
 

@@ -376,10 +376,11 @@ public sealed class RobotArcs
         }
     }
 
-    public void RunPathBuffer(string name = "rec")
+    /// <summary>Play an uploaded buffer; the controller's return code (0 = accepted).</summary>
+    public int RunPathBuffer(string name = "rec")
     {
         Try(M("startMove"));
         ForceFullSpeed();
-        Call(M("movePathBuffer"), new JsonObject { ["name"] = name });
+        return Code(Call(M("movePathBuffer"), new JsonObject { ["name"] = name }));
     }
 }

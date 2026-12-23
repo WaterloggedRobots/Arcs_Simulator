@@ -183,6 +183,7 @@ public sealed partial class Sim
     /// <summary>World position of the animated object called name at timeline time t (Look At at bake: animate.pos_at_name).</summary>
     public Vec3? AnimPosAtName(string name, double t)
     {
+        if (_animAsIs) return null;
         var key = (name ?? "").Trim();
         foreach (var o in AnimatedObjects())
         {
@@ -207,7 +208,7 @@ public sealed partial class Sim
     /// <summary>Viewer loop: animated objects take their pose at timeline time t when it changed, or after an edit.</summary>
     void TickAnims()
     {
-        double t = PlayheadNow() ?? Playhead;
+        double t = _run.Active ? Playhead : PlayheadNow() ?? Playhead;   // a block program doesn't play the timeline
         bool moved = double.IsNaN(_animT) || Math.Abs(t - _animT) > 1e-6;
         _animT = t;
         if (!moved && _animDirty.Count == 0) return;

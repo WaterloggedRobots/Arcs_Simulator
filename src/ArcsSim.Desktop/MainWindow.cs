@@ -108,7 +108,7 @@ public sealed partial class MainWindow : Window
     /// <summary>Size the timeline so its top is level with the bottom of the control panel's robot status row.</summary>
     void AlignTimeline()
     {
-        if (!_tlAuto || _sidebar == null || _rootGrid == null || _panelWin != null) return;
+        if (!_tlAuto || _sidebar == null || _rootGrid == null) return;
         var rows = _rootGrid.RowDefinitions;
         double below = rows[4].Height.Value + (_spdPanel.IsVisible ? rows[5].Height.Value : 0);
         double max = Math.Max(60, _rootGrid.Bounds.Height - rows[0].Height.Value - rows[2].Height.Value - below - 120);   // keep 120 px of 3D view
