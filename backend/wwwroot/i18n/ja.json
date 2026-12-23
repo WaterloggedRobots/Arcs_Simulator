@@ -1076,7 +1076,6 @@
     "s to speed": "秒を速度に変換",
     "The speed that makes the next move take this many seconds": "次の移動がこの秒数で終わる速度",
     "pose": "ポーズ",
-    "Flange position (m) and orientation in the arm's base frame": "アームのベース座標系でのフランジの位置（m）と姿勢",
     "joints to pose": "関節をポーズに変換",
     "The pose the flange has at these joint angles": "この関節角度でのフランジのポーズ",
     "offset in": "オフセット、基準：",
@@ -1084,7 +1083,6 @@
     "base": "ベース",
     "tool": "ツール",
     "The second pose added to the first, along the base's axes or the first pose's own (tool) axes": "2つ目のポーズを1つ目に加えます。ベースの軸、または1つ目のポーズ自身（ツール）の軸に沿います",
-    "current pose": "現在のポーズ",
     "Where the arm is when the program reaches this block": "プログラムがこのブロックに来た時点のアームの位置",
     "The primary tracking target's position when the program reaches this block; the tool keeps its orientation": "プログラムがこのブロックに来た時点の主トラッキングターゲットの位置。ツールの姿勢は変わりません",
     "A saved point from Bookmarks": "ブックマークの保存済みポイント",
@@ -1230,7 +1228,10 @@
     "Pop out": "別ウィンドウ",
     "Put back": "元に戻す",
     "Put this panel back in the main window": "このパネルをメインウィンドウに戻します",
-    "Open this panel in its own window": "このパネルを別のウィンドウで開きます"
+    "Open this panel in its own window": "このパネルを別のウィンドウで開きます",
+    "read pose": "ポーズを読み取る",
+    "Flange position (m) and orientation in the arm's base frame; + fills an empty one with the sim arm's pose": "アームのベース座標系でのフランジの位置（m）と姿勢。空のブロックの + でシミュレーションアームのポーズが入ります",
+    "A value on its own: a typed value moves into one when a block takes its place": "単独の値。入力した値の場所にブロックを置くと、その値がここに移ります"
   },
   "skip": []
 }

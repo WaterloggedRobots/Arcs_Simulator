@@ -32,20 +32,26 @@ public sealed partial class MainWindow
 
     Button BuildModeButton()
     {
-        _modeBtn = Btn("", "tiny on"); _modeBtn.Width = double.NaN; _modeBtn.Padding = new Thickness(8, 0);
+        _modeBtn = Btn("", "tiny"); _modeBtn.Width = 32;
         SyncModeButton();
         _modeBtn.Click += async (_, _) => await SwapMode();
         var c = _prog.Canvas;
         c.Changed += () => _ = SendProgram();
         c.SelectionChanged += id => _ = HighlightBlock(id);
+        c.FillPose += async id =>
+        {
+            var r = await Call("/api/program", new JsonObject { ["act"] = "sim_pose" });
+            if (r["pose"] is JsonArray p) c.SetPose(id, p.Select(v => D(v)).ToArray());
+        };
         c.AltWheel += () => _altWheel = true;
         return _modeBtn;
     }
 
-    /// <summary>The button names the mode it goes to; the title beside it, the one shown.</summary>
+    /// <summary>The button shows the mode it goes to: blue code brackets for the program, an orange clock for the timeline.</summary>
     void SyncModeButton()
     {
-        SetIconText(_modeBtn, _progMode ? ClockIcon() : CodeIcon(), _progMode ? "Timeline" : "Program");
+        _modeBtn.Content = _progMode ? ClockIcon() : CodeIcon();
+        _modeBtn.Classes.Set("sim", !_progMode); _modeBtn.Classes.Set("real", _progMode);
         ToolTip.SetTip(_modeBtn, _progMode ? "Back to the timeline" : "Program mode: control the robot with blocks");
     }
 

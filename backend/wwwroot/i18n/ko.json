@@ -1076,7 +1076,6 @@
     "s to speed": "초를 속도로",
     "The speed that makes the next move take this many seconds": "다음 이동이 이 시간(초)만큼 걸리게 하는 속도",
     "pose": "포즈",
-    "Flange position (m) and orientation in the arm's base frame": "로봇 팔 베이스 좌표계에서 플랜지의 위치(m)와 자세",
     "joints to pose": "관절을 포즈로",
     "The pose the flange has at these joint angles": "이 관절 각도에서의 플랜지 포즈",
     "offset in": "오프셋, 기준:",
@@ -1084,7 +1083,6 @@
     "base": "베이스",
     "tool": "툴",
     "The second pose added to the first, along the base's axes or the first pose's own (tool) axes": "두 번째 포즈를 첫 번째에 더합니다. 베이스 축 또는 첫 번째 포즈 자체(툴)의 축을 따릅니다",
-    "current pose": "현재 포즈",
     "Where the arm is when the program reaches this block": "프로그램이 이 블록에 도달했을 때 로봇 팔의 위치",
     "The primary tracking target's position when the program reaches this block; the tool keeps its orientation": "프로그램이 이 블록에 도달했을 때 주 추적 타깃의 위치. 툴의 자세는 유지됩니다",
     "A saved point from Bookmarks": "북마크의 저장된 포인트",
@@ -1230,7 +1228,10 @@
     "Pop out": "새 창으로",
     "Put back": "되돌리기",
     "Put this panel back in the main window": "이 패널을 메인 창으로 되돌립니다",
-    "Open this panel in its own window": "이 패널을 별도의 창에서 엽니다"
+    "Open this panel in its own window": "이 패널을 별도의 창에서 엽니다",
+    "read pose": "포즈 읽기",
+    "Flange position (m) and orientation in the arm's base frame; + fills an empty one with the sim arm's pose": "로봇 팔 베이스 좌표계에서 플랜지의 위치(m)와 자세. 빈 블록의 +를 누르면 시뮬레이션 로봇 팔의 포즈가 입력됩니다",
+    "A value on its own: a typed value moves into one when a block takes its place": "단독 값: 입력한 값 자리에 블록을 놓으면 그 값이 여기로 옮겨집니다"
   },
   "skip": []
 }

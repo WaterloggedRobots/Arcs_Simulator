@@ -1076,7 +1076,6 @@
     "s to speed": "秒换算为速度",
     "The speed that makes the next move take this many seconds": "使下一次移动正好用这么多秒的速度",
     "pose": "位姿",
-    "Flange position (m) and orientation in the arm's base frame": "法兰在机械臂基座坐标系中的位置（米）和姿态",
     "joints to pose": "关节转位姿",
     "The pose the flange has at these joint angles": "法兰在这些关节角度下的位姿",
     "offset in": "偏移，按",
@@ -1084,7 +1083,6 @@
     "base": "基座",
     "tool": "工具",
     "The second pose added to the first, along the base's axes or the first pose's own (tool) axes": "将第二个位姿加到第一个上，沿基座的轴或第一个位姿自身（工具）的轴",
-    "current pose": "当前位姿",
     "Where the arm is when the program reaches this block": "程序运行到此积木时机械臂所在的位姿",
     "The primary tracking target's position when the program reaches this block; the tool keeps its orientation": "程序运行到此积木时主跟踪目标的位置；工具保持其姿态",
     "A saved point from Bookmarks": "书签中的已保存点",
@@ -1230,7 +1228,10 @@
     "Pop out": "弹出窗口",
     "Put back": "放回",
     "Put this panel back in the main window": "将此面板放回主窗口",
-    "Open this panel in its own window": "在单独的窗口中打开此面板"
+    "Open this panel in its own window": "在单独的窗口中打开此面板",
+    "read pose": "读取位姿",
+    "Flange position (m) and orientation in the arm's base frame; + fills an empty one with the sim arm's pose": "法兰在机械臂基座坐标系中的位置（米）和姿态；空积木上的 + 会填入仿真机械臂的位姿",
+    "A value on its own: a typed value moves into one when a block takes its place": "单独的数值：当积木取代手动输入的值时，该值会移到这里"
   },
   "skip": []
 }

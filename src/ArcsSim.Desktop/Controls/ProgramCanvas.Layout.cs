@@ -54,6 +54,7 @@ public sealed partial class ProgramCanvas
             double x = pad, h = RowH; int first = n.Pieces.Count;
             foreach (var it in row)
             {
+                if (it.Kind == "here" && !ProgBlocks.EmptyPose(b)) continue;
                 var p = new Piece { It = it, X = x, H = 19 };
                 switch (it.Kind)
                 {
@@ -61,6 +62,7 @@ public sealed partial class ProgramCanvas
                     case "menu": p.Text = I18n.T(b[it.Key]?.ToString()); p.W = Txt(p.Text, Brushes.White).Width + 22; break;
                     case "name": p.Text = NameText(n, it); p.W = Math.Max(n.Sp.Type == "comment" ? 60 : 26, Txt(p.Text == "" ? I18n.T(it.Text) : p.Text, Brushes.White).Width + (n.Sp.Type == "saved" ? 0 : 14)); break;
                     case "units": p.W = 74; break;
+                    case "here": p.W = 19; break;
                     case "slot":
                         if (ProgBlocks.Plugged(b, it.Key) is JsonObject c)
                         {
@@ -199,6 +201,9 @@ public sealed partial class ProgramCanvas
     }
     static readonly IPen SelPen = new Pen(Brushes.White, 2), RunPen = new Pen(B("#ffd34d"), 3), ErrPen = new Pen(B("#ff4d4d"), 2.5), SnapPen = new Pen(B("#ffffff"), 2.5);
 
+    static readonly IPen PlusPen = new Pen(Dark, 2);
+    static Geometry PlusAt(Point c) => new GeometryGroup { Children = { new LineGeometry(new Point(c.X - 5, c.Y), new Point(c.X + 5, c.Y)), new LineGeometry(new Point(c.X, c.Y - 5), new Point(c.X, c.Y + 5)) } };
+
     void DrawNode(DrawingContext g, Node n, bool palette = false)
     {
         var (fill, edge) = Col(n.Sp.Color);
@@ -219,6 +224,10 @@ public sealed partial class ProgramCanvas
                     if (n.Sp.Type == "saved") { Center(Txt(p.Text, Brushes.White), p.X); break; }
                     g.DrawRectangle(HoleB, null, r, 4, 4);
                     Center(p.Text == "" ? Txt(I18n.T(p.It.Text), White60) : Txt(p.Text, Brushes.White), p.X + 7);
+                    break;
+                case "here":
+                    g.DrawRectangle(LitB, null, r, 5, 5);
+                    g.DrawGeometry(null, PlusPen, PlusAt(r.Center));
                     break;
                 case "units":
                 {

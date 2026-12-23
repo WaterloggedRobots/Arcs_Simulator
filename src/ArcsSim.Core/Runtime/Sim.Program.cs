@@ -222,7 +222,7 @@ public sealed partial class Sim
         if (b != null)
         {
             _progHi = id;
-            if (ProgBlocks.Get(ProgBlocks.Type(b)).Out is "pose" or "joints")
+            if (ProgBlocks.Get(ProgBlocks.Type(b)).Out is "pose" or "joints" && !ProgBlocks.EmptyPose(b))
             {
                 ProgStatic();
                 if (_progVals.TryGetValue(id, out var v))
@@ -242,6 +242,13 @@ public sealed partial class Sim
         else if (_progHiKeep != null) { var back = _progHiKeep; _progHiKeep = null; SetSimQ(back); }
         Version++;
         return new JsonObject { ["ok"] = true, ["shown"] = q != null, ["note"] = _progHiNote };
+    }
+
+    /// <summary>The sim arm's own pose (m, rad), not the one a picked block shows, for the + on an empty pose block.</summary>
+    JsonObject ProgSimPose()
+    {
+        var q = _progHiKeep != null && MathX.MaxAbsDiff(SimQ, _progHiShown) <= 1e-6 ? _progHiKeep : SimQ;
+        return new JsonObject { ["ok"] = true, ["pose"] = new JsonArray(AuboPose(Kin.Fk(q)).Select(v => (JsonNode)v).ToArray()) };
     }
 
     // ------------------------------------------------------------ status
@@ -265,7 +272,7 @@ public sealed partial class Sim
         };
     }
 
-    /// <summary>/api/program: get, set {program}, mode {mode, force}, highlight {id}, run {real}, pause, stop.</summary>
+    /// <summary>/api/program: get, set {program}, mode {mode, force}, highlight {id}, sim_pose, run {real}, pause, stop.</summary>
     public JsonObject ProgramAct(JsonObject b)
     {
         switch (b["act"]?.ToString())
@@ -273,6 +280,7 @@ public sealed partial class Sim
             case "set": return SetProgram(b["program"] as JsonObject);
             case "mode": return SetProgramMode(b["mode"]?.ToString() == "program", Truthy(b["force"]));
             case "highlight": return ProgHighlight(b["id"]?.ToString());
+            case "sim_pose": return ProgSimPose();
             case "run": return RunProgram(Truthy(b["real"]));
             case "pause": return new JsonObject { ["ok"] = true, ["paused"] = ToggleProgramPause() };
             case "stop": StopProgram(); return new JsonObject { ["ok"] = true };

@@ -210,11 +210,11 @@ CineRobo files open the same way, as the Python app:
 
 ## Program mode
 
-The `</> Program` button on the timeline's header swaps the timeline for a workspace of
-blocks (Scratch style) that drives the arm; the clock button (`Timeline`) swaps back.
+The blue `</>` button at the right of the timeline's header swaps the timeline for a workspace of
+blocks (Scratch style) that drives the arm; the orange clock button swaps back.
 Swapping erases what is on the panel being left (waypoints, animation and
 gimbal keys, record keys, audio; or the blocks), so it asks first unless that
-panel is empty. Undo brings it back. "Pop out" at the right of the header moves
+panel is empty. Undo brings it back. "Pop out" beside it moves
 the panel, in either mode, into its own window (`MainWindow.PanelWindow.cs`);
 "Put back" or closing that window returns it. That window stays above the main
 one, so saved points and paths still drag over, and shortcuts work in both. Code: `Core/Blocks` (block list, values),
@@ -223,7 +223,9 @@ one, so saved points and paths still drag over, and shortcuts work in both. Code
 
 - **Workspace**: drag blocks in from the list, back onto it to delete. A stack
   block takes the ones under it along. A block within about 30 px of a place it
-  fits snaps to it. Right-drag pans, the wheel scrolls (Shift: sideways), Alt or
+  fits, or laid over an input it fits, snaps to it. What was in that input moves
+  to the side: its block, or a typed value as a value block of its own (not when
+  it was still the starting value). Right-drag pans, the wheel scrolls (Shift: sideways), Alt or
   Ctrl + wheel zooms. Click a value to type it (Tab: next one). Right-click, or
   Ctrl+C / X / V and Delete, for copy, paste and delete.
 - **Shapes** say what fits: notched blocks stack, pills are numbers, hexagons
@@ -237,8 +239,9 @@ one, so saved points and paths still drag over, and shortcuts work in both. Code
   after. *s to speed* works out the % that makes the next move take that long;
   that % then stays.
 - **Poses** are the flange in the arm's base frame (m, and deg or rad by the
-  switch on the block). *Offset* adds along the base's axes or the first pose's
-  own (tool) axes. *Current pose* and *primary target* are read when the program
+  switch on the block). The `+` on an empty one (all 0) fills in the sim arm's
+  pose. *Offset* adds along the base's axes or the first pose's
+  own (tool) axes. *Read pose* and *primary target* are read when the program
   reaches the block; the target gives the position, the tool keeps its
   orientation. Saved points drag in from Bookmarks and follow the bookmark.
 - **While editing**, conversion blocks show their result (the program is walked

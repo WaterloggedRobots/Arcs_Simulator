@@ -335,10 +335,10 @@ public sealed partial class ProgramCanvas : Control
         if (d.Snap != null) d.Nodes = Chain(d.Blocks, d.Snap.X, d.Snap.Y);
     }
 
-    /// <summary>The nearest place this block fits within 30 px: an input of its shape, or a joint in a stack.</summary>
+    /// <summary>The nearest place this block fits: a joint in a stack within 30 px, or an input of its shape within 30 px or under it.</summary>
     SnapTo FindSnap(List<Node> nodes, double x, double y)
     {
-        var first = nodes[0]; SnapTo best = null; double bd = SnapPx / _zoom;
+        var first = nodes[0]; SnapTo best = null; double bd = SnapPx / _zoom, bs = double.MaxValue;
         void Try(double sx, double sy, Func<SnapTo> make, double bias = 0)
         {
             double dd = Math.Sqrt((sx - x) * (sx - x) + (sy - y) * (sy - y)) + bias;
@@ -373,14 +373,18 @@ public sealed partial class ProgramCanvas : Control
             }
             return best;
         }
-        double mid = Math.Min(first.H / 2, 11);
+        double mid = Math.Min(first.H / 2, 11); var box = new Rect(x, y, first.W, first.H); var at = ToWorld(_drag.At);
         foreach (var n in AllNodes)
             foreach (var p in n.Pieces)
-                if (p.It.Kind == "slot" && ProgBlocks.Fits(first.Sp.Out, p.It.Accepts))
+                if (p.It.Kind == "slot" && n.Sp.Type != "number" && ProgBlocks.Fits(first.Sp.Out, p.It.Accepts))
                 {
                     double sy = p.Y + Math.Min(p.H / 2, 11) - mid;
-                    // an input already taken gives way to an empty one next to it
-                    Try(p.X, sy, () => new SnapTo { X = p.X, Y = sy, Piece = p, Slot = ProgBlocks.SlotOf(n.B, p.It.Key) }, p.Child != null ? 6 / _zoom : 0);
+                    // laid over an input counts too, however far apart their corners are: the nearest such input wins
+                    var r = new Rect(p.X, p.Y, p.W, p.H); var o = r.Intersect(box);
+                    bool over = r.Contains(at) || o.Width > 0 && o.Height > 0 && o.Width * o.Height >= 0.5 * Math.Min(r.Width * r.Height, box.Width * box.Height);
+                    double dd = Math.Sqrt((p.X - x) * (p.X - x) + (sy - y) * (sy - y)), score = dd * (r.Contains(at) ? 0.3 : 1);
+                    if (dd >= SnapPx / _zoom && !over || score >= bs) continue;
+                    bs = score; best = new SnapTo { X = p.X, Y = sy, Piece = p, Slot = ProgBlocks.SlotOf(n.B, p.It.Key) };
                 }
         return best;
     }
@@ -394,12 +398,17 @@ public sealed partial class ProgramCanvas : Control
         {
             if (s.Slot != null)
             {
-                var old = s.Slot["b"]; s.Slot.Remove("b");
+                // what was in the input steps aside: its block, or a typed value as a value block of its own
+                var old = s.Slot["b"]?.DeepClone() as JsonObject; s.Slot.Remove("b");
+                if (old == null && s.Piece.It.Literal && D(s.Slot["v"]) != s.Piece.It.Def)
+                {
+                    old = ProgBlocks.New("number"); old["in"]["v"]["v"] = D(s.Slot["v"]); s.Slot["v"] = s.Piece.It.Def;
+                }
                 // a new pose / joints block added to another starts from no offset
                 if (d.New && s.Piece.It.Key == "b" && d.Blocks[0]["in"] is JsonObject inp && ProgBlocks.Type((JsonObject)d.Blocks[0]) is "pose" or "joints")
                     foreach (var kv in inp) kv.Value["v"] = 0;
                 s.Slot["b"] = TakeFrom(d.Blocks, 0, 1)[0].DeepClone();
-                if (old != null) AddStack(new JsonArray(old.DeepClone()), s.X + 30, s.Y + 60);   // what was in there steps aside
+                if (old != null) PutBeside(old, s.X, s.Y);
             }
             else
             {
@@ -415,6 +424,20 @@ public sealed partial class ProgramCanvas : Control
         }
         Edited();
         if (d.New) Select(firstId);
+    }
+
+    /// <summary>A replaced input's old content: loose, at its height, to the right of whatever is in the way.</summary>
+    void PutBeside(JsonObject b, double x, double y)
+    {
+        Rebuild();
+        var m = Measure(b); var taken = AllNodes.Where(n => n.Slot == null).Select(n => n.Rect.Inflate(10)).ToList();
+        for (int i = 0; i < 200; i++)
+        {
+            var hit = taken.Where(r => r.Intersects(new Rect(x, y, m.W, m.H))).ToList();
+            if (hit.Count == 0) break;
+            x = hit.Max(r => r.Right) + 6;
+        }
+        AddStack(new JsonArray(b), Math.Round(x), Math.Round(y));
     }
 
     void AddStack(JsonArray blocks, double x, double y) => ((JsonArray)Doc["stacks"]).Add(new JsonObject { ["x"] = x, ["y"] = y, ["blocks"] = blocks });
@@ -438,6 +461,7 @@ public sealed partial class ProgramCanvas : Control
     {
         switch (p.It.Kind)
         {
+            case "here": FillPose?.Invoke(n.Id); break;
             case "units":
             {
                 // the same angles in the other unit
@@ -461,6 +485,18 @@ public sealed partial class ProgramCanvas : Control
             case "slot" when p.It.Literal:
                 Edit(n, p); break;
         }
+    }
+
+    /// <summary>The + on an empty pose block was clicked.</summary>
+    public event Action<string> FillPose;
+
+    /// <summary>Put a pose (m, rad) into a pose block, in the block's own unit.</summary>
+    public void SetPose(string id, double[] p)
+    {
+        if (Locked || Find(id) is not Node n || p?.Length != 6) return;
+        double k = n.B["units"]?.ToString() == "rad" ? 1 : 180 / Math.PI; int i = 0;
+        foreach (var key in new[] { "x", "y", "z", "rx", "ry", "rz" }) { ProgBlocks.SlotOf(n.B, key)["v"] = Math.Round(p[i] * (i < 3 ? 1 : k), 5) + 0.0; i++; }
+        Edited();
     }
 
     void Edit(Node n, Piece p) => EditField?.Invoke(n.Id, p.It, ToScreen(new Rect(p.X, p.Y, p.W, p.H)), p.Text);

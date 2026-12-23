@@ -117,6 +117,7 @@ public sealed class ProgEval
                 var name = b["name"]?.ToString() ?? "";
                 return Vars.TryGetValue(name, out var v) ? v : throw new ProgError(id, $"\"{name}\" has no value yet: set it first");
             }
+            case "number": return ProgVal.Num(N(b, "v"));
             case "ee_read":
             {
                 if (!Live) throw new ProgUnknown();

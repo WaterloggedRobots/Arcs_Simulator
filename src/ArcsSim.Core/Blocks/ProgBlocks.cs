@@ -6,7 +6,7 @@ namespace ArcsSim.Blocks;
 /// <summary>One thing on a row of a block: a word, an input, a menu, a typed name or the rad / deg switch.</summary>
 public sealed class ProgItem
 {
-    /// <summary>text | slot | menu | name | units</summary>
+    /// <summary>text | slot | menu | name | units | here (the + on an empty pose)</summary>
     public string Kind;
     public string Text;          // text: the word; name: what an empty field shows
     public string Key;           // slot / menu / name: the block's field
@@ -55,7 +55,7 @@ public static class ProgBlocks
     public static ProgSpec Get(string type) => type != null && _by.TryGetValue(type, out var s) ? s : null;
 
     // rows: words, {slot:accepts=default}, [menu:a|b], <name:empty text>, %units
-    static readonly Regex Token = new(@"\{(\w+):(\w+)(?:=(-?[\d.]+))?\}|\[(\w+):([^\]]+)\]|<(\w+):([^>]*)>|(%units)");
+    static readonly Regex Token = new(@"\{(\w+):(\w+)(?:=(-?[\d.]+))?\}|\[(\w+):([^\]]+)\]|<(\w+):([^>]*)>|(%units)|(%here)");
 
     static ProgSpec Add(string group, string type, string result, string color, string rows, string tip, params string[] bodies)
     {
@@ -75,6 +75,7 @@ public static class ProgBlocks
                 o.Add(new ProgItem { Kind = "slot", Key = m.Groups[1].Value, Accepts = m.Groups[2].Value, Def = m.Groups[3].Success ? double.Parse(m.Groups[3].Value, System.Globalization.CultureInfo.InvariantCulture) : 0 });
             else if (m.Groups[4].Success) o.Add(new ProgItem { Kind = "menu", Key = m.Groups[4].Value, Options = m.Groups[5].Value.Split('|') });
             else if (m.Groups[6].Success) o.Add(new ProgItem { Kind = "name", Key = m.Groups[6].Value, Text = m.Groups[7].Value });
+            else if (m.Groups[9].Success) o.Add(new ProgItem { Kind = "here", Key = "here" });
             else o.Add(new ProgItem { Kind = "units", Key = "units" });
         }
         Word(row[at..]);
@@ -93,10 +94,10 @@ public static class ProgBlocks
         Add("speed", "set_speed", "stmt", "#16858f", "set speed to {v:speed=50} %", "Speed of every move after this block, 1 to 100 %");
         Add("speed", "time_speed", "speed", "#2aa5a0", "{t:num=2} s to speed", "The speed that makes the next move take this many seconds").Result = true;
 
-        Add("pose", "pose", "pose", "#8a4fc4", "pose %units\nx {x:num=0.4} y {y:num} z {z:num=0.4} m\nrx {rx:num=180} ry {ry:num} rz {rz:num}", "Flange position (m) and orientation in the arm's base frame");
+        Add("pose", "pose", "pose", "#8a4fc4", "pose %here %units\nx {x:num} y {y:num} z {z:num} m\nrx {rx:num} ry {ry:num} rz {rz:num}", "Flange position (m) and orientation in the arm's base frame; + fills an empty one with the sim arm's pose");
         Add("pose", "joint_pose", "pose", "#a24fb4", "joints to pose %units" + j6, "The pose the flange has at these joint angles").Result = true;
         Add("pose", "offset", "pose", "#7a5fd0", "offset in [frame:base|tool] frame\n{a:pose} + {b:pose}", "The second pose added to the first, along the base's axes or the first pose's own (tool) axes").Result = true;
-        Add("pose", "cur", "pose", "#b0489a", "current pose", "Where the arm is when the program reaches this block");
+        Add("pose", "cur", "pose", "#b0489a", "read pose", "Where the arm is when the program reaches this block");
         Add("pose", "target", "pose", "#c43f6e", "primary target", "The primary tracking target's position when the program reaches this block; the tool keeps its orientation");
         Add("pose", "saved", "pose", "#c2589c", "★ <label:saved point>", "A saved point from Bookmarks").Hidden = true;
 
@@ -128,6 +129,7 @@ public static class ProgBlocks
         Add("math", "arith", "num", "#5c7f1f", "{a:num} [op:+|-|×|÷] {b:num}", "Arithmetic on two numbers");
 
         Add("var", "var", "num", "#c9562b", "<name:variable>", "A variable's value");
+        Add("var", "number", "num", "#a8763e", "{v:num}", "A value on its own: a typed value moves into one when a block takes its place");
         Add("var", "set_var", "stmt", "#c9562b", "set <name:variable> to {v:any}", "Gives a variable a value");
         Add("var", "change_var", "stmt", "#c9562b", "change <name:variable> by {v:num=1}", "Adds to a variable");
 
@@ -146,6 +148,9 @@ public static class ProgBlocks
         "all" => give is "num" or "bool" or "pose" or "joints",
         _ => give == accepts,
     };
+
+    /// <summary>A pose block nothing has been put in yet: every value 0, no blocks.</summary>
+    public static bool EmptyPose(JsonObject b) => Type(b) == "pose" && Get("pose").Slots.All(s => Plugged(b, s.Key) == null && (Runtime.Sim.Num(SlotOf(b, s.Key)?["v"]) ?? 0) == 0);
 
     static long _seq;
     public static string NewId() => "b" + DateTimeOffset.UtcNow.ToUnixTimeMilliseconds().ToString("x") + Interlocked.Increment(ref _seq).ToString("x");
