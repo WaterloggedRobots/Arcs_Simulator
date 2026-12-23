@@ -24,7 +24,7 @@ public sealed partial class Sim
         var b = ProgStartBlock(); var id = ProgBlocks.Id(b);
         if (ProgBlocks.Plugged(b, "pose") is not JsonObject p || ProgBlocks.EmptyPose(p)) throw new ProgError(id, "set the start pose: press + to use the sim arm's pose, or drag in a saved point");
         const string moving = "the start pose has to be a fixed one: a pose, joints or a saved point";
-        if (ProgBlocks.Walk(p).Any(x => ProgBlocks.Type(x) is "cur" or "target" || ProgBlocks.Type(x) == "saved" && x["ref"]?.ToString() == "real")) throw new ProgError(id, moving);
+        if (ProgBlocks.Walk(p).Any(x => ProgBlocks.Type(x) is "cur" or "target")) throw new ProgError(id, moving);
         try { return new ProgEval(this, SimQ).In(b, "pose"); } catch (ProgUnknown) { throw new ProgError(id, moving); }
     }
 

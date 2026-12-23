@@ -107,12 +107,12 @@ public static class ProgBlocks
         Add("speed", "set_speed", "stmt", "#16858f", "set speed to {v:speed=50} %", "Speed of every move after this block, 1 to 100 %");
         Add("speed", "set_time", "stmt", "#2a8f8a", "set move time to {t:num=2} s", "Every move after this block takes this long, until a set speed block. The speed is worked out as each move starts and never passes 100 %");
 
-        Add("pose", "pose", "pose", "#8a4fc4", "pose %here %units\nx {x:num} y {y:num} z {z:num} m\nrx {rx:num} ry {ry:num} rz {rz:num}", "Flange position (m) and orientation in the arm's base frame; + fills an empty one with the sim arm's pose");
+        Add("pose", "pose", "pose", "#8a4fc4", "pose %here %units\nx {x:num} y {y:num} z {z:num} m\nrx {rx:num} ry {ry:num} rz {rz:num}", "Flange position (m) and orientation in the arm's base frame; + fills an empty one with the sim arm's pose, ↻ takes the sim arm's pose again");
         Add("pose", "joint_pose", "pose", "#a24fb4", "joints to pose %units" + j6, "The pose the flange has at these joint angles").Result = true;
         Add("pose", "offset", "pose", "#7a5fd0", "offset in [frame:base|tool] frame\n{a:pose} + {b:pose}", "The second pose added to the first, along the base's axes or the first pose's own (tool) axes").Result = true;
         Add("pose", "cur", "pose", "#b0489a", "read pose", "Where the arm is when the program reaches this block");
         Add("pose", "target", "pose", "#c43f6e", "primary target", "The primary tracking target's position when the program reaches this block; the tool keeps its orientation. With no target: where the arm is, with a warning");
-        Add("pose", "saved", "pose", "#c2589c", "★ <label:saved point>", "A saved point from Bookmarks").Hidden = true;
+        Add("pose", "saved", "pose", "#c2589c", "★ <label:saved point> %here", "A saved point from Bookmarks. The Real pose stays as it was when dragged in; ↻ reads the real arm again").Hidden = true;
 
         Add("pose", "pose_part", "num", "#9a5bb0", "[part:x|y|z|rx|ry|rz] of {p:pose}", "One value of a pose: x, y, z in m, rx, ry, rz in degrees");
 
@@ -151,8 +151,8 @@ public static class ProgBlocks
         Add("control", "stop", "stmt", "#dc2626", "stop", "Ends the thread it is in: the main program, or the thread it stands under. The others go on");
         Add("control", "split", "stmt", "#7d5a3a", "split into a new thread ⤳", "Starts a second program beside this one: the blocks under the thread start the arrow points to. Move blocks only work in the main program");
         Add("control", "thread", "hat", "#7d5a3a", "⤳ thread start", "").Hidden = true;
-        Add("control", "extend", "stmt", "#596273", "continue to...", "The program goes on in another column: only for looks, it is the same program");
-        Add("control", "ext", "hat", "#596273", "continued", "").Hidden = true;
+        Add("control", "extend", "stmt", "#c026d3", "continue to...", "The program goes on in another column: only for looks, it is the same program");
+        Add("control", "ext", "hat", "#c026d3", "continued", "").Hidden = true;
 
         Add("cond", "cmp", "bool", "#3f8f3a", "{a:any} [op:=|≠|<|>|≤|≥] {b:any}", "Compares two values");
         Add("cond", "logic", "bool", "#4f8a2c", "{a:bool} [op:and|or] {b:bool}", "Both, or at least one");
@@ -203,6 +203,12 @@ public static class ProgBlocks
         _ => give == accepts || give == "py",
     };
 
+    /// <summary>The Real pose from Bookmarks: it keeps the real arm's joints from when it was dragged in or last refreshed.</summary>
+    public static bool RealPose(JsonObject b) => Type(b) == "saved" && b["ref"]?.ToString() == "real";
+    /// <summary>The button on a pose: "fill" (+, an empty one), "refresh" (typed or filled values, or the Real pose) or none.
+    /// amount: it is what an offset adds, where an arm's pose makes no sense.</summary>
+    public static string HereButton(JsonObject b, bool amount = false) =>
+        EmptyPose(b) ? "fill" : RealPose(b) || Type(b) == "pose" && !amount && SlotsOf(b).All(s => Plugged(b, s.Key) == null) ? "refresh" : null;
     /// <summary>A pose block nothing has been put in yet: every value 0, no blocks.</summary>
     public static bool EmptyPose(JsonObject b) => Type(b) == "pose" && SlotsOf(b).All(s => Plugged(b, s.Key) == null && (Runtime.Sim.Num(SlotOf(b, s.Key)?["v"]) ?? 0) == 0);
 

@@ -1079,7 +1079,6 @@
     "tool": "工具",
     "The second pose added to the first, along the base's axes or the first pose's own (tool) axes": "将第二个位姿加到第一个上，沿基座的轴或第一个位姿自身（工具）的轴",
     "Where the arm is when the program reaches this block": "程序运行到此积木时机械臂所在的位姿",
-    "A saved point from Bookmarks": "书签中的已保存点",
     "joints": "关节",
     "Six joint angles": "六个关节角度",
     "pose to joints": "位姿转关节",
@@ -1207,7 +1206,6 @@
     "Put this panel back in the main window": "将此面板放回主窗口",
     "Open this panel in its own window": "在单独的窗口中打开此面板",
     "read pose": "读取位姿",
-    "Flange position (m) and orientation in the arm's base frame; + fills an empty one with the sim arm's pose": "法兰在机械臂基座坐标系中的位置（米）和姿态；空积木上的 + 会填入仿真机械臂的位姿",
     "A value on its own: a typed value moves into one when a block takes its place": "单独的数值：当积木取代手动输入的值时，该值会移到这里",
     "Use read pose here?": "在此处使用“读取位姿”？",
     "Read pose is only read when this block runs in the program: it gives the pose the arm has at that moment.\n\nDid you mean the sim cursor's pose?": "“读取位姿”只在程序运行到该积木时读取：得到的是机械臂当时的位姿。\n\n您是想用仿真光标的位姿吗？",
@@ -1462,7 +1460,13 @@
     "the arm can't reach the start pose": "机械臂无法到达起始姿态",
     "the robot can't move: {s}": "机器人无法运动：{s}",
     "moving to the start pose (hold)": "正在移动到起始姿态（按住）",
-    "Move to start": "移到起点"
+    "Move to start": "移到起点",
+    "Flange position (m) and orientation in the arm's base frame; + fills an empty one with the sim arm's pose, ↻ takes the sim arm's pose again": "法兰在机械臂基座坐标系中的位置（米）和姿态；空积木上的 + 会填入仿真机械臂的位姿，↻ 重新读取仿真机械臂的位姿",
+    "Update to the sim arm's current pose": "更新为仿真机械臂的当前位姿",
+    "Fill in the sim arm's current pose": "填入仿真机械臂的当前位姿",
+    "Update to the real arm's current pose": "更新为真实机械臂的当前位姿",
+    "no pose kept yet: connect the robot and press ↻": "尚未保存位姿：请连接机器人并按 ↻",
+    "A saved point from Bookmarks. The Real pose stays as it was when dragged in; ↻ reads the real arm again": "书签中的已保存点。真实姿态保持拖入时的值；↻ 重新读取真实机械臂"
   },
   "skip": []
 }

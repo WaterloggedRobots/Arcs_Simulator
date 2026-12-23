@@ -268,8 +268,9 @@ public sealed class ProgEval
             {
                 var rid = b["ref"]?.ToString();
                 var rec = S.ListSimPoses().OfType<JsonObject>().FirstOrDefault(p => p["id"]?.ToString() == rid);
-                var q = Sim.Arr(rec?["q"]) ?? (rid == "real" ? null : Sim.Arr(b["q"]));   // a point since deleted keeps the joints it was dragged in with
-                if (q == null || q.Length < S.Kin.Dof) throw new ProgError(id, rid == "real" ? "the robot isn't connected" : "this saved point is gone");
+                // a point since deleted keeps the joints it was dragged in with; the Real pose always does, it doesn't follow the arm
+                var q = (rid == "real" ? null : Sim.Arr(rec?["q"])) ?? Sim.Arr(b["q"]);
+                if (q == null || q.Length < S.Kin.Dof) throw new ProgError(id, rid == "real" ? "no pose kept yet: connect the robot and press ↻" : "this saved point is gone");
                 q = q.Take(S.Kin.Dof).ToArray();
                 return ProgVal.Pose(S.AuboPose(S.Kin.Fk(q)), q);
             }

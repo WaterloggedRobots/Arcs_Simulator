@@ -172,7 +172,7 @@ public sealed partial class Sim
         {
             var v = ev.Eval(b);
             _progVals[id] = v;
-            if (spec.Result) _progStatic[id] = (v.ToString(), false);
+            if (spec.Result || ProgBlocks.RealPose(b)) _progStatic[id] = (v.ToString(), false);
         }
         catch (ProgUnknown) { if (spec.Result) _progStatic[id] = ("worked out when the program runs", false); }
         catch (ProgError e)

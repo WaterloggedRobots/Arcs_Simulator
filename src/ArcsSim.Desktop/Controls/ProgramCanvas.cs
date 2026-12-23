@@ -337,6 +337,8 @@ public sealed partial class ProgramCanvas : Control
             tip = "path " + pid;
             if (tip != _tip) show = PathTip?.Invoke(pid, SavedNames.GetValueOrDefault(pid) ?? path["label"]?.ToString() ?? "");
         }
+        else if (p.X >= PaletteW && Hit(ToWorld(p)) is Node hn && HitPiece(hn, ToWorld(p)) is Piece { It.Kind: "here" })
+            show = tip = ProgBlocks.RealPose(hn.B) ? "Update to the real arm's current pose" : ProgBlocks.EmptyPose(hn.B) ? "Fill in the sim arm's current pose" : "Update to the sim arm's current pose";
         if (tip == _tip) return;
         _tip = tip; ToolTip.SetIsOpen(this, false); ToolTip.SetTip(this, show);
     }
@@ -582,7 +584,7 @@ public sealed partial class ProgramCanvas : Control
         switch (p.It.Kind)
         {
             case "file": PickFile?.Invoke(n.Id, p.It.Key, n.B[p.It.Key]?.ToString() ?? ""); break;
-            case "here": FillPose?.Invoke(n.Id); break;
+            case "here": if (ProgBlocks.RealPose(n.B)) FillReal?.Invoke(n.Id); else FillPose?.Invoke(n.Id); break;
             case "units":
             {
                 // the same angles in the other unit
@@ -636,8 +638,15 @@ public sealed partial class ProgramCanvas : Control
         }
     }
 
-    /// <summary>The + on an empty pose block was clicked.</summary>
-    public event Action<string> FillPose;
+    /// <summary>The + or ↻ on a pose block (FillPose) or the ↻ on a Real pose (FillReal) was clicked.</summary>
+    public event Action<string> FillPose, FillReal;
+
+    /// <summary>The Real pose block's kept joints.</summary>
+    public void SetReal(string id, double[] q)
+    {
+        if (Locked || Find(id) is not Node n || !ProgBlocks.RealPose(n.B)) return;
+        n.B["q"] = new JsonArray(q.Select(v => (JsonNode)v).ToArray()); Edited();
+    }
 
     /// <summary>Put a pose (m, rad) into a pose block, in the block's own unit.</summary>
     public void SetPose(string id, double[] p)

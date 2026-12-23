@@ -38,7 +38,13 @@ public sealed partial class MainWindow
         var c = _prog.Canvas;
         c.Changed += () => _ = SendProgram();
         c.SelectionChanged += id => _ = HighlightBlock(id);
-        c.FillPose += async id => { if (await SimPose() is double[] p) c.SetPose(id, p); };
+        c.FillPose += async id => { if (await SimPose() is double[] p) { c.SetPose(id, p); if (c.Selected == id) await HighlightBlock(id); } };
+        c.FillReal += async id =>
+        {
+            double[] q = null; await Locked(s => q = s.RobotConnected ? s.RealQ?.ToArray() : null);
+            if (q == null) { ToastError(I18n.T("Robot not connected")); return; }
+            c.SetReal(id, q); if (c.Selected == id) await HighlightBlock(id);
+        };
         c.AskRead += id => Avalonia.Threading.Dispatcher.UIThread.Post(() => _ = AskReadPose(id));
         c.AskObject += id => _ = AskObject(id);
         c.ObjectRefused += why => _ = RefuseObject(why);

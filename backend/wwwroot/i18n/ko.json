@@ -1079,7 +1079,6 @@
     "tool": "툴",
     "The second pose added to the first, along the base's axes or the first pose's own (tool) axes": "두 번째 포즈를 첫 번째에 더합니다. 베이스 축 또는 첫 번째 포즈 자체(툴)의 축을 따릅니다",
     "Where the arm is when the program reaches this block": "프로그램이 이 블록에 도달했을 때 로봇 팔의 위치",
-    "A saved point from Bookmarks": "북마크의 저장된 포인트",
     "joints": "관절",
     "Six joint angles": "여섯 개의 관절 각도",
     "pose to joints": "포즈를 관절로",
@@ -1207,7 +1206,6 @@
     "Put this panel back in the main window": "이 패널을 메인 창으로 되돌립니다",
     "Open this panel in its own window": "이 패널을 별도의 창에서 엽니다",
     "read pose": "포즈 읽기",
-    "Flange position (m) and orientation in the arm's base frame; + fills an empty one with the sim arm's pose": "로봇 팔 베이스 좌표계에서 플랜지의 위치(m)와 자세. 빈 블록의 +를 누르면 시뮬레이션 로봇 팔의 포즈가 입력됩니다",
     "A value on its own: a typed value moves into one when a block takes its place": "단독 값: 입력한 값 자리에 블록을 놓으면 그 값이 여기로 옮겨집니다",
     "Use read pose here?": "여기에 '포즈 읽기'를 사용할까요?",
     "Read pose is only read when this block runs in the program: it gives the pose the arm has at that moment.\n\nDid you mean the sim cursor's pose?": "'포즈 읽기'는 프로그램에서 이 블록이 실행될 때만 읽으며, 그 순간 로봇 팔의 포즈가 됩니다.\n\n시뮬레이션 커서의 포즈를 말씀하시나요?",
@@ -1462,7 +1460,13 @@
     "the arm can't reach the start pose": "암이 시작 자세에 닿을 수 없습니다",
     "the robot can't move: {s}": "로봇이 움직일 수 없습니다: {s}",
     "moving to the start pose (hold)": "시작 자세로 이동 중 (길게 누름)",
-    "Move to start": "시작 위치로 이동"
+    "Move to start": "시작 위치로 이동",
+    "Flange position (m) and orientation in the arm's base frame; + fills an empty one with the sim arm's pose, ↻ takes the sim arm's pose again": "로봇 팔 베이스 좌표계에서 플랜지의 위치(m)와 자세. 빈 블록의 +를 누르면 시뮬레이션 로봇 팔의 포즈가 입력됩니다. ↻로 다시 읽어 옵니다",
+    "Update to the sim arm's current pose": "시뮬레이션 암의 현재 자세로 업데이트",
+    "Fill in the sim arm's current pose": "시뮬레이션 암의 현재 자세 넣기",
+    "Update to the real arm's current pose": "실제 암의 현재 자세로 업데이트",
+    "no pose kept yet: connect the robot and press ↻": "아직 저장된 자세가 없습니다: 로봇을 연결하고 ↻를 누르세요",
+    "A saved point from Bookmarks. The Real pose stays as it was when dragged in; ↻ reads the real arm again": "북마크의 저장된 점. 실제 자세는 끌어온 때의 값으로 남고 ↻로 실제 암을 다시 읽습니다"
   },
   "skip": []
 }

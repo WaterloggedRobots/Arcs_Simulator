@@ -1079,7 +1079,6 @@
     "tool": "ツール",
     "The second pose added to the first, along the base's axes or the first pose's own (tool) axes": "2つ目のポーズを1つ目に加えます。ベースの軸、または1つ目のポーズ自身（ツール）の軸に沿います",
     "Where the arm is when the program reaches this block": "プログラムがこのブロックに来た時点のアームの位置",
-    "A saved point from Bookmarks": "ブックマークの保存済みポイント",
     "joints": "関節",
     "Six joint angles": "6つの関節角度",
     "pose to joints": "ポーズを関節に変換",
@@ -1207,7 +1206,6 @@
     "Put this panel back in the main window": "このパネルをメインウィンドウに戻します",
     "Open this panel in its own window": "このパネルを別のウィンドウで開きます",
     "read pose": "ポーズを読み取る",
-    "Flange position (m) and orientation in the arm's base frame; + fills an empty one with the sim arm's pose": "アームのベース座標系でのフランジの位置（m）と姿勢。空のブロックの + でシミュレーションアームのポーズが入ります",
     "A value on its own: a typed value moves into one when a block takes its place": "単独の値。入力した値の場所にブロックを置くと、その値がここに移ります",
     "Use read pose here?": "ここで「ポーズを読み取る」を使いますか？",
     "Read pose is only read when this block runs in the program: it gives the pose the arm has at that moment.\n\nDid you mean the sim cursor's pose?": "「ポーズを読み取る」は、プログラムでこのブロックが実行されたときにだけ読み取られ、その時点のアームのポーズになります。\n\nシミュレーションカーソルのポーズのことですか？",
@@ -1462,7 +1460,13 @@
     "the arm can't reach the start pose": "アームが開始姿勢に届きません",
     "the robot can't move: {s}": "ロボットが動けません: {s}",
     "moving to the start pose (hold)": "開始姿勢へ移動中（長押し）",
-    "Move to start": "開始位置へ移動"
+    "Move to start": "開始位置へ移動",
+    "Flange position (m) and orientation in the arm's base frame; + fills an empty one with the sim arm's pose, ↻ takes the sim arm's pose again": "アームのベース座標系でのフランジの位置（m）と姿勢。空のブロックの + でシミュレーションアームのポーズが入ります。↻ でもう一度読み取ります",
+    "Update to the sim arm's current pose": "シミュレーションアームの現在の姿勢に更新",
+    "Fill in the sim arm's current pose": "シミュレーションアームの現在の姿勢を入れる",
+    "Update to the real arm's current pose": "実機アームの現在の姿勢に更新",
+    "no pose kept yet: connect the robot and press ↻": "まだ姿勢がありません: ロボットを接続して ↻ を押してください",
+    "A saved point from Bookmarks. The Real pose stays as it was when dragged in; ↻ reads the real arm again": "ブックマークの保存済みポイント。実機の姿勢はドラッグした時のまま残り、↻ で実機をもう一度読み取ります"
   },
   "skip": []
 }

@@ -59,7 +59,7 @@ public sealed partial class ProgramCanvas
         return n.B[it.Key]?.ToString() ?? "";
     }
 
-    Node Measure(JsonObject b)
+    Node Measure(JsonObject b, bool amount = false)
     {
         var n = new Node { B = b, Sp = ProgBlocks.Get(ProgBlocks.Type(b)) };
         double pad = PadX(n.Sp.Out), y = n.Sp.Out == "hat" && n.Sp.Type != "ext" ? 12 : n.IsStack ? 6 : 3, w = 0;
@@ -70,7 +70,7 @@ public sealed partial class ProgramCanvas
             double x = pad, h = RowH; int first = n.Pieces.Count;
             foreach (var it in row)
             {
-                if (it.Kind == "here" && !ProgBlocks.EmptyPose(b)) continue;
+                if (it.Kind == "here" && ProgBlocks.HereButton(b, amount) == null) continue;
                 var p = new Piece { It = it, X = x, H = 19 };
                 switch (it.Kind)
                 {
@@ -83,7 +83,7 @@ public sealed partial class ProgramCanvas
                     case "slot":
                         if (ProgBlocks.Plugged(b, it.Key) is JsonObject c)
                         {
-                            p.Child = Measure(c); p.Child.Parent = n; p.Child.Slot = it.Key; p.W = p.Child.W; p.H = p.Child.H;
+                            p.Child = Measure(c, n.Sp.Type == "offset" && it.Key == "b"); p.Child.Parent = n; p.Child.Slot = it.Key; p.W = p.Child.W; p.H = p.Child.H;
                         }
                         else if (it.Texty) { p.Text = Fit(ProgBlocks.Text(ProgBlocks.SlotOf(b, it.Key)?["v"]), 260); p.W = Math.Max(it.Accepts == "arg" ? 34 : 56, Txt(p.Text, Dark).Width + 16); }
                         else if (it.Literal) { p.Text = Num(Runtime.Sim.Num(ProgBlocks.SlotOf(b, it.Key)?["v"]) ?? it.Def); p.W = Math.Max(30, Txt(p.Text, Dark).Width + 16); }
@@ -102,11 +102,11 @@ public sealed partial class ProgramCanvas
         if (n.Pieces.FirstOrDefault(p => p.It.Kind == "units") is Piece un) un.X = w - pad - un.W + 4;
         // the result line(s)
         if (Results.TryGetValue(n.Id ?? "", out var r)) { n.Res = I18n.T(r.text).Split('\n'); n.ResErr = r.err; }
-        int lines = Math.Max(n.Res?.Length ?? 0, !n.Sp.Result || n.Id == "" ? 0 : n.Sp.Out == "speed" ? 1 : 2);
+        int lines = Math.Max(n.Res?.Length ?? 0, !(n.Sp.Result || ProgBlocks.RealPose(b)) || n.Id == "" ? 0 : n.Sp.Out == "speed" ? 1 : 2);
         if (lines > 0)
         {
             n.ResY = y + 1; n.ResH = lines * 13 + 4; y += n.ResH + 3;
-            if (n.Res != null) w = Math.Max(w, n.Res.Max(s => Txt(s, Brushes.White, 10.5, true).Width) + 2 * pad + 10);
+            if (n.Res != null) w = Math.Max(w, n.Res.Max(s => Txt(s, Brushes.White, 10.5, true).Width) + 2 * pad + 22);
         }
         y += n.IsStack ? 5 : 3;
         if (n.IsStack) w = Math.Max(w, 74);
@@ -251,6 +251,8 @@ public sealed partial class ProgramCanvas
 
     static readonly IPen FolderPen = new Pen(Brushes.White, 1.2);
     static readonly IPen PlusPen = new Pen(Dark, 2);
+    static readonly IPen RefreshPen = new Pen(Dark, 1.8);
+    static readonly Geometry RefreshArc = Geometry.Parse("M 3.6,-3.1 A 4.8,4.8 0 1 0 4.8,0.8"), RefreshTip = Geometry.Parse("M 6,-6.2 L 6,-0.9 L 0.9,-2.6 Z");
     static Geometry PlusAt(Point c) => new GeometryGroup { Children = { new LineGeometry(new Point(c.X - 5, c.Y), new Point(c.X + 5, c.Y)), new LineGeometry(new Point(c.X, c.Y - 5), new Point(c.X, c.Y + 5)) } };
 
     void DrawNode(DrawingContext g, Node n, bool palette = false)
@@ -282,7 +284,8 @@ public sealed partial class ProgramCanvas
                     break;
                 case "here":
                     g.DrawRectangle(LitB, null, r, 5, 5);
-                    g.DrawGeometry(null, PlusPen, PlusAt(r.Center));
+                    if (ProgBlocks.EmptyPose(n.B)) g.DrawGeometry(null, PlusPen, PlusAt(r.Center));
+                    else using (g.PushTransform(Matrix.CreateTranslation(r.Center.X, r.Center.Y))) { g.DrawGeometry(null, RefreshPen, RefreshArc); g.DrawGeometry(Dark, null, RefreshTip); }
                     break;
                 case "units":
                 {
@@ -308,7 +311,7 @@ public sealed partial class ProgramCanvas
             double pad = PadX(n.Sp.Out);
             g.DrawRectangle(n.ResErr ? ErrB : ResB, null, new Rect(n.X + pad - 3, n.ResY, n.W - 2 * pad + 6, n.ResH), 3, 3);
             for (int i = 0; i < (n.Res?.Length ?? 0); i++)
-                g.DrawText(Txt((i == 0 && !n.ResErr && n.Sp.Result && !n.Res[0].StartsWith('⚠') ? "= " : "") + n.Res[i], n.ResErr ? Brushes.White : n.Res[0].StartsWith('⚠') ? WarnTxt : ResTxt, 10.5, true), new Point(n.X + pad + 2, n.ResY + 2 + i * 13));
+                g.DrawText(Txt((i == 0 && !n.ResErr && (n.Sp.Result || ProgBlocks.RealPose(n.B)) && !n.Res[0].StartsWith('⚠') ? "= " : "") + n.Res[i], n.ResErr ? Brushes.White : n.Res[0].StartsWith('⚠') ? WarnTxt : ResTxt, 10.5, true), new Point(n.X + pad + 2, n.ResY + 2 + i * 13));
         }
         foreach (var m in n.Mouths) foreach (var c in m.Nodes) DrawNode(g, c, palette);
         if (palette) return;

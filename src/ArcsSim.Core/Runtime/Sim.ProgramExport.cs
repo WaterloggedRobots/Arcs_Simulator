@@ -253,11 +253,11 @@ public sealed partial class Sim
         string Point(JsonObject b)
         {
             var rid = b["ref"]?.ToString();
-            if (rid == "real") return "robot.read_pose()";
+            bool real = ProgBlocks.RealPose(b);
             var rec = _s.ListSimPoses().OfType<JsonObject>().FirstOrDefault(p => p["id"]?.ToString() == rid);
-            var q = Arr(rec?["q"]) ?? Arr(b["q"]);
-            if (q == null || q.Length < _s.Kin.Dof) throw new ProgError(ProgBlocks.Id(b), "this saved point is gone");
-            var n = Label("point", rid ?? ProgBlocks.Id(b), (rec?["name"] ?? b["label"])?.ToString() is { Length: > 0 } l ? l : "point");
+            var q = (real ? null : Arr(rec?["q"])) ?? Arr(b["q"]);
+            if (q == null || q.Length < _s.Kin.Dof) throw new ProgError(ProgBlocks.Id(b), real ? "no pose kept yet: connect the robot and press ↻" : "this saved point is gone");
+            var n = Label("point", real || rid == null ? ProgBlocks.Id(b) : rid, (rec?["name"] ?? b["label"])?.ToString() is { Length: > 0 } l ? l : "point");
             _points[n] = new JsonObject { ["q"] = Nums(q.Take(_s.Kin.Dof)) };
             return $"point({Q(n)})";
         }
