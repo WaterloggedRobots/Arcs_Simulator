@@ -1,0 +1,579 @@
+using System.Globalization;
+using System.Text.Json.Nodes;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Media;
+using ArcsSim.Blocks;
+
+namespace ArcsSim.Desktop.Controls;
+
+/// <summary>
+/// The block workspace of program mode: the block list on the left, the program on the right.
+/// Left drag moves a block (with what hangs under it) and snaps it to inputs and stacks it fits; right drag pans;
+/// the wheel scrolls, Alt / Ctrl + wheel zooms. Edits change <see cref="Doc"/> and raise <see cref="Changed"/>.
+/// </summary>
+public sealed partial class ProgramCanvas : Control
+{
+    public JsonObject Doc { get; private set; } = ProgBlocks.Empty();
+    /// <summary>Shown under blocks: conversion results, values from the last run, errors.</summary>
+    public Dictionary<string, (string text, bool err)> Results = new();
+    public Dictionary<string, string> SavedNames = new();
+    public string RunBlock, ErrBlock;
+    public string Selected { get; private set; }
+    /// <summary>The program runs: look, don't touch.</summary>
+    public bool Locked;
+
+    public event Action Changed;
+    public event Action<string> SelectionChanged;
+    /// <summary>A typed value or name was clicked: (block id, item, its place in this control, text now).</summary>
+    public event Action<string, ProgItem, Rect, string> EditField;
+
+    const double CatW = 92, ListW = 288, PalZ = 0.92, SnapPx = 30;
+    public const double PaletteW = CatW + ListW;
+    Vector _pan = new(PaletteW + 10, 0); double _zoom = 1;
+    List<(JsonObject stack, List<Node> nodes)> _stacks = new();
+    List<(string group, double y, Node n)> _palette; double _palScroll, _palH; string _palLang; double _palFor;
+
+    public ProgramCanvas() { ClipToBounds = true; Focusable = true; }
+
+    // ------------------------------------------------------------------ state
+    public void Load(JsonObject doc, bool home)
+    {
+        Doc = doc ?? ProgBlocks.Empty(); _drag = null;
+        if (Selected != null && !ProgBlocks.WalkAll(Doc).Any(b => ProgBlocks.Id(b) == Selected)) Selected = null;
+        if (home) { _pan = new(PaletteW + 10, 0); _zoom = 1; }
+        Rebuild();
+    }
+
+    /// <summary>The language the blocks were laid out in.</summary>
+    public string Lang { get; private set; }
+
+    public void Rebuild()
+    {
+        Lang = I18n.Lang;
+        _stacks = ProgBlocks.Stacks(Doc).Select(s => (s, Chain((JsonArray)s["blocks"], D(s["x"]), D(s["y"]), s))).ToList();
+        if (_drag != null) LayoutDrag();
+        InvalidateVisual();
+    }
+    static double D(JsonNode n) => Runtime.Sim.Num(n) ?? 0;
+    IEnumerable<Node> AllNodes => Walk(_stacks.SelectMany(s => s.nodes));
+    Node Find(string id) => id == null ? null : AllNodes.FirstOrDefault(n => n.Id == id);
+
+    void Edited() { Rebuild(); Changed?.Invoke(); }
+
+    public void Select(string id)
+    {
+        if (Selected == id) return;
+        Selected = id; InvalidateVisual(); SelectionChanged?.Invoke(id);
+    }
+
+    Point ToWorld(Point p) => new((p.X - _pan.X) / _zoom, (p.Y - _pan.Y) / _zoom);
+    Rect ToScreen(Rect r) => new(r.X * _zoom + _pan.X, r.Y * _zoom + _pan.Y, r.Width * _zoom, r.Height * _zoom);
+
+    void BuildPalette()
+    {
+        if (_palette != null && _palLang == I18n.Lang && _palFor == Bounds.Height) return;
+        _palFor = Bounds.Height; _palLang = I18n.Lang; _palette = new(); double y = 8;
+        foreach (var (id, _) in ProgBlocks.Groups)
+        {
+            y += 22; bool first = true;
+            foreach (var s in ProgBlocks.All.Where(s => s.Group == id && !s.Hidden))
+            {
+                var b = ProgBlocks.New(s.Type); b["id"] = "";
+                var n = Measure(b); Place(n, 8, y);
+                _palette.Add((first ? id : null, y, n)); first = false;
+                y += n.H + 9;
+            }
+            if (id == "pose") y += 20;   // the note about saved points
+            y += 6;
+        }
+        _palH = Math.Max(y, _palette.Last(p => p.group != null).y - 22 + Bounds.Height / PalZ);   // the last category can reach the top too
+    }
+
+    // ------------------------------------------------------------------ render
+    static readonly IBrush WorkB = B("#1a1b20"), PalB = B("#202127"), CatB = B("#26272e"), CatOn = B("#33353f"), HeadT = B("#b9bac4"), DotB = B("#30323b");
+    static readonly IPen LineP = new Pen(B("#111111"), 1);
+
+    public override void Render(DrawingContext g)
+    {
+        BuildPalette();
+        var all = new Rect(Bounds.Size);
+        g.FillRectangle(WorkB, all);
+        // dots that move with the workspace
+        double step = 32 * _zoom; while (step < 18) step *= 2;
+        for (double x = PaletteW + ((_pan.X - PaletteW) % step + step) % step; x < all.Width; x += step)
+            for (double y = (_pan.Y % step + step) % step; y < all.Height; y += step) g.FillRectangle(DotB, new Rect(x - 1, y - 1, 2, 2));
+
+        using (g.PushClip(new Rect(PaletteW, 0, Math.Max(0, all.Width - PaletteW), all.Height)))
+        using (g.PushTransform(Matrix.CreateScale(_zoom, _zoom) * Matrix.CreateTranslation(_pan)))
+        {
+            // a stack's next block covers the tab of the one above it: draw from the bottom up so tabs stay visible
+            foreach (var (_, nodes) in _stacks) foreach (var n in Enumerable.Reverse(nodes)) DrawNode(g, n);
+        }
+
+        // the block list
+        g.FillRectangle(PalB, new Rect(CatW, 0, ListW, all.Height));
+        using (g.PushClip(new Rect(CatW, 0, ListW, all.Height)))
+        using (g.PushTransform(Matrix.CreateScale(PalZ, PalZ) * Matrix.CreateTranslation(CatW, -_palScroll)))
+            foreach (var (grp, y, n) in _palette)
+            {
+                double sy = y * PalZ - _palScroll;
+                if (grp != null && sy > -40 && sy < all.Height + 30) g.DrawText(Txt(I18n.T(ProgBlocks.Groups.First(x => x.id == grp).name), HeadT, 11.5), new Point(8, y - 19));
+                if (sy < all.Height && sy + n.H * PalZ > 0) DrawNode(g, n, true);
+                if (n.Sp.Type == "target") g.DrawText(Txt(I18n.T("★ Drag saved points in from Bookmarks"), HeadT, 10.5), new Point(8, y + n.H + 9));
+            }
+        g.FillRectangle(CatB, new Rect(0, 0, CatW, all.Height));
+        string cur = CurrentGroup(); double cy = 4, ch = CatH;
+        foreach (var (id, name) in ProgBlocks.Groups)
+        {
+            if (id == cur) g.FillRectangle(CatOn, new Rect(0, cy, CatW, ch));
+            g.DrawEllipse(Col(ProgBlocks.All.First(s => s.Group == id && !s.Hidden).Color).fill, null, new Point(13, cy + ch / 2), 5, 5);
+            var t = Txt(I18n.T(name), id == cur ? Brushes.White : HeadT, 11); g.DrawText(t, new Point(23, cy + (ch - t.Height) / 2));
+            cy += ch;
+        }
+        g.DrawLine(LineP, new Point(PaletteW, 0), new Point(PaletteW, all.Height));
+
+        if (_drag is Drag d && d.Moving)
+        {
+            using (g.PushTransform(Matrix.CreateScale(_zoom, _zoom) * Matrix.CreateTranslation(_pan)))
+            {
+                if (d.Snap is SnapTo sn)
+                {
+                    if (sn.Piece != null) g.DrawGeometry(HoleB, SnapPen, ValueShape(sn.Piece.It.Accepts is "any" or "all" ? "" : sn.Piece.It.Accepts, new Rect(sn.Piece.X, sn.Piece.Y, sn.Piece.W, sn.Piece.H).Inflate(2)));
+                    else g.DrawLine(new Pen(Brushes.White, 4), new Point(sn.X, sn.LineY), new Point(sn.X + 90, sn.LineY));
+                }
+                using (g.PushOpacity(d.Trash ? 0.4 : 0.9)) foreach (var n in Enumerable.Reverse(d.Nodes)) DrawNode(g, n);
+            }
+            if (d.Trash) { var t = Txt(I18n.T("Drop here to delete"), Brushes.White, 13); g.FillRectangle(B("#b0402020"), new Rect(0, 0, PaletteW, all.Height)); g.DrawText(t, new Point((PaletteW - t.Width) / 2, all.Height / 2 - 8)); }
+        }
+    }
+
+    double CatH => Math.Clamp((Bounds.Height - 8) / ProgBlocks.Groups.Length, 14, 24);
+    string CurrentGroup()
+    {
+        string cur = ProgBlocks.Groups[0].id;
+        foreach (var (grp, y, _) in _palette) if (grp != null && (y - 24) * PalZ <= _palScroll + 1) cur = grp;
+        return cur;
+    }
+
+    // ------------------------------------------------------------------ hit test
+    static Node HitIn(IEnumerable<Node> nodes, Point p)
+    {
+        foreach (var n in nodes)
+        {
+            foreach (var m in n.Mouths) if (HitIn(m.Nodes, p) is Node c) return c;
+            if (!n.Rect.Contains(p)) continue;
+            foreach (var q in n.Pieces) if (q.Child != null && HitIn(new[] { q.Child }, p) is Node k) return k;
+            return n;
+        }
+        return null;
+    }
+    Node Hit(Point world) { for (int i = _stacks.Count - 1; i >= 0; i--) if (HitIn(_stacks[i].nodes, world) is Node n) return n; return null; }
+    static Piece HitPiece(Node n, Point p) => n.Pieces.FirstOrDefault(q => q.Child == null && q.It.Kind != "text" && new Rect(q.X, q.Y, q.W, q.H).Inflate(1).Contains(p));
+
+    // ------------------------------------------------------------------ pointer
+    sealed class SnapTo { public double X, Y, LineY; public JsonArray List; public int Index; public JsonObject Slot, Stack; public Piece Piece; }
+    sealed class Drag
+    {
+        public JsonArray Blocks; public List<Node> Nodes = new(); public Vector Grab; public Point At, Press; public bool Moving, New, Trash; public SnapTo Snap;
+        public Node From; public Piece Click;
+    }
+    Drag _drag; (Point at, Vector pan, bool moved)? _panning; Point _mouse;
+
+    protected override void OnPointerPressed(PointerPressedEventArgs e)
+    {
+        base.OnPointerPressed(e);
+        Focus();
+        var pt = e.GetCurrentPoint(this); var p = pt.Position; _mouse = p;
+        if (pt.Properties.IsRightButtonPressed)
+        {
+            if (_drag != null) return;
+            _panning = (p, _pan, false); e.Pointer.Capture(this); e.Handled = true; return;
+        }
+        if (!pt.Properties.IsLeftButtonPressed || _panning != null) return;
+        e.Handled = true;
+        if (p.X < CatW)
+        {
+            int i = (int)((p.Y - 4) / CatH);
+            if (i >= 0 && i < ProgBlocks.Groups.Length) { ScrollPalette(_palette.First(x => x.group == ProgBlocks.Groups[i].id).y * PalZ - 22 * PalZ - _palScroll); }
+            return;
+        }
+        if (p.X < PaletteW)
+        {
+            if (Locked) return;
+            var q = new Point((p.X - CatW) / PalZ, (p.Y + _palScroll) / PalZ);
+            if (HitIn(_palette.Select(x => x.n), q) is not Node hit) return;
+            while (hit.Parent != null) hit = hit.Parent;
+            _drag = new Drag { New = true, Press = p, At = p, Grab = new Vector(q.X - hit.X, q.Y - hit.Y), Blocks = new JsonArray(ProgBlocks.New(hit.Sp.Type)) };
+            e.Pointer.Capture(this);
+            return;
+        }
+        var w = ToWorld(p); var n = Hit(w);
+        if (n == null) { Select(null); return; }
+        Select(n.Id);
+        if (Locked) return;
+        _drag = new Drag { From = n, Press = p, At = p, Grab = new Vector(w.X - n.X, w.Y - n.Y), Click = HitPiece(n, w) };
+        e.Pointer.Capture(this);
+    }
+
+    protected override void OnPointerMoved(PointerEventArgs e)
+    {
+        base.OnPointerMoved(e);
+        var p = e.GetPosition(this); _mouse = p;
+        if (_panning is var (at, pan, moved))
+        {
+            if (!moved && Dist(p, at) < 4) return;
+            _panning = (at, pan, true); _pan = pan + (p - at); Cursor = new Cursor(StandardCursorType.SizeAll); InvalidateVisual(); return;
+        }
+        if (_drag == null) { ShowTip(p); return; }
+        if (!_drag.Moving)
+        {
+            if (Dist(p, _drag.Press) < 5) return;
+            _drag.Moving = true; ToolTip.SetIsOpen(this, false);
+            if (_drag.From != null) Detach(_drag.From);
+        }
+        DragTo(p);
+    }
+    static double Dist(Point a, Point b) => Math.Sqrt((a.X - b.X) * (a.X - b.X) + (a.Y - b.Y) * (a.Y - b.Y));
+
+    protected override void OnPointerReleased(PointerReleasedEventArgs e)
+    {
+        base.OnPointerReleased(e);
+        var pan = _panning; var d = _drag; _panning = null; _drag = null;   // before Capture(null), which reports the capture lost at once
+        e.Pointer.Capture(null);
+        if (pan is var (_, _, moved))
+        {
+            if (!moved) BlockMenu(e.GetPosition(this));
+            return;
+        }
+        if (d == null) return;
+        if (d.Moving) { Drop(d); return; }
+        if (d.Click != null) ClickPiece(d.From, d.Click);
+    }
+
+    protected override void OnPointerCaptureLost(PointerCaptureLostEventArgs e)
+    {
+        base.OnPointerCaptureLost(e);
+        _panning = null; Cursor = Cursor.Default;
+        if (_drag is Drag d) { _drag = null; if (d.Moving) { d.Trash = false; Drop(d); } }   // let go outside: the block stays
+    }
+
+    protected override void OnPointerWheelChanged(PointerWheelEventArgs e)
+    {
+        base.OnPointerWheelChanged(e);
+        var p = e.GetPosition(this); e.Handled = true;
+        CloseEditor?.Invoke();
+        double dy = e.Delta.Y != 0 ? e.Delta.Y : e.Delta.X;
+        if (p.X < PaletteW) { ScrollPalette(-dy * 48); return; }
+        if (e.KeyModifiers.HasFlag(KeyModifiers.Alt) || e.KeyModifiers.HasFlag(KeyModifiers.Control))
+        {
+            if (e.KeyModifiers.HasFlag(KeyModifiers.Alt)) AltWheel?.Invoke();
+            double z = Math.Clamp(_zoom * Math.Pow(1.12, dy), 0.35, 2.5); var w = ToWorld(p);
+            _zoom = z; _pan = new Vector(p.X - w.X * z, p.Y - w.Y * z);
+        }
+        else _pan += e.KeyModifiers.HasFlag(KeyModifiers.Shift) ? new Vector(dy * 48, 0) : new Vector(e.Delta.X * 48, e.Delta.Y * 48);
+        if (_drag?.Moving == true) DragTo(p);
+        InvalidateVisual();
+    }
+    public event Action AltWheel;
+    /// <summary>Set by the panel: finish typing before the blocks move under the text box.</summary>
+    public Action CloseEditor;
+
+    void ScrollPalette(double by) { _palScroll = Math.Clamp(_palScroll + by, 0, Math.Max(0, _palH * PalZ - Bounds.Height)); InvalidateVisual(); }
+
+    string _tip;
+    void ShowTip(Point p)
+    {
+        string tip = null;
+        if (p.X >= CatW && p.X < PaletteW && _palette != null)
+        {
+            var h = HitIn(_palette.Select(x => x.n), new Point((p.X - CatW) / PalZ, (p.Y + _palScroll) / PalZ));
+            while (h?.Parent != null) h = h.Parent;
+            tip = h?.Sp.Tip;
+        }
+        if (tip == _tip) return;
+        _tip = tip; ToolTip.SetIsOpen(this, false); ToolTip.SetTip(this, tip);
+    }
+
+    // ------------------------------------------------------------------ dragging
+    /// <summary>Take the block (a stack block with everything under it) out of the program.</summary>
+    void Detach(Node n)
+    {
+        var d = _drag;
+        if (n.Slot != null) { var s = ProgBlocks.SlotOf(n.Parent.B, n.Slot); s.Remove("b"); d.Blocks = new JsonArray(n.B); }
+        else { d.Blocks = TakeFrom(n.List, n.Index, n.List.Count - n.Index); DropEmpty(); }
+        Rebuild();
+    }
+
+    static JsonArray TakeFrom(JsonArray list, int at, int count)
+    {
+        var o = new JsonArray();
+        for (int i = 0; i < count; i++) { var b = list[at]; list.RemoveAt(at); o.Add(b); }
+        return o;
+    }
+    void DropEmpty()
+    {
+        var a = (JsonArray)Doc["stacks"];
+        for (int i = a.Count - 1; i >= 0; i--) if (a[i]?["blocks"] is not JsonArray { Count: > 0 }) a.RemoveAt(i);
+    }
+
+    void DragTo(Point p)
+    {
+        var d = _drag; d.At = p;
+        d.Trash = p.X < PaletteW && !ProgBlocks.List(d.Blocks).Any(b => ProgBlocks.Type(b) == "start");
+        LayoutDrag(); InvalidateVisual();
+    }
+
+    void LayoutDrag()
+    {
+        var d = _drag;
+        if (d?.Blocks == null) return;
+        var w = ToWorld(d.At); double x = w.X - d.Grab.X, y = w.Y - d.Grab.Y;
+        d.Nodes = Chain(d.Blocks, x, y);
+        d.Snap = d.Trash || d.At.X < PaletteW ? null : FindSnap(d.Nodes, x, y);
+        if (d.Snap != null) d.Nodes = Chain(d.Blocks, d.Snap.X, d.Snap.Y);
+    }
+
+    /// <summary>The nearest place this block fits within 30 px: an input of its shape, or a joint in a stack.</summary>
+    SnapTo FindSnap(List<Node> nodes, double x, double y)
+    {
+        var first = nodes[0]; SnapTo best = null; double bd = SnapPx / _zoom;
+        void Try(double sx, double sy, Func<SnapTo> make, double bias = 0)
+        {
+            double dd = Math.Sqrt((sx - x) * (sx - x) + (sy - y) * (sy - y)) + bias;
+            if (dd < bd) { bd = dd; best = make(); }
+        }
+        if (first.Sp.Out == "hat") return null;
+        if (first.Sp.Out == "stmt")
+        {
+            void Joints(List<Node> l, JsonArray list)
+            {
+                foreach (var n in l)
+                {
+                    int i = n.Index + 1; double jy = n.Y + n.H;
+                    Try(n.X, jy, () => new SnapTo { X = n.X, Y = jy, LineY = jy, List = list, Index = i });
+                    Inner(n);
+                }
+            }
+            void Inner(Node n)
+            {
+                foreach (var m in n.Mouths)
+                {
+                    Try(m.X, m.Y, () => new SnapTo { X = m.X, Y = m.Y, LineY = m.Y, List = m.List, Index = 0 });
+                    Joints(m.Nodes, m.List);
+                }
+            }
+            double h = nodes.Sum(n => n.H);
+            foreach (var (st, l) in _stacks)
+            {
+                if (!l[0].IsStack) continue;
+                if (l[0].Sp.Out == "stmt") Try(l[0].X, l[0].Y - h, () => new SnapTo { X = l[0].X, Y = l[0].Y - h, LineY = l[0].Y, List = (JsonArray)st["blocks"], Index = 0, Stack = st });
+                Joints(l, (JsonArray)st["blocks"]);
+            }
+            return best;
+        }
+        double mid = Math.Min(first.H / 2, 11);
+        foreach (var n in AllNodes)
+            foreach (var p in n.Pieces)
+                if (p.It.Kind == "slot" && ProgBlocks.Fits(first.Sp.Out, p.It.Accepts))
+                {
+                    double sy = p.Y + Math.Min(p.H / 2, 11) - mid;
+                    // an input already taken gives way to an empty one next to it
+                    Try(p.X, sy, () => new SnapTo { X = p.X, Y = sy, Piece = p, Slot = ProgBlocks.SlotOf(n.B, p.It.Key) }, p.Child != null ? 6 / _zoom : 0);
+                }
+        return best;
+    }
+
+    void Drop(Drag d)
+    {
+        if (d.Trash) { if (d.New) { Rebuild(); return; } if (ProgBlocks.List(d.Blocks).SelectMany(ProgBlocks.Walk).Any(b => ProgBlocks.Id(b) == Selected)) Select(null); Edited(); return; }
+        if (d.New && d.At.X < PaletteW) { Rebuild(); return; }
+        string firstId = ProgBlocks.Id((JsonObject)d.Blocks[0]);
+        if (d.Snap is SnapTo s)
+        {
+            if (s.Slot != null)
+            {
+                var old = s.Slot["b"]; s.Slot.Remove("b");
+                // a new pose / joints block added to another starts from no offset
+                if (d.New && s.Piece.It.Key == "b" && d.Blocks[0]["in"] is JsonObject inp && ProgBlocks.Type((JsonObject)d.Blocks[0]) is "pose" or "joints")
+                    foreach (var kv in inp) kv.Value["v"] = 0;
+                s.Slot["b"] = TakeFrom(d.Blocks, 0, 1)[0].DeepClone();
+                if (old != null) AddStack(new JsonArray(old.DeepClone()), s.X + 30, s.Y + 60);   // what was in there steps aside
+            }
+            else
+            {
+                if (s.Stack != null) s.Stack["y"] = s.Y;
+                var bl = d.Blocks.Select(b => b.DeepClone()).ToList();
+                for (int i = 0; i < bl.Count; i++) s.List.Insert(s.Index + i, bl[i]);
+            }
+        }
+        else
+        {
+            var w = ToWorld(d.At);
+            AddStack((JsonArray)d.Blocks.DeepClone(), Math.Round(w.X - d.Grab.X), Math.Round(w.Y - d.Grab.Y));
+        }
+        Edited();
+        if (d.New) Select(firstId);
+    }
+
+    void AddStack(JsonArray blocks, double x, double y) => ((JsonArray)Doc["stacks"]).Add(new JsonObject { ["x"] = x, ["y"] = y, ["blocks"] = blocks });
+
+    // ---- a saved point dragged in from Bookmarks
+    public void ExternalDrag(Point p, JsonObject block)
+    {
+        if (Locked || p.X < PaletteW) { ExternalLeave(); return; }
+        _drag ??= new Drag { New = true, Moving = true, Grab = new Vector(12, 10), Blocks = new JsonArray(block.DeepClone()) };
+        DragTo(p);
+    }
+    public void ExternalLeave() { _drag = null; InvalidateVisual(); }
+    public void ExternalDrop(Point p, JsonObject block)
+    {
+        ExternalDrag(p, block);
+        if (_drag is Drag d) { _drag = null; Drop(d); }
+    }
+
+    // ------------------------------------------------------------------ inputs, menus, names
+    void ClickPiece(Node n, Piece p)
+    {
+        switch (p.It.Kind)
+        {
+            case "units":
+            {
+                // the same angles in the other unit
+                bool toRad = n.B["units"]?.ToString() != "rad";
+                n.B["units"] = toRad ? "rad" : "deg";
+                foreach (var it in n.Sp.Slots.Where(i => i.Key is not ("x" or "y" or "z")))
+                    if (ProgBlocks.SlotOf(n.B, it.Key) is JsonObject s) s["v"] = Math.Round(D(s["v"]) * (toRad ? Math.PI / 180 : 180 / Math.PI), 6);
+                Edited(); break;
+            }
+            case "menu":
+            {
+                var m = new ContextMenu { Placement = PlacementMode.Pointer };
+                foreach (var o in p.It.Options)
+                {
+                    var i = new MenuItem { Header = o }; i.Click += (_, _) => { if (Find(n.Id) is Node x) { x.B[p.It.Key] = o; Edited(); } };
+                    m.Items.Add(i);
+                }
+                m.Open(this); break;
+            }
+            case "name" when n.Sp.Type != "saved":
+            case "slot" when p.It.Literal:
+                Edit(n, p); break;
+        }
+    }
+
+    void Edit(Node n, Piece p) => EditField?.Invoke(n.Id, p.It, ToScreen(new Rect(p.X, p.Y, p.W, p.H)), p.Text);
+
+    /// <summary>Text typed into a block's input or name. False when it isn't a number.</summary>
+    public bool SetField(string id, ProgItem it, string text)
+    {
+        if (Locked || Find(id) is not Node n) return true;
+        text = (text ?? "").Trim();
+        if (it.Kind == "name")
+        {
+            if ((n.B[it.Key]?.ToString() ?? "") == text) return true;
+            n.B[it.Key] = text; Edited(); return true;
+        }
+        if (!double.TryParse(text.Replace(',', '.').Replace("%", ""), NumberStyles.Float, CultureInfo.InvariantCulture, out var v) || !double.IsFinite(v)) return false;
+        v = ProgBlocks.ClampInput(n.Sp.Type, it.Key, v);
+        var s = ProgBlocks.SlotOf(n.B, it.Key);
+        if (s == null || D(s["v"]) == v) return true;
+        s["v"] = v; Edited();
+        return true;
+    }
+
+    /// <summary>Tab: the block's next typed input.</summary>
+    public void EditNext(string id, ProgItem it, bool back)
+    {
+        if (Find(id) is not Node n) return;
+        var l = n.Pieces.Where(p => p.Child == null && (p.It.Literal || p.It.Kind == "name")).ToList();
+        int i = l.FindIndex(p => p.It == it);
+        if (i >= 0 && l.Count > 1) Edit(n, l[(i + (back ? l.Count - 1 : 1)) % l.Count]);
+    }
+
+    // ------------------------------------------------------------------ copy, paste, delete
+    static JsonObject _clip;
+
+    public bool Copy()
+    {
+        if (Find(Selected) is not Node n || n.Sp.Type == "start") return false;
+        _clip = (JsonObject)n.B.DeepClone(); return true;
+    }
+
+    public void Paste()
+    {
+        if (Locked || _clip == null) return;
+        var b = (JsonObject)_clip.DeepClone(); ProgBlocks.FreshIds(b);
+        var at = _mouse.X > PaletteW && _mouse.X < Bounds.Width && _mouse.Y > 0 && _mouse.Y < Bounds.Height ? _mouse : new Point(PaletteW + 60, 60);
+        var w = ToWorld(at);
+        AddStack(new JsonArray(b), Math.Round(w.X + 8), Math.Round(w.Y + 8));
+        Edited(); Select(ProgBlocks.Id(b));
+    }
+
+    /// <summary>Delete the picked block with what is inside it; blocks under it move up.</summary>
+    public bool Delete()
+    {
+        if (Locked || Find(Selected) is not Node n || n.Sp.Type == "start") return false;
+        if (n.Slot != null) ProgBlocks.SlotOf(n.Parent.B, n.Slot).Remove("b");
+        else
+        {
+            n.List.RemoveAt(n.Index); DropEmpty();
+        }
+        Select(null); Edited();
+        return true;
+    }
+
+    void BlockMenu(Point p)
+    {
+        if (p.X < PaletteW || Locked) return;
+        var n = Hit(ToWorld(p));
+        Select(n?.Id);
+        var m = new ContextMenu { Placement = PlacementMode.Pointer };
+        void Item(string text, Action act, bool on = true) { var i = new MenuItem { Header = text, IsEnabled = on }; i.Click += (_, _) => act(); m.Items.Add(i); }
+        bool can = n != null && n.Sp.Type != "start";
+        Item("Copy", () => Copy(), can);
+        Item("Cut", () => { if (Copy()) Delete(); }, can);
+        Item("Paste", Paste, _clip != null);
+        Item("Delete", () => Delete(), can);
+        m.Open(this);
+    }
+}
+
+/// <summary>The workspace with the text box that opens over an input being typed in.</summary>
+public sealed class ProgramPanel : Panel
+{
+    public readonly ProgramCanvas Canvas = new();
+    readonly TextBox _box = new() { IsVisible = false, Padding = new Thickness(4, 0), MinHeight = 0, FontSize = 12, HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Left, VerticalAlignment = Avalonia.Layout.VerticalAlignment.Top, VerticalContentAlignment = Avalonia.Layout.VerticalAlignment.Center, BorderBrush = Brushes.White };
+    (string id, ProgItem it)? _edit;
+
+    public ProgramPanel()
+    {
+        Children.Add(Canvas); Children.Add(_box);
+        Canvas.CloseEditor = () => Commit();
+        Canvas.EditField += (id, it, r, text) =>
+        {
+            _edit = null;
+            _box.Text = text; _box.Width = Math.Max(it.Kind == "name" ? 130 : 64, r.Width + 8); _box.Height = Math.Max(22, r.Height + 4);
+            _box.Margin = new Thickness(Math.Max(0, r.X - 3), Math.Max(0, r.Y - 2), 0, 0);
+            _box.IsVisible = true; _edit = (id, it);
+            Avalonia.Threading.Dispatcher.UIThread.Post(() => { _box.Focus(); _box.SelectAll(); });
+        };
+        _box.LostFocus += (_, _) => Commit();
+        _box.AddHandler(KeyDownEvent, (_, e) =>
+        {
+            if (_edit is not var (id, it)) return;
+            if (e.Key == Key.Enter) { Commit(); Canvas.Focus(); e.Handled = true; }
+            else if (e.Key == Key.Escape) { _edit = null; _box.IsVisible = false; Canvas.Focus(); e.Handled = true; }
+            else if (e.Key == Key.Tab) { Commit(); Canvas.EditNext(id, it, e.KeyModifiers.HasFlag(KeyModifiers.Shift)); e.Handled = true; }
+        }, Avalonia.Interactivity.RoutingStrategies.Tunnel);
+    }
+
+    /// <summary>Take what was typed; text that isn't a number leaves the value as it was.</summary>
+    public void Commit()
+    {
+        if (_edit is not var (id, it)) return;
+        _edit = null; _box.IsVisible = false;
+        Canvas.SetField(id, it, _box.Text);
+    }
+}

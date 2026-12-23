@@ -88,6 +88,7 @@ public sealed partial class Sim
         JointAccDeg = Settings.Arr(st, "joint_acc_deg", JointAccDeg);
         DevMode = Settings.Bool(st, "dev_mode", false);
         PreviewMps = Settings.Num(st, "preview_mps", PreviewMps);
+        Blocks.ProgMove.MaxMps = Math.Clamp(Settings.Num(st, "program_max_mps", 0.25), 0.01, 2);
         Robot.SmoothBuffer = Settings.Bool(st, "smooth_buffer", true);
         bool flow = FlowTiming, blocks = SmoothBlocks; double endS = EndDecelS;
         SmoothBlocks = Settings.Bool(st, "smooth_blocks", true);
@@ -204,7 +205,7 @@ public sealed partial class Sim
     /// <summary>Move the Sim Arm Cursor (gizmo drag / Properties IK); the sim arm follows by IK.</summary>
     public bool SetSimCursor(Vec3 pos, Quat wxyz, bool solve = true)
     {
-        if (Pb.Active) return false;
+        if (SimBusy) return false;
         SimCursorPos = pos; SimCursorWxyz = wxyz.Normalized();
         if (solve)
         {
@@ -218,7 +219,7 @@ public sealed partial class Sim
 
     public void SetSimQ(double[] q)
     {
-        if (Pb.Active || q == null || q.Length < Kin.Dof) return;
+        if (SimBusy || q == null || q.Length < Kin.Dof) return;
         SimQ = Kin.Clamp(q.Take(Kin.Dof).ToArray());
         SnapCursorToEe();
         MoveCursorChildren();
@@ -332,7 +333,9 @@ public sealed partial class Sim
     }
 
     // ---------------------------------------------------------------- waypoints
-    public bool EditsLocked => Pb.Active || Rp.Active || Rp.Uploading;
+    public bool EditsLocked => SimBusy || Rp.Active || Rp.Uploading;
+    /// <summary>Simulate or a block program has the sim arm.</summary>
+    public bool SimBusy => Pb.Active || _run.Active;
 
     public int? FindWaypointAt(double t, double tol = 1e-3)
     {
@@ -349,6 +352,7 @@ public sealed partial class Sim
     /// <summary>waypoints.add_waypoint: append (or replace at the same time) a keyframe at the cursor pose.</summary>
     public JsonObject AddWaypoint(Vec3 pos, Quat wxyz, double[] q, double? t, bool? replace, string from)
     {
+        if (ProgramMode) return new JsonObject { ["ok"] = false, ["error"] = NoTimeline };
         if (EditsLocked) return new JsonObject { ["ok"] = false, ["error"] = "stop playback first" };
         if (t == null && Waypoints.Count == 0) t = 0;
         if (t is double tt)

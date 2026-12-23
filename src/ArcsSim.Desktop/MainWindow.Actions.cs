@@ -22,13 +22,15 @@ public sealed partial class MainWindow
             m.Click += (_, _) => act();
             return m;
         }
+        _importMenu = Item("Import path (.json)…", async () => await FileImport());
+        _exportMenu = Item("Export path (.json)", async () => await FileExport());
         var file = new MenuItem { Header = "File", Items =
         {
             Item("New", async () => await FileNew()),
             Item("Open…", async () => await FileOpen(), "Ctrl+O"),
             Item("Save", async () => await FileSave(false), "Ctrl+S"),
             Item("Save as…", async () => await FileSave(true), "Ctrl+Shift+S"),
-            Item("Export (.json)", async () => await FileExport()),
+            _importMenu, _exportMenu,
             new Separator(),
             Item("Exit", Close),
         } };
@@ -97,6 +99,7 @@ public sealed partial class MainWindow
     string BakeLabel => I18n.T("Bake path") + _bakeKey;
 
     MenuItem _realRobotMenu, _poseMarkMenu, _tlSampMenu, _viewSampMenu, _collMenu, _fullMenu;
+    MenuItem _importMenu, _exportMenu;
     bool _hideRobot, _poseMarks = true, _viewSamples = true, _allColl;
     WindowState _preFull = WindowState.Maximized;
 
@@ -158,6 +161,7 @@ public sealed partial class MainWindow
         _syncing = true;
         try
         {
+            SyncProgram(st["program"] as JsonObject);
             RenderHierarchy(st);
             RenderProps(st["object"] as JsonObject);
             SyncCameraPane(st);
@@ -428,7 +432,7 @@ public sealed partial class MainWindow
         };
         _tl.AddWaypoint += async src => await AddWaypoint(src);
         _tl.Changed += UpdateReadout;
-        SetupPathDrop();
+        SetupPathDrop(); SetupPoseDrag();
         // snapping (keyframes, frames, keys) goes to the grid the timeline draws at this zoom
         _tl.Changed += () => S.ViewGrid = _tl.SnapStep;
         S.ViewGrid = _tl.SnapStep;
@@ -461,6 +465,14 @@ public sealed partial class MainWindow
 
     async Task TlAction(string act, double t)
     {
+        if (_progMode)
+        {
+            var c = _prog.Canvas;
+            if (act == "copy") c.Copy();
+            else if (act == "cut") { if (!c.Locked && c.Copy()) c.Delete(); }
+            else if (act == "paste") c.Paste();
+            return;
+        }
         var sel = new JsonArray(_tl.SelectedKeys.OrderBy(i => i).Select(i => (JsonNode)i).ToArray());
         switch (act)
         {
@@ -551,6 +563,7 @@ public sealed partial class MainWindow
 
     async Task DeleteSelection()
     {
+        if (_progMode && _prog.Canvas.Selected != null && _prog.Canvas.IsFocused) { _prog.Canvas.Delete(); return; }
         if (_tl.SelectedKeys.Count > 0 && (_tl.IsFocused || Str((_status["object"] as JsonObject)?["kind"]) == "waypoint"))
             await Call("/api/delete_keyframes", new JsonObject { ["indices"] = new JsonArray(_tl.SelectedKeys.Select(i => (JsonNode)i).ToArray()) });
         else await Call("/api/delete_selected");
@@ -558,7 +571,7 @@ public sealed partial class MainWindow
         await PollStatus();
     }
 
-    async Task UndoRedo(string path) { await Call(path); _sceneDirty = true; await PollStatus(); }
+    async Task UndoRedo(string path) { _prog.Commit(); await _progSending; await Call(path); _sceneDirty = true; await PollStatus(); }
 
     // =================================================================== waypoints / objects
     async Task AddWaypoint(string src)
@@ -690,7 +703,7 @@ public sealed partial class MainWindow
     bool _bakeWaiting;
     async Task DoBake()
     {
-        if (_bakeWaiting) return;
+        if (_bakeWaiting || _progMode) return;
         _bakeWaiting = true;
         _bakeBtn.IsEnabled = false; _bakeBtn.Content = "Baking…";
         var progress = new Avalonia.Threading.DispatcherTimer(TimeSpan.FromMilliseconds(300), Avalonia.Threading.DispatcherPriority.Background, (_, _) =>
@@ -733,6 +746,7 @@ public sealed partial class MainWindow
 
     async Task Simulate()
     {
+        if (_progMode) { await RunProgram(false); return; }
         var r = await Call("/api/simulate", new JsonObject { ["loops"] = Loops(), ["delay"] = Delay(), ["preview"] = Preview });
         if (!B(r["ok"])) _statusLine.Text = "Simulate needs a baked path (Bake first).";
         await PollStatus();
@@ -740,6 +754,7 @@ public sealed partial class MainWindow
 
     async Task Upload(bool preview)
     {
+        if (_progMode) { await RunProgram(true); return; }
         var r = await Call("/api/real/upload", new JsonObject { ["loops"] = Loops(), ["delay"] = Delay(), ["preview"] = preview });
         if (!B(r["ok"])) _statusLine.Text = Str(r["error"]) ?? "upload not started";
         await PollStatus();
@@ -777,6 +792,7 @@ public sealed partial class MainWindow
 
     async Task FileSave(bool saveAs)
     {
+        _prog.Commit(); await _progSending;
         string path = null; string title = null;
         await Locked(s => { path = Str(s.Session["path"]); title = Str(s.Session["title"]); });
         if (saveAs || path == null)
@@ -796,6 +812,7 @@ public sealed partial class MainWindow
 
     async Task FileExport()
     {
+        _prog.Commit(); await _progSending;
         var r = await Call("/api/file/export", new JsonObject());
         if (!B(r["ok"])) { await Dialogs.Dialogs.Info(this, "Export", Str(r["error"]) ?? "Export failed"); return; }
         var f = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions

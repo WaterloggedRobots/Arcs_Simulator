@@ -95,6 +95,7 @@ public sealed partial class Sim
         ["sim_track"] = SimTrack.DeepClone(), ["bot_collider"] = BotCollider?.DeepClone(),
         ["sim_camera"] = SimCamera?.DeepClone(),
         ["sim_poses"] = new JsonArray(SimPoses.Select(p => (JsonNode)p.DeepClone()).ToArray()),
+        ["program"] = ProgSave(),
     };
 
     /// <summary>What decides whether anything changed: the snapshot without what follows by itself from the rest
@@ -141,6 +142,7 @@ public sealed partial class Sim
         BotCollider = s["bot_collider"]?.DeepClone() as JsonObject;
         if (s.ContainsKey("sim_camera")) SimCamera = s["sim_camera"]?.DeepClone() as JsonObject;
         if (s["sim_poses"] is JsonArray sp) SimPoses = sp.Select(n => (JsonObject)n.DeepClone()).ToList();
+        if (s["program"] is JsonObject pg && pg.ToJsonString() != ProgSave().ToJsonString()) { ProgHighlight(null); ProgLoad(pg); }
         Gimbals.AfterRestore(this);
         DeselectAll();
         // each span: the frames it had when it was baked at this shape, else unbaked (no stale frames of the undone state)

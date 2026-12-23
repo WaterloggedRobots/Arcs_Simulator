@@ -85,6 +85,7 @@ open each other's work.
 | Viewer loop (~60 Hz) | `robot_sim_run` | `viewer`: Simulate clock, real-run tick, bake requests, cameras, pushes the scene to the 3D view over `/ws/scene` |
 | Real arm | RPC reads in the runtime | `real-arm`: connect, read joints ~25 Hz, hold moves |
 | Path upload | upload thread | `path-upload`: resample, `pathBufferAppend`, wait valid |
+| Block program | - | `program`: runs program mode's blocks, one move at a time; `program-stop` sends a stop |
 | Gimbal (10 Hz) | `gimbal` | `gimbal`: all gimbal I/O, requests queued |
 | Autosave | `_autosave_loop` | `autosave`: every 60 s and ~2 s after an edit |
 | UI | Flask requests from the page | Avalonia UI thread; every backend call runs on a worker (`Backend.Call` -> `Routes.Call` under `Sim.Lock`) so a bake never freezes the window. Status polled every 250 ms, clock every 50 ms; the 3D scene is rebuilt from `Sim.SceneFrame()` when `Sim.Version` changes (16 ms pump, `Monitor.TryEnter`), gizmo drags go through one coalescing worker to `Sim.ViewerInput` |
@@ -206,6 +207,52 @@ CineRobo files open the same way, as the Python app:
 - The joint command export (`points[].pose` = J1–J6 in radians): Simulate and
   Run play the file's own joints and times, with no IK, until a span is edited
   (it is then baked the usual way).
+
+## Program mode
+
+The `</>` button on the timeline's header swaps the timeline for a workspace of
+blocks (Scratch style) that drives the arm; the clock button swaps back.
+Swapping erases what is on the panel being left (waypoints, animation and
+gimbal keys, record keys, audio; or the blocks), so it asks first unless that
+panel is empty. Undo brings it back. Code: `Core/Blocks` (block list, values),
+`Sim.Program.cs`, `Sim.ProgramRun.cs`, `Desktop/Controls/ProgramCanvas*.cs`,
+`MainWindow.Program.cs`; everything goes through `POST /api/program`.
+
+- **Workspace**: drag blocks in from the list, back onto it to delete. A stack
+  block takes the ones under it along. A block within about 30 px of a place it
+  fits snaps to it. Right-drag pans, the wheel scrolls (Shift: sideways), Alt or
+  Ctrl + wheel zooms. Click a value to type it (Tab: next one). Right-click, or
+  Ctrl+C / X / V and Delete, for copy, paste and delete.
+- **Shapes** say what fits: notched blocks stack, pills are numbers, hexagons
+  conditions, arrows speeds, cut-corner boxes poses, slanted boxes joints;
+  square inputs take a number or a condition. Only the stack under Start runs.
+- **Moves**: *move to* is `moveLine`, *move joints to* is `moveJoint`, one at a
+  time with a stop at each. *Set speed* holds until the next one; before the
+  first, the pendant's % is used. 100 % is 0.25 m/s (`program_max_mps` in
+  settings.json) and 60 °/s, AUBO's own defaults. A run puts the controller's
+  speed fraction at 100 % so the block's % is the real one, and restores it
+  after. *s to speed* works out the % that makes the next move take that long;
+  that % then stays.
+- **Poses** are the flange in the arm's base frame (m, and deg or rad by the
+  switch on the block). *Offset* adds along the base's axes or the first pose's
+  own (tool) axes. *Current pose* and *primary target* are read when the program
+  reaches the block; the target gives the position, the tool keeps its
+  orientation. Saved points drag in from Bookmarks and follow the bookmark.
+- **While editing**, conversion blocks show their result (the program is walked
+  from Start with the arm where it is now), and picking a pose or joints block
+  shows the sim arm there; picking something else puts it back.
+- **Running**: Simulate runs on the sim arm (Pause, Stop). Run on robot asks,
+  then drives the real arm (Stop only). The running block is outlined yellow.
+  An unreachable pose, a singularity or limit on the straight line, no primary
+  target, a *wait until* that times out, a refused move or a lost connection
+  stops the program and shows why on the block, in red.
+- **End effector** blocks set and read the tool flange's four digital IOs
+  (`setToolDigitalOutput` 0 to 3, switched to outputs first).
+- **Files**: the workspace is saved in the `.arcspath` (`program`). File ›
+  Import / Export handle a workspace `.json` (`"format": "arcs_workspace"`) in
+  program mode and a path `.json` in timeline mode; each refuses the other's.
+
+The web page (`--web`) has no block workspace.
 
 ## Several arms
 
@@ -664,7 +711,8 @@ Avalonia colours with alpha are `#AARRGGBB` (not CSS `#RRGGBBAA`).
 Built and checked on Linux (the Windows app cross-built with
 `EnableWindowsTargeting`): waypoints, bake, Simulate, upload / run against a
 fake ARCS controller, page and 3D view in headless Chromium. Not yet run on
-Windows hardware.
+Windows hardware. Program mode has only run on the sim arm and the fake
+controller, not on a real arm.
 
 Native window on Linux: run under `Xvfb :99` with Mesa (`DISPLAY=:99 dotnet
 bin/Release/net8.0/ArcsSimulator.dll`), drive it with `xdotool`, screenshot

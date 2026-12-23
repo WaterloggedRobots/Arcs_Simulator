@@ -148,7 +148,7 @@ public sealed partial class Sim
 
     /// <summary>The playhead the timeline shows: a repeating Live stream's time runs on, so it shows the path time
     /// (TickRealPath sets Playhead from Streamer.PathTime), which loops back with each repeat.</summary>
-    public double? PlayheadNow() => Pb.Active && !Pb.Preview ? Pb.T : Rp.Active ? (Rp.Live && !Rp.Preview ? Playhead : Rp.T) : Playhead;
+    public double? PlayheadNow() => _run.Active ? _run.T : Pb.Active && !Pb.Preview ? Pb.T : Rp.Active ? (Rp.Live && !Rp.Preview ? Playhead : Rp.T) : Playhead;
 
     // ------------------------------------------------------------ speed graph
     Dictionary<string, (Vec3 p, double t)?> _lastMotion = new() { ["sim"] = null, ["real"] = null };
@@ -224,7 +224,7 @@ public sealed partial class Sim
     public bool SnapSimToReal()
     {
         Gimbals.SnapToReal();
-        if (RealQ == null || Pb.Active) return false;
+        if (RealQ == null || SimBusy) return false;
         SimQ = (double[])RealQ.Clone(); SnapCursorToEe(); MoveCursorChildren();
         return true;
     }
@@ -247,6 +247,7 @@ public sealed partial class Sim
     public bool StartHoldMove(double[] q, string mode)
     {
         if (!Robot.HasConnected) { Log.Info("hold move: no robot"); return false; }
+        if (ProgramOnReal) { Log.Info("hold move: a program is running"); return false; }
         q ??= SimQ;
         bool resend = Holding && _holdQ != null;
         _holdQ = (double[])q.Clone(); _holdMode = "fk"; HoldArrived = false;
@@ -400,6 +401,7 @@ public sealed partial class Sim
 
     public void StopRealPath()
     {
+        if (ProgramOnReal) { StopProgram(); return; }
         Gimbals.SoloStop();
         bool had = Rp.Active || Rp.Uploaded || Rp.Uploading;
         Rp.Active = false; Rp.Paused = false; Rp.Uploaded = false; Rp.Phase = had ? "stopped" : "";
@@ -410,6 +412,7 @@ public sealed partial class Sim
 
     public void Halt()
     {
+        StopProgram();
         ExitSimulation(false);
         StopRealPath();
         StopHoldMove();

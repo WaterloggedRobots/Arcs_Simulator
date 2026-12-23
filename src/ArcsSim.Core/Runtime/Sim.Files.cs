@@ -17,7 +17,7 @@ public sealed partial class Sim
     static double Ts => DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() / 1000.0;
     static readonly JsonSerializerOptions Indented = new() { WriteIndented = true };
 
-    public bool SceneIsEmpty => Waypoints.Count == 0 && Objects.Count == 0;
+    public bool SceneIsEmpty => Waypoints.Count == 0 && Objects.Count == 0 && Blocks.ProgBlocks.IsEmpty(ProgDoc);
 
     /// <summary>The saved document: the default arm and the shared parts, plus every added arm under "arms".</summary>
     public JsonObject BuildDoc(JsonArray tracks = null)
@@ -25,6 +25,7 @@ public sealed partial class Sim
         JsonObject doc;
         using (UsingArm(DefaultArmId)) doc = BuildDocOne(tracks);
         doc["repeat"] = new JsonObject { ["loops"] = PlayLoops, ["delay"] = PlayDelay };
+        doc["program"] = ProgSave();   // the panel's mode, and in program mode the block workspace
         if (_armList.Count > 1) { doc["arms"] = ExtraArmsDoc(); doc["active_arm"] = _activeArm; }
         return doc;
     }
@@ -100,6 +101,8 @@ public sealed partial class Sim
     public JsonObject ApplyDoc(JsonObject doc)
     {
         if (doc == null) return new JsonObject { ["ok"] = false, ["error"] = "empty document" };
+        if (doc["format"]?.ToString() == WorkspaceFormat) return new JsonObject { ["ok"] = false, ["error"] = "This is a block workspace: use File › Import in program mode." };
+        DropProgram();
         doc = ParseProjectDoc(doc);
         // added arms go, the default arm takes the document's own part
         ActivateArm(DefaultArmId);
@@ -114,6 +117,7 @@ public sealed partial class Sim
         SimPoses = ((doc["sim_poses"] as JsonArray) ?? new JsonArray()).OfType<JsonObject>().Where(p => !(p["builtin"] is JsonNode b && (bool)b)).Select(p => (JsonObject)p.DeepClone()).ToList();
         SavedPaths = ((doc["saved_paths"] as JsonArray) ?? new JsonArray()).OfType<JsonObject>().Select(p => (JsonObject)p.DeepClone()).ToList();
         LoadGlobalPaths();
+        ProgLoad(doc["program"] as JsonObject);
         var res = ApplyArmPart(doc);
         ApplyExtraArms(doc);
         Gimbals.AfterRestore(this);
@@ -187,7 +191,7 @@ public sealed partial class Sim
 
     public JsonObject NewProject()
     {
-        ApplyDoc(new JsonObject { ["waypoints"] = new JsonArray(), ["robot_type"] = ModelId });
+        ApplyDoc(new JsonObject { ["waypoints"] = new JsonArray(), ["robot_type"] = ModelId, ["program"] = new JsonObject { ["mode"] = ProgModeName } });
         SimQ = HomeQDeg.Select(d => d * MathX.Deg).ToArray(); SnapCursorToEe();
         Session = new JsonObject { ["path"] = null, ["title"] = "Path editor", ["last_save_ts"] = 0.0, ["last_autosave_ts"] = 0.0, ["recovered"] = false, ["source"] = null };
         return new JsonObject { ["ok"] = true };
@@ -236,7 +240,7 @@ public sealed partial class Sim
         var p = AppPaths.AutosavePath;
         if (!File.Exists(p)) return new JsonObject { ["offer"] = false };
         JsonObject d; try { d = JsonNode.Parse(File.ReadAllText(p)) as JsonObject; } catch { return new JsonObject { ["offer"] = false }; }
-        if (d == null || ((d["waypoints"] as JsonArray)?.Count ?? 0) == 0 && ((d["objects"] as JsonArray)?.Count ?? 0) == 0) return new JsonObject { ["offer"] = false };
+        if (d == null || ((d["waypoints"] as JsonArray)?.Count ?? 0) == 0 && ((d["objects"] as JsonArray)?.Count ?? 0) == 0 && Blocks.ProgBlocks.IsEmpty(d["program"]?["workspace"] as JsonObject)) return new JsonObject { ["offer"] = false };
         double auto = Num(d["last_autosave_ts"]) ?? 0, man = Num(d["last_save_ts"]) ?? 0;
         bool never = man <= 0;
         if (!never && auto <= man + 0.5) return new JsonObject { ["offer"] = false };

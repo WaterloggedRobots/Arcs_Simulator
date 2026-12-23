@@ -154,7 +154,7 @@ public sealed partial class Sim
             ["arm_wps"] = new JsonObject { ["a1"] = Waypoints.Count },
             ["tracked_points"] = TrackedPoints(), ["arm_move_pending"] = false, ["gizmo_space"] = GizmoSpace,
             ["hide_robot"] = new JsonObject { ["hide"] = HideRobot }, ["show_viewer_samples"] = ShowViewerSamples, ["show_tl_samples"] = ShowTlSamples,
-            ["edition"] = "csharp",
+            ["edition"] = "csharp", ["program"] = ProgStatus(),
         };
     }
 
@@ -216,6 +216,7 @@ public sealed partial class Sim
     JsonObject MergedSimStatus()
     {
         var mine = SimStatus();
+        if (_run.Active && !_run.Real) { mine["active"] = true; mine["paused"] = _run.Paused; mine["t"] = _run.T; mine["t_end"] = _run.T; return mine; }
         if (Pb.Active || _armList.Count < 2) return mine;
         foreach (var (aid, st) in EachArm(() => Pb.Active ? SimStatus() : null)) if (st != null) return st;
         return mine;
@@ -224,6 +225,7 @@ public sealed partial class Sim
     JsonObject MergedRealStatus()
     {
         var mine = RealStatus();
+        if (ProgramOnReal) { mine["active"] = true; mine["t"] = _run.T; mine["t_end"] = _run.T; mine["phase"] = "running the program"; return mine; }
         if (Rp.Active || Rp.Uploading || Rp.Uploaded || _armList.Count < 2) return mine;
         foreach (var (aid, st) in EachArm(() => Rp.Active || Rp.Uploading || Rp.Uploaded ? RealStatus() : null)) if (st != null) { st["connected"] = mine["connected"]?.DeepClone(); return st; }
         return mine;
@@ -244,6 +246,7 @@ public sealed partial class Sim
 
     public JsonObject Paste(double t0)
     {
+        if (ProgramMode) return new JsonObject { ["ok"] = false, ["error"] = NoTimeline };
         if (Clipboard.Count == 0 || EditsLocked) return new JsonObject { ["ok"] = false, ["error"] = "nothing to paste" };
         double span = (Clipboard[^1].T ?? 0) - _clipT0;
         // the playhead's range taken: paste after the last key

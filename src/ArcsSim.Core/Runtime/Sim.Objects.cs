@@ -323,7 +323,7 @@ public sealed partial class Sim
         if (q == null) return new JsonObject { ["ok"] = false, ["error"] = id == "real" ? "robot offline" : "no such point" };
         if (id == "real" && (data["target"]?.ToString() ?? "sim") == "real") return new JsonObject { ["ok"] = true };   // already there
         if ((data["target"]?.ToString() ?? "sim") == "real") return new JsonObject { ["ok"] = StartHoldMove(q, "fk") };
-        if (Pb.Active) return new JsonObject { ["ok"] = false, ["error"] = "stop Simulate first" };
+        if (SimBusy) return new JsonObject { ["ok"] = false, ["error"] = "stop Simulate first" };
         SetSimQ(q);
         return new JsonObject { ["ok"] = true };
     }

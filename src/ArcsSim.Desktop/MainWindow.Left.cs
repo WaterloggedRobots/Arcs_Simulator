@@ -233,7 +233,7 @@ public sealed partial class MainWindow
             string.Join(",", poses.Select(p => $"{p["id"]}:{p["name"]}")), string.Join(",", paths.Select(p => $"{p["id"]}:{p["name"]}:{p["store"]}")), tracked.Count, itemVis.ToJsonString(),
             string.Join(",", (st["arms"] as JsonArray ?? new()).OfType<JsonObject>().Select(a => $"{a["id"]}:{a["name"]}:{a["active"]}:{a["real_connected"]}")),
             (st["real_side"] as JsonObject)?["rows"]?.ToJsonString());
-        if (sig == _hierSig || _dragId != null || _pathPress != null) return;
+        if (sig == _hierSig || _dragId != null || _pathPress != null || _posePress != null) return;
         _hierSig = sig;
 
         // ---- objects (index.html hierarchy): Aubo Arm, with its Sim / Real Arm Cursors and what rides on them,
@@ -290,8 +290,10 @@ public sealed partial class MainWindow
             var go = Btn("→", "tiny sim"); go.Width = 30; go.FontSize = 14; ToolTip.SetTip(go, id == "real" ? "Move the sim arm to the real arm's pose" : "Move the sim arm here");
             if (id == "real" && !(p["online"] is JsonNode on && on.GetValue<bool>())) { go.IsEnabled = false; ToolTip.SetTip(go, "Robot not connected"); }
             go.Click += async (_, _) => { await Call("/api/point_go", new JsonObject { ["id"] = id, ["target"] = "sim" }); await PollStatus(); };
-            _poseList.Children.Add(Row(Str(p["name"]) ?? id, selPoses.Contains(id), m => SelectPose(id, Mode(m)), fg: Br(id == "real" ? "#ffb450" : id == "home" ? "#b0b0b8" : "#f4a0c8"), right: go,
-                rightClick: builtin ? null : () => PoseMenu(p)));
+            var pr = Row(Str(p["name"]) ?? id, selPoses.Contains(id), m => SelectPose(id, Mode(m)), fg: Br(id == "real" ? "#ffb450" : id == "home" ? "#b0b0b8" : "#f4a0c8"), right: go,
+                rightClick: builtin ? null : () => PoseMenu(p));
+            AttachPoseDrag(pr, id);   // into program mode's workspace, as a pose block
+            _poseList.Children.Add(pr);
         }
         Stripe(_poseList);
         _poseCount.Text = $"({poses.Count})";
@@ -813,21 +815,27 @@ public sealed partial class MainWindow
         _runBtn.Content = atStart ? "Run" : "Move";
         _runBtn.IsEnabled = !baking && connected && (!atStart || runnable);
         ToolTip.SetTip(_runBtn, atStart ? "Run the uploaded path" : "Hold to move the real arm to the path's start");
-        _bakeBtn.IsEnabled = !baking && !playing && !B(real["locked"]);
+        _bakeBtn.IsEnabled = !baking && !playing && !B(real["locked"]); _clearBakeBtn.IsEnabled = true;
         _bakeBtn.Content = baking ? "Baking…" : BakeLabel;
         _moveConnected = connected && !playing;
         SyncMoveBtn();
         SyncSpeedSlider(real, connected);
         _levelBtn.IsEnabled = connected && !playing;
         _addRealBtn.IsEnabled = connected && !playing;
-        _addSimBtn.IsEnabled = !playing;
+        _addSimBtn.IsEnabled = !playing && !_progMode;
+        if (!_progMode) return;
+        // program mode: Simulate runs the blocks on the sim arm, the orange button on the real one; nothing to bake or upload
+        bool any = !B((st["program"] as JsonObject)?["empty"]);
+        _addRealBtn.IsEnabled = _bakeBtn.IsEnabled = _clearBakeBtn.IsEnabled = false;
+        _simBtn.IsEnabled = any && !playing;
+        _uploadBtn.Content = "Run on robot"; _uploadBtn.IsEnabled = any && !playing && connected;
     }
 
     void UpdateBakeHint(JsonObject st)
     {
         var bk = st["bake"] as JsonObject ?? new();
         if (_bakeWaiting) return;
-        _bakeHint.Text = $"IK {D(bk["ik_pts"]):0}/{D(bk["ik_total"]):0} hops {D(bk["speed_ok"]):0}/{D(bk["speed_total"]):0}" +
+        _bakeHint.Text = _progMode ? "" : $"IK {D(bk["ik_pts"]):0}/{D(bk["ik_total"]):0} hops {D(bk["speed_ok"]):0}/{D(bk["speed_total"]):0}" +
             (B(bk["runnable"]) ? $" · {D(bk["path_distance"]):0.000} m" : "");
         var note = Str(st["out_of_span_note"]);
         var real = st["real"] as JsonObject ?? new();

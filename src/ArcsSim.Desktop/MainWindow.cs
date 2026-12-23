@@ -66,7 +66,7 @@ public sealed partial class MainWindow : Window
         new DispatcherTimer(TimeSpan.FromMilliseconds(50), DispatcherPriority.Background, async (_, _) => await PollClock()).Start();
         new DispatcherTimer(TimeSpan.FromMilliseconds(100), DispatcherPriority.Background, (_, _) => SampleSpeed()).Start();
         Opened += async (_, _) => await OfferAutosave();
-        Closing += (_, _) => { try { lock (S.Lock) S.StopHoldMove(); } catch { } };
+        Closing += (_, _) => { try { lock (S.Lock) { S.StopHoldMove(); S.StopProgram(true); } } catch { } };
     }
 
     // =================================================================== layout
@@ -356,11 +356,14 @@ public sealed partial class MainWindow : Window
         var mirrorBtn = Btn("⇋", "tiny");
         ToolTip.SetTip(mirrorBtn, "Mirror: append the path (or the selected keyframes) played back from the playhead");
         mirrorBtn.Click += async (_, _) => await TlAction("mirror", _tl.Playhead);
+        _tlTitle = T("Timeline", 13);
         var head = new Border
         {
             Background = PanelB, BorderBrush = LineB, BorderThickness = new Thickness(0, 0, 0, 1), Padding = new Thickness(10, 6),
-            Child = new DockPanel { Children = { DockRight(_snapBtn), DockRight(mirrorBtn, new Thickness(0, 0, 6, 0)), DockRight(_tlReadout, new Thickness(0, 0, 12, 0)), T("Timeline", 13) } },
+            Child = new DockPanel { Children = { DockRight(_snapBtn), DockRight(mirrorBtn, new Thickness(0, 0, 6, 0)), DockRight(_tlReadout, new Thickness(0, 0, 12, 0)),
+                new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Children = { BuildModeButton(), _tlTitle } } } },
         };
+        _tlTools = new() { _snapBtn, mirrorBtn, _tlReadout };
         // horizontal scroll bar under the lanes (seconds; the names column stays put)
         _tl.NamesW = Math.Clamp(Settings.Num(Settings.Load(), "tl_names_w", 196), 120, 480);
         _tlScroll = new ScrollBar { Orientation = Orientation.Horizontal, Margin = new Thickness(_tl.NamesW, 0, 0, 0), AllowAutoHide = false, Minimum = 0 };
@@ -385,7 +388,8 @@ public sealed partial class MainWindow : Window
         DockPanel.SetDock(head, Dock.Top);
         DockPanel.SetDock(_tlScroll, Dock.Bottom);
         DockPanel.SetDock(_tlVScroll, Dock.Right);
-        d.Children.Add(head); d.Children.Add(_tlScroll); d.Children.Add(_tlVScroll); d.Children.Add(_tl);
+        _tlBody = new DockPanel { Children = { _tlScroll, _tlVScroll, _tl } };
+        d.Children.Add(head); d.Children.Add(new Panel { Children = { _tlBody, _prog } });   // program mode shows its blocks in the lanes' place
         _tl.SizeChanged += (_, _) => SyncTlScroll();
         return d;
     }

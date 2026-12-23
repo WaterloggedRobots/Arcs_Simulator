@@ -22,6 +22,7 @@ public static class Settings
         ["app_fps"] = 60, ["app_bg_fps"] = 10, ["app_cam_fps"] = 30, ["app_cpu_cores"] = 0,
         ["app_priority"] = "normal", ["app_max_threads"] = 0, ["app_mem_mb"] = 0, ["app_low_memory"] = false,
         ["preview_mps"] = 0.1,
+        ["program_max_mps"] = 0.25,   // program mode: moveLine speed at "set speed" 100 % (AUBO's own default)
         ["smooth_buffer"] = true,
         ["dense_ik"] = true,
         ["flow_timing"] = true,

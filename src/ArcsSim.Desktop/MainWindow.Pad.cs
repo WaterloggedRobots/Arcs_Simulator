@@ -123,6 +123,13 @@ public partial class MainWindow
                 if (B(sim["active"])) await Call("/api/sim/pause"); else await Simulate();
                 return;
             case "run_cycle":
+                if (_progMode)
+                {
+                    if (!_progRunning) await RunProgram(PadTarget == "real");
+                    else if (B(((st["program"] as JsonObject)?["run"] as JsonObject)?["real"])) await Call("/api/program", new JsonObject { ["act"] = "stop" });
+                    else await Call("/api/sim/pause");
+                    await PollStatus(); return;
+                }
                 if (PadTarget != "real")
                 {
                     if (B(sim["active"])) { await Call("/api/sim/pause"); await PollStatus(); return; }

@@ -227,6 +227,19 @@ public sealed class RobotArcs
     public void MoveJoint(double[] q, double acc, double vel) =>
         Call(M("moveJoint"), new JsonObject { ["q"] = A(q.Take(6)), ["a"] = acc, ["v"] = vel, ["blend_radius"] = 0.0, ["duration"] = 0.0 });
 
+    static int Code(JsonNode n) => n == null ? 0 : n.GetValueKind() == System.Text.Json.JsonValueKind.Number ? (int)(double)n : 0;
+    /// <summary>moveJoint / moveLine for a block program: a = acceleration, v = speed; the controller's return code (0 = accepted).</summary>
+    public int MoveJointCode(double[] q, double acc, double vel) =>
+        Code(Call(M("moveJoint"), new JsonObject { ["q"] = A(q.Take(6)), ["a"] = acc, ["v"] = vel, ["blend_radius"] = 0.0, ["duration"] = 0.0 }));
+    public int MoveLineCode(double[] pose, double acc, double vel) =>
+        Code(Call(M("moveLine"), new JsonObject { ["pose"] = A(pose.Take(6)), ["a"] = acc, ["v"] = vel, ["blend_radius"] = 0.0, ["duration"] = 0.0 }));
+
+    // ---------------------------------------------------------------- end effector (the tool flange's four digital IOs)
+    string Io(string fn) => _name + ".IoControl." + fn;
+    public int SetToolIoInput(int index, bool input) => Code(Call(Io("setToolIoInput"), new JsonObject { ["index"] = index, ["input"] = input }));
+    public int SetToolOutput(int index, bool on) => Code(Call(Io("setToolDigitalOutput"), new JsonObject { ["index"] = index, ["value"] = on }));
+    public bool? GetToolOutput(int index) { try { return (bool)Call(Io("getToolDigitalOutput"), new JsonObject { ["index"] = index }); } catch { return null; } }
+
     /// <summary>A gentle stop: decelerate the joints at `acc` (the move's own acceleration), wait until steady, drop the queue.</summary>
     public void SoftStop(double acc)
     {

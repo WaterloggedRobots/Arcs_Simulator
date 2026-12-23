@@ -162,7 +162,7 @@ public sealed partial class Sim
     /// <summary>Viewer tick: the sim cursor keeps facing its Look At target.</summary>
     void TickTrack()
     {
-        if (Pb.Active || Rp.Active) return;
+        if (SimBusy || Rp.Active) return;
         if (RefreshToolOffsets()) Version++;
         if (!Truthy(SimTrack["added"]) || !Truthy(SimTrack["on"])) return;
         if (SmoothTarget("cursor", TrackTargetPos(SimTrack["name"]?.ToString())) is not Vec3 tgt) return;   // held in the deadband, low-passed (Real Time Motion)
@@ -498,7 +498,7 @@ public sealed partial class Sim
     /// pauses Simulate when either side has "Stop simulation if collide" ticked (colliders.tick_collisions).</summary>
     void TickCollisions()
     {
-        if (!Pb.Active)
+        if (!SimBusy)
         {
             if (CollisionHits.Count > 0) { CollisionHits.Clear(); _contacts.Clear(); Version++; }
             return;

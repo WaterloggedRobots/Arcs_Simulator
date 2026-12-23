@@ -44,9 +44,20 @@ public static class Routes
         "/api/real/pause", "/api/real/stop", "/api/cam_click", "/api/view_samples", "/api/gizmo_space", "/api/bake",
     };
 
+    /// <summary>Edits that would put something on the timeline: refused in program mode, where it isn't shown.</summary>
+    static bool NeedsTimeline(string path, JsonObject b) => path switch
+    {
+        "/api/add_waypoint_sim" or "/api/add_waypoint_real" or "/api/paste" or "/api/mirror_path" or "/api/cam_rec_key" or "/api/track_keys" or "/api/dev_track" or "/api/audio" => true,
+        "/api/saved_paths" => Str(b["act"]) is "place" or "add",
+        "/api/anim" => Str(b["action"]) is "insert_key" or "paste",
+        "/api/gimbal" => Str(b["action"]) is "insert_frame" or "paste_frames",
+        _ => false,
+    };
+
     /// <summary>Every POST is one user action: one undo step if it changed anything (Sim.Undo.cs).</summary>
     static Func<JsonObject, JsonNode> Undoable(string path, Func<JsonObject, JsonNode> fn) => NoUndoCheck.Contains(path) ? fn : b =>
     {
+        if (S.ProgramMode && NeedsTimeline(path, b)) return new JsonObject { ["ok"] = false, ["error"] = Sim.NoTimeline };
         S.EnsureBase();
         var r = fn(b);
         S.Commit();
@@ -579,10 +590,14 @@ public static class Routes
         });
         Post(app, "/api/sim/pause", b =>
         {
+            if (S.ProgramRunning) return new JsonObject { ["ok"] = true, ["paused"] = S.ToggleProgramPause(), ["sim"] = S.SimStatus() };
             var res = S.EachArm(() => S.Pb.Active ? (bool?)S.ToggleSimPause() : null);
             return new JsonObject { ["ok"] = true, ["paused"] = res.Select(r => r.r).FirstOrDefault(r => r != null) ?? false, ["sim"] = S.SimStatus() };
         });
         Post(app, "/api/halt", b => { S.EachArm(() => { S.Halt(); return true; }); return new JsonObject { ["ok"] = true, ["sim"] = S.SimStatus(), ["real"] = S.RealStatus() }; });
+
+        Both(app, "/api/program", (b, post) => S.ProgramAct(post ? b : new JsonObject()));   // program mode (Sim.Program.cs)
+        Post(app, "/api/file/import", b => S.ImportJson(Str(b["path"]) ?? ""));
 
         // ---------------- real arm
         Post(app, "/api/real/upload", b =>
@@ -801,7 +816,7 @@ public static class Routes
             if (!B(offer["offer"])) return new JsonObject { ["ok"] = false, ["error"] = "no autosave" };
             var o = S.LoadFromPath(Str(offer["auto_path"]), true); o["session"] = S.Session.DeepClone(); return o;
         });
-        Post(app, "/api/file/export", b => S.Export(Str(b["title"])));
+        Post(app, "/api/file/export", b => S.ProgramMode ? S.ExportWorkspace(Str(b["title"])) : S.Export(Str(b["title"])));
         Both(app, "/api/speed_export", (b, post) =>
         {
             // GET (or POST without samples) just rewrites the overspeed report
