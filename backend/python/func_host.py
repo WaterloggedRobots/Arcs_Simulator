@@ -58,6 +58,8 @@ def load(path):
 
 
 def main():
+    for f in (sys.stdin, sys.stdout, sys.stderr):
+        f.reconfigure(encoding="utf-8", errors="replace")
     asks = sys.stdin
     sys.stdin = open(os.devnull)
     mod, failed = None, None

@@ -87,7 +87,7 @@ public sealed partial class MainWindow
         if (on != _progMode)
         {
             _progMode = on;
-            _progBody.IsVisible = _runBtns.IsVisible = _libsBtn.IsVisible = on; _tlBody.IsVisible = !on; _progKeys = on;
+            _progBody.IsVisible = _runBtns.IsVisible = _libsBtn.IsVisible = _pyExportBtn.IsVisible = _pyExportMenu.IsVisible = on; _tlBody.IsVisible = !on; _progKeys = on;
             foreach (var c in _tlTools) c.IsVisible = !on;
             _tlTitle.Text = on ? "Program" : "Timeline";
             SyncModeButton();

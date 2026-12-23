@@ -244,6 +244,56 @@ public sealed partial class MainWindow
         return _libsBtn;
     }
 
+    // ------------------------------------------------------------ export as a Python program
+    Button _pyExportBtn; MenuItem _pyExportMenu; bool _exporting;
+    const string PyExportTip = "Export as a Python program: a .zip that runs on the robot without this app";
+    Control BuildPyExportButton()
+    {
+        _pyExportBtn = Btn("", "tiny"); _pyExportBtn.IsVisible = false; _pyExportBtn.FontSize = 12;
+        _pyExportBtn.Click += async (_, _) => await ExportPython();
+        SyncPyExport();
+        return _pyExportBtn;
+    }
+    void SyncPyExport(string busy = null)
+    {
+        _pyExportBtn.IsEnabled = busy == null; _pyExportBtn.Width = busy == null ? 32 : double.NaN; _pyExportBtn.Padding = new Thickness(busy == null ? 0 : 8, 0);
+        _pyExportBtn.Content = busy != null ? busy : Glyph("M7,0.5 L11,4.7 L8.2,4.7 L8.2,9.6 L5.8,9.6 L5.8,4.7 L3,4.7 Z M1,7.5 L3,7.5 L3,12 L11,12 L11,7.5 L13,7.5 L13,14 L1,14 Z");
+        ToolTip.SetTip(_pyExportBtn, PyExportTip);
+    }
+
+    async Task ExportPython()
+    {
+        if (_exporting) return;
+        _prog.Commit(); await _progSending;
+        string title = null; await Locked(s => title = Str(s.Session["title"]));
+        var f = await FrontWindow.StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+        {
+            Title = "Export as a Python program", SuggestedFileName = (title ?? "program") + ".zip", DefaultExtension = "zip",
+            FileTypeChoices = new[] { new FilePickerFileType("Zip") { Patterns = new[] { "*.zip" } } },
+            SuggestedStartLocation = await StorageProvider.TryGetFolderFromPathAsync(AppPaths.EnsureDir(AppPaths.ExportsDir)),
+        });
+        if (f?.TryGetLocalPath() is string path) await ExportPythonTo(path);
+    }
+
+    async Task ExportPythonTo(string path)
+    {
+        var r = await Call("/api/program", new() { ["act"] = "export_py", ["path"] = path });
+        if (!B(r["ok"])) { ToastError(I18n.T("Not exported") + ": " + I18n.T(Str(r["error"]) ?? "")); await PollStatus(); return; }
+        _exporting = true; JsonObject st;
+        while (true)
+        {
+            st = await Call("/api/program", new() { ["act"] = "export_state" });
+            if (!B(st["busy"])) break;
+            SyncPyExport($"{I18n.T("Exporting…")} {D(st["part"]) * 100:0}%");
+            await Task.Delay(200);
+        }
+        _exporting = false; SyncPyExport();
+        r = st["result"] as JsonObject ?? new();
+        if (!B(r["ok"])) { ToastError(I18n.T("Not exported") + ": " + Str(r["error"])); return; }
+        foreach (var n in (r["notes"] as JsonArray ?? new())) Toast(I18n.T(Str(n)), true);
+        Toast(I18n.T("Exported") + ": " + System.IO.Path.GetFileName(path) + ". " + I18n.T(B(r["python"]) ? "Unpack it and start run.bat" : "Unpack it and start run.bat: it installs the Python libraries the first time"));
+    }
+
     async Task InstallLibs()
     {
         if (_installing) return;

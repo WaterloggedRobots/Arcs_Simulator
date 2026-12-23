@@ -22,7 +22,7 @@ public sealed class ScriptRun
     {
         Path = path;
         var psi = new ProcessStartInfo(PyHost.PythonExe) { RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = System.IO.Path.GetDirectoryName(path), StandardOutputEncoding = System.Text.Encoding.UTF8, StandardErrorEncoding = System.Text.Encoding.UTF8 };
-        psi.ArgumentList.Add("-u"); if (host != null) psi.ArgumentList.Add(host); psi.ArgumentList.Add(path);
+        psi.ArgumentList.Add("-u"); psi.ArgumentList.Add(host ?? System.IO.Path.Combine(AppPaths.PythonDir, "run_script.py")); psi.ArgumentList.Add(path);
         psi.Environment["PYTHONIOENCODING"] = "utf-8";
         _p = Process.Start(psi) ?? throw new InvalidOperationException("python did not start");
         if (host == null) try { _p.StandardInput.Close(); } catch { }   // a host is asked things through it

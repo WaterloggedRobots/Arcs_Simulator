@@ -1433,7 +1433,19 @@
     "{s} is disabled: no photo was taken": "{s}이(가) 꺼져 있어 사진을 찍지 않았습니다",
     "{s}: no picture came from the camera, no photo was taken": "{s}: 카메라에서 화면이 오지 않아 사진을 찍지 못했습니다",
     "photo saved: {s}": "사진 저장됨: {s}",
-    "of": ":"
+    "of": ":",
+    "Export as a Python program: a .zip that runs on the robot without this app": "Python 프로그램으로 내보내기: 이 앱 없이 로봇에서 실행되는 .zip",
+    "Export as a Python program": "Python 프로그램으로 내보내기",
+    "Export as a Python program (.zip)…": "Python 프로그램으로 내보내기 (.zip)…",
+    "Exporting…": "내보내는 중…",
+    "Not exported": "내보내지 못했습니다",
+    "Unpack it and start run.bat": "압축을 풀고 run.bat을 실행하세요",
+    "Unpack it and start run.bat: it installs the Python libraries the first time": "압축을 풀고 run.bat을 실행하세요. 처음 실행할 때 Python 라이브러리를 설치합니다",
+    "a program is being exported already": "이미 프로그램을 내보내는 중입니다",
+    "gimbals aren't part of the export: the Look At blocks of {s} are left out": "짐벌은 내보내기에 포함되지 않습니다: {s}의 주시 블록은 제외되었습니다",
+    "the Sim Arm Cursor's camera is a simulated view: its blocks are left out": "시뮬레이션 암 커서의 카메라는 시뮬레이션 화면이므로 해당 블록은 제외되었습니다",
+    "no camera script is on, so nothing reports a primary target": "켜진 카메라 스크립트가 없어 주 대상이 보고되지 않습니다",
+    "{s} is too fast for the arm: the exported program stops there": "{s}은(는) 로봇 팔에 너무 빠릅니다: 내보낸 프로그램이 거기서 멈춥니다"
   },
   "skip": []
 }

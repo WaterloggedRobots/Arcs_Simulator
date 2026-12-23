@@ -1433,7 +1433,19 @@
     "{s} is disabled: no photo was taken": "{s} は無効です。写真は撮れませんでした",
     "{s}: no picture came from the camera, no photo was taken": "{s}：カメラから画像が来ないため、写真は撮れませんでした",
     "photo saved: {s}": "写真を保存しました：{s}",
-    "of": "："
+    "of": "：",
+    "Export as a Python program: a .zip that runs on the robot without this app": "Python プログラムとしてエクスポート: このアプリなしでロボットを動かせる .zip",
+    "Export as a Python program": "Python プログラムとしてエクスポート",
+    "Export as a Python program (.zip)…": "Python プログラムとしてエクスポート (.zip)…",
+    "Exporting…": "エクスポート中…",
+    "Not exported": "エクスポートできませんでした",
+    "Unpack it and start run.bat": "展開して run.bat を実行してください",
+    "Unpack it and start run.bat: it installs the Python libraries the first time": "展開して run.bat を実行してください。初回は Python ライブラリをインストールします",
+    "a program is being exported already": "別のプログラムをエクスポート中です",
+    "gimbals aren't part of the export: the Look At blocks of {s} are left out": "ジンバルはエクスポートに含まれません: {s} の注視ブロックは省かれました",
+    "the Sim Arm Cursor's camera is a simulated view: its blocks are left out": "シミュレーションアームカーソルのカメラはシミュレーション表示のため、そのブロックは省かれました",
+    "no camera script is on, so nothing reports a primary target": "有効なカメラスクリプトがないため、主ターゲットは報告されません",
+    "{s} is too fast for the arm: the exported program stops there": "{s} はアームには速すぎます: エクスポートしたプログラムはそこで停止します"
   },
   "skip": []
 }

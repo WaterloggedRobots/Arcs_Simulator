@@ -1433,7 +1433,19 @@
     "{s} is disabled: no photo was taken": "{s} 已停用：没有拍照",
     "{s}: no picture came from the camera, no photo was taken": "{s}：相机没有画面，没有拍照",
     "photo saved: {s}": "照片已保存：{s}",
-    "of": "："
+    "of": "：",
+    "Export as a Python program: a .zip that runs on the robot without this app": "导出为 Python 程序：不需要本软件即可在机器人上运行的 .zip",
+    "Export as a Python program": "导出为 Python 程序",
+    "Export as a Python program (.zip)…": "导出为 Python 程序 (.zip)…",
+    "Exporting…": "正在导出…",
+    "Not exported": "未导出",
+    "Unpack it and start run.bat": "解压后运行 run.bat",
+    "Unpack it and start run.bat: it installs the Python libraries the first time": "解压后运行 run.bat，首次运行会安装 Python 库",
+    "a program is being exported already": "已有程序正在导出",
+    "gimbals aren't part of the export: the Look At blocks of {s} are left out": "导出不包含云台：{s} 的朝向积木已略去",
+    "the Sim Arm Cursor's camera is a simulated view: its blocks are left out": "仿真机械臂光标的相机是模拟视图：它的积木已略去",
+    "no camera script is on, so nothing reports a primary target": "没有启用的相机脚本，因此没有主目标数据",
+    "{s} is too fast for the arm: the exported program stops there": "{s} 对机械臂来说太快：导出的程序会在此停止"
   },
   "skip": []
 }

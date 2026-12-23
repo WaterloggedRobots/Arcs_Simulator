@@ -158,14 +158,8 @@ public sealed partial class Sim
         if (EditsLocked) return new JsonObject { ["ok"] = false, ["error"] = "already running" };
         if (Holding || _jog.Jogging) return Err("let go of the arm first");
         ProgHighlight(null);
-        var stacks = ProgBlocks.Stacks(ProgDoc).Select(s => ProgBlocks.List(s["blocks"]).Select(b => (JsonObject)b.DeepClone()).ToList()).ToList();
-        var main = stacks.FirstOrDefault(s => ProgBlocks.Type(s[0]) == "start")?.Skip(1).ToList();
-        if (main == null || main.Count == 0) return Err("put blocks under Start first");
-        var defs = new Dictionary<string, List<JsonObject>>();
-        foreach (var s in stacks.Where(s => ProgBlocks.Type(s[0]) == "define"))
-            if (!defs.TryAdd(s[0]["name"]?.ToString() ?? "", s.Skip(1).ToList())) return Err($"\"{s[0]["name"]}\" is defined twice", ProgBlocks.Id(s[0]));
-        var heads = stacks.Where(s => ProgBlocks.Type(s[0]) is "thread" or "ext").ToDictionary(s => s[0]["pair"]?.ToString() ?? "", s => s.Skip(1).ToList());
-        try { CheckProgram(main, defs, heads); } catch (ProgError e) { return Err(e.Message, e.Block); }
+        List<JsonObject> main; Dictionary<string, List<JsonObject>> defs, heads;
+        try { (main, defs, heads) = ProgParts(); } catch (ProgError e) { return Err(e.Message, e.Block); }
         if (real)
         {
             if (!RobotConnected) return Err("the robot isn't connected");

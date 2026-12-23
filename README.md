@@ -71,7 +71,7 @@ open each other's work.
 | `src/ArcsSim.Core` | Everything except the web layer: maths, URDF + FK / IK (`Robot/Kinematics.cs`), the ARCS RPC client (`Robot/ArcsRpcClient.cs`, `RobotArcs.cs`; talks the controller's JSON-RPC wire protocol directly, no `pyaubo_sdk`), path bake / timing (`Runtime/Sim.Bake.cs`), Simulate and real runs (`Sim.Play.cs`), scene objects, cameras, files, gimbals, the Python host (`Python/PyHost.cs`). |
 | `src/ArcsSim.Server` | ASP.NET Core minimal API with the same `/api/...` routes as the Python `webui.py` (`Routes.cs`) and the threads (`ServerHost.cs`). Routes not ported answer `{ok: false, not_ported: true}`. |
 | `src/ArcsSim.Desktop` | Avalonia window (`ArcsSimulator.exe`): `MainWindow*.cs` (layout, hierarchy, sidebar, properties, menus / actions), `Controls/` (timeline, speed graph, view cube), `Viewer/` (OpenGL viewport, orbit camera, gizmo, scene builder from `Sim.SceneFrame()`, Collada / STL / Assimp loaders), `Dialogs/` (confirm / prompt, Preferences, Console). The WinForms + WebView2 `ArcsSim.App` of branch `C-Sharp` is gone here. |
-| `backend/python/` | `script_host.py` (runs one camera script or gimbal driver per process), `webcam_proc.py`, `aubo_login_blob.py`, `requirements.txt`. |
+| `backend/python/` | `script_host.py` (runs one camera script or gimbal driver per process), `webcam_proc.py`, `func_host.py` and `run_script.py` (program mode scripts), `program_runtime.py` (the top of an exported program), `aubo_login_blob.py`, `requirements.txt`. |
 | `backend/robot/` | AUBO's description package (`aubo_description/urdf`, `meshes`): i5 and iS7. |
 | `backend/wwwroot/` | The web page (`index.html`, i18n, the three.js view `viewer.html` / `viewer.js`), served only with `--web`. |
 | `user_files/` | Default user data shipped into dist (gimbal model, RS 4 driver, camera script notes) plus the owner's saved paths. |
@@ -328,9 +328,18 @@ one, so saved points and paths still drag over, and shortcuts work in both. Code
   Import / Export handle a workspace `.json` (`"format": "arcs_workspace"`) in
   program mode (with the saved paths its blocks play) and a path `.json` in timeline
   mode; each refuses the other's.
+- **Export as a Python program** (the arrow-out-of-a-tray button, or File; `Sim.ProgramExport.cs`): a `.zip` that runs
+  without this app. Unpack it and start `run.bat`. `main.py` has the robot's class on top (AUBO's `pyaubo_sdk`,
+  kinematics, Look At, cameras: `backend/python/program_runtime.py`), then the connection and the cameras as set in the
+  app, then the program with one line for each block. `data/` holds the arm's model, objects, points and baked saved
+  paths; `scripts/` and `cam_scripts/` the used scripts with the files beside them that they import or name; `python/`
+  the app's own Python (without the large camera libraries when nothing uses them). An export made without it, from
+  source, installs the libraries at its first start. It asks before the arm starts (`--yes` doesn't), and
+  `--simulate` runs it without a robot. Ctrl+C is an emergency stop: quick stop, then power off. The robot's
+  address and password are in `main.py`, so mind who gets the zip. Not in it: gimbals, simulated camera views,
+  pause and step.
 
 The web page (`--web`) has no block workspace.
-
 To do:
 
 - sensors and the control cabinet's IO as blocks (can't be tested yet);

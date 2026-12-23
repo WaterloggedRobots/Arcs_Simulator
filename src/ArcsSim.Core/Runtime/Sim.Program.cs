@@ -242,7 +242,7 @@ public sealed partial class Sim
     }
 
     /// <summary>/api/program: get, set {program}, mode {mode}, highlight {id}, sim_pose, run {real, step}, pause, step {dir}, stop,
-    /// log, log_clear, note {kind, text} (a line from the window), check_obj {ref, accepts, other}. The red button is /api/estop.</summary>
+    /// export_py {path} (Sim.ProgramExport.cs; export_state: how far it is), log, log_clear, note {kind, text} (a line from the window), check_obj {ref, accepts, other}. The red button is /api/estop.</summary>
     public JsonObject ProgramAct(JsonObject b)
     {
         switch (b["act"]?.ToString())
@@ -257,6 +257,8 @@ public sealed partial class Sim
             case "log_clear": ProgLogClear(); return new JsonObject { ["ok"] = true };
             case "note": ProgLog(b["kind"]?.ToString() is "error" ? "error" : b["kind"]?.ToString() is "warning" ? "warning" : "info", b["text"]?.ToString()); return new JsonObject { ["ok"] = true };
             case "check_obj": { var why = ProgObjectCheck(b["ref"]?.ToString(), b["accepts"]?.ToString(), b["other"]?.ToString()); return new JsonObject { ["ok"] = why == null, ["error"] = why, ["name"] = ProgObjectName(b["ref"]?.ToString()) }; }
+            case "export_py": return ExportPython(b["path"]?.ToString());
+            case "export_state": { var st = ExportState(); st["ok"] = true; return st; }
             case "pause": return new JsonObject { ["ok"] = true, ["paused"] = ToggleProgramPause() };
             case "stop": StopProgram(); return new JsonObject { ["ok"] = true };
             default: return new JsonObject { ["ok"] = true, ["program"] = ProgDoc.DeepClone(), ["status"] = ProgStatus(), ["version"] = ProgVersion };
