@@ -26,6 +26,7 @@ public static class AppPaths
     public static string PathsDir => System.IO.Path.Combine(UserDir, "paths");
     public static string ExportsDir => System.IO.Path.Combine(UserDir, "exports");
     public static string MeshesDir => System.IO.Path.Combine(UserDir, "imported_meshes");
+    public static string PhotosDir => System.IO.Path.Combine(UserDir, "photos");
     public static string RecordingsDir => System.IO.Path.Combine(UserDir, "recordings");
     public static string AudioDir => System.IO.Path.Combine(UserDir, "audio");
     public static string CamScriptsDir => System.IO.Path.Combine(UserDir, "cam_scripts");

@@ -23,48 +23,14 @@ public sealed partial class Sim
     string _progHi; double[] _progHiKeep, _progHiShown; string _progHiNote;
 
     // ------------------------------------------------------------ the two modes
-    /// <summary>Nothing on the timeline: no waypoints, Animate keys, gimbal frames, record keys, audio or added tracks.</summary>
-    public bool TimelineEmpty =>
-        EachArm(() => Waypoints.Count == 0).All(r => r.r)
-        && Objects.All(o => ((o["anim"] as JsonObject)?["keys"] as JsonArray ?? new()).Count == 0)
-        && Tracks.OfType<JsonObject>().All(t => (t["keys"] as JsonArray ?? new()).Count == 0 && t["id"]?.ToString() is string id && !id.StartsWith("aud_") && !id.StartsWith("dev_"));
-
-    void ClearTimeline()
-    {
-        EachArm(() =>
-        {
-            if (Rp.Uploaded) StopRealPath();
-            Waypoints = new(); Segments = new(); LookBars = new(); PendingBreak = null;
-            SelectedIdx = null; SelectedWpIdxs.Clear(); SelectedSample = null; SelectedCtrl = null; ChainMove = false;
-            return true;
-        });
-        if (SelKind is "waypoint" or "sample" or "ctrl") SelKind = null;
-        AnimSel = null;
-        foreach (var o in Objects)
-            if (o["anim"] is JsonObject an) { an["keys"] = new JsonArray(); an["spans"] = new JsonArray(); }
-        var keep = new JsonArray();
-        foreach (var t in Tracks.OfType<JsonObject>())
-        {
-            var id = t["id"]?.ToString() ?? "";
-            if (id.StartsWith("aud_") || id.StartsWith("dev_")) continue;
-            var c = (JsonObject)t.DeepClone(); c["keys"] = new JsonArray(); keep.Add(c);
-        }
-        Tracks = keep;
-        SyncCameraTracks(); Gimbals.SyncTracks(this);
-        Playhead = 0; BakeGeneration++;
-    }
-
-    /// <summary>Swap timeline and program mode. What is on the panel being left is erased (one undo step); without
-    /// `force` a panel with something on it answers needs_confirm instead.</summary>
-    public JsonObject SetProgramMode(bool on, bool force)
+    /// <summary>Swap timeline and program mode. Each keeps what is on it; Simulate and Run play the one that is shown.</summary>
+    public JsonObject SetProgramMode(bool on)
     {
         if (on == ProgramMode) return new JsonObject { ["ok"] = true, ["mode"] = ProgModeName };
         if (EachArm(() => EditsLocked).Any(r => r.r)) return new JsonObject { ["ok"] = false, ["error"] = "stop playback first" };
-        bool empty = on ? TimelineEmpty : ProgBlocks.IsEmpty(ProgDoc);
-        if (!empty && !force) return new JsonObject { ["ok"] = false, ["needs_confirm"] = true };
         ProgHighlight(null);
-        if (on) ClearTimeline();
-        ProgDoc = ProgBlocks.Empty(); ProgramMode = on;
+        if (on) EachArm(() => { if (Rp.Uploaded) StopRealPath(); return true; });   // an uploaded path doesn't wait behind the program
+        ProgramMode = on;
         ProgTouched();
         Log.Info("panel: " + ProgModeName + " mode");
         return new JsonObject { ["ok"] = true, ["mode"] = ProgModeName };
@@ -86,13 +52,13 @@ public sealed partial class Sim
 
     // ------------------------------------------------------------ files
     /// <summary>For the .arcspath and undo: the mode and the block workspace.</summary>
-    JsonObject ProgSave() => new() { ["mode"] = ProgModeName, ["workspace"] = ProgramMode ? ProgDoc.DeepClone() : null };
+    JsonObject ProgSave() => new() { ["mode"] = ProgModeName, ["workspace"] = ProgBlocks.IsEmpty(ProgDoc) ? null : ProgDoc.DeepClone() };
 
     void ProgLoad(JsonObject o)
     {
         _progHi = null; _progHiKeep = null; _progHiNote = null;
         ProgramMode = o?["mode"]?.ToString() == "program";
-        ProgDoc = ProgramMode && o["workspace"] is JsonObject w ? ProgBlocks.Clean(w) : ProgBlocks.Empty();
+        ProgDoc = o?["workspace"] is JsonObject w ? ProgBlocks.Clean(w) : ProgBlocks.Empty();
         ProgTouched();
     }
 
@@ -103,6 +69,8 @@ public sealed partial class Sim
     {
         title ??= Session["title"]?.ToString();
         var doc = new JsonObject { ["format"] = WorkspaceFormat, ["version"] = 1, ["title"] = title, ["workspace"] = ProgDoc.DeepClone() };
+        // the saved paths its blocks play go along
+        doc["paths"] = new JsonArray(ProgPathRefs(ProgBlocks.WalkAll(ProgDoc)).Select(SavedPath).Where(r => r != null).Select(r => (JsonNode)r.DeepClone()).ToArray());
         var path = System.IO.Path.Combine(AppPaths.EnsureDir(AppPaths.ExportsDir), SafeName(title ?? "workspace") + "_workspace.json");
         File.WriteAllText(path, doc.ToJsonString(Indented));
         return new JsonObject { ["ok"] = true, ["path"] = path, ["count"] = ProgBlocks.WalkAll(ProgDoc).Count(), ["title"] = title };
@@ -119,11 +87,15 @@ public sealed partial class Sim
         {
             if (!ws || (n as JsonObject)["workspace"] is not JsonObject w || w["stacks"] is not JsonArray) return Err("This isn't a workspace file. Program mode imports workspace .json files; switch to the timeline to import a path.");
             ProgHighlight(null);
+            foreach (var r0 in ((n as JsonObject)["paths"] as JsonArray ?? new()).OfType<JsonObject>())
+                if (r0["id"]?.ToString() is { Length: > 0 } pid && SavedPath(pid) == null) { var c = (JsonObject)r0.DeepClone(); c["store"] = "local"; SavedPaths.Add(c); }
             ProgDoc = ProgBlocks.Clean(w); ProgTouched();
             return new JsonObject { ["ok"] = true, ["blocks"] = ProgBlocks.WalkAll(ProgDoc).Count() };
         }
         if (ws) return Err("This is a block workspace. Switch to program mode to import it.");
+        var keep = ProgDoc;
         var r = LoadFromPath(path);
+        if (Truthy(r["ok"]) && ProgBlocks.IsEmpty(ProgDoc) && !ProgBlocks.IsEmpty(keep)) { ProgDoc = keep; ProgTouched(); ClearHistory(); }   // only the timeline's side is imported
         Session["path"] = null;   // Save asks for a name: the imported .json is not the path's file
         return r;
     }
@@ -134,22 +106,27 @@ public sealed partial class Sim
     void ProgStatic()
     {
         var target = PrimaryTargetPos();
-        var key = $"{ProgVersion}|{_loadedArm}|{ModelId}|{string.Join(",", (_progHiKeep ?? SimQ).Select(v => v.ToString("F4")))}|{ArmBase.P}{ArmBase.Q.W:F4}{ArmBase.Q.Z:F4}|{(target is Vec3 t ? $"{t.X:F3},{t.Y:F3},{t.Z:F3}" : "")}|{(RealQ == null ? "" : string.Join(",", RealQ.Select(v => v.ToString("F3"))))}|{string.Join(",", SimPoses.Select(p => p["id"]))}";
+        var key = $"{ProgVersion}|{_loadedArm}|{ModelId}|{string.Join(",", (_progHiKeep ?? SimQ).Select(v => v.ToString("F4")))}|{ArmBase.P}{ArmBase.Q.W:F4}{ArmBase.Q.Z:F4}|{(target is Vec3 t ? $"{t.X:F3},{t.Y:F3},{t.Z:F3}" : "")}|{(RealQ == null ? "" : string.Join(",", RealQ.Select(v => v.ToString("F3"))))}|{string.Join(",", SimPoses.Select(p => p["id"]))}|{string.Join(",", SavedPaths.Select(p => p["id"]))}";
         if (key == _progStaticKey) return;
         _progStaticKey = key;
         _progStatic = new(); _progVals = new();
         var q0 = _progHiKeep ?? SimQ;
-        foreach (var st in ProgBlocks.Stacks(ProgDoc))
+        // a column that carries on another is walked from there; one nothing leads to comes last
+        var cols = ProgBlocks.Stacks(ProgDoc).Where(s => ProgBlocks.Type(ProgBlocks.List(s["blocks"]).FirstOrDefault()) == "ext").ToDictionary(s => ProgBlocks.List(s["blocks"]).First()["pair"]?.ToString() ?? "", s => s);
+        foreach (var st in ProgBlocks.Stacks(ProgDoc).Where(s => !cols.ContainsValue(s)).ToList()) Walk(st);
+        while (cols.Count > 0) { var (k, st) = cols.First(); cols.Remove(k); Walk(st); }
+        void Walk(JsonObject st)
         {
             var ev = new ProgEval(this, q0); double? time = null;
-            StaticList(ProgBlocks.List(st["blocks"]), ev, ref time);
+            StaticList(ProgBlocks.List(st["blocks"]), ev, ref time, cols);
         }
     }
 
-    void StaticList(IEnumerable<JsonObject> blocks, ProgEval ev, ref double? time)
+    void StaticList(IEnumerable<JsonObject> blocks, ProgEval ev, ref double? time, Dictionary<string, JsonObject> cols)
     {
         foreach (var b in blocks)
         {
+            if (ProgBlocks.Type(b) == "extend" && cols.Remove(b["pair"]?.ToString() ?? "", out var next)) StaticList(ProgBlocks.List(next["blocks"]), ev, ref time, cols);
             StaticValues(b, ev);
             var type = ProgBlocks.Type(b);
             if (type == "set_speed") time = null;
@@ -160,7 +137,13 @@ public sealed partial class Sim
                     _progStatic[ProgBlocks.Id(b)] = (TimeText(type == "move" ? ProgMove.Line(ev.Pose, to.V, 100) : ProgMove.Joints(ev.Q ?? ev.Ik(ev.Pose, SimQ) ?? SimQ, to.V, 100), t, out _, out _), false);
                 if (type == "move") ev.SetPose(to.V); else ev.SetQ(to.V);
             }
-            foreach (var k in ProgBlocks.Get(type).Bodies) StaticList(ProgBlocks.List(b[k]), ev, ref time);
+            if (type == "move_path" && ProgBlocks.Plugged(b, "p") is JsonObject pp)
+            {
+                var rec = SavedPath(pp["ref"]?.ToString());
+                _progStatic[ProgBlocks.Id(b)] = rec == null ? ("this saved path is gone", true) : ($"takes {PathTime(rec):0.0#} s", false);
+                if (rec != null && PathEndQ(rec) is double[] end) ev.SetQ(end);
+            }
+            foreach (var k in ProgBlocks.Get(type).Bodies) StaticList(ProgBlocks.List(b[k]), ev, ref time, cols);
         }
     }
 
@@ -177,7 +160,7 @@ public sealed partial class Sim
     /// <summary>Every value block inside b, innermost first.</summary>
     void StaticValues(JsonObject b, ProgEval ev)
     {
-        foreach (var s in ProgBlocks.Get(ProgBlocks.Type(b)).Slots)
+        foreach (var s in ProgBlocks.SlotsOf(b))
             if (ProgBlocks.Plugged(b, s.Key) is JsonObject p) StaticValues(p, ev);
         var spec = ProgBlocks.Get(ProgBlocks.Type(b)); var id = ProgBlocks.Id(b);
         if (spec.Out is "hat" or "stmt") return;
@@ -252,20 +235,20 @@ public sealed partial class Sim
             ["mode"] = "program", ["log_seq"] = ProgLogSeq, ["scripts"] = Python.ScriptRun.Running, ["version"] = ProgVersion, ["empty"] = ProgBlocks.IsEmpty(ProgDoc), ["results"] = res,
             ["run"] = new JsonObject
             {
-                ["active"] = _run.Active, ["real"] = _run.Real, ["paused"] = _run.Paused, ["stepping"] = _run.Stepping, ["steps"] = _run.Steps, ["block"] = _run.Active ? _run.Block : null, ["seq"] = _run.Seq,
+                ["active"] = _run.Active, ["real"] = _run.Real, ["paused"] = _run.Paused, ["stepping"] = _run.Stepping, ["steps"] = _run.Steps, ["block"] = _run.Active ? _run.Block : null, ["also"] = new JsonArray((_run.Active ? _run.Also.Values : Array.Empty<string>()).Select(x => (JsonNode)x).ToArray()), ["seq"] = _run.Seq,
                 ["error"] = _run.Single ? null : _run.Error, ["error_block"] = _run.ErrorBlock, ["t"] = _run.T, ["note"] = _run.Finish,
             },
         };
     }
 
-    /// <summary>/api/program: get, set {program}, mode {mode, force}, highlight {id}, sim_pose, run {real, step}, pause, step {dir}, stop,
-    /// log, log_clear, note {kind, text} (a line from the window), check_obj {ref, accepts, other}. The red button is /api/estop.</summary>
+    /// <summary>/api/program: get, set {program}, mode {mode}, highlight {id}, sim_pose, run {real, step}, pause, step {dir}, stop,
+    /// export_py {path} (Sim.ProgramExport.cs; export_state: how far it is), log, log_clear, note {kind, text} (a line from the window), check_obj {ref, accepts, other}. The red button is /api/estop.</summary>
     public JsonObject ProgramAct(JsonObject b)
     {
         switch (b["act"]?.ToString())
         {
             case "set": return SetProgram(b["program"] as JsonObject);
-            case "mode": return SetProgramMode(b["mode"]?.ToString() == "program", Truthy(b["force"]));
+            case "mode": return SetProgramMode(b["mode"]?.ToString() == "program");
             case "highlight": return ProgHighlight(b["id"]?.ToString());
             case "sim_pose": return ProgSimPose();
             case "run": return RunProgram(Truthy(b["real"]), Truthy(b["step"]));
@@ -274,6 +257,8 @@ public sealed partial class Sim
             case "log_clear": ProgLogClear(); return new JsonObject { ["ok"] = true };
             case "note": ProgLog(b["kind"]?.ToString() is "error" ? "error" : b["kind"]?.ToString() is "warning" ? "warning" : "info", b["text"]?.ToString()); return new JsonObject { ["ok"] = true };
             case "check_obj": { var why = ProgObjectCheck(b["ref"]?.ToString(), b["accepts"]?.ToString(), b["other"]?.ToString()); return new JsonObject { ["ok"] = why == null, ["error"] = why, ["name"] = ProgObjectName(b["ref"]?.ToString()) }; }
+            case "export_py": return ExportPython(b["path"]?.ToString());
+            case "export_state": { var st = ExportState(); st["ok"] = true; return st; }
             case "pause": return new JsonObject { ["ok"] = true, ["paused"] = ToggleProgramPause() };
             case "stop": StopProgram(); return new JsonObject { ["ok"] = true };
             default: return new JsonObject { ["ok"] = true, ["program"] = ProgDoc.DeepClone(), ["status"] = ProgStatus(), ["version"] = ProgVersion };

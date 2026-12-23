@@ -5,10 +5,10 @@ using ArcsSim.Runtime;
 
 namespace ArcsSim.Blocks;
 
-/// <summary>A value a block gives: a number, a condition, a pose [x y z rx ry rz] (base frame, m and rad), six joints (rad), or a text.</summary>
+/// <summary>A value a block gives: a number, a condition, a pose [x y z rx ry rz] (base frame, m and rad), six joints (rad), a text, or what a Python function returned (list | none).</summary>
 public sealed class ProgVal
 {
-    public string Kind;          // num | bool | pose | joints | text
+    public string Kind;          // num | bool | pose | joints | text | list | none
     public double N; public double[] V;
     /// <summary>pose: the joints it was made from (joints to pose, a saved point), to show the sim arm exactly so.</summary>
     public double[] Q;
@@ -18,12 +18,39 @@ public sealed class ProgVal
     public static ProgVal Bool(bool b) => new() { Kind = "bool", N = b ? 1 : 0 };
     public static ProgVal Pose(double[] p, double[] q = null) => new() { Kind = "pose", V = p, Q = q };
     public static ProgVal Joints(double[] q) => new() { Kind = "joints", V = q };
+    /// <summary>A Python function's result: numbers, conditions and texts as such, lists of numbers with V.</summary>
+    public static ProgVal Py(JsonNode j)
+    {
+        if (j == null) return new() { Kind = "none", S = "None" };
+        switch (j.GetValueKind())
+        {
+            case System.Text.Json.JsonValueKind.True: return Bool(true);
+            case System.Text.Json.JsonValueKind.False: return Bool(false);
+            case System.Text.Json.JsonValueKind.Number: return Num(Sim.Num(j) ?? 0);
+            case System.Text.Json.JsonValueKind.String: return Text(j.ToString());
+        }
+        var v = (j as JsonArray)?.Select(x => x?.GetValueKind() == System.Text.Json.JsonValueKind.Number ? Sim.Num(x) : null).ToList();
+        return new() { Kind = "list", V = v != null && v.All(x => x != null) ? v.Select(x => x.Value).ToArray() : null, S = Lit(j) };
+    }
+
+    /// <summary>JSON as Python writes it.</summary>
+    static string Lit(JsonNode j) => j switch
+    {
+        null => "None",
+        JsonArray a => "[" + string.Join(", ", a.Select(Lit)) + "]",
+        JsonObject o => "{" + string.Join(", ", o.Select(k => ProgBlocks.PyText(k.Key) + ": " + Lit(k.Value))) + "}",
+        _ => j.GetValueKind() switch { System.Text.Json.JsonValueKind.True => "True", System.Text.Json.JsonValueKind.False => "False", System.Text.Json.JsonValueKind.String => ProgBlocks.PyText(j.ToString()), _ => j.ToJsonString() },
+    };
+    static string R(double v) => double.IsFinite(v) ? v.ToString("R", CultureInfo.InvariantCulture) : "float('nan')";
+    /// <summary>The value as a Python argument: poses in m and rad, joints in rad.</summary>
+    public string PyLit() => Kind switch { "text" => ProgBlocks.PyText(S), "list" or "none" => S, "bool" => True ? "True" : "False", "num" => R(N), _ => "[" + string.Join(", ", V.Select(R)) + "]" };
+
     public bool True => N != 0;
 
     static string F(double v, string f) { var s = v.ToString(f, CultureInfo.InvariantCulture); return s.TrimStart('-').Trim('0', '.') == "" ? s.TrimStart('-') : s; }
     public override string ToString() => Kind switch
     {
-        "text" => S,
+        "text" or "list" or "none" => S,
         "bool" => True ? "True" : "False",
         "pose" => $"x {F(V[0], "0.000")}  y {F(V[1], "0.000")}  z {F(V[2], "0.000")} m\nrx {F(V[3] / MathX.Deg, "0.0")}  ry {F(V[4] / MathX.Deg, "0.0")}  rz {F(V[5] / MathX.Deg, "0.0")}°",
         "joints" => $"J1 {F(V[0] / MathX.Deg, "0.0")}  J2 {F(V[1] / MathX.Deg, "0.0")}  J3 {F(V[2] / MathX.Deg, "0.0")}°\nJ4 {F(V[3] / MathX.Deg, "0.0")}  J5 {F(V[4] / MathX.Deg, "0.0")}  J6 {F(V[5] / MathX.Deg, "0.0")}°",
@@ -41,6 +68,13 @@ public sealed class ProgError : Exception
 /// <summary>A value that is only known while the program runs (a variable, an end effector input).</summary>
 public sealed class ProgUnknown : Exception { }
 
+/// <summary>A Python function has to be called to go on: the runner does it outside Sim.Lock and works the value out again.</summary>
+public sealed class ProgPyCall : Exception
+{
+    public readonly JsonObject Block; public readonly string Args;
+    public ProgPyCall(JsonObject block, string args) { Block = block; Args = args; }
+}
+
 /// <summary>
 /// Works out value blocks. The same code serves the running program and the results shown while editing
 /// (<see cref="Live"/> false: variables and end effector inputs are unknown). Call under Sim.Lock.
@@ -53,6 +87,9 @@ public sealed class ProgEval
     /// <summary>Where the arm is at this point of the program: its pose, and its joints (worked out from the pose when null).</summary>
     public double[] Pose, Q;
     public Func<int, bool> ReadEe;
+    public Func<bool> Moving; public Func<double> Timer;
+    /// <summary>What the Python functions of the value being worked out gave, by block.</summary>
+    public Dictionary<string, ProgVal> PyDone;
     /// <summary>Told every value worked out: (block id, block type, value).</summary>
     public Action<string, string, ProgVal> Note;
 
@@ -71,16 +108,33 @@ public sealed class ProgEval
     /// <summary>What an input holds: its block's value, else its typed number.</summary>
     public ProgVal In(JsonObject b, string key)
     {
-        var item = ProgBlocks.Get(ProgBlocks.Type(b)).Slots.First(i => i.Key == key);
-        if (ProgBlocks.Plugged(b, key) is JsonObject p) return Eval(p);
+        var item = ProgBlocks.SlotsOf(b).First(i => i.Key == key);
+        if (ProgBlocks.Plugged(b, key) is JsonObject p) return As(Eval(p), item.Accepts, ProgBlocks.Id(b));
         if (item.Accepts == "text") return ProgVal.Text(ProgBlocks.Text(ProgBlocks.SlotOf(b, key)?["v"]));
         if (item.Literal) return ProgVal.Num(Sim.Num(ProgBlocks.SlotOf(b, key)?["v"]) ?? item.Def);
         throw new ProgError(ProgBlocks.Id(b), ProgBlocks.Needs(item.Accepts));
     }
     public double N(JsonObject b, string key)
     {
-        var v = In(b, key).N;
+        var v = As(In(b, key), "num", ProgBlocks.Id(b)).N;
         return double.IsFinite(v) ? v : throw new ProgError(ProgBlocks.Id(b), "not a number");
+    }
+
+    /// <summary>What a Python function returned, as the kind of value an input needs.</summary>
+    ProgVal As(ProgVal v, string accepts, string id)
+    {
+        string got() => v.ToString() is { Length: > 60 } l ? l[..60] + "…" : v.ToString();
+        switch (accepts)
+        {
+            case "num" or "speed" when v.Kind is not ("num" or "bool"):
+                return v.Kind == "text" && double.TryParse(v.S, NumberStyles.Float, CultureInfo.InvariantCulture, out var d) ? ProgVal.Num(d) : throw new ProgError(id, $"needs a number, but got {got()}");
+            case "bool" when v.Kind is not ("num" or "bool"): return ProgVal.Bool(v.Kind == "none" ? false : v.S is not ("" or "[]" or "{}"));
+            case "pose" or "aimat" when v.Kind != "pose":
+                return v.Kind == "list" && v.V?.Length == 6 ? ProgVal.Pose(v.V) : throw new ProgError(id, $"needs a pose, a list of 6 numbers (x, y, z in m, rx, ry, rz in rad), but got {got()}");
+            case "joints" when v.Kind != "joints":
+                return v.Kind == "list" && v.V?.Length == 6 ? ProgVal.Joints(Limits(id, v.V)) : throw new ProgError(id, $"needs joint angles, a list of 6 numbers (rad), but got {got()}");
+        }
+        return v;
     }
 
     public ProgVal Eval(JsonObject b)
@@ -107,8 +161,22 @@ public sealed class ProgEval
                 bool x = In(b, "a").True, y = In(b, "b").True;
                 return ProgVal.Bool(b["op"]?.ToString() == "or" ? x || y : x && y);
             }
+            case "is_moving": return Live ? ProgVal.Bool(Moving()) : throw new ProgUnknown();
+            case "timer": return Live ? ProgVal.Num(Math.Round(Timer(), 3)) : throw new ProgUnknown();
+            case "py_func" or "py_call":
+            {
+                if (!Live) throw new ProgUnknown();
+                if (PyDone != null && PyDone.TryGetValue(id, out var got)) return got;
+                var args = new List<string>();
+                foreach (var a in ProgBlocks.SlotsOf(b))
+                    if (ProgBlocks.Plugged(b, a.Key) is JsonObject p) args.Add(Eval(p).PyLit());
+                    else if (ProgBlocks.PyArg(ProgBlocks.Text(ProgBlocks.SlotOf(b, a.Key)?["v"])) is { Length: > 0 } t) args.Add(t);
+                throw new ProgPyCall(b, string.Join(", ", args));
+            }
             case "cmp":
             {
+                if (b["op"]?.ToString() is "=" or "≠" && In(b, "a") is var sa && In(b, "b") is var sb && (sa.Kind is "text" or "list" or "none" || sb.Kind is "text" or "list" or "none"))
+                    return ProgVal.Bool(sa.ToString() == sb.ToString() == (b["op"].ToString() == "="));
                 double x = N(b, "a"), y = N(b, "b"); bool eq = Math.Abs(x - y) < 1e-9;   // 0.1 + 0.2 = 0.3
                 return ProgVal.Bool(b["op"]?.ToString() switch { "≠" => !eq, "<" => x < y && !eq, ">" => x > y && !eq, "≤" => x < y || eq, "≥" => x > y || eq, _ => eq });
             }
@@ -118,6 +186,35 @@ public sealed class ProgEval
                 if (op == "÷" && y == 0) throw new ProgError(id, "divides by 0");
                 return ProgVal.Num(op switch { "-" => x - y, "×" => x * y, "÷" => x / y, _ => x + y });
             }
+            case "mod":
+            {
+                double x = N(b, "a"), y = N(b, "b");
+                if (y == 0) throw new ProgError(id, "divides by 0");
+                return ProgVal.Num(x - y * Math.Floor(x / y));   // the sign of the divisor, like Python's %
+            }
+            case "fn":
+            {
+                double x = N(b, "a"); var op = b["op"]?.ToString();
+                if (op == "square root" && x < 0) throw new ProgError(id, "no square root of a negative number");
+                return ProgVal.Num(op switch
+                {
+                    "round down" => Math.Floor(x), "round up" => Math.Ceiling(x), "absolute" => Math.Abs(x), "square root" => Math.Sqrt(x),
+                    "sin" => Math.Round(Math.Sin(x * MathX.Deg), 12), "cos" => Math.Round(Math.Cos(x * MathX.Deg), 12), "tan" => Math.Round(Math.Tan(x * MathX.Deg), 12), _ => Math.Round(x, MidpointRounding.AwayFromZero),
+                });
+            }
+            case "minmax": { double x = N(b, "a"), y = N(b, "b"); return ProgVal.Num(b["op"]?.ToString() == "max" ? Math.Max(x, y) : Math.Min(x, y)); }
+            case "random":
+            {
+                double x = N(b, "a"), y = N(b, "b"); if (x > y) (x, y) = (y, x);
+                if (!Live) throw new ProgUnknown();
+                return ProgVal.Num(x == Math.Floor(x) && y == Math.Floor(y) && y - x > 1 && y - x < 1e15 ? x + Random.Shared.NextInt64((long)(y - x) + 1) : x + Random.Shared.NextDouble() * (y - x));
+            }
+            case "pose_part":
+            {
+                int i = Array.IndexOf(new[] { "x", "y", "z", "rx", "ry", "rz" }, b["part"]?.ToString());
+                return ProgVal.Num(In(b, "p").V[Math.Max(0, i)] / (i < 3 ? 1 : MathX.Deg));
+            }
+            case "joint_part": return ProgVal.Num(In(b, "q").V[(b["part"]?.ToString() ?? "J1")[1] - '1'] / MathX.Deg);
             case "var":
             {
                 if (!Live) throw new ProgUnknown();
@@ -134,7 +231,7 @@ public sealed class ProgEval
             }
             case "text": return In(b, "v");
             case "join": return ProgVal.Text(In(b, "a").ToString() + In(b, "b"));
-            case "obj": throw new ProgUnknown();   // only read by the block it is plugged into
+            case "obj" or "path": throw new ProgUnknown();   // only read by the block it is plugged into
             case "pose":
             {
                 var k = Angle(b);

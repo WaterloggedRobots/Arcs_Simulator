@@ -108,7 +108,7 @@ public sealed partial class MainWindow : Window
     /// <summary>Size the timeline so its top is level with the bottom of the control panel's robot status row.</summary>
     void AlignTimeline()
     {
-        if (!_tlAuto || _sidebar == null || _rootGrid == null || _panelWin != null) return;
+        if (!_tlAuto || _sidebar == null || _rootGrid == null) return;
         var rows = _rootGrid.RowDefinitions;
         double below = rows[4].Height.Value + (_spdPanel.IsVisible ? rows[5].Height.Value : 0);
         double max = Math.Max(60, _rootGrid.Bounds.Height - rows[0].Height.Value - rows[2].Height.Value - below - 120);   // keep 120 px of 3D view
@@ -360,7 +360,7 @@ public sealed partial class MainWindow : Window
         var head = new Border
         {
             Background = PanelB, BorderBrush = LineB, BorderThickness = new Thickness(0, 0, 0, 1), Padding = new Thickness(10, 6),
-            Child = new DockPanel { Children = { DockRight(BuildModeButton()), DockRight(BuildPopButton(), new Thickness(0, 0, 8, 0)), DockRight(BuildLibsButton(), new Thickness(0, 0, 8, 0)), DockRight(_snapBtn, new Thickness(0, 0, 10, 0)), DockRight(mirrorBtn, new Thickness(0, 0, 6, 0)), DockRight(_tlReadout, new Thickness(0, 0, 12, 0)),
+            Child = new DockPanel { Children = { DockRight(BuildModeButton()), DockRight(BuildPopButton(), new Thickness(0, 0, 8, 0)), DockRight(BuildLibsButton(), new Thickness(0, 0, 8, 0)), DockRight(BuildPyExportButton(), new Thickness(0, 0, 8, 0)), DockRight(_snapBtn, new Thickness(0, 0, 10, 0)), DockRight(mirrorBtn, new Thickness(0, 0, 6, 0)), DockRight(_tlReadout, new Thickness(0, 0, 12, 0)),
                 BuildRunButtons(), _tlTitle } },
         };
         _tlTools = new() { _snapBtn, mirrorBtn, _tlReadout };

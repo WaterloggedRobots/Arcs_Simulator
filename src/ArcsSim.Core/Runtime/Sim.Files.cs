@@ -25,7 +25,7 @@ public sealed partial class Sim
         JsonObject doc;
         using (UsingArm(DefaultArmId)) doc = BuildDocOne(tracks);
         doc["repeat"] = new JsonObject { ["loops"] = PlayLoops, ["delay"] = PlayDelay };
-        doc["program"] = ProgSave();   // the panel's mode, and in program mode the block workspace
+        doc["program"] = ProgSave();   // the panel's mode and the block workspace, next to the timeline's path
         if (_armList.Count > 1) { doc["arms"] = ExtraArmsDoc(); doc["active_arm"] = _activeArm; }
         return doc;
     }

@@ -77,7 +77,7 @@ open each other's work.
 | `src/ArcsSim.Core` | Everything except the web layer: maths, URDF + FK / IK (`Robot/Kinematics.cs`), the ARCS RPC client (`Robot/ArcsRpcClient.cs`, `RobotArcs.cs`; talks the controller's JSON-RPC wire protocol directly, no `pyaubo_sdk`), path bake / timing (`Runtime/Sim.Bake.cs`), Simulate and real runs (`Sim.Play.cs`), scene objects, cameras, files, gimbals, the Python host (`Python/PyHost.cs`). |
 | `src/ArcsSim.Server` | ASP.NET Core minimal API with the same `/api/...` routes as the Python `webui.py` (`Routes.cs`) and the threads (`ServerHost.cs`). Routes not ported answer `{ok: false, not_ported: true}`. |
 | `src/ArcsSim.Desktop` | Avalonia window (`ArcsSimulator.exe`): `MainWindow*.cs` (layout, hierarchy, sidebar, properties, menus / actions), `Controls/` (timeline, speed graph, view cube), `Viewer/` (OpenGL viewport, orbit camera, gizmo, scene builder from `Sim.SceneFrame()`, Collada / STL / Assimp loaders), `Dialogs/` (confirm / prompt, Preferences, Console). The WinForms + WebView2 `ArcsSim.App` of branch `C-Sharp` is gone here. |
-| `backend/python/` | `script_host.py` (runs one camera script or gimbal driver per process), `webcam_proc.py`, `aubo_login_blob.py`, `requirements.txt`. |
+| `backend/python/` | `script_host.py` (runs one camera script or gimbal driver per process), `webcam_proc.py`, `func_host.py` and `run_script.py` (program mode scripts), `program_runtime.py` (the top of an exported program), `aubo_login_blob.py`, `requirements.txt`. |
 | `backend/robot/` | AUBO's description package (`aubo_description/urdf`, `meshes`): i5 and iS7. |
 | `backend/wwwroot/` | The web page (`index.html`, i18n, the three.js view `viewer.html` / `viewer.js`), served only with `--web`. |
 | `user_files/` | Default user data shipped into dist (gimbal model, RS 4 driver, camera script notes) plus the owner's saved paths. |
@@ -315,11 +315,10 @@ CineRobo files open the same way, as the Python app:
 
 The blue `</>` button at the right of the timeline's header swaps the timeline for a workspace of
 blocks (Scratch style) that drives the arm; the orange clock button swaps back.
-Swapping erases what is on the panel being left (waypoints, animation and
-gimbal keys, record keys, audio; or the blocks), so it asks first unless that
-panel is empty. Undo brings it back. "Pop out" beside it moves
+Each keeps what is on it, and one `.arcspath` holds both; Simulate and Run play
+the one that is shown. The window-and-arrow button beside it moves
 the panel, in either mode, into its own window (`MainWindow.PanelWindow.cs`);
-"Put back" or closing that window returns it. That window stays above the main
+a note stands in its place, and "Put back" or closing that window returns it. That window stays above the main
 one, so saved points and paths still drag over, and shortcuts work in both. Code: `Core/Blocks` (block list, values),
 `Sim.Program.cs`, `Sim.ProgramRun.cs`, `Desktop/Controls/ProgramCanvas*.cs`,
 `MainWindow.Program.cs`; everything goes through `POST /api/program`.
@@ -335,7 +334,12 @@ one, so saved points and paths still drag over, and shortcuts work in both. Code
   conditions, arrows speeds, cut-corner boxes poses, slanted boxes joints;
   square inputs take a number or a condition. Only the stack under Start runs.
 - **Moves**: *move to* is `moveLine`, *move joints to* is `moveJoint`, one at a
-  time with a stop at each. *Set speed* holds until the next one; before the
+  time with a stop at each. The program waits for a move to arrive, unless the
+  block says *and go on*: then the next blocks run while the arm is on its way.
+  *isMoving* tells whether it still is, and *interrupt motion* stops it and lets
+  the program go on. A second move after one the program didn't wait for needs an
+  *isMoving* (or an *interrupt motion*) somewhere in between, or the program
+  doesn't start. Moves aren't blended. *Set speed* holds until the next one; before the
   first, the pendant's % is used. 100 % is 0.25 m/s (`program_max_mps` in
   settings.json) and 60 °/s, AUBO's own defaults. A run puts the controller's
   speed fraction at 100 % so the block's % is the real one, and restores it
@@ -343,6 +347,15 @@ one, so saved points and paths still drag over, and shortcuts work in both. Code
   instead: the distance is measured as each move starts, and the last *set
   speed* or *set move time* wins. A time the arm can't make runs at 100 % with a
   warning.
+- **Move path** plays a saved path: drag one in from Bookmarks. The arm first goes
+  to the path's start at the set speed, then the path runs at its own times. Every
+  path is baked when the program starts, so one that can't run stops it before
+  anything moves. On the robot the block uploads the path to the controller's
+  buffer, waits 0.5 s, runs it, and the next block starts 0.5 s after the path's
+  time (and not before the arm has arrived). A pause stops the arm; going on
+  uploads the rest of the path. Resting the pointer on the block shows the path's
+  preview, as in Bookmarks. Look At waits while a path plays
+  (`Sim.ProgramPath.cs`).
 - **Poses** are the flange in the arm's base frame (m, and deg or rad by the
   switch on the block). The `+` on an empty one (all 0) fills in the sim arm's
   pose. *Offset* adds along the base's axes or the first pose's
@@ -351,6 +364,18 @@ one, so saved points and paths still drag over, and shortcuts work in both. Code
   orientation. With no primary target it is the arm's own pose, with a warning. *Read pose* is meant for *Offset*: dropped straight into any
   other input, the window asks whether you meant the sim cursor's pose (Cancel
   undoes the drop). Saved points drag in from Bookmarks and follow the bookmark.
+- **Conditions, maths**: *if*, *if / else* and *if / else if / else*; remainder,
+  rounding, sin / cos / tan (degrees), min / max, random, one value of a pose or
+  of joints, and a timer that doesn't count pauses. *Wait for continue* pauses the program until Resume.
+- **Threads**: *split into a new thread* makes a *thread start* an arrow points
+  to; its blocks run beside the main program and share its variables. Blocks that
+  move the arm only work in the main program (checked before the start). An error
+  or a *stop program* in a thread ends everything, and the program ends when its
+  threads have. Paused, a step forward runs one block of every thread; stepping
+  back undoes the main program's blocks only (`Sim.ProgramThreads.cs`).
+- **Columns**: *continues in the next column* carries the same program on in
+  another column, only for looks. Blocks under it move there. Deleting either end
+  of an arrow deletes the other; the blocks stay.
 - **While editing**, conversion blocks show their result (the program is walked
   from Start with the arm where it is now), and picking a pose or joints block
   shows the sim arm there; picking something else puts it back.
@@ -370,7 +395,7 @@ one, so saved points and paths still drag over, and shortcuts work in both. Code
 - **Log panel** (right side): *print*, *warning* and *error* blocks and the
   program's own messages, headed Log:, Warning: and Error:. Warnings (yellow
   text) and errors (red text) also show as a grey bubble at the top of the
-  window. An *error* block doesn't stop the program. *Join* puts texts and
+  window. An *error* block stops the program, a *warning* block doesn't. "Timestamp" shows or hides each line's time. *Join* puts texts and
   values together.
 - **Objects as inputs**: drag them in from the Objects list. One without the
   component the input needs shows an error and the drop is undone.
@@ -387,17 +412,42 @@ one, so saved points and paths still drag over, and shortcuts work in both. Code
 - **Python scripts**: *run* opens a file browser on click. *Wait until program
   finishes* (default) stops the program if the script fails; *run independently*
   goes on, and stopping the program ends the script too. What a script prints is
-  in the log. "Python libraries…" at the panel's top right installs a
+  in the log. The book button at the panel's top right installs a
   requirements.txt one library at a time and lists the result of each. They go
   into the app's own Python (`build/python`, or `.venv-py`, which is made if
   there is only a system Python).
+- **Python functions**: *script . function ( inputs )* calls a function of a script
+  and gives what it returns, *call* does so without using it. Click the script to
+  choose the file and the function's name to pick another one. Filling an input adds a blank one
+  after it. Numbers, True / False / None and anything in `[ ]`, `{ }`, `( )` or quotes
+  go in as typed; other text gets quotes. A pose is a list of 6 numbers (m and
+  rad), joints a list of 6 (rad), both ways. The scripts are loaded before
+  anything moves and stay loaded for the run (`backend/python/func_host.py`).
+- **Photos**: *take a photo* saves a webcam, OpenCV or Sony live view picture to
+  `user_files/photos`.
 - **End effector** blocks set and read the tool flange's four digital IOs
   (`setToolDigitalOutput` 0 to 3, switched to outputs first).
-- **Files**: the workspace is saved in the `.arcspath` (`program`). File ›
+- **Files**: the workspace is saved in the `.arcspath` (`program`), next to the timeline. File ›
   Import / Export handle a workspace `.json` (`"format": "arcs_workspace"`) in
-  program mode and a path `.json` in timeline mode; each refuses the other's.
+  program mode (with the saved paths its blocks play) and a path `.json` in timeline
+  mode; each refuses the other's.
+- **Export as a Python program** (the arrow-out-of-a-tray button, or File; `Sim.ProgramExport.cs`): a `.zip` that runs
+  without this app. Unpack it and start `run.bat`. `main.py` has the robot's class on top (AUBO's `pyaubo_sdk`,
+  kinematics, Look At, cameras: `backend/python/program_runtime.py`), then the connection and the cameras as set in the
+  app, then the program with one line for each block. `data/` holds the arm's model, objects, points and baked saved
+  paths; `scripts/` and `cam_scripts/` the used scripts with the files beside them that they import or name; `python/`
+  the app's own Python (without the large camera libraries when nothing uses them). An export made without it, from
+  source, installs the libraries at its first start. It asks before the arm starts (`--yes` doesn't), and
+  `--simulate` runs it without a robot. Ctrl+C is an emergency stop: quick stop, then power off. The robot's
+  address and password are in `main.py`, so mind who gets the zip. Not in it: gimbals, simulated camera views,
+  pause and step.
 
 The web page (`--web`) has no block workspace.
+To do:
+
+- sensors and the control cabinet's IO as blocks (can't be tested yet);
+- inputs for My Blocks;
+- a grid / pallet block.
 
 ## Several arms
 

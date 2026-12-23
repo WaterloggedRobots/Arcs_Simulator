@@ -19,7 +19,7 @@ public sealed partial class ProgramCanvas : Control
     /// <summary>Shown under blocks: conversion results, values from the last run, errors.</summary>
     public Dictionary<string, (string text, bool err)> Results = new();
     public Dictionary<string, string> SavedNames = new(), ObjectNames = new();
-    public string RunBlock, ErrBlock;
+    public HashSet<string> RunBlocks = new(); public string ErrBlock;
     public string Selected { get; private set; }
     /// <summary>The program runs: look, don't touch.</summary>
     public bool Locked;
@@ -60,7 +60,37 @@ public sealed partial class ProgramCanvas : Control
     IEnumerable<Node> AllNodes => Walk(_stacks.SelectMany(s => s.nodes));
     Node Find(string id) => id == null ? null : AllNodes.FirstOrDefault(n => n.Id == id);
 
-    void Edited() { Rebuild(); Changed?.Invoke(); }
+    void Edited()
+    {
+        foreach (var b in ProgBlocks.WalkAll(Doc).Where(b => ProgBlocks.Get(ProgBlocks.Type(b)).Py).ToList()) ProgBlocks.FixArgs(b);
+        Rebuild();
+        ProgBlocks.Pair(Doc, HeadPlace);
+        Rebuild(); Changed?.Invoke();
+    }
+
+    /// <summary>Where the head of a new thread or column goes: free space to the right of the block that leads to it.</summary>
+    (double x, double y) HeadPlace(JsonObject b)
+    {
+        var id = ProgBlocks.Id(b); var col = _stacks.FirstOrDefault(s => Walk(s.nodes).Any(n => n.Id == id)).nodes; var me = Find(id);
+        if (col == null || me == null) return (420, 20);
+        double x = col.Max(n => n.X + n.W) + 80, y = ProgBlocks.Type(b) == "extend" ? col[0].Y + 24 : me.Y;
+        var taken = _stacks.Where(s => s.nodes != col).SelectMany(s => s.nodes).Select(n => n.Rect.Inflate(16)).ToList();
+        for (int i = 0; i < 200; i++)
+        {
+            var hit = taken.Where(r => r.Intersects(new Rect(x, y, 240, 260))).ToList();
+            if (hit.Count == 0) break;
+            x = hit.Max(r => r.Right) + 30;
+        }
+        return (Math.Round(x), Math.Round(y));
+    }
+
+    /// <summary>A thread's or column's head is deleted: the block that leads to it goes too.</summary>
+    void DropLeads(IEnumerable<JsonObject> heads)
+    {
+        foreach (var h in heads.Where(h => ProgBlocks.Type(h) is "thread" or "ext").ToList())
+            if (AllNodes.FirstOrDefault(n => ProgBlocks.Joins(n.Sp.Type) && n.B["pair"]?.ToString() == h["pair"]?.ToString()) is Node n) { n.List.Remove(n.B); Rebuild(); }
+        DropEmpty();
+    }
 
     public void Select(string id)
     {
@@ -92,7 +122,7 @@ public sealed partial class ProgramCanvas : Control
     }
 
     /// <summary>What can be dragged in from the side panel, under its category.</summary>
-    static string Note(string group) => group switch { "pose" => "★ Drag saved points in from Bookmarks", "look" or "cam" => "Drag objects in from the Objects list", _ => null };
+    static string Note(string group) => group switch { "motion" => "★ Drag saved paths in from Bookmarks", "pose" => "★ Drag saved points in from Bookmarks", "look" or "cam" => "Drag objects in from the Objects list", _ => null };
 
     // ------------------------------------------------------------------ render
     static readonly IBrush WorkB = B("#1a1b20"), PalB = B("#202127"), CatB = B("#26272e"), CatOn = B("#33353f"), HeadT = B("#b9bac4"), DotB = B("#30323b");
@@ -111,6 +141,10 @@ public sealed partial class ProgramCanvas : Control
         using (g.PushClip(new Rect(PaletteW, 0, Math.Max(0, all.Width - PaletteW), all.Height)))
         using (g.PushTransform(Matrix.CreateScale(_zoom, _zoom) * Matrix.CreateTranslation(_pan)))
         {
+            // arrows to threads and columns, under the blocks
+            var all2 = AllNodes.Concat(_drag is { Moving: true } dr ? Walk(dr.Nodes) : Array.Empty<Node>()).Where(n => n.B["pair"] != null).ToList();
+            foreach (var a in all2.Where(n => ProgBlocks.Joins(n.Sp.Type)))
+                if (all2.FirstOrDefault(n => n.Sp.Out == "hat" && n.B["pair"].ToString() == a.B["pair"].ToString()) is Node to) DrawLink(g, a, to);
             // a stack's next block covers the tab of the one above it: draw from the bottom up so tabs stay visible
             foreach (var (_, nodes) in _stacks) foreach (var n in Enumerable.Reverse(nodes)) DrawNode(g, n);
         }
@@ -295,9 +329,19 @@ public sealed partial class ProgramCanvas : Control
             while (h?.Parent != null) h = h.Parent;
             tip = h?.Sp.Tip;
         }
+        object show = tip;
+        if (p.X >= PaletteW && Hit(ToWorld(p)) is Node pn && (pn.Sp.Type == "path" ? pn.B : pn.Sp.Type == "move_path" ? ProgBlocks.Plugged(pn.B, "p") : null) is JsonObject path && path["ref"]?.ToString() is string pid)
+        {
+            // a saved path: its preview, like on its row in Bookmarks
+            tip = "path " + pid;
+            if (tip != _tip) show = PathTip?.Invoke(pid, SavedNames.GetValueOrDefault(pid) ?? path["label"]?.ToString() ?? "");
+        }
         if (tip == _tip) return;
-        _tip = tip; ToolTip.SetIsOpen(this, false); ToolTip.SetTip(this, tip);
+        _tip = tip; ToolTip.SetIsOpen(this, false); ToolTip.SetTip(this, show);
     }
+
+    /// <summary>Makes the hover hint of a saved path: (id, name).</summary>
+    public Func<string, string, Control> PathTip;
 
     // ------------------------------------------------------------------ dragging
     /// <summary>Take the block (a stack block with everything under it) out of the program.</summary>
@@ -350,10 +394,12 @@ public sealed partial class ProgramCanvas : Control
         if (first.Sp.Out == "hat") return null;
         if (first.Sp.Out == "stmt")
         {
+            var own = _drag.Blocks == null ? new() : ProgBlocks.List(_drag.Blocks).SelectMany(ProgBlocks.Walk).Where(b => ProgBlocks.Joins(ProgBlocks.Type(b))).Select(b => b["pair"]?.ToString()).Where(p => p != null).ToHashSet();
             void Joints(List<Node> l, JsonArray list)
             {
                 foreach (var n in l)
                 {
+                    if (n.Sp.Type == "extend") continue;   // the program goes on in its column
                     int i = n.Index + 1; double jy = n.Y + n.H;
                     Try(n.X, jy, () => new SnapTo { X = n.X, Y = jy, LineY = jy, List = list, Index = i });
                     Inner(n);
@@ -370,7 +416,7 @@ public sealed partial class ProgramCanvas : Control
             double h = nodes.Sum(n => n.H);
             foreach (var (st, l) in _stacks)
             {
-                if (!l[0].IsStack) continue;
+                if (!l[0].IsStack || l[0].B["pair"] is JsonNode hp && own.Contains(hp.ToString())) continue;   // not into the thread or column it leads to
                 if (l[0].Sp.Out == "stmt") Try(l[0].X, l[0].Y - h, () => new SnapTo { X = l[0].X, Y = l[0].Y - h, LineY = l[0].Y, List = (JsonArray)st["blocks"], Index = 0, Stack = st });
                 Joints(l, (JsonArray)st["blocks"]);
             }
@@ -397,7 +443,7 @@ public sealed partial class ProgramCanvas : Control
 
     void Drop(Drag d)
     {
-        if (d.Trash) { if (d.New) { Rebuild(); return; } if (ProgBlocks.List(d.Blocks).SelectMany(ProgBlocks.Walk).Any(b => ProgBlocks.Id(b) == Selected)) Select(null); Edited(); return; }
+        if (d.Trash) { if (d.New) { Rebuild(); return; } DropLeads(ProgBlocks.List(d.Blocks)); if (ProgBlocks.List(d.Blocks).SelectMany(ProgBlocks.Walk).Any(b => ProgBlocks.Id(b) == Selected)) Select(null); Edited(); return; }
         if (d.New && d.At.X < PaletteW) { Rebuild(); return; }
         string firstId = ProgBlocks.Id((JsonObject)d.Blocks[0]);
         bool isObj = ProgBlocks.Type((JsonObject)d.Blocks[0]) == "obj";
@@ -412,9 +458,10 @@ public sealed partial class ProgramCanvas : Control
             {
                 // what was in the input steps aside: its block, or a typed value as a value block of its own
                 var old = s.Slot["b"]?.DeepClone() as JsonObject; s.Slot.Remove("b");
-                if (old == null && s.Piece.It.Accepts == "text")
+                if (old == null && s.Piece.It.Texty)
                 {
                     var was = ProgBlocks.Text(s.Slot["v"]);
+                    if (s.Piece.It.Accepts == "arg" && was.Length > 1 && was[0] == was[^1] && was[0] is '\'' or '"') was = was[1..^1];
                     if (was != "") { old = ProgBlocks.New("text"); old["in"]["v"]["v"] = was; s.Slot["v"] = ""; }
                 }
                 else if (old == null && s.Piece.It.Literal && D(s.Slot["v"]) != s.Piece.It.Def)
@@ -457,8 +504,8 @@ public sealed partial class ProgramCanvas : Control
     public (string obj, string accepts, string other)? ObjectAt(string id)
     {
         if (Find(id) is not Node { Slot: not null } n) return null;
-        var other = n.Parent.Sp.Slots.Where(i => i.TakesObject && i.Key != n.Slot).Select(i => ProgBlocks.Plugged(n.Parent.B, i.Key)).FirstOrDefault(x => ProgBlocks.Type(x) == "obj");
-        return (n.B["ref"]?.ToString(), n.Parent.Sp.Slots.First(i => i.Key == n.Slot).Accepts, other?["ref"]?.ToString());
+        var other = ProgBlocks.SlotsOf(n.Parent.B).Where(i => i.TakesObject && i.Key != n.Slot).Select(i => ProgBlocks.Plugged(n.Parent.B, i.Key)).FirstOrDefault(x => ProgBlocks.Type(x) == "obj");
+        return (n.B["ref"]?.ToString(), ProgBlocks.SlotsOf(n.Parent.B).First(i => i.Key == n.Slot).Accepts, other?["ref"]?.ToString());
     }
 
     /// <summary>A script input was clicked: (block id, field, its path now).</summary>
@@ -466,7 +513,9 @@ public sealed partial class ProgramCanvas : Control
     public void SetFile(string id, string key, string path)
     {
         if (Locked || Find(id) is not Node n || n.B[key]?.ToString() == path) return;
-        n.B[key] = path; Edited();
+        n.B[key] = path;
+        if (n.Sp.Py && ProgBlocks.PyDefs(path) is { Count: > 0 } defs && defs.All(x => x.name != n.B["fn"]?.ToString())) n.B["fn"] = defs[0].name;
+        Edited();
     }
 
     /// <summary>Pick a block and bring it into view.</summary>
@@ -517,6 +566,8 @@ public sealed partial class ProgramCanvas : Control
         _drag ??= new Drag { New = true, Moving = true, Grab = new Vector(12, 10), Blocks = new JsonArray(block.DeepClone()) };
         DragTo(p);
     }
+    /// <summary>Is there an input for a saved path at this point?</summary>
+    public bool PathInputAt(Point p) { var w = ToWorld(p); return p.X >= PaletteW && AllNodes.SelectMany(n => n.Pieces).Any(q => q.It.Accepts == "path" && new Rect(q.X, q.Y, q.W, q.H).Contains(w)); }
     public void ExternalLeave() { _drag = null; InvalidateVisual(); }
     public void ExternalDrop(Point p, JsonObject block)
     {
@@ -536,7 +587,7 @@ public sealed partial class ProgramCanvas : Control
                 // the same angles in the other unit
                 bool toRad = n.B["units"]?.ToString() != "rad";
                 n.B["units"] = toRad ? "rad" : "deg";
-                foreach (var it in n.Sp.Slots.Where(i => i.Key is not ("x" or "y" or "z")))
+                foreach (var it in ProgBlocks.SlotsOf(n.B).Where(i => i.Key is not ("x" or "y" or "z")))
                     if (ProgBlocks.SlotOf(n.B, it.Key) is JsonObject s) s["v"] = Math.Round(D(s["v"]) * (toRad ? Math.PI / 180 : 180 / Math.PI), 6);
                 Edited(); break;
             }
@@ -548,6 +599,20 @@ public sealed partial class ProgramCanvas : Control
                     var i = new MenuItem { Header = o }; i.Click += (_, _) => { if (Find(n.Id) is Node x) { x.B[p.It.Key] = o; Edited(); } };
                     m.Items.Add(i);
                 }
+                m.Open(this); break;
+            }
+            case "name" when p.It.Key == "fn" && ProgBlocks.PyDefs(n.B["path"]?.ToString() ?? "") is { Count: > 0 } defs:
+            {
+                // the script's functions to choose from
+                var m = new ContextMenu { Placement = PlacementMode.Pointer };
+                foreach (var (name, args) in defs)
+                {
+                    var i = new MenuItem { Header = $"{name}({args})".Replace("_", "__") }; i.Classes.Add("noi18n");
+                    i.Click += (_, _) => { if (Find(n.Id) is Node x) { x.B["fn"] = name; Edited(); } };
+                    m.Items.Add(i);
+                }
+                var other = new MenuItem { Header = "Type a name…" }; other.Click += (_, _) => Edit(n, p);
+                m.Items.Add(new Separator()); m.Items.Add(other);
                 m.Open(this); break;
             }
             case "name" when !Named(n):
@@ -568,7 +633,7 @@ public sealed partial class ProgramCanvas : Control
         Edited();
     }
 
-    void Edit(Node n, Piece p) => EditField?.Invoke(n.Id, p.It, ToScreen(new Rect(p.X, p.Y, p.W, p.H)), p.It.Accepts == "text" ? ProgBlocks.Text(ProgBlocks.SlotOf(n.B, p.It.Key)?["v"]) : p.Text);
+    void Edit(Node n, Piece p) => EditField?.Invoke(n.Id, p.It, ToScreen(new Rect(p.X, p.Y, p.W, p.H)), p.It.Texty ? ProgBlocks.Text(ProgBlocks.SlotOf(n.B, p.It.Key)?["v"]) : p.Text);
 
     /// <summary>Text typed into a block's input or name. False when it isn't a number.</summary>
     public bool SetField(string id, ProgItem it, string text)
@@ -580,8 +645,9 @@ public sealed partial class ProgramCanvas : Control
             if ((n.B[it.Key]?.ToString() ?? "") == text) return true;
             n.B[it.Key] = text; Edited(); return true;
         }
-        if (it.Accepts == "text")
+        if (it.Texty)
         {
+            if (it.Accepts == "arg") text = ProgBlocks.PyArg(text);
             if (ProgBlocks.SlotOf(n.B, it.Key) is JsonObject ts && ProgBlocks.Text(ts["v"]) != text) { ts["v"] = text; Edited(); }
             return true;
         }
@@ -607,7 +673,7 @@ public sealed partial class ProgramCanvas : Control
 
     public bool Copy()
     {
-        if (Find(Selected) is not Node n || n.Sp.Type == "start") return false;
+        if (Find(Selected) is not Node n || n.Sp.Type is "start" or "thread" or "ext") return false;
         _clip = (JsonObject)n.B.DeepClone(); return true;
     }
 
@@ -626,6 +692,7 @@ public sealed partial class ProgramCanvas : Control
     {
         if (Locked || Find(Selected) is not Node n || n.Sp.Type == "start") return false;
         if (n.Slot != null) ProgBlocks.SlotOf(n.Parent.B, n.Slot).Remove("b");
+        else if (n.Sp.Type is "thread" or "ext") DropLeads(new[] { n.B });
         else
         {
             n.List.RemoveAt(n.Index); DropEmpty();
@@ -642,8 +709,9 @@ public sealed partial class ProgramCanvas : Control
         var m = new ContextMenu { Placement = PlacementMode.Pointer };
         void Item(string text, Action act, bool on, KeyGesture key) { var i = new MenuItem { Header = text, IsEnabled = on, InputGesture = key }; i.Click += (_, _) => act(); m.Items.Add(i); }
         bool can = n != null && n.Sp.Type != "start";
-        Item("Cut", () => { if (Copy()) Delete(); }, can, new KeyGesture(Key.X, KeyModifiers.Control));
-        Item("Copy", () => Copy(), can, new KeyGesture(Key.C, KeyModifiers.Control));
+        bool copy = can && n.Sp.Type is not ("thread" or "ext");
+        Item("Cut", () => { if (Copy()) Delete(); }, copy, new KeyGesture(Key.X, KeyModifiers.Control));
+        Item("Copy", () => Copy(), copy, new KeyGesture(Key.C, KeyModifiers.Control));
         Item("Paste", Paste, _clip != null, new KeyGesture(Key.V, KeyModifiers.Control));
         Item("Delete", () => Delete(), can, new KeyGesture(Key.Delete));
         m.Open(this);
@@ -664,7 +732,7 @@ public sealed class ProgramPanel : Panel
         Canvas.EditField += (id, it, r, text) =>
         {
             _edit = null;
-            _box.Text = text; _box.Width = Math.Max(it.Accepts == "text" ? 200 : it.Kind == "name" ? 130 : 64, r.Width + 8); _box.Height = Math.Max(22, r.Height + 4);
+            _box.Text = text; _box.Width = Math.Max(it.Texty ? 200 : it.Kind == "name" ? 130 : 64, r.Width + 8); _box.Height = Math.Max(22, r.Height + 4);
             _box.Margin = new Thickness(Math.Max(0, r.X - 3), Math.Max(0, r.Y - 2), 0, 0);
             _box.IsVisible = true; _edit = (id, it);
             Avalonia.Threading.Dispatcher.UIThread.Post(() => { _box.Focus(); _box.SelectAll(); });

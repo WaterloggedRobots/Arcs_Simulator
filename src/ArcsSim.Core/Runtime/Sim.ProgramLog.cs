@@ -17,7 +17,7 @@ public sealed partial class Sim
         lock (_progLog)
         {
             var last = _progLog.Count > 0 ? _progLog[^1] : null;
-            var at = DateTime.Now.ToString("HH:mm:ss"); long seq = ++_progLogSeq;
+            var at = DateTime.Now.ToString("HH:mm:ss.fff"); long seq = ++_progLogSeq;
             if (last != null && last.Kind == kind && last.Text == text && last.Block == block && kind != "info") { last.N++; last.At = at; last.Seq = seq; }
             else _progLog.Add(new ProgLine { Kind = kind, Text = text, Block = block, At = at, Seq = seq });
             if (_progLog.Count > 400) _progLog.RemoveRange(0, _progLog.Count - 400);

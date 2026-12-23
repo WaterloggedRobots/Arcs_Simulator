@@ -17,6 +17,7 @@ backend/state/
 user_files/paths/
 user_files/exports/
 user_files/recordings/
+user_files/photos/
 user_files/path_previews/
 user_files/gimbal_models/*.bak
 user_files/gimbal_models/*.tmp

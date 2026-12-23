@@ -335,21 +335,7 @@ public sealed class RobotArcs
     /// <summary>Load joint points into a controller path buffer (cubic spline, 10 ms). Does not move.</summary>
     public void PreparePathBuffer(IList<double[]> points, IList<double> times, string name = "rec", double[] vmax = null, double[] amax = null)
     {
-        if (points.Count < 2) throw new ArgumentException("pathBuffer needs at least 2 joint points");
-        // keep holds, drop zero-time duplicates
-        var kq = new List<double[]> { points[0] }; var kt = new List<double> { times[0] };
-        for (int i = 1; i < points.Count; i++)
-        {
-            bool same = MathX.MaxAbsDiff(points[i], kq[^1]) < 1e-4;
-            if (same && times[i] - kt[^1] < 1e-3) { kt[^1] = times[i]; continue; }
-            kq.Add(points[i]); kt.Add(times[i]);
-        }
-        if (kq.Count < 2) throw new ArgumentException("pathBuffer needs at least 2 joint points");
-        double dt = 0.01; double tEnd = Math.Max(kt[^1] - kt[0], dt);
-        int n = Math.Max(2, (int)Math.Round(tEnd / dt) + 1);
-        if (n > 4000) { dt = tEnd / 3999; n = 4000; }
-        var outT = Enumerable.Range(0, n).Select(i => kt[0] + Math.Min(i * dt, tEnd)).ToArray();
-        var traj = SmoothBuffer ? JointSpline.Resample(kq, kt, outT) : JointSpline.Linear(kq, kt, outT);
+        var (dt, traj) = BufferPoints(points, times, SmoothBuffer); int n = traj.Count;
         var lim = JointLimitRad;
         vmax ??= lim?.v ?? new[] { 3.892, 3.892, 3.892, 4.136, 4.136, 4.136 };
         amax ??= lim?.a ?? new[] { 8.65, 8.65, 8.65, 10.37, 10.37, 10.37 };
@@ -376,10 +362,32 @@ public sealed class RobotArcs
         }
     }
 
-    public void RunPathBuffer(string name = "rec")
+    /// <summary>A path as the buffer takes it: a point every 10 ms, at most 4000.</summary>
+    public static (double dt, List<double[]> points) BufferPoints(IList<double[]> points, IList<double> times, bool smooth)
+    {
+        if (points.Count < 2) throw new ArgumentException("pathBuffer needs at least 2 joint points");
+        // keep holds, drop zero-time duplicates
+        var kq = new List<double[]> { points[0] }; var kt = new List<double> { times[0] };
+        for (int i = 1; i < points.Count; i++)
+        {
+            bool same = MathX.MaxAbsDiff(points[i], kq[^1]) < 1e-4;
+            if (same && times[i] - kt[^1] < 1e-3) { kt[^1] = times[i]; continue; }
+            kq.Add(points[i]); kt.Add(times[i]);
+        }
+        if (kq.Count < 2) throw new ArgumentException("pathBuffer needs at least 2 joint points");
+        double dt = 0.01; double tEnd = Math.Max(kt[^1] - kt[0], dt);
+        int n = Math.Max(2, (int)Math.Round(tEnd / dt) + 1);
+        if (n > 4000) { dt = tEnd / 3999; n = 4000; }
+        var outT = Enumerable.Range(0, n).Select(i => kt[0] + Math.Min(i * dt, tEnd)).ToArray();
+        var traj = smooth ? JointSpline.Resample(kq, kt, outT) : JointSpline.Linear(kq, kt, outT);
+        return (dt, traj.ToList());
+    }
+
+    /// <summary>Play an uploaded buffer; the controller's return code (0 = accepted).</summary>
+    public int RunPathBuffer(string name = "rec")
     {
         Try(M("startMove"));
         ForceFullSpeed();
-        Call(M("movePathBuffer"), new JsonObject { ["name"] = name });
+        return Code(Call(M("movePathBuffer"), new JsonObject { ["name"] = name }));
     }
 }

@@ -24,13 +24,14 @@ public sealed partial class MainWindow
         }
         _importMenu = Item("Import path (.json)…", async () => await FileImport());
         _exportMenu = Item("Export path (.json)", async () => await FileExport());
+        _pyExportMenu = Item("Export as a Python program (.zip)…", async () => await ExportPython()); _pyExportMenu.IsVisible = false;
         var file = new MenuItem { Header = "File", Items =
         {
             Item("New", async () => await FileNew()),
             Item("Open…", async () => await FileOpen(), "Ctrl+O"),
             Item("Save", async () => await FileSave(false), "Ctrl+S"),
             Item("Save as…", async () => await FileSave(true), "Ctrl+Shift+S"),
-            _importMenu, _exportMenu,
+            _importMenu, _exportMenu, _pyExportMenu,
             new Separator(),
             Item("Exit", Close),
         } };

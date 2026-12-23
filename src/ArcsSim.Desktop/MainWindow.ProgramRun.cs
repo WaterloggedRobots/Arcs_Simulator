@@ -71,7 +71,7 @@ public sealed partial class MainWindow
 
     // ------------------------------------------------------------------ the log
     sealed record LogLine(string Kind, string Text, string Block, string At, int N, long Seq);
-    Grid _progBody; ListBox _log; long _logSeq = -1, _logShown = -1; bool _logBusy, _progKeys;
+    Grid _progBody; ListBox _log; long _logSeq = -1, _logShown = -1; bool _logBusy, _progKeys; static bool _logTime = true;
 
     Control BuildProgramBody()
     {
@@ -87,7 +87,16 @@ public sealed partial class MainWindow
         _log.ContextMenu = new ContextMenu { ItemsSource = new[] { copy, all } };
         var clear = Btn("Clear", "tiny"); clear.Width = double.NaN; clear.Padding = new Thickness(8, 0); clear.Height = 22; clear.FontSize = 11;
         clear.Click += async (_, _) => { await Call("/api/program", new JsonObject { ["act"] = "log_clear" }); await PollStatus(); };
-        var head = new Border { Background = PanelB, BorderBrush = LineB, BorderThickness = new Thickness(0, 0, 0, 1), Padding = new Thickness(10, 4, 6, 4), Child = new DockPanel { Children = { DockRight(clear), T("Log", 12) } } };
+        _logTime = Settings.Load()["log_time"] is not JsonNode lt || B(lt);
+        var time = Btn("Timestamp", "tiny"); time.Width = double.NaN; time.Padding = new Thickness(8, 0); time.Height = 22; time.FontSize = 11; time.Margin = new Thickness(0, 0, 4, 0);
+        void SyncTime() { time.Classes.Set("sim", _logTime); ToolTip.SetTip(time, _logTime ? "Hide timestamps" : "Show timestamps"); }
+        SyncTime();
+        time.Click += (_, _) =>
+        {
+            _logTime = !_logTime; SyncTime(); Settings.Save(new JsonObject { ["log_time"] = _logTime });
+            if (_log.ItemsSource is IEnumerable<LogLine> now) _log.ItemsSource = now.ToList();   // every row again
+        };
+        var head = new Border { Background = PanelB, BorderBrush = LineB, BorderThickness = new Thickness(0, 0, 0, 1), Padding = new Thickness(10, 4, 6, 4), Child = new DockPanel { Children = { DockRight(clear), DockRight(time), T("Log", 12) } } };
         DockPanel.SetDock(head, Dock.Top);
         var side = new DockPanel { Children = { head, _log } };
         var split = new GridSplitter { Width = 5, Background = Br("#111216"), ResizeDirection = GridResizeDirection.Columns, HorizontalAlignment = HorizontalAlignment.Stretch };
@@ -109,7 +118,7 @@ public sealed partial class MainWindow
         var colour = l.Kind switch { "warning" => WarnText, "error" => ErrText, "print" => Br("#eceaf0"), "script" => Br("#a9c4dc"), _ => Br("#83848f") };
         var t = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 12, Foreground = colour, Margin = new Thickness(10, 1, 8, 1) };
         t.Classes.Add("noi18n");
-        t.Inlines.Add(new Run(l.At + "  ") { Foreground = Br("#5d5e68"), FontSize = 10 });
+        if (_logTime) t.Inlines.Add(new Run(l.At + " -> ") { Foreground = Br("#5d5e68"), FontSize = 10 });
         if (LogHead(l.Kind) is { Length: > 0 } h) t.Inlines.Add(new Run(I18n.T(h) + " ") { FontWeight = FontWeight.SemiBold });
         t.Inlines.Add(new Run(LogText(l)));
         if (l.N > 1) t.Inlines.Add(new Run($"  ×{l.N}") { Foreground = Br("#83848f"), FontSize = 11 });
@@ -119,7 +128,7 @@ public sealed partial class MainWindow
     void CopyLog(bool all = false)
     {
         var lines = all ? (_log.ItemsSource as IEnumerable<LogLine>)?.ToList() : _log.SelectedItem is LogLine one ? new() { one } : null;
-        if (lines?.Count > 0) _ = GetTopLevel(_log)?.Clipboard?.SetTextAsync(string.Join("\n", lines.Select(l => $"{l.At}  {I18n.T(LogHead(l.Kind))} {LogText(l)}{(l.N > 1 ? $"  ×{l.N}" : "")}")));
+        if (lines?.Count > 0) _ = GetTopLevel(_log)?.Clipboard?.SetTextAsync(string.Join("\n", lines.Select(l => $"{(_logTime ? l.At + " -> " : "")}{I18n.T(LogHead(l.Kind))} {LogText(l)}{(l.N > 1 ? $"  ×{l.N}" : "")}")));
     }
 
     /// <summary>New lines since the last poll: into the panel, warnings and errors as bubbles too.</summary>
@@ -212,12 +221,77 @@ public sealed partial class MainWindow
     }
 
     Button _libsBtn; bool _installing;
+
+    /// <summary>A book with the Python logo on its cover (the logo's outline is Simple Icons', CC0).</summary>
+    static Control PyBookIcon()
+    {
+        static Avalonia.Controls.Shapes.Path P(string d, string fill, string line = null, double w = 0) => new() { Data = Geometry.Parse(d), Fill = fill == null ? null : Br(fill), Stroke = line == null ? null : Br(line), StrokeThickness = w, StrokeJoin = PenLineJoin.Round, StrokeLineCap = PenLineCap.Round };
+        const string blue = "M11.858 0c-.978.005-1.913.088-2.736.234C6.7.662 6.26 1.558 6.26 3.21v2.182h5.725v.727H4.111c-1.664 0-3.121 1-3.577 2.903-.526 2.181-.549 3.542 0 5.82.407 1.694 1.379 2.902 3.043 2.902h1.969v-2.616c0-1.89 1.635-3.557 3.576-3.557h5.72c1.591 0 2.862-1.31 2.862-2.91v-5.45c0-1.553-1.309-2.718-2.863-2.977A18 18 0 0 0 11.858 0M8.762 1.755c.591 0 1.074.491 1.074 1.095 0 .601-.483 1.087-1.074 1.087A1.08 1.08 0 0 1 7.688 2.85c0-.604.48-1.095 1.074-1.095",
+            gold = "M18.418 6.119v2.543c0 1.971-1.671 3.63-3.577 3.63H9.122c-1.566 0-2.862 1.34-2.862 2.91v5.452c0 1.551 1.349 2.464 2.862 2.91 1.813.532 3.55.628 5.72 0 1.44-.418 2.862-1.258 2.862-2.91V18.47h-5.719v-.727h8.582c1.664 0 2.284-1.16 2.862-2.903.598-1.793.573-3.518 0-5.819-.41-1.656-1.196-2.903-2.862-2.903zM15.202 19.926a1.08 1.08 0 0 1 1.074 1.088c0 .604-.48 1.094-1.074 1.094-.592 0-1.075-.49-1.075-1.094 0-.601.483-1.088 1.075-1.088";
+        var logo = new Canvas { Width = 24, Height = 24, Children = { P(blue, "#5aa2e0"), P(gold, "#ffd43b") }, RenderTransformOrigin = RelativePoint.TopLeft, RenderTransform = new MatrixTransform(Matrix.CreateScale(0.42, 0.42) * Matrix.CreateTranslation(5.6, 2.1)) };
+        return new Canvas
+        {
+            Width = 18, Height = 18, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
+            Children = { P("M4,0.7 L17.2,0.7 L17.2,17.3 L4,17.3 A2.2,2.2 0 0 1 1.8,15.1 L1.8,2.9 A2.2,2.2 0 0 1 4,0.7 Z", "#22303f", "#e8e8ea", 1.2), P("M1.8,15.1 A2.2,2.2 0 0 1 4,13.6 L17.2,13.6", null, "#e8e8ea", 1.1), logo },
+        };
+    }
+
     Control BuildLibsButton()
     {
-        _libsBtn = Btn("Python libraries…", "tiny"); _libsBtn.Width = double.NaN; _libsBtn.Padding = new Thickness(8, 0); _libsBtn.IsVisible = false; _libsBtn.FontSize = 12;
+        _libsBtn = Btn("", "tiny"); _libsBtn.Width = 32; _libsBtn.Padding = new Thickness(0); _libsBtn.Content = PyBookIcon(); _libsBtn.IsVisible = false; _libsBtn.FontSize = 12;
         ToolTip.SetTip(_libsBtn, "Install the libraries your scripts need: choose a requirements.txt");
         _libsBtn.Click += async (_, _) => await InstallLibs();
         return _libsBtn;
+    }
+
+    // ------------------------------------------------------------ export as a Python program
+    Button _pyExportBtn; MenuItem _pyExportMenu; bool _exporting;
+    const string PyExportTip = "Export as a Python program: a .zip that runs on the robot without this app";
+    Control BuildPyExportButton()
+    {
+        _pyExportBtn = Btn("", "tiny"); _pyExportBtn.IsVisible = false; _pyExportBtn.FontSize = 12;
+        _pyExportBtn.Click += async (_, _) => await ExportPython();
+        SyncPyExport();
+        return _pyExportBtn;
+    }
+    void SyncPyExport(string busy = null)
+    {
+        _pyExportBtn.IsEnabled = busy == null; _pyExportBtn.Width = busy == null ? 32 : double.NaN; _pyExportBtn.Padding = new Thickness(busy == null ? 0 : 8, 0);
+        _pyExportBtn.Content = busy != null ? busy : Glyph("M7,0.5 L11,4.7 L8.2,4.7 L8.2,9.6 L5.8,9.6 L5.8,4.7 L3,4.7 Z M1,7.5 L3,7.5 L3,12 L11,12 L11,7.5 L13,7.5 L13,14 L1,14 Z");
+        ToolTip.SetTip(_pyExportBtn, PyExportTip);
+    }
+
+    async Task ExportPython()
+    {
+        if (_exporting) return;
+        _prog.Commit(); await _progSending;
+        string title = null; await Locked(s => title = Str(s.Session["title"]));
+        var f = await FrontWindow.StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+        {
+            Title = "Export as a Python program", SuggestedFileName = (title ?? "program") + ".zip", DefaultExtension = "zip",
+            FileTypeChoices = new[] { new FilePickerFileType("Zip") { Patterns = new[] { "*.zip" } } },
+            SuggestedStartLocation = await StorageProvider.TryGetFolderFromPathAsync(AppPaths.EnsureDir(AppPaths.ExportsDir)),
+        });
+        if (f?.TryGetLocalPath() is string path) await ExportPythonTo(path);
+    }
+
+    async Task ExportPythonTo(string path)
+    {
+        var r = await Call("/api/program", new() { ["act"] = "export_py", ["path"] = path });
+        if (!B(r["ok"])) { ToastError(I18n.T("Not exported") + ": " + I18n.T(Str(r["error"]) ?? "")); await PollStatus(); return; }
+        _exporting = true; JsonObject st;
+        while (true)
+        {
+            st = await Call("/api/program", new() { ["act"] = "export_state" });
+            if (!B(st["busy"])) break;
+            SyncPyExport($"{I18n.T("Exporting…")} {D(st["part"]) * 100:0}%");
+            await Task.Delay(200);
+        }
+        _exporting = false; SyncPyExport();
+        r = st["result"] as JsonObject ?? new();
+        if (!B(r["ok"])) { ToastError(I18n.T("Not exported") + ": " + Str(r["error"])); return; }
+        foreach (var n in (r["notes"] as JsonArray ?? new())) Toast(I18n.T(Str(n)), true);
+        Toast(I18n.T("Exported") + ": " + System.IO.Path.GetFileName(path) + ". " + I18n.T(B(r["python"]) ? "Unpack it and start run.bat" : "Unpack it and start run.bat: it installs the Python libraries the first time"));
     }
 
     async Task InstallLibs()
@@ -240,10 +314,10 @@ public sealed partial class MainWindow
         {
             st = await Get("/api/py_libs");
             if (!B(st["busy"])) break;
-            _libsBtn.Content = I18n.T("Installing…"); ToolTip.SetTip(_libsBtn, Str(st["text"])); ToolTip.SetShowOnDisabled(_libsBtn, true);
+            _libsBtn.Width = double.NaN; _libsBtn.Padding = new Thickness(8, 0); _libsBtn.Content = I18n.T("Installing…"); ToolTip.SetTip(_libsBtn, Str(st["text"])); ToolTip.SetShowOnDisabled(_libsBtn, true);
             await Task.Delay(300);
         }
-        _installing = false; _libsBtn.IsEnabled = true; _libsBtn.Content = "Python libraries…";
+        _installing = false; _libsBtn.IsEnabled = true; _libsBtn.Width = 32; _libsBtn.Padding = new Thickness(0); _libsBtn.Content = PyBookIcon();
         ToolTip.SetTip(_libsBtn, "Install the libraries your scripts need: choose a requirements.txt");
         await ShowLibs(st["result"] as JsonObject ?? new());
     }

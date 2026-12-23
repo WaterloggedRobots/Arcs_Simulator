@@ -11,7 +11,7 @@ namespace ArcsSim.Runtime;
 /// moveJoint, one move at a time, the sim arm playing along. State changes are made under <see cref="Lock"/>;
 /// waiting and the arm's moves are outside it. Any error stops the program and is shown on its block.
 /// The runner keeps its own stack of block lists, so it can stop between any two blocks, go on, and step back.
-/// Look At is in Sim.ProgramLook.cs, camera and object blocks in Sim.ProgramObjects.cs.
+/// Look At is in Sim.ProgramLook.cs, saved paths in Sim.ProgramPath.cs, camera and object blocks in Sim.ProgramObjects.cs.
 /// </summary>
 public sealed partial class Sim
 {
@@ -43,59 +43,108 @@ public sealed partial class Sim
         public Dictionary<string, GimbalLook> Gimbals = new();
         public void ClearResults() { if (Active) return; Results.Clear(); Error = null; ErrorBlock = null; Finish = null; }
         public Thread Thread;
+        /// <summary>The blocks other threads and a move on its way are at, by whose they are.</summary>
+        public readonly System.Collections.Concurrent.ConcurrentDictionary<object, string> Also = new();
+        /// <summary>What went wrong in a thread or in a move the program doesn't wait for: the main program ends with it.</summary>
+        public volatile ProgError Fail;
+        /// <summary>A thread ran into a stop program block.</summary>
+        public volatile bool StopAll;
+        /// <summary>The main program is over: its threads and moves end too.</summary>
+        public volatile bool Quit;
+        /// <summary>Goes up with every step forward: each thread runs one block of its own.</summary>
+        public volatile int StepNo;
+        public readonly System.Collections.Concurrent.ConcurrentDictionary<string, Python.FuncHost> Hosts = new();
     }
     volatile ProgRun _run = new();
     sealed class ProgStop : Exception { }
     sealed class ProgBack : Exception { }
+    sealed class ProgCut : Exception { }
 
     public bool ProgramRunning => _run.Active;
     public bool ProgramOnReal => _run.Active && _run.Real;
 
     /// <summary>What stops a run before it starts: missing inputs, objects without the component, scripts that aren't there,
-    /// break outside a loop, calls to blocks that aren't defined.</summary>
-    void CheckProgram(List<JsonObject> main, Dictionary<string, List<JsonObject>> defs)
+    /// break outside a loop, calls to blocks that aren't defined, moves in a thread, a move right after one the program doesn't wait for.</summary>
+    void CheckProgram(List<JsonObject> main, Dictionary<string, List<JsonObject>> defs, Dictionary<string, List<JsonObject>> heads)
     {
         var seen = new HashSet<string>();
-        void Go(IEnumerable<JsonObject> list, bool loop)
+        void Go(IEnumerable<JsonObject> list, bool loop, bool thread = false)
         {
             foreach (var b in list)
             {
                 var id = ProgBlocks.Id(b); var type = ProgBlocks.Type(b); var spec = ProgBlocks.Get(type);
                 Inputs(b);
+                if (thread && (IsMove(type) || type is "look_at" or "look_off" && RefIn(b, "who")?.Split('@')[0] == "sim")) throw new ProgError(id, "blocks that move the arm only work in the main program, not in a thread");
+                if (type == "split") Go(heads[b["pair"].ToString()], false, true);
+                if (type == "extend") Go(heads[b["pair"].ToString()], loop, thread);
+                if (spec.Py && string.IsNullOrWhiteSpace(b["fn"]?.ToString())) throw new ProgError(id, "choose a function first");
                 if (type is "break" or "continue" && !loop) throw new ProgError(id, type + " only works inside a loop");
                 if (type is "set_var" or "change_var" or "for" && string.IsNullOrWhiteSpace(b[type == "for" ? "var" : "name"]?.ToString())) throw new ProgError(id, "the variable needs a name");
-                if (spec.Items.Any(i => i.Kind == "file"))
-                {
-                    var path = b["path"]?.ToString();
-                    if (string.IsNullOrWhiteSpace(path)) throw new ProgError(id, "choose a script first");
-                    if (!File.Exists(ProgBlocks.AbsPath(path))) throw new ProgError(id, "script not found: " + System.IO.Path.GetFileName(path));
-                }
+                if (spec.Items.Any(i => i.Kind == "file")) FileThere(b);
                 if (type == "call")
                 {
                     var n = b["name"]?.ToString() ?? "";
                     if (!defs.TryGetValue(n, out var body)) throw new ProgError(id, $"no \"define {n}\" block");
-                    if (seen.Add(n)) Go(body, false);
+                    if (seen.Add(n + (thread ? "|thread" : ""))) Go(body, false, thread);
                 }
-                foreach (var k in spec.Bodies) Go(ProgBlocks.List(b[k]), loop || type is "for" or "while" or "repeat");
+                foreach (var k in spec.Bodies) Go(ProgBlocks.List(b[k]), loop || type is "for" or "while" or "repeat", thread);
             }
+        }
+        static void FileThere(JsonObject b)
+        {
+            var id = ProgBlocks.Id(b); var path = b["path"]?.ToString();
+            if (string.IsNullOrWhiteSpace(path)) throw new ProgError(id, "choose a script first");
+            if (!File.Exists(ProgBlocks.AbsPath(path))) throw new ProgError(id, "script not found: " + System.IO.Path.GetFileName(path));
+            if (ProgBlocks.Get(ProgBlocks.Type(b)).Py && string.IsNullOrWhiteSpace(b["fn"]?.ToString())) throw new ProgError(id, "choose a function first");
+        }
+        // the move the program went on from and nothing has asked about yet, block by block
+        var calls = new HashSet<string>();
+        string Moves(IEnumerable<JsonObject> list, string open)
+        {
+            foreach (var b in list)
+            {
+                var type = ProgBlocks.Type(b); var id = ProgBlocks.Id(b); var body = ProgBlocks.List(b["body"]);
+                bool asks = ProgBlocks.SlotsOf(b).Select(s => ProgBlocks.Plugged(b, s.Key)).Where(p => p != null).SelectMany(ProgBlocks.Walk).Any(p => ProgBlocks.Type(p) == "is_moving");
+                if (asks || type == "interrupt") open = null;
+                if (IsMove(type))
+                {
+                    if (open != null) throw new ProgError(id, "the arm may still be on the move before this one, which the program doesn't wait for: put an isMoving block in between, like \"wait until not isMoving\", or interrupt motion");
+                    open = GoesOn(b) ? id : null;
+                }
+                else if (type is "if") open = Moves(body, open) ?? open;
+                else if (type is "ifelse") open = Moves(body, open) ?? Moves(ProgBlocks.List(b["else"]), open);
+                else if (type is "ifelif") open = Moves(body, open) ?? Moves(ProgBlocks.List(b["elif"]), open) ?? Moves(ProgBlocks.List(b["else"]), open);
+                else if (type is "for" or "while" or "repeat") { var once = Moves(body, open); open = Moves(body, asks ? null : once) ?? (asks ? null : open); }
+                else if (type == "extend") open = Moves(heads[b["pair"].ToString()], open);
+                else if (type == "call" && b["name"]?.ToString() is string n && calls.Add(n)) { open = Moves(defs[n], open); calls.Remove(n); }
+            }
+            return open;
         }
         void Inputs(JsonObject b)
         {
-            foreach (var s in ProgBlocks.Get(ProgBlocks.Type(b)).Slots)
+            foreach (var s in ProgBlocks.SlotsOf(b))
             {
                 if (ProgBlocks.Plugged(b, s.Key) is JsonObject p)
                 {
                     if (ProgBlocks.Type(p) == "obj" && ProgObjectCheck(p["ref"]?.ToString(), s.Accepts, s.Key == "at" ? RefIn(b, "who") : null) is string why) throw new ProgError(ProgBlocks.Id(b), why);
+                    if (ProgBlocks.Get(ProgBlocks.Type(p)).Py) FileThere(p);
+                    if (ProgBlocks.Type(p) == "path" && SavedPath(p["ref"]?.ToString()) == null) throw new ProgError(ProgBlocks.Id(b), "this saved path is gone");
                     Inputs(p);
                 }
                 else if (!s.Literal) throw new ProgError(ProgBlocks.Id(b), ProgBlocks.Needs(s.Accepts));
             }
         }
-        Go(main, false);
+        Go(main, false); Moves(main, null);
     }
+    static bool IsMove(string type) => type is "move" or "movej" or "move_path";
+    /// <summary>A move the next block doesn't wait for.</summary>
+    static bool GoesOn(JsonObject b) => b["wait"]?.ToString() == "and go on";
 
     /// <summary>The object dragged into an input, or null.</summary>
     static string RefIn(JsonObject b, string key) => ProgBlocks.Plugged(b, key) is JsonObject p && ProgBlocks.Type(p) == "obj" ? p["ref"]?.ToString() : null;
+
+    /// <summary>The saved path dragged into an input, or null.</summary>
+    static string RefOf(JsonObject b, string key) => ProgBlocks.Plugged(b, key)?["ref"]?.ToString();
 
     /// <summary>Why the real arm must not move now, or null.</summary>
     static string ArmTrouble(JsonObject st) => Truthy(st?["emergency_stop"]) ? "emergency stop" : Truthy(st?["protective_stop"]) || Truthy(st?["collision"]) ? "protective stop" : Truthy(st?["fault"]) ? "robot fault" : null;
@@ -113,22 +162,17 @@ public sealed partial class Sim
         if (EditsLocked) return new JsonObject { ["ok"] = false, ["error"] = "already running" };
         if (Holding || _jog.Jogging) return Err("let go of the arm first");
         ProgHighlight(null);
-        var stacks = ProgBlocks.Stacks(ProgDoc).Select(s => ProgBlocks.List(s["blocks"]).Select(b => (JsonObject)b.DeepClone()).ToList()).ToList();
-        var main = stacks.FirstOrDefault(s => ProgBlocks.Type(s[0]) == "start")?.Skip(1).ToList();
-        if (main == null || main.Count == 0) return Err("put blocks under Start first");
-        var defs = new Dictionary<string, List<JsonObject>>();
-        foreach (var s in stacks.Where(s => ProgBlocks.Type(s[0]) == "define"))
-            if (!defs.TryAdd(s[0]["name"]?.ToString() ?? "", s.Skip(1).ToList())) return Err($"\"{s[0]["name"]}\" is defined twice", ProgBlocks.Id(s[0]));
-        try { CheckProgram(main, defs); } catch (ProgError e) { return Err(e.Message, e.Block); }
+        List<JsonObject> main; Dictionary<string, List<JsonObject>> defs, heads;
+        try { (main, defs, heads) = ProgParts(); } catch (ProgError e) { return Err(e.Message, e.Block); }
         if (real && RealTrouble() is string why) return Err(why);
         Python.ScriptRun.KillAll();   // scripts the last run left going on their own
-        StartRun(new ProgRun { Real = real, Paused = step, StepReq = step ? 1 : 0 }, main, defs);
+        StartRun(new ProgRun { Real = real, Paused = step, StepReq = step ? 1 : 0 }, main, defs, heads);
         return new JsonObject { ["ok"] = true };
     }
 
     string RealTrouble() => !RobotConnected ? "the robot isn't connected" : ArmTrouble(ArmState) is string why ? "the robot can't move: " + why : null;
 
-    void StartRun(ProgRun run, List<JsonObject> main, Dictionary<string, List<JsonObject>> defs)
+    void StartRun(ProgRun run, List<JsonObject> main, Dictionary<string, List<JsonObject>> defs, Dictionary<string, List<JsonObject>> heads)
     {
         bool real = run.Real;
         run.Active = true; run.Arm = _activeArm; run.Bot = Robot; run.SavedQ = MathX.Copy(SimQ); run.Seq = _run.Seq + 1;
@@ -136,7 +180,7 @@ public sealed partial class Sim
         _lastMotion["sim"] = null; SimGizmo = false; LinSim = 0;
         double pct = Math.Clamp((real ? Robot.Fraction : RobotConnected ? Robot.Fraction : null) ?? 1, 0.01, 1) * 100;
         if (!run.Single) ProgLog("info", real ? "program started on the robot" : "program started");
-        run.Thread = new Thread(() => new Runner(this, run, defs, pct).Main(main)) { IsBackground = true, Name = "program" };
+        run.Thread = new Thread(() => new Runner(this, run, defs, heads, pct).Main(main)) { IsBackground = true, Name = "program" };
         run.Thread.Start();
         Version++;
         Log.Info(run.Single ? $"single move start ({(real ? "real arm" : "sim")}, {pct:0}%)" : $"program speed {pct:0}% until a set speed block");
@@ -148,7 +192,7 @@ public sealed partial class Sim
         if (EditsLocked) return "already running";
         if (Holding || _jog.Jogging) return "let go of the arm first";
         if (real && RealTrouble() is string why) return why;
-        StartRun(new ProgRun { Real = real, Single = true, Done = done }, new List<JsonObject> { block }, new());
+        StartRun(new ProgRun { Real = real, Single = true, Done = done }, new List<JsonObject> { block }, new(), new());
         return null;
     }
 
@@ -207,9 +251,9 @@ public sealed partial class Sim
     /// <summary>The program thread's work.</summary>
     sealed partial class Runner
     {
-        readonly Sim _s; readonly ProgRun _r; readonly Dictionary<string, List<JsonObject>> _defs;
+        readonly Sim _s; readonly ProgRun _r; readonly Dictionary<string, List<JsonObject>> _defs, _heads;
         ProgEval _ev; double _pct; double? _time;   // the speed %, or how long every move takes
-        bool _ioReady; readonly bool[] _io = new bool[4];
+        bool _ioReady; readonly bool[] _io = new bool[4]; double _timer;   // the main program's, like _past and Look At
         readonly Stopwatch _sw = Stopwatch.StartNew(); double _last;
 
         /// <summary>A list of blocks being run: the program, a branch, a loop's body or a block of the user's own.</summary>
@@ -220,12 +264,12 @@ public sealed partial class Sim
         /// <summary>Everything as it was before a block, to step back to.</summary>
         sealed class Snap
         {
-            public JsonObject Block; public List<Frame> Stack; public Dictionary<string, ProgVal> Vars; public double Pct, T; public double? Time; public double[] Q; public bool[] Io;
+            public JsonObject Block; public List<Frame> Stack; public Dictionary<string, ProgVal> Vars; public double Pct, T, Timer; public double? Time; public double[] Q; public bool[] Io;
             public Aim Aim; public string AimBlock; public Dictionary<string, JsonObject> Cams; public Dictionary<string, GimbalLook> Gimbals;
         }
         readonly List<Snap> _past = new();
 
-        public Runner(Sim s, ProgRun r, Dictionary<string, List<JsonObject>> defs, double pct) { _s = s; _r = r; _defs = defs; _pct = pct; }
+        public Runner(Sim s, ProgRun r, Dictionary<string, List<JsonObject>> defs, Dictionary<string, List<JsonObject>> heads, double pct) { _s = s; _r = r; _defs = defs; _heads = heads; _pct = pct; _m = this; }
 
         /// <summary>A file opened meanwhile dropped this run: it must not touch the new state.</summary>
         bool Dropped => !ReferenceEquals(_s._run, _r);
@@ -242,27 +286,31 @@ public sealed partial class Sim
                 Locked(() =>
                 {
                     if (_r.Real && _s.RealQ != null) { _s.SimQ = MathX.Copy(_s.RealQ); _s.SnapCursorToEe(); }
-                    _ev = new ProgEval(_s, _s.SimQ) { Live = true, Note = Noted, ReadEe = ReadEe, Warn = Warn };
+                    _ev = NewEval();
                     // the Look At component works in the program too, from its start
                     if (!_r.Single && Truthy(_s.SimTrack["added"]) && Truthy(_s.SimTrack["on"]) && _s.SimTrack["name"]?.ToString() is { Length: > 0 } n)
                         start = new Aim(IsPrimary(n) ? "the primary target" : _s.ProgObjectName(n), IsPrimary(n), n, null);
                 });
+                BakePaths(main); LoadScripts(main);
                 _last = _sw.Elapsed.TotalSeconds;
                 if (start != null) LookAt(start, 0, null);
                 _stack.Add(new Frame { Kind = "main", List = main });
-                Run();
+                Run(); Ends();
                 EndLook();
             }
             catch (ProgStop) { finish = "stopped"; }
             catch (ProgError e) { err = e.Message; block = e.Block; finish = "error"; }
-            catch (Exception e) { err = e.Message; block = _r.Block; finish = "error"; Log.Error("program", e); }
+            catch (Exception e) { err = e.Message; block = Blk; finish = "error"; Log.Error("program", e); }
+            _r.Quit = true;
             if (finish != "done") _lkEnd = true;
             if (_r.Real)
             {
                 // an error part-way leaves nothing moving
-                try { lock (_r.Cmd) { if (finish == "error") _r.Bot.StopMove(); _r.Bot.RestoreSpeed(); } } catch (Exception e) { Log.Info("program end: " + e.Message); }
+                try { lock (_r.Cmd) { if (finish != "done") _r.Bot.StopMove(); _r.Bot.RestoreSpeed(); } } catch (Exception e) { Log.Info("program end: " + e.Message); }
             }
-            _lkT?.Join(1000);
+            _lkT?.Join(1000); _going?.Join(1000);
+            foreach (var t in _threads.Values.ToList()) t.t.Join(1000);
+            foreach (var h in _r.Hosts.Values) h.Dispose();
             foreach (var id in _r.Recorders.Keys.ToList()) _s.StopRecorder(_r, id, null);
             if (finish != "done" && !_r.Single) Python.ScriptRun.KillAll();
             if (!Dropped) try { Locked(() =>
@@ -286,7 +334,7 @@ public sealed partial class Sim
                 var f = Top;
                 if (f.At >= f.List.Count)
                 {
-                    if (f.Kind == "main") { if (Gate()) continue; return; }
+                    if (f.Kind == "main") { if (IsMain && Gate()) continue; return; }
                     try { if (f.Kind != "loop" || !Again(f)) _stack.Remove(f); else f.At = 0; }
                     catch (ProgBack) { Back(); }
                     continue;
@@ -301,14 +349,16 @@ public sealed partial class Sim
         /// <summary>Between two blocks: wait here while paused. True when a step back put the program somewhere else.</summary>
         bool Gate()
         {
+            if (!IsMain) { ThreadGate(); return false; }
+            if (_r.Stepping && Going) WaitGoing();   // step by step, one move at a time
             _r.Stepping = false;
             while (_r.Paused)
             {
                 Check();
                 int req = _r.StepReq; _r.StepReq = 0;
-                if (req > 0) { _r.Stepping = true; break; }
+                if (req > 0) { _r.StepNo++; _r.Stepping = true; break; }
                 if (req < 0 && _past.Count > 0) { Back(); return true; }
-                if (_r.Block != NextId) Locked(() => { _r.Block = NextId; _s.Version++; });   // the block it waits in front of
+                if (Blk != NextId) Locked(() => { Blk = NextId; _s.Version++; });   // the block it waits in front of
                 Thread.Sleep(20);
             }
             Check(); _last = _sw.Elapsed.TotalSeconds;
@@ -318,9 +368,10 @@ public sealed partial class Sim
 
         void Keep(JsonObject b)
         {
+            if (!IsMain) return;   // steps back go through the main program
             Locked(() => _past.Add(new Snap
             {
-                Block = b, Stack = _stack.Select(x => x.Copy()).ToList(), Vars = new(_ev.Vars), Pct = _pct, Time = _time, T = _r.T, Q = MathX.Copy(_s.SimQ), Io = _ioReady ? (bool[])_io.Clone() : null,
+                Block = b, Stack = _stack.Select(x => x.Copy()).ToList(), Vars = new(_ev.Vars), Pct = _pct, Time = _time, T = _r.T, Timer = _timer, Q = MathX.Copy(_s.SimQ), Io = _ioReady ? (bool[])_io.Clone() : null,
                 Aim = Looking ? _aim : null, AimBlock = _aimBlock, Cams = _r.Cams.ToDictionary(k => k.Key, k => (JsonObject)k.Value.DeepClone()), Gimbals = new(_r.Gimbals),
             }));
             if (_past.Count > 500) _past.RemoveAt(0);
@@ -333,9 +384,11 @@ public sealed partial class Sim
         {
             _r.StepReq = 0;
             if (_past.Count == 0) return;
+            if (Going) { _cut++; while (Going) { Thread.Sleep(10); Check(); } }
             var s = _past[^1]; _past.RemoveAt(_past.Count - 1); _r.Steps = _past.Count;
             var id = ProgBlocks.Id(s.Block);
-            Locked(() => { _r.Block = id; _r.Results.Remove(id); _r.Cams = s.Cams; _r.Gimbals = s.Gimbals; _ev.Vars = new(s.Vars); _s.Version++; });
+            if (ProgBlocks.Type(s.Block) == "split" && _threads.TryGetValue(s.Block["pair"].ToString(), out var th)) { th.r._quit = true; th.t.Join(2000); }
+            Locked(() => { Blk = id; _r.Results.Remove(id); _r.Cams = s.Cams; _r.Gimbals = s.Gimbals; _ev.Vars.Clear(); foreach (var v in s.Vars) _ev.Vars[v.Key] = v.Value; _s.Version++; });
             if (s.Aim != _aim || s.Aim != null != Looking) LookAt(s.Aim, s.Aim == null ? 0 : 0.5, s.AimBlock);
             _r.Stepping = true;   // the way back runs although the program is paused
             try
@@ -350,29 +403,34 @@ public sealed partial class Sim
             catch (ProgBack) { }   // pressed again on the way: the next one back goes on from here
             finally { _r.Stepping = false; }
             _stack.Clear(); _stack.AddRange(s.Stack.Select(x => x.Copy()));
-            _pct = s.Pct; _time = s.Time; _r.T = s.T;
+            _pct = s.Pct; _time = s.Time; _r.T = s.T; _timer = s.Timer;
         }
 
         // ------------------------------------------------------------ time
         void Check()
         {
-            if (_r.Stop) throw new ProgStop();
-            if (_lkErr is string e) throw new ProgError(_r.Block, e);
+            if (_r.Stop || _quit) throw new ProgStop();
+            if (!IsMain) { if (_r.Quit || _r.StopAll) throw new ProgStop(); }
+            else if (_r.Fail is ProgError f) throw f;
+            else if (_r.StopAll) throw new ProgStop();
+            if (_lkErr is string e) throw new ProgError(Blk, e);
             if (!_r.Real) return;
-            if (!_r.Bot.HasConnected) throw new ProgError(_r.Block, "the robot's connection was lost");
+            if (!_r.Bot.HasConnected) throw new ProgError(Blk, "the robot's connection was lost");
         }
 
         /// <summary>Paused, and no step is on its way.</summary>
-        bool Held => _r.Paused && !_r.Stepping;
+        bool Held => _r.Paused && !(_kind == Kinds.Thread ? _step : _r.Stepping);
 
         /// <summary>Wait in the middle of a block until the program goes on; a step forward finishes the block, a step back undoes it.</summary>
         void Hold()
         {
             while (Held)
             {
-                Thread.Sleep(20); Check();
+                Thread.Sleep(20); Check(); CutCheck();
+                if (_kind == Kinds.Thread) StepAlong();
+                if (!IsMain) continue;
                 int req = _r.StepReq; _r.StepReq = 0;
-                if (req > 0) _r.Stepping = true;
+                if (req > 0) { _r.StepNo++; _r.Stepping = true; }
                 if (req < 0) throw new ProgBack();
             }
             _last = _sw.Elapsed.TotalSeconds;
@@ -382,11 +440,11 @@ public sealed partial class Sim
         double Tick(int ms = 15, bool hold = true)
         {
             Thread.Sleep(ms);
-            Check();
+            Check(); CutCheck();
             if (hold && Held) Hold();
-            if (_r.Stepping && _r.StepReq < 0) { _r.StepReq = 0; throw new ProgBack(); }
+            if (IsMain && _r.Stepping && _r.StepReq < 0) { _r.StepReq = 0; throw new ProgBack(); }
             double now = _sw.Elapsed.TotalSeconds, dt = now - _last; _last = now;
-            _r.T += dt;
+            if (IsMain) _r.T += dt;
             return dt;
         }
 
@@ -406,12 +464,20 @@ public sealed partial class Sim
         /// <summary>Work something out with the arm where it really is.</summary>
         T Value<T>(Func<T> f)
         {
+            // Python functions are called between two tries, not under the lock
+            Dictionary<string, ProgVal> done = null;
+            while (true)
+                try { return ValueNow(f, done); }
+                catch (ProgPyCall c) { (done ??= new())[ProgBlocks.Id(c.Block)] = CallPy(c); }
+        }
+        T ValueNow<T>(Func<T> f, Dictionary<string, ProgVal> done)
+        {
             double[] real = null;
-            if (_r.Real && !Looking) real = _r.Bot.GetJoints() ?? throw new ProgError(_r.Block, "can't read the robot's joints");
-            return Locked(() => { _ev.SetQ((real ?? _s.SimQ).Take(_s.Kin.Dof).ToArray()); return f(); });
+            if (_r.Real && !Looking) real = _r.Bot.GetJoints() ?? throw new ProgError(Blk, "can't read the robot's joints");
+            return Locked(() => { _ev.PyDone = done; _ev.SetQ((real ?? _s.SimQ).Take(_s.Kin.Dof).ToArray()); return f(); });
         }
 
-        bool ReadEe(int i) => _r.Real ? _r.Bot.GetToolOutput(i) ?? throw new ProgError(_r.Block, "can't read the end effector's state") : _io[i];
+        bool ReadEe(int i) => _r.Real ? _r.Bot.GetToolOutput(i) ?? throw new ProgError(Blk, "can't read the end effector's state") : _m._io[i];
 
         void SetIo(string id, int i, bool on)
         {
@@ -419,15 +485,15 @@ public sealed partial class Sim
                 lock (_r.Cmd)
                 {
                     Check();
-                    if (!_ioReady && _r.Bot.SetToolIoInput(i, false) is int c0 && c0 != 0) throw new ProgError(id, $"the robot refused end effector output {i + 1} (code {c0})");
+                    if (!_m._ioReady && _r.Bot.SetToolIoInput(i, false) is int c0 && c0 != 0) throw new ProgError(id, $"the robot refused end effector output {i + 1} (code {c0})");
                     if (_r.Bot.SetToolOutput(i, on) is int c1 && c1 != 0) throw new ProgError(id, $"the robot refused end effector output {i + 1} (code {c1})");
                 }
-            _io[i] = on;
+            _m._io[i] = on;
         }
 
         // ------------------------------------------------------------ blocks
-        void At(string id) => Locked(() => { if (_r.Block != id) { _r.Block = id; _s.Version++; } });
-        bool Cond(JsonObject b) { At(ProgBlocks.Id(b)); return Value(() => _ev.In(b, "c").True); }
+        void At(string id) => Locked(() => { if (Blk != id) { Blk = id; _s.Version++; } });
+        bool Cond(JsonObject b, string key = "c") { At(ProgBlocks.Id(b)); return Value(() => _ev.In(b, key).True); }
         void Push(string kind, IEnumerable<JsonObject> list, JsonObject loop = null, double n = 0) => _stack.Add(new Frame { Kind = kind, List = list.ToList(), Loop = loop, N = n });
 
         /// <summary>A loop's body is through: is there another round?</summary>
@@ -445,7 +511,7 @@ public sealed partial class Sim
                 default:
                 {
                     var name = b["var"]?.ToString() ?? "";
-                    _ev.Vars[name] = Value(() => ProgVal.Num(_ev.Vars[name].N + _ev.N(b, "s")));
+                    Value(() => _ev.Vars[name] = ProgVal.Num((_ev.Vars.TryGetValue(name, out var v) ? v.N : 0) + _ev.N(b, "s")));
                     Locked(() => _r.Results[id] = $"{name} = {_ev.Vars[name]}");
                     return Cond(b);
                 }
@@ -464,9 +530,20 @@ public sealed partial class Sim
             {
                 case "break": ToLoop(); _stack.RemoveAt(_stack.Count - 1); break;
                 case "continue": ToLoop(); Top.At = Top.List.Count; break;
-                case "stop": throw new ProgStop();
-                case "move": Way(id, false, Value(() => _ev.In(b, "pose")).V, _time); break;
-                case "movej": Way(id, true, Value(() => _ev.In(b, "q")).V, _time); break;
+                case "stop": _r.StopAll = true; throw new ProgStop();
+                case "move": { var to = Value(() => _ev.In(b, "pose")).V; var t = _time; Go(id, b, r => r.Way(id, false, to, t)); break; }
+                case "movej": { var to = Value(() => _ev.In(b, "q")).V; var t = _time; Go(id, b, r => r.Way(id, true, to, t)); break; }
+                case "move_path": Go(id, b, r => r.PlayPath(id, RefOf(b, "p"))); break;
+                case "interrupt": Interrupt(id); break;
+                case "split": Split(id, b["pair"].ToString()); break;
+                case "extend": Push("body", _heads[b["pair"].ToString()]); break;
+                case "wait_go":
+                    if (_r.Paused) break;   // step by step it is waiting anyway
+                    _s.ProgLog("info", "waiting: press Resume to go on", id);
+                    Locked(() => { _r.Paused = true; _r.StepReq = 0; _s.Version++; });
+                    break;
+                case "timer_reset": Locked(() => _m._timer = _r.T); break;
+                case "py_call": { var v = Value(() => _ev.Eval(b)); Locked(() => { _r.Results[id] = v.ToString(); _s.Version++; }); break; }
                 case "delay": Wait(Value(() => _ev.N(b, "t"))); break;
                 case "set_speed":
                 {
@@ -488,14 +565,15 @@ public sealed partial class Sim
                 case "ee":
                 {
                     var on = Value(() => new[] { "s1", "s2", "s3", "s4" }.Select(k => _ev.N(b, k) != 0).ToArray());
-                    if (!_ioReady && _past.Count > 0) _past[^1].Io = _r.Real ? Enumerable.Range(0, 4).Select(i => _r.Bot.GetToolOutput(i) ?? false).ToArray() : new bool[4];
+                    if (!_m._ioReady && _m._past.Count > 0) _m._past[^1].Io = _r.Real ? Enumerable.Range(0, 4).Select(i => _r.Bot.GetToolOutput(i) ?? false).ToArray() : new bool[4];
                     for (int i = 0; i < 4; i++) SetIo(id, i, on[i]);
-                    _ioReady = true;
+                    _m._ioReady = true;
                     Locked(() => { _r.Results[id] = string.Join("  ", on.Select((x, i) => $"{i + 1} {(x ? "on" : "off")}")); _s.Version++; });
                     break;
                 }
                 case "if": if (Cond(b)) Push("body", body); break;
                 case "ifelse": Push("body", Cond(b) ? body : ProgBlocks.List(b["else"])); break;
+                case "ifelif": Push("body", Cond(b) ? body : Cond(b, "c2") ? ProgBlocks.List(b["elif"]) : ProgBlocks.List(b["else"])); break;
                 case "while": if (Cond(b)) Push("loop", body, b); break;
                 case "repeat":
                 {
@@ -508,7 +586,7 @@ public sealed partial class Sim
                 case "for":
                 {
                     var name = b["var"]?.ToString() ?? "";
-                    _ev.Vars[name] = Value(() => ProgVal.Num(_ev.N(b, "a")));
+                    Value(() => _ev.Vars[name] = ProgVal.Num(_ev.N(b, "a")));
                     Locked(() => _r.Results[id] = $"{name} = {_ev.Vars[name]}");
                     if (Cond(b)) Push("loop", body, b);
                     break;
@@ -537,12 +615,12 @@ public sealed partial class Sim
                     });
                     break;
                 }
+                case "error": throw new ProgError(id, Value(() => _ev.In(b, "v").ToString()) is { Length: > 0 } why ? why : "stopped by an error block");
                 case "print":
                 case "warn":
-                case "error":
                 {
                     var text = Value(() => _ev.In(b, "v").ToString());
-                    _s.ProgLog(ProgBlocks.Type(b) switch { "warn" => "warning", "error" => "error", _ => "print" }, text, id);
+                    _s.ProgLog(ProgBlocks.Type(b) == "warn" ? "warning" : "print", text, id);
                     if (ProgBlocks.Plugged(b, "v") != null) Locked(() => { _r.Results[id] = text; _s.Version++; });
                     break;
                 }
@@ -555,10 +633,11 @@ public sealed partial class Sim
                 case "look_off":
                 {
                     var who = RefIn(b, "who");
-                    if (who.Split('@')[0] == "sim") LookAt(null, 0, id);
+                    if (who.Split('@')[0] == "sim") { if (Looking) Settle(id); LookAt(null, 0, id); }
                     else Locked(() => _r.Gimbals[who.Split('#')[0]] = new GimbalLook());
                     break;
                 }
+                case "photo": Photo(id, b); break;
                 case var t when t.StartsWith("cam_") || t.StartsWith("rec_"): Camera(id, t, b); break;
             }
         }
@@ -597,6 +676,7 @@ public sealed partial class Sim
             else aim = Value(() => new Aim("the pose", false, null, _s.WorldFromAubo(_ev.In(b, "at").V).P));
             if (who.Split('@')[0] == "sim")
             {
+                if (!Looking) Settle(id);
                 LookAt(aim, dur, id);
                 if (wait) { double end = _lkTime + dur; while (_lkTime < end) Tick(); }
                 return;
@@ -698,7 +778,7 @@ public sealed partial class Sim
                 {
                     Halt();
                     _held = pct;
-                    try { Hold(); } catch { _held = null; throw; }
+                    try { Hold(); } catch { _held = null; throw; }   // interrupted while it stands: nothing to stop
                     return false;
                 }
                 double u = mv.U(at);
@@ -720,12 +800,21 @@ public sealed partial class Sim
                         // nothing is moving any more: it must be there
                         if (Arrived(joint, target)) return true;
                         Check();
-                        var why = Locked(() => ArmTrouble(_s.ArmState));
-                        if (started ? idle >= 8 : at > 3) throw new ProgError(id, why != null ? "the robot stopped: " + why : started ? "the robot stopped before it got there" : "the robot didn't start moving");
+                        if (started ? idle >= 8 : at > 3) throw new ProgError(id, WhyStopped() is string why ? "the robot stopped: " + why : started ? "the robot stopped before it got there" : "the robot didn't start moving");
                     }
                 }
                 try { at += Tick(hold: !_r.Real); }
-                catch (ProgBack) when (_r.Real) { Halt(); throw; }
+                catch (Exception e) when (_r.Real && e is ProgBack or ProgCut) { if (_r.Real) Halt(); throw; }
+            }
+        }
+        /// <summary>The arm stands though it shouldn't: its state is read twice a second, so give the reason time to come in.</summary>
+        string WhyStopped()
+        {
+            for (int i = 0; ; i++)
+            {
+                if (Locked(() => ArmTrouble(_s.ArmState)) is string why) return why;
+                if (i >= 35) return null;
+                Thread.Sleep(20); Check();
             }
         }
         double? _held;   // the speed of the move a pause interrupted

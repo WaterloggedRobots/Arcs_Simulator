@@ -9,7 +9,7 @@ Branch `c-sharp-avalonia`: the C# (.NET 8) edition of the AUBO ARCS Simulator, a
 - `src/ArcsSim.Core`: everything except UI and web (maths, URDF FK / IK, ARCS RPC client, bake, Simulate / real runs, objects, cameras, gimbals, files, `AppPaths`, `Python/PyHost`).
 - `src/ArcsSim.Server`: the `/api/...` routes (`Routes.cs`, also registered in `Routes.Local` so the window calls them in-process via `Routes.Call`) and the threads (`ServerHost`). Kestrel only starts with `--web`.
 - `src/ArcsSim.Desktop`: the Avalonia 11 window (`ArcsSimulator.exe`) with a Silk.NET OpenGL 3D view.
-- `backend/`: runtime assets, not code to build: `python/` (child-process helpers: `script_host.py`, `webcam_proc.py`, `aubo_login_blob.py`), `robot/aubo-i5-full-master/aubo_description` (URDF + meshes), `wwwroot/` (web page for `--web`), `state/` (autosave, git-ignored).
+- `backend/`: runtime assets, not code to build: `python/` (child-process helpers: `script_host.py`, `webcam_proc.py`, `run_script.py`, `aubo_login_blob.py`; `program_runtime.py` is no helper but the top part of exported programs), `robot/aubo-i5-full-master/aubo_description` (URDF + meshes), `wwwroot/` (web page for `--web`), `state/` (autosave, git-ignored).
 - `user_files/`: default user data shipped into dist plus the owner's saved paths.
 
 ## Build and dist

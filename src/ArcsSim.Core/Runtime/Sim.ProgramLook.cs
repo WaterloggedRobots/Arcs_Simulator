@@ -24,7 +24,7 @@ public sealed partial class Sim
         // under Sim.Lock
         Aim _aim, _aimOld; string _aimBlock; double _aimT0, _aimDur; Quat _aimFrom; bool _aimLate, _aimLost;
         double _lkTime, _lkOff; Func<double, Vec3> _base;
-        bool Looking => _lkT != null;
+        bool Looking => _m._lkT != null;
 
         Vec3? Where(Aim a) => a == null ? null : a.Primary ? _s.SmoothTarget("program", _s.PrimaryTargetPos()) : a.Fixed ?? _s.TrackTargetPos(a.Object);
 
@@ -39,7 +39,7 @@ public sealed partial class Sim
         {
             if (Looking) return;
             if (_r.Real) lock (_r.Cmd) { Check(); _r.Bot.PrepareJog(); _r.Bot.ClearPath(); }
-            var q = _r.Real ? _r.Bot.GetJoints() ?? throw new ProgError(_r.Block, "can't read the robot's joints") : Locked(() => MathX.Copy(_s.SimQ));
+            var q = _r.Real ? _r.Bot.GetJoints() ?? throw new ProgError(Blk, "can't read the robot's joints") : Locked(() => MathX.Copy(_s.SimQ));
             _lkEnd = false; _lkErr = null; _lkTime = 0; _base = null;
             _lkT = new Thread(() => LookLoop(q.Take(_s.Kin.Dof).ToArray())) { IsBackground = true, Name = "program-look", Priority = ThreadPriority.AboveNormal };
             _lkT.Start();
@@ -49,7 +49,7 @@ public sealed partial class Sim
         void EndLook()
         {
             var t = _lkT; if (t == null) return;
-            _lkEnd = true; if (!t.Join(4000)) throw new ProgError(_r.Block, "Look At didn't come to rest"); _lkT = null;
+            _lkEnd = true; if (!t.Join(4000)) throw new ProgError(Blk, "Look At didn't come to rest"); _lkT = null;
             if (!_r.Real || _r.Stop || _lkErr != null) return;
             var q = Locked(() => MathX.Copy(_s.SimQ));
             for (int i = 0; i < 100 && !_r.Stop; i++) { if (_r.Bot.GetJoints() is double[] c && MathX.MaxAbsDiff(c.Take(q.Length).ToArray(), q) < 0.01) break; Thread.Sleep(20); }
@@ -130,7 +130,7 @@ public sealed partial class Sim
                             p = p1; r = r1; w = w1; q = sol; fail = 0; if (held) held = false;
                             _s.SimQ = MathX.Copy(q); _s.SnapCursorToEe(); _s.MoveCursorChildren(); _s.NoteMotion("sim", prev, _s.SimEe.P, _r.T);
                         }
-                        else if (moving) throw new ProgError(_r.Block, $"{bad} while looking at {_aim?.Name ?? "the target"}");
+                        else if (moving) throw new ProgError(Blk, $"{bad} while looking at {_aim?.Name ?? "the target"}");
                         else
                         {
                             // standing still: wait for the target to come back to where the arm can face it
@@ -196,20 +196,28 @@ public sealed partial class Sim
                 var q0 = MathX.Copy(_s.SimQ); var a = _s.Kin.Fk(q0).P; var b = joint ? default : _s.WorldFromAubo(to).P;
                 Vec3 At(double u) => joint ? _s.Kin.Fk(q0.Zip(to, (x, y) => x + (y - x) * u).ToArray()).P : Vec3.Lerp(a, b, u);
                 // can the arm go there facing the target where it is now? found out before it sets off
-                if (Where(_aim) is Vec3 tgt)
+                if (Where(_m._aim) is Vec3 tgt)
                 {
                     var q = q0; int n = (int)Math.Clamp(Math.Ceiling((At(1) - a).Length / 0.03), 2, 60);
                     for (int i = 1; i <= n; i++)
                     {
                         var p = At((double)i / n);
                         q = _s.Kin.Ik(new Pose(p, AimFrom(p, tgt)), q, 1e-4, 5e-4);
-                        if (q == null || !_s.Kin.WithinLimits(q)) throw new ProgError(id, $"the arm can't go there while looking at {_aim.Name}");
+                        if (q == null || !_s.Kin.WithinLimits(q)) throw new ProgError(id, $"the arm can't go there while looking at {_m._aim.Name}");
                     }
                 }
-                t0 = _lkTime; _base = t => At(mv.U(t - t0));
+                t0 = _m._lkTime; _m._base = t => At(mv.U(t - t0));
             });
-            try { while (_lkTime < t0 + mv.T) Tick(); }
-            finally { if (!Dropped) try { Locked(() => _base = null); } catch (ProgStop) { } }
+            try { while (_m._lkTime < t0 + mv.T) Tick(); }
+            catch (ProgCut)
+            {
+                // interrupted: brake over a third of a second
+                const double brake = 0.33; double tc = 0; var go = _m._base;
+                Locked(() => { tc = _m._lkTime; _m._base = t => { double x = Math.Clamp(t - tc, 0, brake); return go(tc + x - x * x / (2 * brake)); }; });
+                while (_m._lkTime < tc + brake) { Thread.Sleep(10); Check(); }
+                throw;
+            }
+            finally { if (!Dropped) try { Locked(() => _m._base = null); } catch (ProgStop) { } }
         }
     }
 }

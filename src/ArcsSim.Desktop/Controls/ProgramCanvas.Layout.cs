@@ -24,7 +24,7 @@ public sealed partial class ProgramCanvas
         public bool IsStack => Sp.Out is "stmt" or "hat";
     }
 
-    const double Fs = 12, RowH = 22, Gap = 6, Indent = 14, FootH = 12, ElseH = 20, MouthMin = 24, NotchX = 14;
+    const double Fs = 12, RowH = 22, Gap = 6, Indent = 14, FootH = 12, MouthMin = 24, NotchX = 14;
     static readonly Typeface Face = new(new FontFamily("Segoe UI, Inter, sans-serif"), FontStyle.Normal, FontWeight.SemiBold);
     static readonly Typeface FaceRes = new(new FontFamily("Consolas, Menlo, DejaVu Sans Mono, monospace"));
     readonly Dictionary<(string, double, uint, bool), FormattedText> _texts = new();
@@ -36,7 +36,7 @@ public sealed partial class ProgramCanvas
         if (_texts.Count > 3000) _texts.Clear();
         return _texts[key] = new FormattedText(s, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, mono ? FaceRes : Face, size, br);
     }
-    static double PadX(string o) => o switch { "bool" => 15, "joints" => 15, "speed" => 12, "num" => 11, _ => 10 };
+    static double PadX(string o) => o switch { "bool" => 15, "joints" => 15, "path" => 13, "speed" => 12, "num" => 11, _ => 10 };
     static string Num(double v) => Math.Round(v, 4).ToString("0.####", CultureInfo.InvariantCulture);
 
     /// <summary>Words, cut short when they would make the block too wide.</summary>
@@ -49,21 +49,23 @@ public sealed partial class ProgramCanvas
     }
 
     /// <summary>What an empty input for an object asks for.</summary>
-    static string Hint(string accepts) => accepts switch { "cam" => "camera", "look" => "cursor / gimbal", "aimat" => "target", _ => null };
-    static bool Named(Node n) => n.Sp.Type is "saved" or "obj";
+    static string Hint(string accepts) => accepts switch { "cam" => "camera", "look" => "cursor / gimbal", "aimat" => "target", "path" => "saved path", _ => null };
+    static bool Named(Node n) => n.Sp.Type is "saved" or "obj" or "path";
 
     string NameText(Node n, ProgItem it)
     {
         if (n.Sp.Type == "obj") return ObjectNames.GetValueOrDefault((n.B["ref"]?.ToString() ?? "").Split('#')[0]) is string on ? I18n.T(on) : I18n.T(n.B["label"]?.ToString() ?? "?");
-        if (n.Sp.Type == "saved") return SavedNames.GetValueOrDefault(n.B["ref"]?.ToString() ?? "") ?? n.B["label"]?.ToString() ?? "?";
+        if (n.Sp.Type is "saved" or "path") return SavedNames.GetValueOrDefault(n.B["ref"]?.ToString() ?? "") ?? n.B["label"]?.ToString() ?? "?";
         return n.B[it.Key]?.ToString() ?? "";
     }
 
     Node Measure(JsonObject b)
     {
         var n = new Node { B = b, Sp = ProgBlocks.Get(ProgBlocks.Type(b)) };
-        double pad = PadX(n.Sp.Out), y = n.Sp.Out == "hat" ? 12 : n.IsStack ? 6 : 3, w = 0;
-        foreach (var row in n.Sp.Rows)
+        double pad = PadX(n.Sp.Out), y = n.Sp.Out == "hat" && n.Sp.Type != "ext" ? 12 : n.IsStack ? 6 : 3, w = 0;
+        var rows = ProgBlocks.RowsOf(b); int heads = rows.Count - Math.Max(0, n.Sp.Bodies.Length - 1);   // the last rows stand between the mouths
+        for (int i = 0; i < heads; i++) y += Row(rows[i], y);
+        double Row(List<ProgItem> row, double y)
         {
             double x = pad, h = RowH; int first = n.Pieces.Count;
             foreach (var it in row)
@@ -83,7 +85,7 @@ public sealed partial class ProgramCanvas
                         {
                             p.Child = Measure(c); p.Child.Parent = n; p.Child.Slot = it.Key; p.W = p.Child.W; p.H = p.Child.H;
                         }
-                        else if (it.Accepts == "text") { p.Text = Fit(ProgBlocks.Text(ProgBlocks.SlotOf(b, it.Key)?["v"]), 260); p.W = Math.Max(56, Txt(p.Text, Dark).Width + 16); }
+                        else if (it.Texty) { p.Text = Fit(ProgBlocks.Text(ProgBlocks.SlotOf(b, it.Key)?["v"]), 260); p.W = Math.Max(it.Accepts == "arg" ? 34 : 56, Txt(p.Text, Dark).Width + 16); }
                         else if (it.Literal) { p.Text = Num(Runtime.Sim.Num(ProgBlocks.SlotOf(b, it.Key)?["v"]) ?? it.Def); p.W = Math.Max(30, Txt(p.Text, Dark).Width + 16); }
                         else if (Hint(it.Accepts) is string hint) p.W = Txt(I18n.T(hint), White60, 11).Width + 18;
                         else p.W = it.Accepts == "bool" ? 40 : 56;
@@ -93,7 +95,8 @@ public sealed partial class ProgramCanvas
                 x += p.W + Gap; n.Pieces.Add(p);
             }
             for (int i = first; i < n.Pieces.Count; i++) n.Pieces[i].Y = y + (h - n.Pieces[i].H) / 2;
-            y += h; w = Math.Max(w, x - Gap + pad);
+            w = Math.Max(w, x - Gap + pad);
+            return h;
         }
         // the rad / deg switch sits at the top right
         if (n.Pieces.FirstOrDefault(p => p.It.Kind == "units") is Piece un) un.X = w - pad - un.W + 4;
@@ -116,7 +119,7 @@ public sealed partial class ProgramCanvas
                 var c = Measure((JsonObject)m.List[i]);
                 c.X = Indent; c.Y = my; c.List = m.List; c.Index = i; my += c.H; m.Nodes.Add(c);
             }
-            m.H = Math.Max(MouthMin, my - y); y += m.H + (k < n.Sp.Bodies.Length - 1 ? ElseH : FootH);
+            m.H = Math.Max(MouthMin, my - y); y += m.H; if (k < n.Sp.Bodies.Length - 1) y += Row(rows[heads + k], y); else y += FootH;
             n.Mouths.Add(m);
         }
         n.W = Math.Ceiling(w); n.H = Math.Ceiling(y);
@@ -172,6 +175,7 @@ public sealed partial class ProgramCanvas
             case "speed": { double c = Math.Min(h / 2, 9); return Poly((x, y), (X - c, y), (X, y + h / 2), (X - c, Y), (x, Y), (x + c * 0.6, y + h / 2)); }
             case "pose": { const double c = 6; return Poly((x + c, y), (X, y), (X, Y - c), (X - c, Y), (x, Y), (x, y + c)); }
             case "joints": { const double c = 8; return Poly((x + c, y), (X, y), (X - c, Y), (x, Y)); }
+            case "path": { const double c = 7; return Poly((x + c, y), (X - c, y), (X, Y), (x, Y)); }
             case "obj" or "cam" or "look" or "aimat": return new RectangleGeometry(r, Math.Min(h / 2, 8), Math.Min(h / 2, 8));
             case "num": return new RectangleGeometry(r, Math.Min(h / 2, 11), Math.Min(h / 2, 11));
             default: return new RectangleGeometry(r, 4, 4);
@@ -189,7 +193,9 @@ public sealed partial class ProgramCanvas
             var p = new[] { (ox + NotchX, oy), (ox + NotchX + 4, oy + 4), (ox + NotchX + 12, oy + 4), (ox + NotchX + 16, oy) };
             foreach (var (a, b) in right ? p : p.Reverse()) L(a, b);
         }
-        if (n.Sp.Out == "hat")
+        if (n.Sp.Type == "ext") { c.BeginFigure(new Point(x, y), true); L(X, y); }
+        else if (n.Sp.Type == "extend") { c.BeginFigure(new Point(x, y), true); Tab(x, y, true); L(X, y); L(X, Y); L(x, Y); c.EndFigure(true); return g; }
+        else if (n.Sp.Out == "hat")
         {
             c.BeginFigure(new Point(x, y + 10), true);
             c.CubicBezierTo(new Point(x + 14, y - 3), new Point(x + 52, y - 3), new Point(x + 68, y + 8));
@@ -203,6 +209,30 @@ public sealed partial class ProgramCanvas
         L(X, Y - r); L(X - r, Y); Tab(x, Y, false); L(x + r, Y); L(x, Y - r);
         c.EndFigure(true);
         return g;
+    }
+
+    /// <summary>The arrow from a split block's side to its thread, or from an extend block's foot to the top of its column.</summary>
+    static void DrawLink(DrawingContext g, Node a, Node b)
+    {
+        var c = Color.Parse(a.Sp.Color); byte Up(byte v) => (byte)(v + (255 - v) * 0.35);
+        var br = new SolidColorBrush(Color.FromRgb(Up(c.R), Up(c.G), Up(c.B))); var pen = new Pen(br, 2.5, lineCap: PenLineCap.Round);
+        Point s, e, s2, e2; Vector dir;
+        if (a.Sp.Type == "extend")
+        {
+            s = new Point(a.X + a.W / 2, a.Y + a.H); e = new Point(b.X + b.W / 2, b.Y - 2); dir = new Vector(0, 1);
+            double k = Math.Clamp(Math.Abs(e.Y - s.Y) / 2 + Math.Abs(e.X - s.X) / 5, 40, 160); s2 = s + dir * k; e2 = e - dir * k;
+        }
+        else
+        {
+            s = new Point(a.X + a.W, a.Y + a.H / 2); bool left = b.X > s.X + 20;
+            e = left ? new Point(b.X - 2, b.Y + b.H / 2 + 2) : new Point(b.X + b.W / 2, b.Y - 2); dir = left ? new Vector(1, 0) : new Vector(0, 1);
+            double k = Math.Clamp((Math.Abs(e.X - s.X) + Math.Abs(e.Y - s.Y)) / 2.5, 30, 160); s2 = s + new Vector(k, 0); e2 = e - dir * k;
+        }
+        var line = new StreamGeometry();
+        using (var o = line.Open()) { o.BeginFigure(s, false); o.CubicBezierTo(s2, e2, e - dir * 7); o.EndFigure(false); }
+        g.DrawGeometry(null, pen, line);
+        var side = new Vector(-dir.Y, dir.X) * 5.5; var back = e - dir * 10;
+        g.DrawGeometry(br, null, Poly((e.X, e.Y), (back.X + side.X, back.Y + side.Y), (back.X - side.X, back.Y - side.Y)));
     }
 
     static Geometry Shape(Node n) => n.IsStack ? StackShape(n) : ValueShape(n.Sp.Out, n.Rect);
@@ -266,13 +296,12 @@ public sealed partial class ProgramCanvas
                 case "slot":
                     if (p.Child != null) { DrawNode(g, p.Child, palette); break; }
                     g.DrawGeometry(p.It.Literal ? LitB : HoleB, null, ValueShape(p.It.Accepts, r));
-                    if (p.It.Accepts == "text") Center(Txt(p.Text, Dark), p.X + 7);
+                    if (p.It.Texty) Center(Txt(p.Text, Dark), p.X + 7);
                     else if (p.It.Literal) { var t = Txt(p.Text, Dark); Center(t, p.X + (p.W - t.Width) / 2); }
                     else if (Hint(p.It.Accepts) is string hint) Center(Txt(I18n.T(hint), White60, 11), p.X + 9);
                     break;
             }
         }
-        if (n.Mouths.Count > 1) { var t = Txt(I18n.T("else"), Brushes.White); g.DrawText(t, new Point(n.X + 10, n.Mouths[0].Y + n.Mouths[0].H + (ElseH - t.Height) / 2)); }
         if (n.ResH > 0)
         {
             double pad = PadX(n.Sp.Out);
@@ -282,7 +311,7 @@ public sealed partial class ProgramCanvas
         }
         foreach (var m in n.Mouths) foreach (var c in m.Nodes) DrawNode(g, c, palette);
         if (palette) return;
-        var pen = n.Id == RunBlock ? RunPen : n.Id == ErrBlock ? ErrPen : n.Id == Selected ? SelPen : null;
+        var pen = RunBlocks.Contains(n.Id) ? RunPen : n.Id == ErrBlock ? ErrPen : n.Id == Selected ? SelPen : null;
         if (pen != null) g.DrawGeometry(null, pen, shape);
     }
 }
