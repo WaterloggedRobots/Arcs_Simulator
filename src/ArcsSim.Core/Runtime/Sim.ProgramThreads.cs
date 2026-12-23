@@ -27,7 +27,7 @@ public sealed partial class Sim
             Locked(() => { _ev = NewEval(); _ev.Vars = main._ev.Vars; Blk = at; _s.Version++; });
         }
 
-        ProgEval NewEval() => new(_s, _s.SimQ) { Live = true, Note = Noted, ReadEe = ReadEe, Warn = Warn, Moving = () => _m._moving > 0, Timer = () => _r.T - _m._timer };
+        ProgEval NewEval() => new(_s, _s.SimQ) { Live = true, Note = Noted, ReadEe = ReadEe, CamIs = CamIs, Warn = Warn, Moving = () => _m._moving > 0, Timer = () => _r.T - _m._timer };
 
         // ------------------------------------------------------------ moves
         int _moving; volatile int _cut, _cutDone;   // the main program's: moves on their way, interrupts asked for and carried out
@@ -155,6 +155,21 @@ public sealed partial class Sim
                 var typed = ProgBlocks.SlotsOf(b).Where(s => ProgBlocks.Plugged(b, s.Key) == null).Select(s => (JsonNode)ProgBlocks.PyArg(ProgBlocks.Text(ProgBlocks.SlotOf(b, s.Key)?["v"]))).ToArray();
                 At(ProgBlocks.Id(b)); Ask(ProgBlocks.Id(b), b, new JsonObject { ["check"] = new JsonArray(typed) });
             }
+        }
+
+        // ------------------------------------------------------------ cameras
+        /// <summary>cam_is: called under Sim.Lock.</summary>
+        bool CamIs(string cam, string state)
+        {
+            bool sim = cam.Split('@')[0] == "sim"; cam = cam.Split('#')[0];
+            var c = sim ? _s.SimCamera : _s.EffCam(_s.FindObject(cam));
+            bool on = c != null && (c["enabled"] is not JsonNode en || Truthy(en));
+            return state switch
+            {
+                "sending pictures" => on && !sim && _s.CamFrames.ContainsKey(cam),
+                "recording" => !sim && (_r.Recorders.ContainsKey(cam) || _r.SonyRec.Contains(cam) || on && _s._sonys.TryGetValue(cam, out var h) && h.Recording),
+                _ => on,
+            };
         }
 
         // ------------------------------------------------------------ photos

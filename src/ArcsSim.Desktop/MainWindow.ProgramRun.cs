@@ -70,8 +70,8 @@ public sealed partial class MainWindow
     async Task EmergencyStop() { await Task.Run(() => S.EmergencyStop()); await PollStatus(); }
 
     // ------------------------------------------------------------------ the log
-    sealed record LogLine(string Kind, string Text, string Block, string At, int N, long Seq);
-    Grid _progBody; ListBox _log; long _logSeq = -1, _logShown = -1; bool _logBusy, _progKeys; static bool _logTime = true;
+    sealed record LogLine(string Kind, string Text, string Block, string At, int N, long Seq, string[] Before);
+    Grid _progBody; ListBox _log; long _logSeq = -1, _logShown = -1; bool _logBusy, _progKeys; static bool _logTime = true, _logEach; List<LogLine> _logLines = new();
 
     Control BuildProgramBody()
     {
@@ -94,9 +94,14 @@ public sealed partial class MainWindow
         time.Click += (_, _) =>
         {
             _logTime = !_logTime; SyncTime(); Settings.Save(new JsonObject { ["log_time"] = _logTime });
-            if (_log.ItemsSource is IEnumerable<LogLine> now) _log.ItemsSource = now.ToList();   // every row again
+            ShowLog();   // every row again
         };
-        var head = new Border { Background = PanelB, BorderBrush = LineB, BorderThickness = new Thickness(0, 0, 0, 1), Padding = new Thickness(10, 4, 6, 4), Child = new DockPanel { Children = { DockRight(clear), DockRight(time), T("Log", 12) } } };
+        _logEach = B(Settings.Load()["log_new_line"]);
+        var each = Btn("New line", "tiny"); each.Width = double.NaN; each.Padding = new Thickness(8, 0); each.Height = 22; each.FontSize = 11; each.Margin = new Thickness(0, 0, 4, 0);
+        void SyncEach() { each.Classes.Set("sim", _logEach); ToolTip.SetTip(each, _logEach ? "Every message has its own line. Click to count repeated ones on one line" : "Repeated messages are counted on one line. Click to give every message its own line"); }
+        SyncEach();
+        each.Click += (_, _) => { _logEach = !_logEach; SyncEach(); Settings.Save(new JsonObject { ["log_new_line"] = _logEach }); ShowLog(true); };
+        var head = new Border { Background = PanelB, BorderBrush = LineB, BorderThickness = new Thickness(0, 0, 0, 1), Padding = new Thickness(10, 4, 6, 4), Child = new DockPanel { Children = { DockRight(clear), DockRight(time), DockRight(each), T("Log", 12) } } };
         DockPanel.SetDock(head, Dock.Top);
         var side = new DockPanel { Children = { head, _log } };
         var split = new GridSplitter { Width = 5, Background = Br("#111216"), ResizeDirection = GridResizeDirection.Columns, HorizontalAlignment = HorizontalAlignment.Stretch };
@@ -131,6 +136,16 @@ public sealed partial class MainWindow
         if (lines?.Count > 0) _ = GetTopLevel(_log)?.Clipboard?.SetTextAsync(string.Join("\n", lines.Select(l => $"{(_logTime ? l.At + " -> " : "")}{I18n.T(LogHead(l.Kind))} {LogText(l)}{(l.N > 1 ? $"  ×{l.N}" : "")}")));
     }
 
+    /// <summary>The lines in the panel: repeats counted on one line, or ("New line") each on its own.</summary>
+    void ShowLog(bool toEnd = false)
+    {
+        var sv = Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(_log).OfType<ScrollViewer>().FirstOrDefault();
+        bool end = toEnd || sv == null || sv.Offset.Y >= sv.Extent.Height - sv.Viewport.Height - 30;   // scrolled up to read: stay there
+        var show = !_logEach ? _logLines.ToList() : _logLines.SelectMany(l => l.Before.Append(l.At).Select(at => l with { At = at, N = 1 })).ToList();
+        _log.ItemsSource = show;
+        if (end && show.Count > 0) Avalonia.Threading.Dispatcher.UIThread.Post(() => _log.ScrollIntoView(show.Count - 1), Avalonia.Threading.DispatcherPriority.Background);
+    }
+
     /// <summary>New lines since the last poll: into the panel, warnings and errors as bubbles too.</summary>
     async void SyncLog(long seq)
     {
@@ -139,12 +154,9 @@ public sealed partial class MainWindow
         try
         {
             var r = await Call("/api/program", new JsonObject { ["act"] = "log" });
-            var lines = (r["lines"] as JsonArray ?? new()).OfType<JsonObject>().Select(l => new LogLine(Str(l["kind"]), Str(l["text"]) ?? "", Str(l["block"]), Str(l["at"]), (int)D(l["n"]), (long)D(l["seq"]))).ToList();
+            var lines = (r["lines"] as JsonArray ?? new()).OfType<JsonObject>().Select(l => new LogLine(Str(l["kind"]), Str(l["text"]) ?? "", Str(l["block"]), Str(l["at"]), (int)D(l["n"]), (long)D(l["seq"]), (l["before"] as JsonArray ?? new()).Select(t => Str(t)).ToArray())).ToList();
             _logSeq = (long)D(r["seq"]);
-            var sv = Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(_log).OfType<ScrollViewer>().FirstOrDefault();
-            bool end = sv == null || sv.Offset.Y >= sv.Extent.Height - sv.Viewport.Height - 30;   // scrolled up to read: stay there
-            _log.ItemsSource = lines;
-            if (end && lines.Count > 0) Avalonia.Threading.Dispatcher.UIThread.Post(() => _log.ScrollIntoView(lines.Count - 1), Avalonia.Threading.DispatcherPriority.Background);
+            _logLines = lines; ShowLog();
             if (_logShown >= 0)
                 foreach (var l in lines.Where(l => l.Seq > _logShown && l.Kind is "warning" or "error" && l.Seq > _logShown).TakeLast(ToastMax))
                 {
@@ -265,6 +277,7 @@ public sealed partial class MainWindow
     {
         if (_exporting) return;
         _prog.Commit(); await _progSending;
+        if (!await Dialogs.Dialogs.Confirm(this, "Export with the robot's password?", "The exported program contains the robot's IP address, user name and password as plain text (at the top of part 2 in main.py), so that it can connect. Anyone who gets the file can read them and control the robot on the same network.\n\nOnly share it with people you trust, or clear them in main.py first.", "Export")) return;
         string title = null; await Locked(s => title = Str(s.Session["title"]));
         var f = await FrontWindow.StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
         {

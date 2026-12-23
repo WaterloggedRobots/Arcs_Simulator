@@ -44,7 +44,6 @@ public sealed partial class Sim
         /// <summary>What went wrong in a thread or in a move the program doesn't wait for: the main program ends with it.</summary>
         public volatile ProgError Fail;
         /// <summary>A thread ran into a stop program block.</summary>
-        public volatile bool StopAll;
         /// <summary>The main program is over: its threads and moves end too.</summary>
         public volatile bool Quit;
         /// <summary>Goes up with every step forward: each thread runs one block of its own.</summary>
@@ -75,7 +74,7 @@ public sealed partial class Sim
                 if (type == "extend") Go(heads[b["pair"].ToString()], loop, thread);
                 if (spec.Py && string.IsNullOrWhiteSpace(b["fn"]?.ToString())) throw new ProgError(id, "choose a function first");
                 if (type is "break" or "continue" && !loop) throw new ProgError(id, type + " only works inside a loop");
-                if (type is "set_var" or "change_var" or "for" && string.IsNullOrWhiteSpace(b[type == "for" ? "var" : "name"]?.ToString())) throw new ProgError(id, "the variable needs a name");
+                if (type is "set_var" or "for" && string.IsNullOrWhiteSpace(b[type == "for" ? "var" : "name"]?.ToString())) throw new ProgError(id, "the variable needs a name");
                 if (spec.Items.Any(i => i.Kind == "file")) FileThere(b);
                 if (type == "call")
                 {
@@ -102,7 +101,7 @@ public sealed partial class Sim
                 var type = ProgBlocks.Type(b); var id = ProgBlocks.Id(b); var body = ProgBlocks.List(b["body"]);
                 bool asks = ProgBlocks.SlotsOf(b).Select(s => ProgBlocks.Plugged(b, s.Key)).Where(p => p != null).SelectMany(ProgBlocks.Walk).Any(p => ProgBlocks.Type(p) == "is_moving");
                 if (asks || type == "interrupt") open = null;
-                if (IsMove(type))
+                if (IsMove(type) || type == "look_at" && RefIn(b, "who")?.Split('@')[0] == "sim" && !ProgBlocks.Tracks(b))
                 {
                     if (open != null) throw new ProgError(id, "the arm may still be on the move before this one, which the program doesn't wait for: put an isMoving block in between, like \"wait until not isMoving\", or interrupt motion");
                     open = GoesOn(b) ? id : null;
@@ -246,7 +245,7 @@ public sealed partial class Sim
         sealed class Snap
         {
             public JsonObject Block; public List<Frame> Stack; public Dictionary<string, ProgVal> Vars; public double Pct, T, Timer; public double? Time; public double[] Q; public bool[] Io;
-            public Aim Aim; public string AimBlock; public Dictionary<string, JsonObject> Cams; public Dictionary<string, GimbalLook> Gimbals;
+            public Aim Aim, Still; public string AimBlock; public Dictionary<string, JsonObject> Cams; public Dictionary<string, GimbalLook> Gimbals;
         }
         readonly List<Snap> _past = new();
 
@@ -274,7 +273,7 @@ public sealed partial class Sim
                 });
                 BakePaths(main); LoadScripts(main);
                 _last = _sw.Elapsed.TotalSeconds;
-                if (start != null) LookAt(start, 0, null);
+                if (start is { Primary: true } && _s.LiveEnabled) LookAt(start, 0, null); else _still = start;
                 _stack.Add(new Frame { Kind = "main", List = main });
                 Run(); Ends();
                 EndLook();
@@ -351,7 +350,7 @@ public sealed partial class Sim
             Locked(() => _past.Add(new Snap
             {
                 Block = b, Stack = _stack.Select(x => x.Copy()).ToList(), Vars = new(_ev.Vars), Pct = _pct, Time = _time, T = _r.T, Timer = _timer, Q = MathX.Copy(_s.SimQ), Io = _ioReady ? (bool[])_io.Clone() : null,
-                Aim = Looking ? _aim : null, AimBlock = _aimBlock, Cams = _r.Cams.ToDictionary(k => k.Key, k => (JsonObject)k.Value.DeepClone()), Gimbals = new(_r.Gimbals),
+                Aim = Looking ? _aim : null, Still = _still, AimBlock = _aimBlock, Cams = _r.Cams.ToDictionary(k => k.Key, k => (JsonObject)k.Value.DeepClone()), Gimbals = new(_r.Gimbals),
             }));
             if (_past.Count > 500) _past.RemoveAt(0);
             _r.Steps = _past.Count;
@@ -368,6 +367,7 @@ public sealed partial class Sim
             var id = ProgBlocks.Id(s.Block);
             if (ProgBlocks.Type(s.Block) == "split" && _threads.TryGetValue(s.Block["pair"].ToString(), out var th)) { th.r._quit = true; th.t.Join(2000); }
             Locked(() => { Blk = id; _r.Results.Remove(id); _r.Cams = s.Cams; _r.Gimbals = s.Gimbals; _ev.Vars.Clear(); foreach (var v in s.Vars) _ev.Vars[v.Key] = v.Value; _s.Version++; });
+            _still = s.Still;
             if (s.Aim != _aim || s.Aim != null != Looking) LookAt(s.Aim, s.Aim == null ? 0 : 0.5, s.AimBlock);
             _r.Stepping = true;   // the way back runs although the program is paused
             try
@@ -389,9 +389,8 @@ public sealed partial class Sim
         void Check()
         {
             if (_r.Stop || _quit) throw new ProgStop();
-            if (!IsMain) { if (_r.Quit || _r.StopAll) throw new ProgStop(); }
+            if (!IsMain) { if (_r.Quit) throw new ProgStop(); }
             else if (_r.Fail is ProgError f) throw f;
-            else if (_r.StopAll) throw new ProgStop();
             if (_lkErr is string e) throw new ProgError(Blk, e);
             if (!_r.Real) return;
             if (!_r.Bot.HasConnected) throw new ProgError(Blk, "the robot's connection was lost");
@@ -509,8 +508,8 @@ public sealed partial class Sim
             {
                 case "break": ToLoop(); _stack.RemoveAt(_stack.Count - 1); break;
                 case "continue": ToLoop(); Top.At = Top.List.Count; break;
-                case "stop": _r.StopAll = true; throw new ProgStop();
-                case "move": { var to = Value(() => _ev.In(b, "pose")).V; var t = _time; Go(id, b, r => r.Way(id, false, to, t)); break; }
+                case "stop": _stack.RemoveRange(1, _stack.Count - 1); Top.At = Top.List.Count; break;   // this thread is through, the others go on
+                case "move": { var to = Facing(id, Value(() => _ev.In(b, "pose")).V); var t = _time; Go(id, b, r => r.Way(id, false, to, t)); break; }
                 case "movej": { var to = Value(() => _ev.In(b, "q")).V; var t = _time; Go(id, b, r => r.Way(id, true, to, t)); break; }
                 case "move_path": Go(id, b, r => r.PlayPath(id, RefOf(b, "p"))); break;
                 case "interrupt": Interrupt(id); break;
@@ -581,14 +580,11 @@ public sealed partial class Sim
                     break;
                 }
                 case "set_var":
-                case "change_var":
                 {
                     var name = b["name"]?.ToString() ?? "";
                     Value(() =>
                     {
                         var v = _ev.In(b, "v");
-                        if (ProgBlocks.Type(b) == "change_var")
-                            v = ProgVal.Num((_ev.Vars.TryGetValue(name, out var old) ? old.N : throw new ProgError(id, $"\"{name}\" has no value yet: set it first")) + v.N);
                         _ev.Vars[name] = v; _r.Results[id] = $"{name} = {v}";
                         return true;
                     });
@@ -612,7 +608,7 @@ public sealed partial class Sim
                 case "look_off":
                 {
                     var who = RefIn(b, "who");
-                    if (who.Split('@')[0] == "sim") { if (Looking) Settle(id); LookAt(null, 0, id); }
+                    if (who.Split('@')[0] == "sim") { _m._still = null; if (Looking) Settle(id); LookAt(null, 0, id); }
                     else Locked(() => _r.Gimbals[who.Split('#')[0]] = new GimbalLook());
                     break;
                 }
@@ -655,7 +651,17 @@ public sealed partial class Sim
             else aim = Value(() => new Aim("the pose", false, null, _s.WorldFromAubo(_ev.In(b, "at").V).P));
             if (who.Split('@')[0] == "sim")
             {
+                if (!ProgBlocks.Tracks(b))
+                {
+                    // turn to it on the spot; the moves after this one arrive facing it
+                    Settle(id);
+                    if (Looking) LookAt(null, 0, id);
+                    _still = aim;
+                    Go(id, b, r => r.Way(id, false, r.Facing(id, r.Value(() => r._ev.Pose)), dur > 0 ? dur : null));
+                    return;
+                }
                 if (!Looking) Settle(id);
+                _m._still = null;
                 LookAt(aim, dur, id);
                 if (wait) { double end = _lkTime + dur; while (_lkTime < end) Tick(); }
                 return;

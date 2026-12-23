@@ -261,16 +261,19 @@ one, so saved points and paths still drag over, and shortcuts work in both. Code
   orientation. With no primary target it is the arm's own pose, with a warning. *Read pose* is meant for *Offset*: dropped straight into any
   other input, the window asks whether you meant the sim cursor's pose (Cancel
   undoes the drop). Saved points drag in from Bookmarks and follow the bookmark.
+- **Variables**: *name → value*, so `i → i + 1` counts up. A click on the name lists
+  the ones the program has, with "Add new +" at the bottom.
 - **Conditions, maths**: *if*, *if / else* and *if / else if / else*; remainder,
   rounding, sin / cos / tan (degrees), min / max, random, one value of a pose or
   of joints, and a timer that doesn't count pauses. *Wait for continue* pauses the program until Resume.
 - **Threads**: *split into a new thread* makes a *thread start* an arrow points
   to; its blocks run beside the main program and share its variables. Blocks that
-  move the arm only work in the main program (checked before the start). An error
-  or a *stop program* in a thread ends everything, and the program ends when its
-  threads have. Paused, a step forward runs one block of every thread; stepping
+  move the arm only work in the main program (checked before the start). An error in
+  a thread ends everything, and the program ends when its threads have. The red
+  *stop* ends only the thread it is in (the main program or a *thread start*'s),
+  and nothing can stand under it. Paused, a step forward runs one block of every thread; stepping
   back undoes the main program's blocks only (`Sim.ProgramThreads.cs`).
-- **Columns**: *continues in the next column* carries the same program on in
+- **Columns**: *continue to...* carries the same program on in
   another column, only for looks. Blocks under it move there. Deleting either end
   of an arrow deletes the other; the blocks stay.
 - **While editing**, conversion blocks show their result (the program is walked
@@ -292,18 +295,26 @@ one, so saved points and paths still drag over, and shortcuts work in both. Code
 - **Log panel** (right side): *print*, *warning* and *error* blocks and the
   program's own messages, headed Log:, Warning: and Error:. Warnings (yellow
   text) and errors (red text) also show as a grey bubble at the top of the
-  window. An *error* block stops the program, a *warning* block doesn't. "Timestamp" shows or hides each line's time. *Join* puts texts and
+  window. An *error* block stops the program, a *warning* block doesn't. "Timestamp" shows or hides each line's time. A
+  message that repeats is counted on one line, or with "New line" on gets a line each time. *Join* puts texts and
   values together.
 - **Objects as inputs**: drag them in from the Objects list. One without the
   component the input needs shows an error and the drop is undone.
 - **Look At**: a Look At component that is on works from the program's start.
-  *Looks at* turns to a new target (an object, primary target or a pose) in the
-  given time, switching the component on if needed; *stop looking* switches it
-  off. Only the arm's Sim Arm Cursor and gimbals can look. While the arm looks
-  at something its moves use only the position of their pose, and it turns at
-  most 60 °/s (`Sim.ProgramLook.cs`).
+  *Looks at* turns to a target (an object, primary target or a pose) in the given
+  time, switching the component on if needed; *stop looking* switches it off.
+  Only the arm's Sim Arm Cursor and gimbals can look. After it every *move to*
+  arrives facing the target: when the block runs, its rx, ry, rz are replaced by
+  the ones that look at the target from there (shown under the block; an error if
+  the arm can't reach that). The values typed in the block stay as they are and
+  count again once Look At is off. *Move joints* and *move path* go as they are.
+  With primary target as the target the block has a *live tracking* box (the
+  component's own "Live" at the program's start): ticked, the tool follows the
+  target all the time, in moves too, at most 60 °/s (`Sim.ProgramLook.cs`).
+- **Primary target**: with several cameras it is the one of the camera that was
+  added to the scene first; while that one sees none, the next one's.
 - **Cameras**: components run by themselves; blocks enable, disable, set up,
-  switch the script and record. Webcam and OpenCV recordings go to
+  switch the script and record, and a condition tells whether one is on, sending pictures or recording. Webcam and OpenCV recordings go to
   `user_files/recordings` (.avi), a Sony camera records on its own card, and a
   simulated camera can't be recorded. Everything is put back after the program.
 - **Python scripts**: *run* opens a file browser on click. *Wait until program
@@ -336,7 +347,7 @@ one, so saved points and paths still drag over, and shortcuts work in both. Code
   the app's own Python (without the large camera libraries when nothing uses them). An export made without it, from
   source, installs the libraries at its first start. It asks before the arm starts (`--yes` doesn't), and
   `--simulate` runs it without a robot. Ctrl+C is an emergency stop: quick stop, then power off. The robot's
-  address and password are in `main.py`, so mind who gets the zip. Not in it: gimbals, simulated camera views,
+  address and password are in `main.py` as plain text: the window warns about that first. Not in it: gimbals, simulated camera views,
   pause and step.
 
 The web page (`--web`) has no block workspace.
@@ -344,7 +355,8 @@ To do:
 
 - sensors and the control cabinet's IO as blocks (can't be tested yet);
 - inputs for My Blocks;
-- a grid / pallet block.
+- a grid / pallet block;
+- gimbal operations.
 
 ## Several arms
 

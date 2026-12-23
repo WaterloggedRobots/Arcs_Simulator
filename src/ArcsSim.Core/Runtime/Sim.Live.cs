@@ -25,8 +25,9 @@ public partial class Sim
     /// <summary>The camera scripts' primary target (the first one seen), or null.</summary>
     public Vec3? PrimaryTargetPos()
     {
-        try { foreach (var (_, (p, _)) in CamTargets) if (p is Vec3 v) return v; }
-        catch (InvalidOperationException) { }   // the stream threads read it while a camera updates it
+        // of several cameras the one added to the scene first has it, the next one while that one sees nothing
+        for (int i = 0; i < Objects.Count; i++)
+            if (Objects.ElementAtOrDefault(i)?["id"]?.ToString() is string id && CamTargets.TryGetValue(id, out var t) && t.primary is Vec3 v) return v;
         return null;
     }
 

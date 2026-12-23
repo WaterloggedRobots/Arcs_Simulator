@@ -29,7 +29,7 @@ public sealed partial class ProgramCanvas : Control
     /// <summary>A typed value or name was clicked: (block id, item, its place in this control, text now).</summary>
     public event Action<string, ProgItem, Rect, string> EditField;
 
-    const double CatW = 92, ListW = 288, PalZ = 0.92, SnapPx = 30;
+    const double CatW = 98, ListW = 288, PalZ = 0.92, SnapPx = 30, HeadH = 34;   // HeadH: a category's heading above its blocks
     public const double PaletteW = CatW + ListW;
     Vector _pan = new(PaletteW + 10, 0); double _zoom = 1;
     List<(JsonObject stack, List<Node> nodes)> _stacks = new();
@@ -107,7 +107,7 @@ public sealed partial class ProgramCanvas : Control
         _palFor = Bounds.Height; _palLang = I18n.Lang; _palette = new(); double y = 8;
         foreach (var (id, _) in ProgBlocks.Groups)
         {
-            y += 22; bool first = true;
+            y += HeadH; bool first = true;
             foreach (var s in ProgBlocks.All.Where(s => s.Group == id && !s.Hidden))
             {
                 var b = ProgBlocks.New(s.Type); b["id"] = "";
@@ -116,16 +116,16 @@ public sealed partial class ProgramCanvas : Control
                 y += n.H + 9;
             }
             if (Note(id) != null) y += 20;
-            y += 6;
+            y += 8;
         }
-        _palH = Math.Max(y, _palette.Last(p => p.group != null).y - 22 + Bounds.Height / PalZ);   // the last category can reach the top too
+        _palH = Math.Max(y, _palette.Last(p => p.group != null).y - HeadH + Bounds.Height / PalZ);   // the last category can reach the top too
     }
 
     /// <summary>What can be dragged in from the side panel, under its category.</summary>
     static string Note(string group) => group switch { "motion" => "★ Drag saved paths in from Bookmarks", "pose" => "★ Drag saved points in from Bookmarks", "look" or "cam" => "Drag objects in from the Objects list", _ => null };
 
     // ------------------------------------------------------------------ render
-    static readonly IBrush WorkB = B("#1a1b20"), PalB = B("#202127"), CatB = B("#26272e"), CatOn = B("#33353f"), HeadT = B("#b9bac4"), DotB = B("#30323b");
+    static readonly IBrush WorkB = B("#1a1b20"), PalB = B("#202127"), CatB = B("#26272e"), CatOn = B("#33353f"), HeadT = B("#b9bac4"), HeadLit = B("#ffffff"), CatT = B("#e4e5ec"), DotB = B("#30323b");
     static readonly IPen LineP = new Pen(B("#111111"), 1);
 
     public override void Render(DrawingContext g)
@@ -156,7 +156,7 @@ public sealed partial class ProgramCanvas : Control
             foreach (var (grp, y, n) in _palette)
             {
                 double sy = y * PalZ - _palScroll;
-                if (grp != null && sy > -40 && sy < all.Height + 30) g.DrawText(Txt(I18n.T(ProgBlocks.Groups.First(x => x.id == grp).name), HeadT, 11.5), new Point(8, y - 19));
+                if (grp != null && sy > -40 && sy < all.Height + 30) g.DrawText(Txt(I18n.T(ProgBlocks.Groups.First(x => x.id == grp).name), HeadLit, 17), new Point(8, y - 27));
                 if (sy < all.Height && sy + n.H * PalZ > 0) DrawNode(g, n, true);
                 if (Note(n.Sp.Group) is string note && ProgBlocks.All.Last(s => s.Group == n.Sp.Group && !s.Hidden) == n.Sp) g.DrawText(Txt(I18n.T(note), HeadT, 10.5), new Point(8, y + n.H + 9));
             }
@@ -166,7 +166,8 @@ public sealed partial class ProgramCanvas : Control
         {
             if (id == cur) g.FillRectangle(CatOn, new Rect(0, cy, CatW, ch));
             g.DrawEllipse(Col(ProgBlocks.All.First(s => s.Group == id && !s.Hidden).Color).fill, null, new Point(13, cy + ch / 2), 5, 5);
-            var t = Txt(I18n.T(name), id == cur ? Brushes.White : HeadT, 11); g.DrawText(t, new Point(23, cy + (ch - t.Height) / 2));
+            double fs = 12; FormattedText t; do t = Txt(I18n.T(name), id == cur ? Brushes.White : CatT, fs); while (t.Width > CatW - 26 && (fs -= 0.5) >= 8);
+            g.DrawText(t, new Point(23, cy + (ch - t.Height) / 2));
             cy += ch;
         }
         g.DrawLine(LineP, new Point(PaletteW, 0), new Point(PaletteW, all.Height));
@@ -190,7 +191,7 @@ public sealed partial class ProgramCanvas : Control
     string CurrentGroup()
     {
         string cur = ProgBlocks.Groups[0].id;
-        foreach (var (grp, y, _) in _palette) if (grp != null && (y - 24) * PalZ <= _palScroll + 1) cur = grp;
+        foreach (var (grp, y, _) in _palette) if (grp != null && (y - HeadH - 2) * PalZ <= _palScroll + 1) cur = grp;
         return cur;
     }
 
@@ -233,7 +234,7 @@ public sealed partial class ProgramCanvas : Control
         if (p.X < CatW)
         {
             int i = (int)((p.Y - 4) / CatH);
-            if (i >= 0 && i < ProgBlocks.Groups.Length) { ScrollPalette(_palette.First(x => x.group == ProgBlocks.Groups[i].id).y * PalZ - 22 * PalZ - _palScroll); }
+            if (i >= 0 && i < ProgBlocks.Groups.Length) { ScrollPalette(_palette.First(x => x.group == ProgBlocks.Groups[i].id).y * PalZ - HeadH * PalZ - _palScroll); }
             return;
         }
         if (p.X < PaletteW)
@@ -399,7 +400,7 @@ public sealed partial class ProgramCanvas : Control
             {
                 foreach (var n in l)
                 {
-                    if (n.Sp.Type == "extend") continue;   // the program goes on in its column
+                    if (ProgBlocks.Ends(n.Sp.Type)) continue;   // the program goes on in its column, or stops
                     int i = n.Index + 1; double jy = n.Y + n.H;
                     Try(n.X, jy, () => new SnapTo { X = n.X, Y = jy, LineY = jy, List = list, Index = i });
                     Inner(n);
@@ -417,7 +418,7 @@ public sealed partial class ProgramCanvas : Control
             foreach (var (st, l) in _stacks)
             {
                 if (!l[0].IsStack || l[0].B["pair"] is JsonNode hp && own.Contains(hp.ToString())) continue;   // not into the thread or column it leads to
-                if (l[0].Sp.Out == "stmt") Try(l[0].X, l[0].Y - h, () => new SnapTo { X = l[0].X, Y = l[0].Y - h, LineY = l[0].Y, List = (JsonArray)st["blocks"], Index = 0, Stack = st });
+                if (l[0].Sp.Out == "stmt" && nodes[^1].Sp.Type != "stop") Try(l[0].X, l[0].Y - h, () => new SnapTo { X = l[0].X, Y = l[0].Y - h, LineY = l[0].Y, List = (JsonArray)st["blocks"], Index = 0, Stack = st });
                 Joints(l, (JsonArray)st["blocks"]);
             }
             return best;
@@ -591,6 +592,21 @@ public sealed partial class ProgramCanvas : Control
                     if (ProgBlocks.SlotOf(n.B, it.Key) is JsonObject s) s["v"] = Math.Round(D(s["v"]) * (toRad ? Math.PI / 180 : 180 / Math.PI), 6);
                 Edited(); break;
             }
+            case "check": n.B[p.It.Key] = !Runtime.Sim.Truthy(n.B[p.It.Key]); Edited(); break;
+            case "name" when p.It.Variable:
+            {
+                // the names the program has already; a new one is typed
+                var m = new ContextMenu { Placement = PlacementMode.Pointer };
+                foreach (var name in ProgBlocks.Variables(Doc))
+                {
+                    var i = new MenuItem { Header = name.Replace("_", "__") }; i.Classes.Add("noi18n");
+                    i.Click += (_, _) => { if (Find(n.Id) is Node x && x.B[p.It.Key]?.ToString() != name) { x.B[p.It.Key] = name; Edited(); } };
+                    m.Items.Add(i);
+                }
+                if (m.Items.Count > 0) m.Items.Add(new Separator());
+                var add = new MenuItem { Header = "Add new +" }; add.Click += (_, _) => Edit(n, p, "");
+                m.Items.Add(add); m.Open(this); break;
+            }
             case "menu":
             {
                 var m = new ContextMenu { Placement = PlacementMode.Pointer };
@@ -633,7 +649,7 @@ public sealed partial class ProgramCanvas : Control
         Edited();
     }
 
-    void Edit(Node n, Piece p) => EditField?.Invoke(n.Id, p.It, ToScreen(new Rect(p.X, p.Y, p.W, p.H)), p.It.Texty ? ProgBlocks.Text(ProgBlocks.SlotOf(n.B, p.It.Key)?["v"]) : p.Text);
+    void Edit(Node n, Piece p, string text = null) => EditField?.Invoke(n.Id, p.It, ToScreen(new Rect(p.X, p.Y, p.W, p.H)), text ?? (p.It.Texty ? ProgBlocks.Text(ProgBlocks.SlotOf(n.B, p.It.Key)?["v"]) : p.Text));
 
     /// <summary>Text typed into a block's input or name. False when it isn't a number.</summary>
     public bool SetField(string id, ProgItem it, string text)
@@ -642,7 +658,7 @@ public sealed partial class ProgramCanvas : Control
         text = (text ?? "").Trim();
         if (it.Kind == "name")
         {
-            if ((n.B[it.Key]?.ToString() ?? "") == text) return true;
+            if ((n.B[it.Key]?.ToString() ?? "") == text || it.Variable && text == "") return true;
             n.B[it.Key] = text; Edited(); return true;
         }
         if (it.Texty)
@@ -663,7 +679,7 @@ public sealed partial class ProgramCanvas : Control
     public void EditNext(string id, ProgItem it, bool back)
     {
         if (Find(id) is not Node n) return;
-        var l = n.Pieces.Where(p => p.Child == null && (p.It.Literal || p.It.Kind == "name")).ToList();
+        var l = n.Pieces.Where(p => p.Child == null && (p.It.Literal || p.It.Kind == "name" && (!p.It.Variable || p.It == it))).ToList();
         int i = l.FindIndex(p => p.It == it);
         if (i >= 0 && l.Count > 1) Edit(n, l[(i + (back ? l.Count - 1 : 1)) % l.Count]);
     }

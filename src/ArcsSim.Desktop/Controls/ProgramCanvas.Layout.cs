@@ -76,9 +76,10 @@ public sealed partial class ProgramCanvas
                 {
                     case "text": p.Text = I18n.T(it.Text); p.W = Txt(p.Text, Brushes.White).WidthIncludingTrailingWhitespace; break;
                     case "menu": p.Text = I18n.T(b[it.Key]?.ToString()); p.W = Txt(p.Text, Brushes.White).Width + 22; break;
-                    case "name": p.Text = NameText(n, it); p.W = Math.Max(n.Sp.Type == "comment" ? 60 : 26, Txt(p.Text == "" ? I18n.T(it.Text) : p.Text, Brushes.White).Width + (Named(n) ? 0 : 14)); break;
+                    case "name": p.Text = NameText(n, it); p.W = Math.Max(n.Sp.Type == "comment" ? 60 : 26, Txt(p.Text == "" ? I18n.T(it.Text) : p.Text, Brushes.White).Width + (Named(n) ? 0 : it.Variable ? 24 : 14)); break;
                     case "file": p.Text = b[it.Key]?.ToString() is { Length: > 0 } f ? Fit(System.IO.Path.GetFileName(f.Replace('\\', '/')), 220) : ""; p.W = Txt(p.Text == "" ? I18n.T(it.Text) : p.Text, Brushes.White).Width + 34; break;
                     case "units": p.W = 74; break;
+                    case "check": p.Text = I18n.T(it.Text); p.W = 20 + Txt(p.Text, Brushes.White).Width; break;
                     case "here": p.W = 19; break;
                     case "slot":
                         if (ProgBlocks.Plugged(b, it.Key) is JsonObject c)
@@ -194,7 +195,7 @@ public sealed partial class ProgramCanvas
             foreach (var (a, b) in right ? p : p.Reverse()) L(a, b);
         }
         if (n.Sp.Type == "ext") { c.BeginFigure(new Point(x, y), true); L(X, y); }
-        else if (n.Sp.Type == "extend") { c.BeginFigure(new Point(x, y), true); Tab(x, y, true); L(X, y); L(X, Y); L(x, Y); c.EndFigure(true); return g; }
+        else if (ProgBlocks.Ends(n.Sp.Type)) { c.BeginFigure(new Point(x, y), true); Tab(x, y, true); L(X, y); L(X, Y); L(x, Y); c.EndFigure(true); return g; }
         else if (n.Sp.Out == "hat")
         {
             c.BeginFigure(new Point(x, y + 10), true);
@@ -250,6 +251,7 @@ public sealed partial class ProgramCanvas
     static readonly IPen SelPen = new Pen(Brushes.White, 2), RunPen = new Pen(B("#ffd34d"), 3), ErrPen = new Pen(B("#ff4d4d"), 2.5), SnapPen = new Pen(B("#ffffff"), 2.5);
 
     static readonly IPen FolderPen = new Pen(Brushes.White, 1.2);
+    static readonly IPen BoxPen = new Pen(White60, 1.2);
     static readonly IPen PlusPen = new Pen(Dark, 2);
     static Geometry PlusAt(Point c) => new GeometryGroup { Children = { new LineGeometry(new Point(c.X - 5, c.Y), new Point(c.X + 5, c.Y)), new LineGeometry(new Point(c.X, c.Y - 5), new Point(c.X, c.Y + 5)) } };
 
@@ -273,7 +275,16 @@ public sealed partial class ProgramCanvas
                     if (Named(n)) { Center(Txt(p.Text, Brushes.White), p.X); break; }
                     g.DrawRectangle(HoleB, null, r, 4, 4);
                     Center(p.Text == "" ? Txt(I18n.T(p.It.Text), White60) : Txt(p.Text, Brushes.White), p.X + 7);
+                    if (p.It.Variable) g.DrawGeometry(Brushes.White, null, Poly((r.Right - 13, r.Center.Y - 2), (r.Right - 5, r.Center.Y - 2), (r.Right - 9, r.Center.Y + 3)));
                     break;
+                case "check":
+                {
+                    var box = new Rect(p.X, p.Y + 3, 13, 13); bool on = Runtime.Sim.Truthy(n.B[p.It.Key]);
+                    g.DrawRectangle(on ? LitB : HoleB, on ? null : BoxPen, box, 3, 3);
+                    if (on) g.DrawGeometry(null, PlusPen, new PolylineGeometry(new[] { new Point(box.X + 3, box.Y + 6.5), new Point(box.X + 5.5, box.Y + 9.5), new Point(box.X + 10, box.Y + 3.5) }, false));
+                    Center(Txt(p.Text, Brushes.White), p.X + 20);
+                    break;
+                }
                 case "file":
                     g.DrawRectangle(HoleB, null, r, 4, 4);
                     g.DrawGeometry(null, FolderPen, new PolylineGeometry(new[] { new Point(r.X + 6, r.Y + 14), new Point(r.X + 6, r.Y + 5), new Point(r.X + 10, r.Y + 5), new Point(r.X + 12, r.Y + 7), new Point(r.X + 18, r.Y + 7), new Point(r.X + 18, r.Y + 14), new Point(r.X + 6, r.Y + 14) }, false));

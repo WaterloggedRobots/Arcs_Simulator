@@ -35,6 +35,29 @@ public sealed partial class Sim
             return _s.AimWxyz(p, to, Arr(_s.SimTrack["offset"]), new[] { po[0], po[1], po[2] + _s.CursorOffset });
         }
 
+        /// <summary>Look At without live tracking: what every move to block turns the tool to at its end.</summary>
+        volatile Aim _still;
+
+        /// <summary>Where a move to block really goes: with Look At on (and not tracking live) its rx, ry, rz are the ones that face
+        /// the target from there. The block keeps what is typed in it.</summary>
+        double[] Facing(string id, double[] to)
+        {
+            if (_m._still is not Aim a || Looking) return to;
+            string gone = null;
+            var o = Locked(() =>
+            {
+                var at = a.Primary ? _s.PrimaryTargetPos() : a.Fixed ?? _s.TrackTargetPos(a.Object);
+                if (at is not Vec3 t) { gone = a.Primary ? "no primary target to look at: the block's own rx, ry, rz are used" : $"{a.Name} is gone: the block's own rx, ry, rz are used"; return to; }
+                var p = _s.WorldFromAubo(to).P; var pose = new Pose(p, AimFrom(p, t));
+                if (_s.Kin.IkBest(pose, _s.SimQ, 1e-4, 5e-4) == null) throw new ProgError(id, $"the arm can't reach this place while looking at {a.Name}");
+                var q = _s.AuboPose(pose); string D(int i) => (Math.Round(q[i] / MathX.Deg, 1) + 0.0).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture);
+                _r.Results[id] = $"looks at {a.Name}: rx {D(3)}  ry {D(4)}  rz {D(5)}°"; _s.Version++;
+                return q;
+            });
+            if (gone != null) Warn(id, gone);
+            return o;
+        }
+
         void StartLook()
         {
             if (Looking) return;

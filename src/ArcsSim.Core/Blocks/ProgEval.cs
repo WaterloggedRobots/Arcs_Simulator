@@ -87,7 +87,7 @@ public sealed class ProgEval
     /// <summary>Where the arm is at this point of the program: its pose, and its joints (worked out from the pose when null).</summary>
     public double[] Pose, Q;
     public Func<int, bool> ReadEe;
-    public Func<bool> Moving; public Func<double> Timer;
+    public Func<string, string, bool> CamIs; public Func<bool> Moving; public Func<double> Timer;
     /// <summary>What the Python functions of the value being worked out gave, by block.</summary>
     public Dictionary<string, ProgVal> PyDone;
     /// <summary>Told every value worked out: (block id, block type, value).</summary>
@@ -155,6 +155,7 @@ public sealed class ProgEval
             case "true": return ProgVal.Bool(true);
             case "false": return ProgVal.Bool(false);
             case "target_seen": return ProgVal.Bool(S.PrimaryTargetPos() != null);
+            case "cam_is": return Live ? ProgVal.Bool(CamIs(ProgBlocks.Plugged(b, "cam")?["ref"]?.ToString() ?? throw new ProgError(id, ProgBlocks.Needs("cam")), b["state"]?.ToString())) : throw new ProgUnknown();
             case "not": return ProgVal.Bool(!In(b, "a").True);
             case "logic":
             {

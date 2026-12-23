@@ -133,7 +133,7 @@ public sealed partial class Sim
         readonly HashSet<string> _taken;                                     // names main.py uses already
         readonly Dictionary<string, string> _names = new();                  // "var:i", "def:my block", "cam:<id>", "py:<path>" ... -> its Python name
         readonly List<(string name, List<JsonObject> blocks, string says)> _functions = new();
-        readonly List<string> _setup = new();
+        readonly List<string> _setup = new(); readonly SortedDictionary<int, string> _cams = new();   // cameras in the order they were added to the scene
         readonly Dictionary<string, JsonObject> _objects = new(), _points = new();   // by the name main.py knows them by
         readonly Dictionary<string, string> _dirs = new();                   // a script's folder on this PC -> its folder in the zip
         bool _primary, _fractions;
@@ -204,6 +204,12 @@ public sealed partial class Sim
                 case "target_seen": _primary = true; return "target_seen()";
                 case "not": return Op("not " + In(b, "a", true));
                 case "logic": return Op($"{In(b, "a", true)} {(op == "or" ? "or" : "and")} {In(b, "b", true)}");
+                case "cam_is":
+                {
+                    var v = Camera(RefIn(b, "cam")); var st = b["state"]?.ToString();
+                    if (v == null) { _pk.Note("the Sim Arm Cursor's camera is a simulated view: its state is fixed in the export"); return st == "on" ? "True" : "False"; }
+                    return v + (st switch { "recording" => ".is_recording()", "sending pictures" => ".is_sending()", _ => ".is_on()" });
+                }
                 case "is_moving": return "robot.is_moving()";
                 case "timer": return "timer()";
                 case "cmp":
@@ -316,7 +322,7 @@ public sealed partial class Sim
             string script = kind == "opencv" ? _s.ResolveScript(cam) : "";
             if (script == null) _pk.Note($"{name}: its camera script wasn't found");
             bool on = cam["enabled"] is not JsonNode en || Truthy(en);
-            _setup.Add($"{v} = Camera({Q(name)}, \"{kind}\"" + (kind == "sim" ? "" : $", device={dev}") + (string.IsNullOrEmpty(script) ? "" : $", script={Q(Script(script, "cam_scripts"))}") + (on ? "" : ", enabled=False") + ")");
+            _cams[_s.Objects.IndexOf(o)] = $"{v} = Camera({Q(name)}, \"{kind}\"" + (kind == "sim" ? "" : $", device={dev}") + (string.IsNullOrEmpty(script) ? "" : $", script={Q(Script(script, "cam_scripts"))}") + (on ? "" : ", enabled=False") + ")";
             return v;
         }
 
@@ -391,10 +397,9 @@ public sealed partial class Sim
                     case "pass": L("pass"); break;
                     case "wait_until": L($"wait_until(lambda: {In(b, "c")}, timeout={In(b, "t")})"); break;
                     case "wait_go": L("wait_for_continue()"); break;
-                    case "stop": L("stop_program()"); break;
+                    case "stop": L("stop_here()"); break;
                     case "timer_reset": L("reset_timer()"); break;
                     case "set_var": L($"{Var(b)} = {In(b, "v")}"); break;
-                    case "change_var": L($"{Var(b)} += {In(b, "v")}"); break;
                     case "print": L($"log({In(b, "v")})"); break;
                     case "warn": L($"warn({In(b, "v")})"); break;
                     case "error": L($"error({In(b, "v")})"); break;
@@ -421,7 +426,7 @@ public sealed partial class Sim
             if (ProgBlocks.Type(at) == "target") { _primary = true; to = "\"primary target\""; }
             else if (ProgBlocks.Type(at) == "obj") to = Q(Object(_s.FindObject(at["ref"].ToString().Split('#')[0])));
             else to = Value(at);
-            L($"robot.look_at({to}, {In(b, "t")}{(GoesOn(b) ? ", wait_for_it=False" : "")})");
+            L($"robot.look_at({to}, {In(b, "t")}{(ProgBlocks.Tracks(b) ? ", live=True" : "")}{(GoesOn(b) ? ", wait_for_it=False" : "")})");
         }
 
         void Gimbal(JsonObject b, Action<string> L)
@@ -480,18 +485,18 @@ public sealed partial class Sim
         /// <summary>The variables a function's blocks set: Python has to be told they are the program's, not the function's own.</summary>
         IEnumerable<string> Sets(IEnumerable<JsonObject> blocks) => blocks.SelectMany(ProgBlocks.Walk).SelectMany(b => ProgBlocks.Type(b) switch
         {
-            "set_var" or "change_var" => new[] { Var(b) }, "for" => new[] { Var(b, "var") }, "extend" => Sets(_heads[b["pair"].ToString()]), _ => Array.Empty<string>(),
+            "set_var" => new[] { Var(b) }, "for" => new[] { Var(b, "var") }, "extend" => Sets(_heads[b["pair"].ToString()]), _ => Array.Empty<string>(),
         }).Distinct();
 
         // ------------------------------------------------------------ main.py
         public PyPackage Write()
         {
             _fractions = _main.Concat(_defs.Values.Concat(_heads.Values).SelectMany(l => l)).SelectMany(ProgBlocks.Walk)
-                .Any(b => ProgBlocks.Type(b) is "for" or "change_var" or "set_var" or "arith" or "number" or "cmp"
+                .Any(b => ProgBlocks.Type(b) is "for" or "set_var" or "arith" or "number" or "cmp"
                     && ProgBlocks.SlotsOf(b).Any(s => ProgBlocks.Plugged(b, s.Key) == null && Num(ProgBlocks.SlotOf(b, s.Key)?["v"]) is double v && v != Math.Floor(v)));
             // variables keep the names they have in the blocks, so they choose first
             foreach (var b in _main.Concat(_defs.Values.Concat(_heads.Values).SelectMany(l => l)).SelectMany(ProgBlocks.Walk))
-                if (ProgBlocks.Type(b) is "set_var" or "change_var" or "var") Var(b); else if (ProgBlocks.Type(b) == "for") Var(b, "var");
+                if (ProgBlocks.Type(b) is "set_var" or "var") Var(b); else if (ProgBlocks.Type(b) == "for") Var(b, "var");
 
             var code = new List<string>();
             var body = new List<string>();
@@ -500,7 +505,7 @@ public sealed partial class Sim
             {
                 bool prim = IsPrimary(n); _primary |= prim;
                 var o = prim ? null : _s.FindObject(n) ?? _s.Objects.FirstOrDefault(x => x["name"]?.ToString() == n);
-                if (prim || o != null) { body.Add("    # the Sim Arm Cursor's Look At component is on"); body.Add($"    robot.look_at({(prim ? "\"primary target\"" : Q(Object(o)))}, 0)"); }
+                if (prim || o != null) { body.Add("    # the Sim Arm Cursor's Look At component is on"); body.Add($"    robot.look_at({(prim ? "\"primary target\"" : Q(Object(o)))}, {(prim && _s.LiveEnabled ? "0, live=True" : "None")})"); }
             }
             Lines(body, _main, "    ", null);
             for (int i = 0; i < _functions.Count; i++)   // writing one can add more
@@ -537,7 +542,7 @@ public sealed partial class Sim
                 $"ROBOT_IP = {Q(_s.Robot.Ip)}", $"ROBOT_PORT = {_s.Robot.Port}", $"ROBOT_USER = {Q(_s.Robot.User)}", $"ROBOT_PASSWORD = {Q(_s.Robot.Pwd)}", "",
                 "robot = Robot(ROBOT_IP, ROBOT_PORT, ROBOT_USER, ROBOT_PASSWORD)",
             };
-            if (_setup.Count > 0) { mid.Add(""); mid.AddRange(_setup); }
+            if (_cams.Count + _setup.Count > 0) { mid.Add(""); mid.AddRange(_cams.Values); mid.AddRange(_setup); }
             mid.AddRange(new[] { "", "", bar, "# 3. THE PROGRAM: one line for each block.", bar });
             _pk.Texts["main.py"] = top + Runtime.TrimEnd() + "\n" + string.Join("\n", mid) + "\n" + string.Join("\n", code) + "\n";
             return _pk;

@@ -29,7 +29,11 @@ class ProgramError(Exception):
 
 
 class ProgramStop(BaseException):
-    """The program ends without an error (stop_program, or another part of it failed)."""
+    """The program ends without an error (it was stopped, or another part of it failed)."""
+
+
+class PartStop(BaseException):
+    """A stop block: ends the part of the program it is in."""
 
 
 class Interrupted(Exception):
@@ -119,16 +123,16 @@ def reset_timer():
     _Run.timer = time.perf_counter()
 
 
-def stop_program():
-    _Run.stop.set()
-    raise ProgramStop()
+def stop_here():
+    """A stop block: ends the main program, or the thread it is called in. The others go on."""
+    raise PartStop()
 
 
 def _guard(work, *args):
     """Runs beside the main program: an error in here ends the whole program."""
     try:
         work(*args)
-    except (ProgramStop, Interrupted):
+    except (ProgramStop, PartStop, Interrupted):
         pass
     except Exception as e:
         if _Run.failed is None:
@@ -443,6 +447,7 @@ class Robot:
         self._cut = False
         self._uploaded = None
         self._look = None
+        self._facing = None                     # Look At without live tracking: what the moves arrive facing
 
     # ------------------------------------------------------------ connection
     def connect(self):
@@ -612,7 +617,7 @@ class Robot:
     # ------------------------------------------------------------ moves
     def move(self, target, wait=True):
         """Straight line (moveLine) to a pose. wait=False: the program goes on while the arm is on its way."""
-        self._start(self._move, wait, False, as_pose(target), self._percent, self._seconds)
+        self._start(self._move, wait, False, self._faced(as_pose(target)), self._percent, self._seconds)
 
     def move_joints(self, target, wait=True):
         """All joints at once (moveJoint)."""
@@ -829,10 +834,20 @@ class Robot:
         return self._outputs[int(number) - 1] if SIMULATE else bool(self._call(self._io.getToolDigitalOutput, int(number) - 1))
 
     # ------------------------------------------------------------ Look At
-    def look_at(self, target, seconds=1.0, wait_for_it=True):
-        """Turn the tool to a target within `seconds` and keep it on it: "primary target", an object's name, or a pose."""
+    def look_at(self, target, seconds=1.0, wait_for_it=True, live=False):
+        """Turn the tool to a target within `seconds`: "primary target", an object's name, or a pose. Every move() after it arrives
+        facing the target as well: its own rx, ry, rz aren't used. seconds=None: only the moves, no turn now.
+        live=True: the tool follows the target all the time instead, during the moves too."""
         if threading.current_thread() is not threading.main_thread():
             raise ProgramError("only the main program may move the arm, not a thread")
+        if not live:
+            self.stop_looking()
+            self.wait_until_still()
+            self._facing = target
+            if seconds is not None:
+                self._start(self._move, wait_for_it, False, self._faced(self.read_pose()), self._percent, seconds if seconds > 0 else None)
+            return
+        self._facing = None
         if self._look is None:
             self.wait_until_still()
             self._look = Look(self)
@@ -840,13 +855,53 @@ class Robot:
         if wait_for_it:
             wait(seconds)
 
+    def _faced(self, p):
+        """The pose with the rx, ry, rz that face the look_at target from there; as it is while nothing is looked at."""
+        if self._facing is None or self._look is not None:
+            return p
+        flange = self.arm.flange(np.array(self.read_joints()))
+        if self._facing == "primary target":
+            to = primary_place(flange)
+        elif isinstance(self._facing, str):
+            to = object_place(self._facing, flange)[:3, 3]
+        else:
+            to = (self.arm.base @ matrix(as_pose(self._facing)))[:3, 3]
+        if to is None:
+            warn("no primary target to look at: the move's own rx, ry, rz are used")
+            return p
+        m = self.arm.base @ matrix(p)
+        m[:3, :3] = facing(self.setup["look"], m[:3, 3], to, m[:3, :3])
+        if self.arm.solve_any(m, self._q) is None:
+            raise ProgramError("the arm can't reach this place while looking at %s" % (self._facing if isinstance(self._facing, str) else "the pose"))
+        return pose_of(inverse(self.arm.base) @ m)
+
     def stop_looking(self):
+        self._facing = None
         look = self._look
         if look is None:
             return
         self.wait_until_still()
         look.end()
         self._look = None
+
+
+def facing(setup, at, to, now):
+    """The flange's rotation that looks from flange position `at` to `to`, with the Look At component's tool and offsets."""
+    offset, position = matrix([0, 0, 0] + setup["offset"])[:3, :3], np.array(setup["position"])
+    eye, r = at, now
+    for _ in range(6 if np.linalg.norm(position) > 1e-9 else 1):
+        z = to - eye
+        n = np.linalg.norm(z)
+        if n < 1e-8:
+            break
+        z = z / n
+        x = np.cross([0, 0, 1], z)
+        if np.linalg.norm(x) < 1e-6:
+            x = np.cross([1, 0, 0], z)
+        x = x / np.linalg.norm(x)
+        r = np.column_stack([x, np.cross(z, x), z]) @ offset
+        eye = at + r @ position
+    return r
 
 
 class Look:
@@ -856,7 +911,6 @@ class Look:
 
     def __init__(self, r):
         self.robot, self.arm = r, r.arm
-        self.offset, self.eye = matrix([0, 0, 0] + r.setup["look"]["offset"])[:3, :3], np.array(r.setup["look"]["position"])
         self.target = self.before = None
         self.t = self.t0 = self.dur = 0.0
         self.way = None                          # where a move wants the flange: time -> position
@@ -922,21 +976,7 @@ class Look:
         return held
 
     def facing(self, at, to):
-        """The flange's rotation that looks from flange position `at` to `to`, with the Look At component's tool and offsets."""
-        eye, r = at, self.m[:3, :3]
-        for _ in range(6 if np.linalg.norm(self.eye) > 1e-9 else 1):
-            z = to - eye
-            n = np.linalg.norm(z)
-            if n < 1e-8:
-                break
-            z = z / n
-            x = np.cross([0, 0, 1], z)
-            if np.linalg.norm(x) < 1e-6:
-                x = np.cross([1, 0, 0], z)
-            x = x / np.linalg.norm(x)
-            r = np.column_stack([x, np.cross(z, x), z]) @ self.offset
-            eye = at + r @ self.eye
-        return r
+        return facing(self.robot.setup["look"], at, to, self.m[:3, :3])
 
     def move(self, joint, q0, target, speed):
         """A move while looking: only the flange's position follows it."""
@@ -1096,7 +1136,8 @@ def point(name):
 
 
 def primary_place(flange=None):
-    """The primary tracking target's position in the world, from the first camera script that reports one, or None.
+    """The primary tracking target's position in the world, or None. Of several
+    cameras the one added to the scene first has it (Camera.all is in that order), the next one while that one sees nothing.
     A script's target is in the world, or, with target_space = "camera", in its camera's frame (z forward, y down): then the
     camera object's place turns it into the world's."""
     for cam in Camera.all:
@@ -1138,6 +1179,16 @@ class Camera:
         self.frame = self.info = self._process = self._film = None
         self.error = ""
         Camera.all.append(self)
+
+    def is_on(self):
+        return self.enabled
+
+    def is_sending(self):
+        """Its pictures are coming in."""
+        return self.enabled and self.running() and self.frame is not None
+
+    def is_recording(self):
+        return self._film is not None
 
     def running(self):
         return self._process is not None and self._process.poll() is None
@@ -1328,7 +1379,10 @@ def run(program):
         robot.prepare()
         _Run.started = _Run.timer = time.perf_counter()
         log("program started (Ctrl+C stops the arm and powers it off)", kind="Info")
-        program()
+        try:
+            program()
+        except PartStop:
+            pass
         robot.wait_until_still()
         while any(t.is_alive() for t in _Run.threads.values()):
             wait(0.02)
