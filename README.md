@@ -28,6 +28,7 @@ ArcsSimulator\
   user_files\           settings.json, paths\, exports\, imported_meshes\, cam_scripts\,
                         gimbal_scripts\, gimbal_models\
   build\python\         a private Python 3.12 (embeddable) with the packages scripts need
+  build\voice\          the speech model for voice control (offline, 230 MB)
 ```
 
 Steps: checks for the .NET 8 SDK (installs it with `winget` if missing),
@@ -43,7 +44,11 @@ cameras; optional) and `pyaubo-sdk` (only for robot passwords other than the
 default). No pip or copying by hand after a build. Delete `build\python` to
 reinstall it.
 
-`build.bat --no-pause` skips the final pause; `--no-python` skips step 4.
+Last, it downloads the speech model for voice control once (163 MB) into
+`build\voice`; delete that folder to fetch it again.
+
+`build.bat --no-pause` skips the final pause; `--no-python` skips the Python
+step, `--no-voice` the speech model.
 
 ## Run
 
@@ -59,7 +64,8 @@ reinstall it.
 Paths (`src/ArcsSim.Core/AppPaths.cs`): the app folder is the first folder,
 from the exe upwards, holding both `backend/` and `user_files/`.
 `ARCS_ROOT_DIR`, `ARCS_USER_DIR`, `ARCS_STATE_DIR`, `ARCS_ROBOT_DIR`,
-`ARCS_PYTHON_DIR` and `ARCS_PYTHON` (python.exe) override them. Python is
+`ARCS_PYTHON_DIR`, `ARCS_PYTHON` (python.exe) and `ARCS_VOICE_DIR` (speech
+model) override them. Python is
 `build/python/python.exe` of the app folder, else `.venv-py`, else PATH.
 Settings and `.arcspath` files are the same format as the Python app's, so both
 open each other's work.
@@ -87,6 +93,7 @@ open each other's work.
 | Path upload | upload thread | `path-upload`: resample, `pathBufferAppend`, wait valid |
 | Block program | - | `program`: runs program mode's blocks, one move at a time; `program-stop` sends a stop |
 | Gimbal (10 Hz) | `gimbal` | `gimbal`: all gimbal I/O, requests queued |
+| Voice | - | `voice`: loads the speech model and turns recordings into text, never takes `Sim.Lock`; `microphone`: reads the PC's microphone while listening |
 | Autosave | `_autosave_loop` | `autosave`: every 60 s and ~2 s after an edit |
 | UI | Flask requests from the page | Avalonia UI thread; every backend call runs on a worker (`Backend.Call` -> `Routes.Call` under `Sim.Lock`) so a bake never freezes the window. Status polled every 250 ms, clock every 50 ms; the 3D scene is rebuilt from `Sim.SceneFrame()` when `Sim.Version` changes (16 ms pump, `Monitor.TryEnter`), gizmo drags go through one coalescing worker to `Sim.ViewerInput` |
 | Camera scripts / webcams / gimbal drivers | threads / processes | one Python process each (`script_host.py`, `webcam_proc.py`), read by a C# thread per process |
@@ -97,6 +104,31 @@ back on stdout as a type byte + 4-byte big-endian length + body (`F` JPEG frame,
 existing API (`get_frame`, `set_target`, `set_box`, `primary_target`,
 `targets`, `close`); gimbal drivers keep theirs (`connect`, `get_angles`,
 `move_to`, `track_*`, `close`).
+
+## Voice input (in progress, branch `voice-control`)
+
+Speech to text runs on the PC, without internet: SenseVoice through sherpa-onnx
+(`src/ArcsSim.Core/Voice`), for Chinese, English, Japanese, Korean and
+Cantonese. Numbers come out as digits ("向前十厘米" is `向前10厘米`, "thirty
+percent" is `30%`). So far it only reports what it heard: there are no commands,
+no panel in the window and no phone page yet, and nothing here moves the arm.
+
+`/api/voice` (POST JSON, with `--web`; in the window `Routes.Call`), by `act`:
+
+| act | What it does |
+|---|---|
+| `status` | state (`no_model`, `idle`, `loading`, `ready`, `listening`, `recognising`, `error`), input level, and `results` newer than the id in `after` |
+| `start` / `stop` / `cancel` | hold to talk on the PC's microphone: `stop` recognises, `cancel` drops it. The text comes as a result |
+| `warm` | loads the model ahead of the first word (1 to 2 s) |
+| `devices` | the microphones |
+| `set` | `language` (`auto`, `zh`, `en`, `ja`, `ko`, `yue`) and `mic` (a name from `devices`, empty = the system's default), kept in settings.json |
+
+`POST /api/voice/audio` takes a WAV as its body (16-bit or float, any rate) and
+answers with the text; the phone will use it. A recording is 0.2 to 20 s; a
+longer one is refused rather than cut, as half a command could read as another.
+The web server still listens on this PC only (127.0.0.1).
+
+The model comes under its own licence (`build\voice\LICENSE`).
 
 ## Robot connection
 

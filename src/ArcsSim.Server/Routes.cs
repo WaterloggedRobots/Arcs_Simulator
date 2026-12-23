@@ -11,7 +11,7 @@ using Microsoft.AspNetCore.Routing;
 namespace ArcsSim.Server;
 
 /// <summary>The page's API (webui.py routes), same paths and JSON fields.</summary>
-public static class Routes
+public static partial class Routes
 {
     static Sim S => Sim.I;
     static IResult Json(JsonNode n, int status = 200) => Results.Text(n?.ToJsonString() ?? "null", "application/json", Encoding.UTF8, status);
@@ -89,9 +89,13 @@ public static class Routes
     /// </summary>
     public static readonly Dictionary<string, Func<JsonObject, JsonNode>> Local = new();
 
+    /// <summary>In-process routes that don't take the state lock (voice input).</summary>
+    static readonly Dictionary<string, Func<JsonObject, JsonObject>> Free = new();
+
     /// <summary>Run a route in-process under the state lock, as a web request would.</summary>
     public static JsonObject Call(string path, JsonObject body = null)
     {
+        if (Free.TryGetValue(path, out var free)) return free(body ?? new JsonObject());
         if (!Local.TryGetValue(path, out var fn))
             return new JsonObject { ["ok"] = false, ["error"] = $"{path} is not in the C# edition yet", ["not_ported"] = true };
         try { lock (S.Lock) return fn(body) as JsonObject ?? new JsonObject { ["ok"] = true }; }
@@ -596,6 +600,7 @@ public static class Routes
         });
         Post(app, "/api/halt", b => { S.EachArm(() => { S.Halt(); return true; }); return new JsonObject { ["ok"] = true, ["sim"] = S.SimStatus(), ["real"] = S.RealStatus() }; });
 
+        MapVoice(app);
         Both(app, "/api/program", (b, post) => S.ProgramAct(post ? b : new JsonObject()));   // program mode (Sim.Program.cs)
         Post(app, "/api/file/import", b => S.ImportJson(Str(b["path"]) ?? ""));
 

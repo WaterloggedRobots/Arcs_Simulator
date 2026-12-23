@@ -31,6 +31,7 @@ public static class Settings
         ["ee_level_j4_deg"] = 0.0,   // Preferences > End Effector Level: the J4 Auto level turns to (= the line angle on the page: 0 forwards, 90 up)
         ["ik_pref"] = "backup",
         ["language"] = "en",
+        ["voice_language"] = "auto", ["voice_mic"] = "",   // voice input: auto / zh / en / ja / ko / yue; "" = the system's default microphone
         ["grid_spacing"] = 0.01,
         ["burner_duration"] = 2.0,
         ["auto_sample"] = false,
