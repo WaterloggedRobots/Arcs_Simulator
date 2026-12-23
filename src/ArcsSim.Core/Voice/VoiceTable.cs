@@ -52,7 +52,7 @@ public static class VoiceTable
 
     public static List<VoiceRow> Defaults() => new()
     {
-        new("stop", "", "stop; halt; freeze", "停; 停止; 停下; 别动; 急停", "停; 停低; 停止; 咪郁; 唔好郁; 急停", false),
+        new("stop", "", "stop; halt; freeze", "停; 停止; 停下; 别动; 不要动; 急停", "停; 停低; 停止; 咪郁; 唔好郁; 唔好動; 急停", false),
         new("confirm", "", "confirm; yes confirm; go ahead; do it", "确认; 确定; 执行", "確認; 確定; 執行", false),
         new("cancel", "", "cancel; never mind", "取消; 算了; 不要; 不用", "取消; 算啦; 唔要; 唔使", false),
         Go("forward", "forward", "前", "前", "前进", "前進"),
@@ -67,10 +67,10 @@ public static class VoiceTable
         Turn("pitch_down", "(pitch|tilt) down", "(下俯|俯下)", "(下俯|俯低)"),
         Turn("roll_left", "(roll|tilt) [to the] left", "(左倾|左倾斜|左滚)", "(左側|側左)"),
         Turn("roll_right", "(roll|tilt) [to the] right", "(右倾|右倾斜|右滚)", "(右側|側右)"),
-        new("goto", "home", "[go|return|move] [to] home [position]", "[回到|回|去|返回](原点|零位|初始位置)", "[返去|返|去](原點|零位|初始位置)", true),
-        new("goto", "", "(go|move) to [saved] [point] {point}", "(去|到|去到|移动到|走到|回到)[保存的|已保存的][点位|点|位置]{point}[点位|点]", "(去|到|去到|移去|移動到|返去)[儲存嘅|已儲存嘅][點位|點|位置]{point}[點位|點]", true),
+        new("goto", "home", "[go|return|move] [to] home [position]", "[回到|回|去|返回](原点|零位|初始位置)", "[返去|行去|返|去](原點|零位|初始位置)", true),
+        new("goto", "", "(go|move) to [saved] [point] {point}", "(去|到|去到|移动到|走到|回到)[保存的|已保存的][点位|点|位置]{point}[点位|点]", "(去|到|去到|行去|行到|移去|移動到|返去)[儲存嘅|已儲存嘅][點位|點|位置]{point}[點位|點]", true),
         new("level", "", "level [end effector|tool|wrist]; auto level", "[末端|工具](调平|放平); 自动调平", "[末端|工具](調平|放平); 自動調平", true),
-        new("path_start", "", "[go|move] to (start|beginning) [of] [path]", "(去|到|回到|移动到)[路径](起点|开头|起始点)", "(去|到|返去|移去)[路徑](起點|開頭|起始點)", true),
+        new("path_start", "", "[go|move] to (start|beginning) [of] [path]", "(去|到|回到|移动到)[路径](起点|开头|起始点)", "(去|到|行去|返去|移去)[路徑](起點|開頭|起始點)", true),
         new("load_path", "", "(load|open) [saved] [path] {path}", "(加载|载入|打开|读取)[保存的|已保存的|已存]([第]{path}[路径]|路径{path})", "(載入|打開|開|讀取)[儲存嘅|已儲存嘅|已存]([第]{path}[路徑]|路徑{path})", true),
         new("add_path", "", "(add|insert) [saved] path {path}", "(添加|插入|加入)[保存的|已保存的|已存]路径{path}", "(加入|插入|加)[儲存嘅|已儲存嘅|已存]路徑{path}", true),
         new("bake", "", "bake [path]", "[开始]烘焙[运动][路径]; 计算路径", "[開始]烘焙[運動][路徑]; 計算路徑", false),

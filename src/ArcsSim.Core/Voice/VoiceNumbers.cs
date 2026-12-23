@@ -129,8 +129,9 @@ public static class VoiceNumbers
             return t[0].Han ? new[] { (t, VoiceLang.Zh, k), (t, VoiceLang.Yue, k) } : new[] { (t, VoiceLang.En, k) };
         });
     }).ToArray();
+    // "cm" and "mm" said as letters come back as "c m", "MMs" or "MN" too, mostly inside a Chinese sentence
     static readonly (List<VoiceToken> say, VoiceLang lang, double k)[] Lengths = Units(
-        "毫米,公厘,mm,millimetre,millimeter,millimetres,millimeters=0.001;厘米,公分,cm,centimetre,centimeter,centimetres,centimeters=0.01;米,公尺,m,metre,meter,metres,meters=1;英寸,吋,inch,inches=0.0254");
+        "毫米,公厘,mm,m m,mms,m ms,mn,m n,millimetre,millimeter,millimetres,millimeters=0.001;厘米,公分,cm,c m,cms,c ms,centimetre,centimeter,centimetres,centimeters=0.01;米,公尺,m,metre,meter,metres,meters=1;英寸,吋,inch,inches=0.0254");
     static readonly (List<VoiceToken> say, VoiceLang lang, double k)[] Angles = Units("度,°,degree,degrees=1");
 
     static double? Unit(ReadOnlySpan<VoiceToken> t, (List<VoiceToken> say, VoiceLang lang, double k)[] units, out double cost)
@@ -158,6 +159,35 @@ public static class VoiceNumbers
     /// <summary>Degrees; the unit may be left out.</summary>
     public static double? Angle(ReadOnlySpan<VoiceToken> t, out double cost) => Measure(t, Angles, 1, out cost);
 
+    /// <summary>向前移动时cm: right before a unit, a character that sounds just like a number is that number. None when it
+    /// sounds like one number in Mandarin and another in Cantonese (以), or is the 移 of "move".</summary>
+    static double? Heard(ReadOnlySpan<VoiceToken> t, out double cost)
+    {
+        cost = 0;
+        var s = "";
+        foreach (var x in t)
+        {
+            if (!x.Han) return null;
+            char c = x.Text[0], n = c;
+            if (Digit(c) < 0 && Scale(c) == 0 && Tens(c) == 0 && c is not ('点' or '點' or '半'))
+            {
+                n = '\0';
+                if (c == '移') return null;
+                foreach (var d in "一二三四五六七八九十两")
+                {
+                    var want = new VoiceToken(d.ToString(), true, null);
+                    if (VoiceText.Distance(want, x, VoiceLang.Zh) is not <= VoiceText.SameSound && VoiceText.Distance(want, x, VoiceLang.Yue) is not <= VoiceText.SameSound) continue;
+                    if (n != '\0') return null;
+                    n = d;
+                }
+                if (n == '\0') return null;
+                cost += VoiceText.SameSound;
+            }
+            s += n;
+        }
+        return Chinese(s);
+    }
+
     static double? Measure(ReadOnlySpan<VoiceToken> t, (List<VoiceToken> say, VoiceLang lang, double k)[] units, double bare, out double cost)
     {
         cost = 0.1;
@@ -171,7 +201,8 @@ public static class VoiceNumbers
                 if (num.Length > 1 && num[^1].Text == "a" && num[^2].Text == "half") num = num[..^1];   // half a metre
                 // "move up to centimetres": right before a unit these can only be the numbers
                 double? said = num.Length == 1 ? num[0].Text switch { "to" or "too" => 2, "for" => 4, _ => Number(num) } : Number(num);
-                if (said is not double v || Unit(t.Slice(n, u), units, out var c) is not double k || c >= cost) continue;
+                double off = 0;
+                if ((said ?? Heard(num, out off)) is not double v || Unit(t.Slice(n, u), units, out var c) is not double k || (c += off) >= cost) continue;
                 var rest = t[(n + u)..];
                 if (rest.Length == 0) { best = v * k; cost = c; }
                 else if (rest.Length == 1 && v == Math.Floor(v))

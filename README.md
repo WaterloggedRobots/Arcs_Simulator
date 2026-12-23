@@ -135,6 +135,10 @@ three languages, and whether it asks first. It is kept in
 - Chinese is matched by sound, pinyin in the Mandarin column and jyutping in the
   Cantonese one, so 家在路径一 is still 加载路径一. Every other word has to
   fit: "don't move forward 10 cm" does nothing.
+- Languages can be mixed in one sentence ("行前十 cm", "move forward 十厘米"), and
+  both Chinese columns are always tried, so Mandarin wording works in Cantonese
+  and the other way round. Right before a unit, a character that sounds just like
+  a number is read as it: 向前移动时cm is 10 cm.
 
 Moves are along the base's axes, as with the jog keys, at the Move to Pose
 speed %, on the arm the Jog Mode switch is set to. Reach, joint limits and the
