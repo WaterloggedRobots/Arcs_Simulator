@@ -141,51 +141,37 @@ public sealed partial class Sim
         var q0 = _progHiKeep ?? SimQ;
         foreach (var st in ProgBlocks.Stacks(ProgDoc))
         {
-            var ev = new ProgEval(this, q0); (JsonObject b, double t)? time = null;
+            var ev = new ProgEval(this, q0); double? time = null;
             StaticList(ProgBlocks.List(st["blocks"]), ev, ref time);
-            if (time is var (tb, _)) _progStatic[ProgBlocks.Id(tb)] = ("needs a move after it", false);
         }
     }
 
-    void StaticList(IEnumerable<JsonObject> blocks, ProgEval ev, ref (JsonObject b, double t)? time)
+    void StaticList(IEnumerable<JsonObject> blocks, ProgEval ev, ref double? time)
     {
         foreach (var b in blocks)
         {
             StaticValues(b, ev);
             var type = ProgBlocks.Type(b);
-            if (type == "time_speed") time = (b, double.NaN);
-            if (type == "set_speed")
+            if (type == "set_speed") time = null;
+            if (type == "set_time") try { time = ev.N(b, "t"); } catch (Exception e) when (e is ProgUnknown or ProgError) { time = null; }
+            if (type is "move" or "movej" && ProgBlocks.Plugged(b, type == "move" ? "pose" : "q") is JsonObject p && _progVals.TryGetValue(ProgBlocks.Id(p), out var to))
             {
-                if (time is var (old, _)) _progStatic[ProgBlocks.Id(old)] = ("needs a move after it", false);
-                time = null;
-                if (ProgBlocks.Plugged(b, "v") is JsonObject sp && ProgBlocks.Type(sp) == "time_speed" && _progVals.TryGetValue(ProgBlocks.Id(sp), out var tv)) time = (sp, tv.N);
-            }
-            if (type is "move" or "movej")
-            {
-                string slot = type == "move" ? "pose" : "q";
-                ProgVal to = ProgBlocks.Plugged(b, slot) is JsonObject p && _progVals.TryGetValue(ProgBlocks.Id(p), out var pv) ? pv : null;
-                if (time is var (tb, t))
-                {
-                    if (to == null) _progStatic[ProgBlocks.Id(tb)] = ("worked out when the program runs", false);
-                    else
-                    {
-                        var mv = type == "move" ? ProgMove.Line(ev.Pose, to.V, 100) : ProgMove.Joints(ev.Q ?? ev.Ik(ev.Pose, SimQ) ?? SimQ, to.V, 100);
-                        _progStatic[ProgBlocks.Id(tb)] = (TimeSpeedText(mv, t, out _), false);
-                    }
-                    time = null;
-                }
-                if (to != null) { if (type == "move") ev.SetPose(to.V); else ev.SetQ(to.V); }
+                if (time is double t && t > 0)
+                    _progStatic[ProgBlocks.Id(b)] = (TimeText(type == "move" ? ProgMove.Line(ev.Pose, to.V, 100) : ProgMove.Joints(ev.Q ?? ev.Ik(ev.Pose, SimQ) ?? SimQ, to.V, 100), t, out _, out _), false);
+                if (type == "move") ev.SetPose(to.V); else ev.SetQ(to.V);
             }
             foreach (var k in ProgBlocks.Get(type).Bodies) StaticList(ProgBlocks.List(b[k]), ev, ref time);
         }
     }
 
-    static string TimeSpeedText(ProgMove mv, double t, out double pct)
+    /// <summary>The speed a move needs to take t seconds, in words; slow: even 100 % takes longer.</summary>
+    static string TimeText(ProgMove mv, double t, out double pct, out bool slow)
     {
-        pct = 100;
+        pct = 100; slow = false;
         if (mv.Nothing) return "no distance to move";
         pct = mv.PctFor(t, out var quick);
-        return t < quick - 0.005 ? $"100% (takes {quick:0.0#} s at least)" : pct < 10 ? $"{pct:0.0#}%" : $"{pct:0.#}%";
+        slow = t < quick - 0.005;
+        return slow ? $"⚠ too fast: {t:0.##} s asked, it takes {quick:0.0#} s at 100%" : pct < 10 ? $"{pct:0.0#}% for {t:0.##} s" : $"{pct:0.#}% for {t:0.##} s";
     }
 
     /// <summary>Every value block inside b, innermost first.</summary>
@@ -199,7 +185,7 @@ public sealed partial class Sim
         {
             var v = ev.Eval(b);
             _progVals[id] = v;
-            if (spec.Result && spec.Type != "time_speed") _progStatic[id] = (v.ToString(), false);
+            if (spec.Result) _progStatic[id] = (v.ToString(), false);
         }
         catch (ProgUnknown) { if (spec.Result) _progStatic[id] = ("worked out when the program runs", false); }
         catch (ProgError e)
@@ -222,7 +208,7 @@ public sealed partial class Sim
         if (b != null)
         {
             _progHi = id;
-            if (ProgBlocks.Get(ProgBlocks.Type(b)).Out is "pose" or "joints")
+            if (ProgBlocks.Get(ProgBlocks.Type(b)).Out is "pose" or "joints" && !ProgBlocks.EmptyPose(b))
             {
                 ProgStatic();
                 if (_progVals.TryGetValue(id, out var v))
@@ -244,6 +230,13 @@ public sealed partial class Sim
         return new JsonObject { ["ok"] = true, ["shown"] = q != null, ["note"] = _progHiNote };
     }
 
+    /// <summary>The sim arm's own pose (m, rad), not the one a picked block shows, for the + on an empty pose block.</summary>
+    JsonObject ProgSimPose()
+    {
+        var q = _progHiKeep != null && MathX.MaxAbsDiff(SimQ, _progHiShown) <= 1e-6 ? _progHiKeep : SimQ;
+        return new JsonObject { ["ok"] = true, ["pose"] = new JsonArray(AuboPose(Kin.Fk(q)).Select(v => (JsonNode)v).ToArray()) };
+    }
+
     // ------------------------------------------------------------ status
     public JsonObject ProgStatus()
     {
@@ -256,16 +249,17 @@ public sealed partial class Sim
         if (_run.Error != null && _run.ErrorBlock != null) res[_run.ErrorBlock] = new JsonObject { ["text"] = _run.Error, ["err"] = true };
         return new JsonObject
         {
-            ["mode"] = "program", ["version"] = ProgVersion, ["empty"] = ProgBlocks.IsEmpty(ProgDoc), ["results"] = res,
+            ["mode"] = "program", ["log_seq"] = ProgLogSeq, ["scripts"] = Python.ScriptRun.Running, ["version"] = ProgVersion, ["empty"] = ProgBlocks.IsEmpty(ProgDoc), ["results"] = res,
             ["run"] = new JsonObject
             {
-                ["active"] = _run.Active, ["real"] = _run.Real, ["paused"] = _run.Paused, ["block"] = _run.Active ? _run.Block : null, ["seq"] = _run.Seq,
+                ["active"] = _run.Active, ["real"] = _run.Real, ["paused"] = _run.Paused, ["stepping"] = _run.Stepping, ["steps"] = _run.Steps, ["block"] = _run.Active ? _run.Block : null, ["seq"] = _run.Seq,
                 ["error"] = _run.Single ? null : _run.Error, ["error_block"] = _run.ErrorBlock, ["t"] = _run.T, ["note"] = _run.Finish,
             },
         };
     }
 
-    /// <summary>/api/program: get, set {program}, mode {mode, force}, highlight {id}, run {real}, pause, stop.</summary>
+    /// <summary>/api/program: get, set {program}, mode {mode, force}, highlight {id}, sim_pose, run {real, step}, pause, step {dir}, stop,
+    /// log, log_clear, note {kind, text} (a line from the window), check_obj {ref, accepts, other}. The red button is /api/estop.</summary>
     public JsonObject ProgramAct(JsonObject b)
     {
         switch (b["act"]?.ToString())
@@ -273,7 +267,13 @@ public sealed partial class Sim
             case "set": return SetProgram(b["program"] as JsonObject);
             case "mode": return SetProgramMode(b["mode"]?.ToString() == "program", Truthy(b["force"]));
             case "highlight": return ProgHighlight(b["id"]?.ToString());
-            case "run": return RunProgram(Truthy(b["real"]));
+            case "sim_pose": return ProgSimPose();
+            case "run": return RunProgram(Truthy(b["real"]), Truthy(b["step"]));
+            case "step": return StepProgram(Num(b["dir"]) < 0 ? -1 : 1);
+            case "log": return ProgLogJson();
+            case "log_clear": ProgLogClear(); return new JsonObject { ["ok"] = true };
+            case "note": ProgLog(b["kind"]?.ToString() is "error" ? "error" : b["kind"]?.ToString() is "warning" ? "warning" : "info", b["text"]?.ToString()); return new JsonObject { ["ok"] = true };
+            case "check_obj": { var why = ProgObjectCheck(b["ref"]?.ToString(), b["accepts"]?.ToString(), b["other"]?.ToString()); return new JsonObject { ["ok"] = why == null, ["error"] = why, ["name"] = ProgObjectName(b["ref"]?.ToString()) }; }
             case "pause": return new JsonObject { ["ok"] = true, ["paused"] = ToggleProgramPause() };
             case "stop": StopProgram(); return new JsonObject { ["ok"] = true };
             default: return new JsonObject { ["ok"] = true, ["program"] = ProgDoc.DeepClone(), ["status"] = ProgStatus(), ["version"] = ProgVersion };

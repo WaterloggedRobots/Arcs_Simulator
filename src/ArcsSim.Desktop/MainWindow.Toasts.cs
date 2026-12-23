@@ -33,17 +33,23 @@ public partial class MainWindow
         return _toasts;
     }
 
-    /// <summary>Show a message bubble (each call its own bubble, even when the same text is still shown).</summary>
-    public void Toast(string text, bool warn = false)
+    static readonly IBrush WarnText = new SolidColorBrush(Color.Parse("#ffd84a")), ErrText = new SolidColorBrush(Color.Parse("#ff6b6b"));
+
+    /// <summary>Show a message bubble (each call its own bubble, even when the same text is still shown). Every bubble is grey;
+    /// a warning's text is yellow. An error (<see cref="ToastError"/>) is red.</summary>
+    public void Toast(string text, bool warn = false) => Bubble(text, warn ? WarnText : Brushes.White);
+    public void ToastError(string text) => Bubble(text, ErrText);
+
+    void Bubble(string text, IBrush colour)
     {
         if (string.IsNullOrWhiteSpace(text) || _toasts == null) return;
         text = text.Trim();
-        var tb = new TextBlock { Text = text, Foreground = Brushes.White, FontSize = 12, TextWrapping = TextWrapping.Wrap, MaxWidth = 520, TextAlignment = TextAlignment.Center };
+        var tb = new TextBlock { Text = text, Foreground = colour, FontSize = 12, TextWrapping = TextWrapping.Wrap, MaxWidth = 520, TextAlignment = TextAlignment.Center };
         var shift = new TranslateTransform(0, -40);
         var box = new Border
         {
             Child = tb, Background = new SolidColorBrush(Color.Parse("#ee2b2c33")), CornerRadius = new CornerRadius(14), Padding = new Thickness(14, 6),
-            BorderBrush = new SolidColorBrush(Color.Parse(warn ? "#e39a3c" : "#4a4b55")), BorderThickness = new Thickness(1),
+            BorderBrush = new SolidColorBrush(Color.Parse("#4a4b55")), BorderThickness = new Thickness(1),
             HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Top, Opacity = 0, RenderTransform = shift,
             BoxShadow = BoxShadows.Parse("0 3 10 0 #66000000"), Cursor = new Cursor(StandardCursorType.Hand),
         };

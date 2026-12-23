@@ -25,7 +25,7 @@ ArcsSimulator\
   backend\              python\ (helpers run as child processes), robot\ (URDF + meshes),
                         native\ (SDL2.dll game controller, Assimp64.dll mesh import),
                         wwwroot\ (web page for --web), state\ (autosave, made at run time)
-  user_files\           settings.json, paths\, exports\, imported_meshes\, cam_scripts\,
+  user_files\           settings.json, paths\, exports\, recordings\, imported_meshes\, cam_scripts\,
                         gimbal_scripts\, gimbal_models\
   build\python\         a private Python 3.12 (embeddable) with the packages scripts need
   build\voice\          the speech model for voice control (offline, 230 MB)
@@ -280,11 +280,11 @@ CineRobo files open the same way, as the Python app:
 
 ## Program mode
 
-The `</> Program` button on the timeline's header swaps the timeline for a workspace of
-blocks (Scratch style) that drives the arm; the clock button (`Timeline`) swaps back.
+The blue `</>` button at the right of the timeline's header swaps the timeline for a workspace of
+blocks (Scratch style) that drives the arm; the orange clock button swaps back.
 Swapping erases what is on the panel being left (waypoints, animation and
 gimbal keys, record keys, audio; or the blocks), so it asks first unless that
-panel is empty. Undo brings it back. "Pop out" at the right of the header moves
+panel is empty. Undo brings it back. "Pop out" beside it moves
 the panel, in either mode, into its own window (`MainWindow.PanelWindow.cs`);
 "Put back" or closing that window returns it. That window stays above the main
 one, so saved points and paths still drag over, and shortcuts work in both. Code: `Core/Blocks` (block list, values),
@@ -293,7 +293,9 @@ one, so saved points and paths still drag over, and shortcuts work in both. Code
 
 - **Workspace**: drag blocks in from the list, back onto it to delete. A stack
   block takes the ones under it along. A block within about 30 px of a place it
-  fits snaps to it. Right-drag pans, the wheel scrolls (Shift: sideways), Alt or
+  fits, or laid over an input it fits, snaps to it. What was in that input moves
+  to the side: its block, or a typed value as a value block of its own (not when
+  it was still the starting value). Right-drag pans, the wheel scrolls (Shift: sideways), Alt or
   Ctrl + wheel zooms. Click a value to type it (Tab: next one). Right-click, or
   Ctrl+C / X / V and Delete, for copy, paste and delete.
 - **Shapes** say what fits: notched blocks stack, pills are numbers, hexagons
@@ -304,21 +306,58 @@ one, so saved points and paths still drag over, and shortcuts work in both. Code
   first, the pendant's % is used. 100 % is 0.25 m/s (`program_max_mps` in
   settings.json) and 60 °/s, AUBO's own defaults. A run puts the controller's
   speed fraction at 100 % so the block's % is the real one, and restores it
-  after. *s to speed* works out the % that makes the next move take that long;
-  that % then stays.
+  after. *Set move time* makes every move after it take that many seconds
+  instead: the distance is measured as each move starts, and the last *set
+  speed* or *set move time* wins. A time the arm can't make runs at 100 % with a
+  warning.
 - **Poses** are the flange in the arm's base frame (m, and deg or rad by the
-  switch on the block). *Offset* adds along the base's axes or the first pose's
-  own (tool) axes. *Current pose* and *primary target* are read when the program
+  switch on the block). The `+` on an empty one (all 0) fills in the sim arm's
+  pose. *Offset* adds along the base's axes or the first pose's
+  own (tool) axes. *Read pose* and *primary target* are read when the program
   reaches the block; the target gives the position, the tool keeps its
-  orientation. Saved points drag in from Bookmarks and follow the bookmark.
+  orientation. With no primary target it is the arm's own pose, with a warning. *Read pose* is meant for *Offset*: dropped straight into any
+  other input, the window asks whether you meant the sim cursor's pose (Cancel
+  undoes the drop). Saved points drag in from Bookmarks and follow the bookmark.
 - **While editing**, conversion blocks show their result (the program is walked
   from Start with the arm where it is now), and picking a pose or joints block
   shows the sim arm there; picking something else puts it back.
-- **Running**: Simulate runs on the sim arm (Pause, Stop). Run on robot asks,
-  then drives the real arm (Stop only). The running block is outlined yellow.
-  An unreachable pose, a singularity or limit on the straight line, no primary
-  target, a *wait until* that times out, a refused move or a lost connection
-  stops the program and shows why on the block, in red.
+- **Running**: the buttons in the panel's header are step back, play / pause /
+  resume, step forward, stop and emergency stop. A step runs one block and
+  pauses; stepping back undoes the last block (variables, IOs, and the arm
+  drives back to where it was), but not a script, a recording or a log line.
+  Stop ends the program and puts the sim arm back where it started; the real arm
+  stays where it stopped. Run on robot asks first, and can start step by step.
+  The running block is outlined yellow. An unreachable pose, a singularity or
+  limit on the straight line, a *wait until* that times out, a refused move or a
+  lost connection stops the program and shows why on the block, in red.
+- **Emergency stop** (red triangle, `/api/estop`): stops the program, sends a
+  quick stop and powers the arm off; power it on again from the teach pendant.
+  It goes over the network, because AUBO's SDK has no call for the safety
+  circuit, so it doesn't replace the pendant's red button.
+- **Log panel** (right side): *print*, *warning* and *error* blocks and the
+  program's own messages, headed Log:, Warning: and Error:. Warnings (yellow
+  text) and errors (red text) also show as a grey bubble at the top of the
+  window. An *error* block doesn't stop the program. *Join* puts texts and
+  values together.
+- **Objects as inputs**: drag them in from the Objects list. One without the
+  component the input needs shows an error and the drop is undone.
+- **Look At**: a Look At component that is on works from the program's start.
+  *Looks at* turns to a new target (an object, primary target or a pose) in the
+  given time, switching the component on if needed; *stop looking* switches it
+  off. Only the arm's Sim Arm Cursor and gimbals can look. While the arm looks
+  at something its moves use only the position of their pose, and it turns at
+  most 60 °/s (`Sim.ProgramLook.cs`).
+- **Cameras**: components run by themselves; blocks enable, disable, set up,
+  switch the script and record. Webcam and OpenCV recordings go to
+  `user_files/recordings` (.avi), a Sony camera records on its own card, and a
+  simulated camera can't be recorded. Everything is put back after the program.
+- **Python scripts**: *run* opens a file browser on click. *Wait until program
+  finishes* (default) stops the program if the script fails; *run independently*
+  goes on, and stopping the program ends the script too. What a script prints is
+  in the log. "Python libraries…" at the panel's top right installs a
+  requirements.txt one library at a time and lists the result of each. They go
+  into the app's own Python (`build/python`, or `.venv-py`, which is made if
+  there is only a system Python).
 - **End effector** blocks set and read the tool flange's four digital IOs
   (`setToolDigitalOutput` 0 to 3, switched to outputs first).
 - **Files**: the workspace is saved in the `.arcspath` (`program`). File ›

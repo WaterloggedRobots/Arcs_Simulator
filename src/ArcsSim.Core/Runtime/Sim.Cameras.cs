@@ -42,14 +42,14 @@ public sealed partial class Sim
         var wantScripts = new HashSet<string>(); var wantCams = new HashSet<int>(); var wantSony = new HashSet<string>();
         foreach (var o in Objects)
         {
-            var id = o["id"]?.ToString(); var cam = o["camera"] as JsonObject;
+            var id = o["id"]?.ToString(); var own = o["camera"] as JsonObject; var cam = EffCam(o);   // a running program may have changed it
             if (id == null || cam == null || (cam["enabled"] is JsonNode en && !(bool)en)) continue;
             var t = CamType(cam);
             if (t is "cv" or "opencv")
             {
                 var path = ResolveScript(cam);
-                if (path == null) { cam["error"] = "script not found"; continue; }
-                if (path == "") { cam["error"] = "No OpenCV script attached"; continue; }
+                if (path == null) { own["error"] = "script not found"; continue; }
+                if (path == "") { own["error"] = "No OpenCV script attached"; continue; }
                 wantScripts.Add(id);
                 // the Device / Index chosen in Properties goes to the script (camera_index); a change restarts it
                 int devIdx = cam["cv_index"] is JsonNode cvi && Num(cvi) is double dv ? (int)dv : -1;
@@ -60,14 +60,14 @@ public sealed partial class Sim
                 }
                 if (h == null && !_camHosts.ContainsKey(id))
                 {
-                    try { h = new CameraScriptHost(id, path, devIdx); _camHosts[id] = h; cam["error"] = ""; }
-                    catch (Exception e) { cam["error"] = "python not found: " + e.Message; continue; }
+                    try { h = new CameraScriptHost(id, path, devIdx); _camHosts[id] = h; own["error"] = ""; }
+                    catch (Exception e) { own["error"] = "python not found: " + e.Message; continue; }
                 }
                 if (h == null) continue;
-                if (cam["_box"] is JsonArray box) { h.Box(Arr(box)); cam.Remove("_box"); }
-                if (cam["_click"] is JsonArray clk) { var c = Arr(clk); h.Click(c[0], c[1]); cam.Remove("_click"); }
+                if (own["_box"] is JsonArray box) { h.Box(Arr(box)); own.Remove("_box"); }
+                if (own["_click"] is JsonArray clk) { var c = Arr(clk); h.Click(c[0], c[1]); own.Remove("_click"); }
                 if (h.LastJpeg is byte[] jpg) CamFrames[id] = jpg;
-                cam["error"] = h.Error;
+                own["error"] = h.Error;
                 if (h.LastInfo is JsonObject info) CamTargets[id] = ScriptTargets(o, info);
             }
             else if (t == "webcam")
@@ -76,10 +76,10 @@ public sealed partial class Sim
                 wantCams.Add(idx);
                 if (!_webcams.TryGetValue(idx, out var w))
                 {
-                    try { w = new WebcamHost(idx); _webcams[idx] = w; } catch (Exception e) { cam["error"] = "python not found: " + e.Message; continue; }
+                    try { w = new WebcamHost(idx); _webcams[idx] = w; } catch (Exception e) { own["error"] = "python not found: " + e.Message; continue; }
                 }
                 if (w.LastJpeg is byte[] jpg) CamFrames[id] = jpg; else CamFrames.TryRemove(id, out _);
-                cam["error"] = w.LastJpeg == null ? w.Error : "";
+                own["error"] = w.LastJpeg == null ? w.Error : "";
             }
             else if (t == "sony")
             {
@@ -90,19 +90,19 @@ public sealed partial class Sim
                 if (_sonys.TryGetValue(id, out var sh) && (sh.Index != idx || !sh.Alive)) { sh.Dispose(); _sonys.Remove(id); sh = null; }
                 if (sh == null)
                 {
-                    try { sh = new SonyHost(idx); _sonys[id] = sh; } catch (Exception e) { cam["error"] = "python not found: " + e.Message; continue; }
+                    try { sh = new SonyHost(idx); _sonys[id] = sh; } catch (Exception e) { own["error"] = "python not found: " + e.Message; continue; }
                 }
-                bool want = Truthy(cam["manual"]) ? Truthy(cam["recording"]) : Rp.Active && !Rp.Preview && CameraRecordAt(id, Rp.T);
+                bool want = _run.Active && _run.SonyRec.Contains(id) || (Truthy(cam["manual"]) ? Truthy(cam["recording"]) : Rp.Active && !Rp.Preview && CameraRecordAt(id, Rp.T));
                 sh.SetRecording(want);
                 if (sh.LastJpeg is byte[] jpg) CamFrames[id] = jpg; else CamFrames.TryRemove(id, out _);
-                cam["error"] = sh.LastJpeg == null ? sh.Error : "";
-                cam["rec_on"] = sh.Recording;
+                own["error"] = sh.LastJpeg == null ? sh.Error : "";
+                own["rec_on"] = sh.Recording;
             }
         }
         foreach (var id in _sonys.Keys.Where(k => !wantSony.Contains(k)).ToList()) { _sonys[id].Dispose(); _sonys.Remove(id); }
         foreach (var id in _camHosts.Keys.Where(k => !wantScripts.Contains(k)).ToList()) DropCamera(id);
         foreach (var idx in _webcams.Keys.Where(k => !wantCams.Contains(k)).ToList()) { _webcams[idx].Dispose(); _webcams.Remove(idx); }
-        foreach (var id in CamFrames.Keys.Where(k => !wantScripts.Contains(k) && !Objects.Any(o => o["id"]?.ToString() == k && CamType(o["camera"] as JsonObject) is "webcam" or "sony")).ToList())
+        foreach (var id in CamFrames.Keys.Where(k => !wantScripts.Contains(k) && !Objects.Any(o => o["id"]?.ToString() == k && CamType(EffCam(o)) is "webcam" or "sony")).ToList())
             CamFrames.TryRemove(id, out _);
     }
 

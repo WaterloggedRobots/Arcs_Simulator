@@ -16,7 +16,7 @@ public sealed partial class MainWindow
 {
     readonly ProgramPanel _prog = new() { IsVisible = false };
     Button _modeBtn; TextBlock _tlTitle; Control _tlBody; List<Control> _tlTools;
-    bool _progMode; int _progVer = -1, _progSends, _progRunSeq = -1; bool _progRunning;
+    bool _progMode; int _progVer = -1, _progSends; bool _progRunning;
 
     /// <summary>Outline clock (in program mode: back to the timeline).</summary>
     static Control ClockIcon() => new Avalonia.Controls.Shapes.Path
@@ -32,20 +32,40 @@ public sealed partial class MainWindow
 
     Button BuildModeButton()
     {
-        _modeBtn = Btn("", "tiny on"); _modeBtn.Width = double.NaN; _modeBtn.Padding = new Thickness(8, 0);
+        _modeBtn = Btn("", "tiny"); _modeBtn.Width = 32;
         SyncModeButton();
         _modeBtn.Click += async (_, _) => await SwapMode();
         var c = _prog.Canvas;
         c.Changed += () => _ = SendProgram();
         c.SelectionChanged += id => _ = HighlightBlock(id);
+        c.FillPose += async id => { if (await SimPose() is double[] p) c.SetPose(id, p); };
+        c.AskRead += id => Avalonia.Threading.Dispatcher.UIThread.Post(() => _ = AskReadPose(id));
+        c.AskObject += id => _ = AskObject(id);
+        c.ObjectRefused += why => _ = RefuseObject(why);
+        c.PickFile += (id, key, now) => _ = PickScript(id, key, now);
         c.AltWheel += () => _altWheel = true;
         return _modeBtn;
     }
 
-    /// <summary>The button names the mode it goes to; the title beside it, the one shown.</summary>
+    async Task<double[]> SimPose() =>
+        (await Call("/api/program", new JsonObject { ["act"] = "sim_pose" }))["pose"] is JsonArray p ? p.Select(v => D(v)).ToArray() : null;
+
+    /// <summary>Read pose went straight into an input: meant, or the sim cursor's pose instead? Cancel undoes the drop.</summary>
+    async Task AskReadPose(string id)
+    {
+        var pick = await Dialogs.Dialogs.Choose(this, "Use read pose here?",
+            "Read pose is only read when this block runs in the program: it gives the pose the arm has at that moment.\n\nDid you mean the sim cursor's pose?",
+            ("Cancel", "cancel"), ("Keep read pose", "keep"), ("Use sim cursor pose", "sim"));
+        if (pick == "keep") _prog.Canvas.KeepRead(id);
+        else if (pick == "sim" && await SimPose() is double[] p) _prog.Canvas.KeepRead(id, p);
+        else { await _progSending; await ReloadProgram(_progVer); }   // the drop was never sent
+    }
+
+    /// <summary>The button shows the mode it goes to: blue code brackets for the program, an orange clock for the timeline.</summary>
     void SyncModeButton()
     {
-        SetIconText(_modeBtn, _progMode ? ClockIcon() : CodeIcon(), _progMode ? "Timeline" : "Program");
+        _modeBtn.Content = _progMode ? ClockIcon() : CodeIcon();
+        _modeBtn.Classes.Set("sim", !_progMode); _modeBtn.Classes.Set("real", _progMode);
         ToolTip.SetTip(_modeBtn, _progMode ? "Back to the timeline" : "Program mode: control the robot with blocks");
     }
 
@@ -74,7 +94,7 @@ public sealed partial class MainWindow
         if (on != _progMode)
         {
             _progMode = on;
-            _prog.IsVisible = on; _tlBody.IsVisible = !on;
+            _progBody.IsVisible = _runBtns.IsVisible = _libsBtn.IsVisible = on; _tlBody.IsVisible = !on; _progKeys = on;
             foreach (var c in _tlTools) c.IsVisible = !on;
             _tlTitle.Text = on ? "Program" : "Timeline";
             SyncModeButton();
@@ -93,14 +113,12 @@ public sealed partial class MainWindow
         var res = (p["results"] as JsonObject ?? new()).ToDictionary(kv => kv.Key, kv => (Str(kv.Value["text"]) ?? "", B(kv.Value["err"])));
         var names = (_status["sim_poses"] as JsonArray ?? new()).OfType<JsonObject>().ToDictionary(x => Str(x["id"]) ?? "", x => Str(x["name"]));
         string rb = Str(run["block"]), eb = Str(run["error_block"]);
-        bool same = cv.Lang == I18n.Lang && cv.RunBlock == rb && cv.ErrBlock == eb && Same(cv.Results, res) && cv.SavedNames.Count == names.Count && names.All(kv => cv.SavedNames.GetValueOrDefault(kv.Key) == kv.Value);
-        if (!same) { cv.Results = res; cv.SavedNames = names; cv.RunBlock = rb; cv.ErrBlock = eb; cv.Rebuild(); }
-        int seq = (int)D(run["seq"]);
-        if (!_progRunning && seq != _progRunSeq)
-        {
-            if (_progRunSeq >= 0 && Str(run["error"]) is string e) Toast(I18n.T("Program stopped") + ": " + I18n.T(e), true);
-            _progRunSeq = seq;
-        }
+        var objs = (_status["scene_objects"] as JsonArray ?? new()).OfType<JsonObject>().ToDictionary(x => Str(x["id"]) ?? "", x => Str(x["name"]));
+        SyncRunButtons(run, B(p["empty"]), (int)D(p["scripts"]));
+        SyncLog((long)D(p["log_seq"]));
+        bool same = cv.Lang == I18n.Lang && cv.RunBlock == rb && cv.ErrBlock == eb && Same(cv.Results, res) && cv.SavedNames.Count == names.Count && names.All(kv => cv.SavedNames.GetValueOrDefault(kv.Key) == kv.Value)
+            && cv.ObjectNames.Count == objs.Count && objs.All(kv => cv.ObjectNames.GetValueOrDefault(kv.Key) == kv.Value);
+        if (!same) { cv.Results = res; cv.SavedNames = names; cv.ObjectNames = objs; cv.RunBlock = rb; cv.ErrBlock = eb; cv.Rebuild(); }
     }
     static bool Same(Dictionary<string, (string, bool)> a, Dictionary<string, (string, bool)> b) => a.Count == b.Count && b.All(kv => a.TryGetValue(kv.Key, out var v) && v == kv.Value);
 
@@ -140,9 +158,11 @@ public sealed partial class MainWindow
     async Task RunProgram(bool real)
     {
         _prog.Commit(); await _progSending;
-        if (real && !await Dialogs.Dialogs.Confirm(this, "Run on the real robot?", "The robot starts moving as soon as you press Run. Keep clear of it, and keep the emergency stop within reach.", "Run")) return;
-        var r = await Call("/api/program", new JsonObject { ["act"] = "run", ["real"] = real });
-        if (!B(r["ok"]) && Str(r["error"]) is string e) Toast(I18n.T("Program not started") + ": " + I18n.T(e), true);
+        string how = "run";
+        if (real) how = await Dialogs.Dialogs.Choose(this, "Run on the real robot?", "The robot starts moving as soon as you press Run. Keep clear of it, and keep the emergency stop within reach.\n\nStep by step pauses after every block: the step buttons run the next one.",
+            ("Cancel", "cancel"), ("Step by step", "step"), ("Run", "run"));
+        if (how is not ("run" or "step")) return;
+        await Call("/api/program", new JsonObject { ["act"] = "run", ["real"] = real, ["step"] = how == "step" });   // why it didn't start comes through the log
         await PollStatus();
     }
 

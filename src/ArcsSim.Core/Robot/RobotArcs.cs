@@ -269,6 +269,23 @@ public sealed class RobotArcs
         Try(M("stopLine"), new JsonObject { ["acc"] = 4.0, ["acc_rot"] = 8.0 });
         Try(M("clearPath"));
     }
+    /// <summary>The hardest stop a program can ask for: quick stop, then power off, which closes the joint brakes. The SDK has no
+    /// call for the emergency stop circuit itself; only the pendant's and the cabinet's buttons open that. Returns poweroff's code.</summary>
+    public int EmergencyStop()
+    {
+        Log.Info("arm: emergency stop");
+        Try(M("stopMove"), new JsonObject { ["quick"] = true, ["all_tasks"] = true });
+        Try(M("stopJoint"), new JsonObject { ["acc"] = 15.0 });
+        var t0 = DateTime.UtcNow;
+        while ((DateTime.UtcNow - t0).TotalSeconds < 0.6)
+        {
+            try { if ((bool)Call(S("isSteady"))) break; } catch { break; }
+            Thread.Sleep(20);
+        }
+        int code = Code(Call(Mg("poweroff")));
+        Try(M("clearPath"));
+        return code;
+    }
     public void PauseMove() => Try(M("stopMove"), new JsonObject { ["quick"] = true, ["all_tasks"] = true });
     public void StartMove() { Try(M("clearPath")); Try(M("startMove")); }
     public void ClearPath() => Try(M("clearPath"));

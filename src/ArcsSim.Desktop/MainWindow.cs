@@ -360,8 +360,8 @@ public sealed partial class MainWindow : Window
         var head = new Border
         {
             Background = PanelB, BorderBrush = LineB, BorderThickness = new Thickness(0, 0, 0, 1), Padding = new Thickness(10, 6),
-            Child = new DockPanel { Children = { DockRight(BuildPopButton()), DockRight(_snapBtn, new Thickness(0, 0, 10, 0)), DockRight(mirrorBtn, new Thickness(0, 0, 6, 0)), DockRight(_tlReadout, new Thickness(0, 0, 12, 0)),
-                new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Children = { BuildModeButton(), _tlTitle } } } },
+            Child = new DockPanel { Children = { DockRight(BuildModeButton()), DockRight(BuildPopButton(), new Thickness(0, 0, 8, 0)), DockRight(BuildLibsButton(), new Thickness(0, 0, 8, 0)), DockRight(_snapBtn, new Thickness(0, 0, 10, 0)), DockRight(mirrorBtn, new Thickness(0, 0, 6, 0)), DockRight(_tlReadout, new Thickness(0, 0, 12, 0)),
+                BuildRunButtons(), _tlTitle } },
         };
         _tlTools = new() { _snapBtn, mirrorBtn, _tlReadout };
         // horizontal scroll bar under the lanes (seconds; the names column stays put)
@@ -389,7 +389,7 @@ public sealed partial class MainWindow : Window
         DockPanel.SetDock(_tlScroll, Dock.Bottom);
         DockPanel.SetDock(_tlVScroll, Dock.Right);
         _tlBody = new DockPanel { Children = { _tlScroll, _tlVScroll, _tl } };
-        d.Children.Add(head); d.Children.Add(new Panel { Children = { _tlBody, _prog } });   // program mode shows its blocks in the lanes' place
+        d.Children.Add(head); d.Children.Add(new Panel { Children = { _tlBody, BuildProgramBody() } });   // program mode shows its blocks in the lanes' place
         _tl.SizeChanged += (_, _) => SyncTlScroll();
         return d;
     }

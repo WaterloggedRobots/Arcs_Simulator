@@ -203,10 +203,10 @@ public static class VoiceCommands
     {
         static JsonObject R(string path, JsonObject b = null) => Routes.Call(path, b ?? new JsonObject());
         static string Why(JsonObject r, string otherwise = "it didn't work") => r["ok"]?.GetValue<bool>() == true ? null : r["error"]?.ToString() is { Length: > 0 } e ? e : otherwise;
-        bool prog, realPad, simOn, realOn, locked, empty; int loops; double delay, head;
+        bool prog, progOn, realPad, simOn, realOn, locked, empty; int loops; double delay, head;
         lock (S.Lock)
         {
-            prog = S.ProgramMode; realPad = S.PadTarget == "real"; simOn = S.SimBusy && !S.ProgramOnReal; realOn = S.Rp.Active || S.ProgramOnReal;
+            prog = S.ProgramMode; progOn = S.ProgramRunning; realPad = S.PadTarget == "real"; simOn = S.SimBusy && !S.ProgramOnReal; realOn = S.Rp.Active || S.ProgramOnReal;
             locked = S.EditsLocked; loops = S.PlayLoops; delay = S.PlayDelay; head = S.Playhead; empty = S.Waypoints.Count == 0;
         }
         var run = new JsonObject { ["loops"] = loops, ["delay"] = delay };
@@ -227,7 +227,8 @@ public static class VoiceCommands
             case "upload": return prog ? NotHere : Why(R("/api/real/upload", run), "upload not started");
             case "run": return prog ? Why(R("/api/program", new JsonObject { ["act"] = "run", ["real"] = true })) : Why(R("/api/real/start"));
             case "pause":
-                // the real arm's runs can't pause: stopping is what "pause" is said for
+                if (progOn) return Why(R("/api/sim/pause"));   // a block program or a voice move, on either arm
+                // a path on the real arm can't pause: stopping is what "pause" is said for
                 if (realOn) { R("/api/halt"); return "the real arm can't pause: it was stopped"; }
                 return simOn ? Why(R("/api/sim/pause")) : "nothing is playing";
             case "speed": return Why(R("/api/speed_fraction", new JsonObject { ["percent"] = c.M.Value }));

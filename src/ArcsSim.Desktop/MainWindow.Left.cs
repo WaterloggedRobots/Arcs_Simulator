@@ -379,11 +379,12 @@ public sealed partial class MainWindow
     {
         _dropIds[row] = (dropId, dragId);
         _objList.Children.Add(row);
-        if (dragId == null) return;
+        bool noDrop = dragId == null;   // the arm's and a gimbal's own cursor: only into program mode's blocks
+        if (noDrop && !IsProgObject(dropId)) return;
         row.PointerPressed += (_, e) =>
         {
-            if (!e.GetCurrentPoint(row).Properties.IsLeftButtonPressed || e.ClickCount > 1) return;
-            _dragId = dragId; _dragStart = e.GetPosition(_objList); _dragging = false;
+            if (!e.GetCurrentPoint(row).Properties.IsLeftButtonPressed || e.ClickCount > 1 || noDrop && !_progMode) return;
+            _dragId = dragId ?? dropId; _dragStart = e.GetPosition(_objList); _dragging = false;
             e.Pointer.Capture(row);
         };
         row.PointerMoved += (_, e) =>
@@ -392,6 +393,8 @@ public sealed partial class MainWindow
             var p = e.GetPosition(_objList);
             if (!_dragging && Math.Abs(p.Y - _dragStart.Y) + Math.Abs(p.X - _dragStart.X) < 6) return;
             _dragging = true;
+            if (ProgDragOver(dropId, row.PointToScreen(e.GetPosition(row)))) { if (_dragOver != null) { Stripe(_objList); _dragOver = null; } return; }
+            if (noDrop) return;
             var over = RowAt(p);
             if (over == _dragOver) return;
             Stripe(_objList);
@@ -403,8 +406,8 @@ public sealed partial class MainWindow
             if (_dragId == null) return;
             e.Pointer.Capture(null);
             var id = _dragId; bool moved = _dragging;
-            _dragId = null; _dragging = false; _dragOver = null;
-            if (!moved) return;
+            _dragId = null; _dragging = false; _dragOver = null; Cursor = Cursor.Default;
+            if (!moved || ProgDragDrop(dropId, row.PointToScreen(e.GetPosition(row))) || noDrop) { _hierSig = null; return; }
             var p = e.GetPosition(_objList);
             var target = RowAt(p);
             bool inList = p.X >= 0 && p.X <= _objList.Bounds.Width && p.Y >= 0;

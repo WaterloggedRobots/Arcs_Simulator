@@ -41,7 +41,7 @@ public static partial class Routes
     {
         "/api/playhead", "/api/select_mods", "/api/controller", "/api/move_hold", "/api/move_release", "/api/camera", "/api/speed_fraction",
         "/api/arm_state", "/api/arm_manage", "/api/halt", "/api/simulate", "/api/sim/pause", "/api/real/upload", "/api/real/start",
-        "/api/real/pause", "/api/real/stop", "/api/cam_click", "/api/view_samples", "/api/gizmo_space", "/api/bake",
+        "/api/py_libs", "/api/real/pause", "/api/real/stop", "/api/cam_click", "/api/view_samples", "/api/gizmo_space", "/api/bake",
     };
 
     /// <summary>Edits that would put something on the timeline: refused in program mode, where it isn't shown.</summary>
@@ -602,6 +602,10 @@ public static partial class Routes
 
         MapVoice(app);
         Both(app, "/api/program", (b, post) => S.ProgramAct(post ? b : new JsonObject()));   // program mode (Sim.Program.cs)
+        // the red button: straight away, not behind whatever holds the lock
+        app.MapPost("/api/estop", () => Json(S.EmergencyStop()));
+        // install a requirements.txt into the app's Python: {path} starts it, without one: how far it is
+        Both(app, "/api/py_libs", (b, post) => { bool ok = !post || Str(b["path"]) is string f && Python.PyLibs.Start(f); var st = Python.PyLibs.State(); st["ok"] = ok; return st; });
         Post(app, "/api/file/import", b => S.ImportJson(Str(b["path"]) ?? ""));
 
         // ---------------- real arm

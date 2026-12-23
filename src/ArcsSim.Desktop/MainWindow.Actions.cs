@@ -466,7 +466,7 @@ public sealed partial class MainWindow
 
     async Task TlAction(string act, double t)
     {
-        if (_progMode)
+        if (_progMode && (_progKeys || act == "paste"))
         {
             var c = _prog.Canvas;
             if (act == "copy") c.Copy();
@@ -564,7 +564,7 @@ public sealed partial class MainWindow
 
     async Task DeleteSelection()
     {
-        if (_progMode && _prog.Canvas.Selected != null && _prog.Canvas.IsFocused) { _prog.Canvas.Delete(); return; }
+        if (_progMode && _progKeys) { _prog.Canvas.Delete(); return; }
         if (_tl.SelectedKeys.Count > 0 && (_tl.IsFocused || Str((_status["object"] as JsonObject)?["kind"]) == "waypoint"))
             await Call("/api/delete_keyframes", new JsonObject { ["indices"] = new JsonArray(_tl.SelectedKeys.Select(i => (JsonNode)i).ToArray()) });
         else await Call("/api/delete_selected");

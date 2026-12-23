@@ -651,7 +651,10 @@ public static class Gimbals
     /// <summary>World yaw / pitch / roll of a twin's camera.</summary>
     static double[] WorldAngles(JsonObject obj, string part) => GimbalModel.WorldYpr(TwinCameraWorld(obj, part).Q).Select(v => Math.Round(v, 2)).ToArray();
 
-    static bool Aiming(JsonObject obj) { var l = CleanLook(G(obj)["look"]); return Sim.Truthy(l["added"]) && Sim.Truthy(l["on"]); }
+    /// <summary>A gimbal's target angles now (a program's Look At turns from them).</summary>
+    public static double[] TargetOf(string oid) => Find(oid) is JsonObject o ? (double[])Target(o).Clone() : null;
+
+    static bool Aiming(JsonObject obj) { if (_sim.ProgramGimbalLook(obj["id"]?.ToString()) is { } pl) return pl.On; var l = CleanLook(G(obj)["look"]); return Sim.Truthy(l["added"]) && Sim.Truthy(l["on"]); }
 
     /// <summary>Set the Sim gimbal's target so its camera frame turns to camWorld (IK from the current angles). Returns
     /// the error in degrees, or null when Look At drives the target.</summary>
@@ -1165,7 +1168,8 @@ public static class Gimbals
             else if (!realOn && !rt.Running) { rt.LiveRead = null; rt.RunKeys = null; rt.J3Ff = null; rt.RunDrive = null; }
             var keys = KeysFor(oid);
             var before = Target(obj);
-            bool playing = _sim.Pb.Active || (_solo.Active && _solo.Kind == "sim");
+            var prog = _sim.ProgramGimbalLook(oid);   // a running program has set its Look At
+            bool playing = _sim.Pb.Active || (_solo.Active && _solo.Kind == "sim") || prog != null;
             if (playing && !rt.SimPlay) { rt.SimPlay = true; rt.PrePlay = Target(obj); rt.RestoreUntil = null; }
             else if (!playing && rt.SimPlay) { rt.SimPlay = false; if (rt.PrePlay != null) rt.RestoreUntil = Now + RestoreHoldS; }
             bool moved = rt.LastPlay == null || Math.Abs(t - rt.LastPlay.Value) > 1e-6;
@@ -1178,10 +1182,11 @@ public static class Gimbals
             }
             var look = CleanLook(g["look"]);
             bool aiming = false; rt.LookErr = "";
-            if (Sim.Truthy(look["added"]) && Sim.Truthy(look["on"]))
+            if (prog?.On ?? (Sim.Truthy(look["added"]) && Sim.Truthy(look["on"])))
             {
-                var tp = LookTargetPos(oid, look["target"]?.ToString());
+                var tp = prog != null ? prog.Pos() : LookTargetPos(oid, look["target"]?.ToString());
                 var aim = tp is Vec3 v ? AimAngles(obj, v, Target(obj)) : null;
+                if (aim != null && prog?.From != null) { double u = prog.Part(); aim = aim.Select((x, i) => prog.From[i] + (x - prog.From[i]) * u).ToArray(); }
                 if (aim == null) rt.LookErr = "no valid look at target.";
                 else { SetTarget(obj, aim); aiming = true; }
             }

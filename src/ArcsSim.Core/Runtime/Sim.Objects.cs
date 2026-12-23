@@ -277,7 +277,7 @@ public sealed partial class Sim
         ["id"] = o["id"]?.DeepClone(), ["kind"] = o["kind"]?.DeepClone(), ["name"] = o["name"]?.DeepClone(), ["parent_id"] = o["parent_id"]?.DeepClone(),
         ["pos"] = o["pos"]?.DeepClone(), ["wxyz"] = o["wxyz"]?.DeepClone(), ["scale"] = o["scale"]?.DeepClone(),
         ["space"] = o["space"]?.DeepClone() ?? "world", ["mesh_path"] = o["mesh_path"]?.DeepClone(), ["mesh_error"] = o["mesh_error"]?.DeepClone(),
-        ["camera"] = o["camera"]?.DeepClone(), ["cam_type"] = (o["camera"] as JsonObject)?["type"]?.ToString() ?? "sim",
+        ["camera"] = EffCam(o)?.DeepClone(), ["cam_type"] = EffCam(o)?["type"]?.ToString() ?? "sim",
         ["has_frame"] = CamFrames.ContainsKey(o["id"]?.ToString() ?? ""),
         ["cam_error"] = (o["camera"] as JsonObject)?["error"]?.DeepClone(),
         ["gimbal_real"] = o["kind"]?.ToString() == "gimbal" ? Gimbals.RealOk(o["id"].ToString()) : null,

@@ -71,6 +71,9 @@
     <Style Selector="Button.tiny /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="#34353e" /></Style>
     <Style Selector="Button.tiny.sim /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="#3d6ebd" /></Style>
     <Style Selector="Button.tiny.real /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="#e39a3c" /></Style>
+    <Style Selector="Button.tiny.estop /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="#d02222" /></Style>
+    <Style Selector="Button.tiny.estop:pointerover /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="#ee3030" /></Style>
+    <Style Selector="ListBox.log ListBoxItem"><Setter Property="Padding" Value="0,1" /><Setter Property="MinHeight" Value="0" /></Style>
     <Style Selector="Button.tiny.on /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="#243044" /><Setter Property="BorderBrush" Value="#5a86d4" /></Style>
 
     <!-- hierarchy tabs -->
