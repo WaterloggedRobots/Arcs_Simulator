@@ -1231,7 +1231,11 @@
     "Open this panel in its own window": "在单独的窗口中打开此面板",
     "read pose": "读取位姿",
     "Flange position (m) and orientation in the arm's base frame; + fills an empty one with the sim arm's pose": "法兰在机械臂基座坐标系中的位置（米）和姿态；空积木上的 + 会填入仿真机械臂的位姿",
-    "A value on its own: a typed value moves into one when a block takes its place": "单独的数值：当积木取代手动输入的值时，该值会移到这里"
+    "A value on its own: a typed value moves into one when a block takes its place": "单独的数值：当积木取代手动输入的值时，该值会移到这里",
+    "Use read pose here?": "在此处使用“读取位姿”？",
+    "Read pose is only read when this block runs in the program: it gives the pose the arm has at that moment.\n\nDid you mean the sim cursor's pose?": "“读取位姿”只在程序运行到该积木时读取：得到的是机械臂当时的位姿。\n\n您是想用仿真光标的位姿吗？",
+    "Keep read pose": "保留“读取位姿”",
+    "Use sim cursor pose": "使用仿真光标位姿"
   },
   "skip": []
 }

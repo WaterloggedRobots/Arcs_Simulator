@@ -1231,7 +1231,11 @@
     "Open this panel in its own window": "이 패널을 별도의 창에서 엽니다",
     "read pose": "포즈 읽기",
     "Flange position (m) and orientation in the arm's base frame; + fills an empty one with the sim arm's pose": "로봇 팔 베이스 좌표계에서 플랜지의 위치(m)와 자세. 빈 블록의 +를 누르면 시뮬레이션 로봇 팔의 포즈가 입력됩니다",
-    "A value on its own: a typed value moves into one when a block takes its place": "단독 값: 입력한 값 자리에 블록을 놓으면 그 값이 여기로 옮겨집니다"
+    "A value on its own: a typed value moves into one when a block takes its place": "단독 값: 입력한 값 자리에 블록을 놓으면 그 값이 여기로 옮겨집니다",
+    "Use read pose here?": "여기에 '포즈 읽기'를 사용할까요?",
+    "Read pose is only read when this block runs in the program: it gives the pose the arm has at that moment.\n\nDid you mean the sim cursor's pose?": "'포즈 읽기'는 프로그램에서 이 블록이 실행될 때만 읽으며, 그 순간 로봇 팔의 포즈가 됩니다.\n\n시뮬레이션 커서의 포즈를 말씀하시나요?",
+    "Keep read pose": "'포즈 읽기' 유지",
+    "Use sim cursor pose": "시뮬레이션 커서 포즈 사용"
   },
   "skip": []
 }

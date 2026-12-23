@@ -38,13 +38,24 @@ public sealed partial class MainWindow
         var c = _prog.Canvas;
         c.Changed += () => _ = SendProgram();
         c.SelectionChanged += id => _ = HighlightBlock(id);
-        c.FillPose += async id =>
-        {
-            var r = await Call("/api/program", new JsonObject { ["act"] = "sim_pose" });
-            if (r["pose"] is JsonArray p) c.SetPose(id, p.Select(v => D(v)).ToArray());
-        };
+        c.FillPose += async id => { if (await SimPose() is double[] p) c.SetPose(id, p); };
+        c.AskRead += id => Avalonia.Threading.Dispatcher.UIThread.Post(() => _ = AskReadPose(id));
         c.AltWheel += () => _altWheel = true;
         return _modeBtn;
+    }
+
+    async Task<double[]> SimPose() =>
+        (await Call("/api/program", new JsonObject { ["act"] = "sim_pose" }))["pose"] is JsonArray p ? p.Select(v => D(v)).ToArray() : null;
+
+    /// <summary>Read pose went straight into an input: meant, or the sim cursor's pose instead? Cancel undoes the drop.</summary>
+    async Task AskReadPose(string id)
+    {
+        var pick = await Dialogs.Dialogs.Choose(this, "Use read pose here?",
+            "Read pose is only read when this block runs in the program: it gives the pose the arm has at that moment.\n\nDid you mean the sim cursor's pose?",
+            ("Cancel", "cancel"), ("Keep read pose", "keep"), ("Use sim cursor pose", "sim"));
+        if (pick == "keep") _prog.Canvas.KeepRead(id);
+        else if (pick == "sim" && await SimPose() is double[] p) _prog.Canvas.KeepRead(id, p);
+        else { await _progSending; await ReloadProgram(_progVer); }   // the drop was never sent
     }
 
     /// <summary>The button shows the mode it goes to: blue code brackets for the program, an orange clock for the timeline.</summary>

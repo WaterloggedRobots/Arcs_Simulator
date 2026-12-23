@@ -173,7 +173,7 @@ public sealed partial class ProgramCanvas : Control
     static Piece HitPiece(Node n, Point p) => n.Pieces.FirstOrDefault(q => q.Child == null && q.It.Kind != "text" && new Rect(q.X, q.Y, q.W, q.H).Inflate(1).Contains(p));
 
     // ------------------------------------------------------------------ pointer
-    sealed class SnapTo { public double X, Y, LineY; public JsonArray List; public int Index; public JsonObject Slot, Stack; public Piece Piece; }
+    sealed class SnapTo { public double X, Y, LineY; public JsonArray List; public int Index; public JsonObject Slot, Stack; public Piece Piece; public Node Owner; }
     sealed class Drag
     {
         public JsonArray Blocks; public List<Node> Nodes = new(); public Vector Grab; public Point At, Press; public bool Moving, New, Trash; public SnapTo Snap;
@@ -382,9 +382,12 @@ public sealed partial class ProgramCanvas : Control
                     // laid over an input counts too, however far apart their corners are: the nearest such input wins
                     var r = new Rect(p.X, p.Y, p.W, p.H); var o = r.Intersect(box);
                     bool over = r.Contains(at) || o.Width > 0 && o.Height > 0 && o.Width * o.Height >= 0.5 * Math.Min(r.Width * r.Height, box.Width * box.Height);
-                    double dd = Math.Sqrt((p.X - x) * (p.X - x) + (sy - y) * (sy - y)), score = dd * (r.Contains(at) ? 0.3 : 1);
-                    if (dd >= SnapPx / _zoom && !over || score >= bs) continue;
-                    bs = score; best = new SnapTo { X = p.X, Y = sy, Piece = p, Slot = ProgBlocks.SlotOf(n.B, p.It.Key) };
+                    double dd = Math.Sqrt((p.X - x) * (p.X - x) + (sy - y) * (sy - y)), near = SnapPx / _zoom;
+                    if (dd >= near && !over) continue;
+                    // pointing right into a free input settles it; a block that is only lain over gives way to a corner close by (an offset's own inputs)
+                    double score = p.Child == null && r.Contains(at) ? dd * 0.3 : dd < near ? dd : dd + near;
+                    if (score >= bs) continue;
+                    bs = score; best = new SnapTo { X = p.X, Y = sy, Piece = p, Slot = ProgBlocks.SlotOf(n.B, p.It.Key), Owner = n };
                 }
         return best;
     }
@@ -422,8 +425,27 @@ public sealed partial class ProgramCanvas : Control
             var w = ToWorld(d.At);
             AddStack((JsonArray)d.Blocks.DeepClone(), Math.Round(w.X - d.Grab.X), Math.Round(w.Y - d.Grab.Y));
         }
+        // read pose straight into an input is often a mix-up with the sim arm's pose: nothing is sent until the window has asked
+        if (d.Snap?.Slot != null && AskRead != null && ProgBlocks.Type((JsonObject)d.Snap.Slot["b"]) == "cur" && d.Snap.Owner.Sp.Type != "offset"
+            && !(d.From?.Parent?.Id == d.Snap.Owner.Id && d.From.Slot == d.Snap.Piece.It.Key)) { Rebuild(); AskRead(firstId); return; }
         Edited();
         if (d.New) Select(firstId);
+    }
+
+    /// <summary>A read pose block was dropped into an input that isn't an offset's. Answer with KeepRead, or load the program again to undo the drop.</summary>
+    public event Action<string> AskRead;
+
+    /// <summary>Keep the read pose block just dropped, or with a pose (m, rad) put a pose block holding it in its place.</summary>
+    public void KeepRead(string id, double[] pose = null)
+    {
+        if (Find(id) is not Node { Slot: not null } n) return;
+        if (pose != null)
+        {
+            var b = ProgBlocks.New("pose"); ProgBlocks.SlotOf(n.Parent.B, n.Slot)["b"] = b; id = ProgBlocks.Id(b);
+            Rebuild(); SetPose(id, pose);
+        }
+        else Edited();
+        Select(id);
     }
 
     /// <summary>A replaced input's old content: loose, at its height, to the right of whatever is in the way.</summary>

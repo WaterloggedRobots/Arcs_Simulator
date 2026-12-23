@@ -1231,7 +1231,11 @@
     "Open this panel in its own window": "このパネルを別のウィンドウで開きます",
     "read pose": "ポーズを読み取る",
     "Flange position (m) and orientation in the arm's base frame; + fills an empty one with the sim arm's pose": "アームのベース座標系でのフランジの位置（m）と姿勢。空のブロックの + でシミュレーションアームのポーズが入ります",
-    "A value on its own: a typed value moves into one when a block takes its place": "単独の値。入力した値の場所にブロックを置くと、その値がここに移ります"
+    "A value on its own: a typed value moves into one when a block takes its place": "単独の値。入力した値の場所にブロックを置くと、その値がここに移ります",
+    "Use read pose here?": "ここで「ポーズを読み取る」を使いますか？",
+    "Read pose is only read when this block runs in the program: it gives the pose the arm has at that moment.\n\nDid you mean the sim cursor's pose?": "「ポーズを読み取る」は、プログラムでこのブロックが実行されたときにだけ読み取られ、その時点のアームのポーズになります。\n\nシミュレーションカーソルのポーズのことですか？",
+    "Keep read pose": "「ポーズを読み取る」のまま",
+    "Use sim cursor pose": "シミュレーションカーソルのポーズを使う"
   },
   "skip": []
 }

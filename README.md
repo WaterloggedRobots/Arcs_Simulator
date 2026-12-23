@@ -243,7 +243,9 @@ one, so saved points and paths still drag over, and shortcuts work in both. Code
   pose. *Offset* adds along the base's axes or the first pose's
   own (tool) axes. *Read pose* and *primary target* are read when the program
   reaches the block; the target gives the position, the tool keeps its
-  orientation. Saved points drag in from Bookmarks and follow the bookmark.
+  orientation. *Read pose* is meant for *Offset*: dropped straight into any
+  other input, the window asks whether you meant the sim cursor's pose (Cancel
+  undoes the drop). Saved points drag in from Bookmarks and follow the bookmark.
 - **While editing**, conversion blocks show their result (the program is walked
   from Start with the arm where it is now), and picking a pose or joints block
   shows the sim arm there; picking something else puts it back.
