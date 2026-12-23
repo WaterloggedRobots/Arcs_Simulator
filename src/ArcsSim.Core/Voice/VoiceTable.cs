@@ -47,8 +47,8 @@ public static class VoiceTable
     public static VoiceAction Get(string id) => Array.Find(Actions, a => a.Id == id);
 
     static VoiceRow Go(string id, string en, string zh, string yue, string zhMore, string yueMore) => new(id, "",
-        $"[move|go] {en} {{distance}}", $"[向|往]{zh}[移动|移|走|挪]{{distance}}; {zhMore}{{distance}}", $"[向|行|郁|去]{yue}[移動|移|行|郁|去]{{distance}}; {yueMore}{{distance}}", true);
-    static VoiceRow Turn(string id, string en, string zh, string yue) => new(id, "", en + " {angle}", zh + "{angle}", yue + "{angle}", true);
+        $"[move|go] {en} {{distance}}", $"[向|往]{zh}[移动|移|走|挪]{{distance}}; {zhMore}{{distance}}", $"[向|行|郁|去]{yue}[移動|移|行|郁|去]{{distance}}; {yueMore}{{distance}}", false);
+    static VoiceRow Turn(string id, string en, string zh, string yue) => new(id, "", en + " {angle}", zh + "{angle}", yue + "{angle}", false);
 
     public static List<VoiceRow> Defaults() => new()
     {
@@ -67,24 +67,24 @@ public static class VoiceTable
         Turn("pitch_down", "(pitch|tilt) down", "(下俯|俯下)", "(下俯|俯低)"),
         Turn("roll_left", "(roll|tilt) [to the] left", "(左倾|左倾斜|左滚)", "(左側|側左)"),
         Turn("roll_right", "(roll|tilt) [to the] right", "(右倾|右倾斜|右滚)", "(右側|側右)"),
-        new("goto", "home", "[go|return|move] [to] home [position]", "[回到|回|去|返回](原点|零位|初始位置)", "[返去|行去|返|去](原點|零位|初始位置)", true),
-        new("goto", "", "(go|move) to [saved] [point] {point}", "(去|到|去到|移动到|走到|回到)[保存的|已保存的][点位|点|位置]{point}[点位|点]", "(去|到|去到|行去|行到|移去|移動到|返去)[儲存嘅|已儲存嘅][點位|點|位置]{point}[點位|點]", true),
-        new("level", "", "level [end effector|tool|wrist]; auto level", "[末端|工具](调平|放平); 自动调平", "[末端|工具](調平|放平); 自動調平", true),
-        new("path_start", "", "[go|move] to (start|beginning) [of] [path]", "(去|到|回到|移动到)[路径](起点|开头|起始点)", "(去|到|行去|返去|移去)[路徑](起點|開頭|起始點)", true),
-        new("load_path", "", "(load|open) [saved] [path] {path}", "(加载|载入|打开|读取)[保存的|已保存的|已存]([第]{path}[路径]|路径{path})", "(載入|打開|開|讀取)[儲存嘅|已儲存嘅|已存]([第]{path}[路徑]|路徑{path})", true),
-        new("add_path", "", "(add|insert) [saved] path {path}", "(添加|插入|加入)[保存的|已保存的|已存]路径{path}", "(加入|插入|加)[儲存嘅|已儲存嘅|已存]路徑{path}", true),
+        new("goto", "home", "[go|return|move] [to] home [position]", "[回到|回|去|返回](原点|零位|初始位置)", "[返去|行去|返|去](原點|零位|初始位置)", false),
+        new("goto", "", "(go|move) to [saved] [point] {point}", "(去|到|去到|移动到|走到|回到)[保存的|已保存的][点位|点|位置]{point}[点位|点]", "(去|到|去到|行去|行到|移去|移動到|返去)[儲存嘅|已儲存嘅][點位|點|位置]{point}[點位|點]", false),
+        new("level", "", "level [end effector|tool|wrist]; auto level", "[末端|工具](调平|放平); 自动调平", "[末端|工具](調平|放平); 自動調平", false),
+        new("path_start", "", "[go|move] to (start|beginning) [of] [path]", "(去|到|回到|移动到)[路径](起点|开头|起始点)", "(去|到|行去|返去|移去)[路徑](起點|開頭|起始點)", false),
+        new("load_path", "", "(load|open) [saved] [path] {path}", "(加载|载入|打开|读取)[保存的|已保存的|已存]([第]{path}[路径]|路径{path})", "(載入|打開|開|讀取)[儲存嘅|已儲存嘅|已存]([第]{path}[路徑]|路徑{path})", false),
+        new("add_path", "", "(add|insert) [saved] path {path}", "(添加|插入|加入)[保存的|已保存的|已存]路径{path}", "(加入|插入|加)[儲存嘅|已儲存嘅|已存]路徑{path}", false),
         new("bake", "", "bake [path]", "[开始]烘焙[运动][路径]; 计算路径", "[開始]烘焙[運動][路徑]; 計算路徑", false),
         new("simulate", "", "simulate; [start|run] simulation; play", "[开始](仿真|模拟|播放)", "[開始](模擬|仿真|播放)", false),
         new("pause", "", "pause; resume; continue", "暂停; 继续", "暫停; 繼續", false),
-        new("upload", "", "upload [path] [to the robot]", "上传[路径]", "上傳[路徑]", true),
-        new("run", "", "run [path] [on the] [real] (robot|arm|path)", "[开始]运行[路径|真机|机器人]; 真机运行", "[開始]運行[路徑|真機|機械人]; 真機運行", true),
-        new("speed", "", "[set] speed [to] {percent}", "[设置|设定|把]速度[设为|设到|设置为|调到|调为|改为|改成|到]{percent}", "[設定|將]速度[設為|設定為|較到|校到|調到|改做|到]{percent}", true),
+        new("upload", "", "upload [path] [to the robot]", "上传[路径]", "上傳[路徑]", false),
+        new("run", "", "run [path] [on the] [real] (robot|arm|path)", "[开始]运行[路径|真机|机器人]; 真机运行", "[開始]運行[路徑|真機|機械人]; 真機運行", false),
+        new("speed", "", "[set] speed [to] {percent}", "[设置|设定|把]速度[设为|设到|设置为|调到|调为|改为|改成|到]{percent}", "[設定|將]速度[設為|設定為|較到|校到|調到|改做|到]{percent}", false),
         new("waypoint", "", "[add|new] [a|new] waypoint", "[添加|新增|加]路径点", "[加|新增|加入]路徑點", false),
         new("save_point", "", "save [this|the] (point|position|pose)", "保存[这个|当前](点位|点|位置)", "(儲存|記低)[呢個|而家嘅](點位|點|位置|位)", false),
         new("undo", "", "undo", "撤销; 撤回", "撤銷; 還原", false),
         new("redo", "", "redo", "重做", "重做", false),
         new("use_sim", "", "(use|control) (sim|simulated|simulation) [arm|robot]", "(控制|使用|切换到)仿真[机械臂|机器人]", "(控制|用|轉用)模擬[機械臂|機械人]", false),
-        new("use_real", "", "(use|control) real [arm|robot]", "(控制|使用|切换到)(真机|真实机器人|真实机械臂)", "(控制|用|轉用)(真機|真實機械人|真實機械臂)", true),
+        new("use_real", "", "(use|control) real [arm|robot]", "(控制|使用|切换到)(真机|真实机器人|真实机械臂)", "(控制|用|轉用)(真機|真實機械人|真實機械臂)", false),
     };
 
     static readonly object _lock = new();

@@ -104,7 +104,7 @@ public static partial class Routes
 
     static void MapVoice(WebApplication app)
     {
-        VoiceHub.Understood = VoiceCommands.Understood; VoiceHub.Command = VoiceCommands.Hear; VoiceHub.CommandState = VoiceCommands.State;
+        VoiceHub.Understood = VoiceCommands.Understood; VoiceHub.Command = t => VoiceCommands.Hear(t, spoken: true); VoiceHub.CommandState = VoiceCommands.State;
         VoiceHub.SetLanguage(Settings.Str(Settings.Load(), "voice_language", "auto"));
         Free["/api/voice"] = VoiceAct;
         app.MapGet("/api/voice", (HttpRequest r) => Json(VoiceAct(new JsonObject { ["after"] = double.TryParse(r.Query["after"], out var a) ? a : 0 })));

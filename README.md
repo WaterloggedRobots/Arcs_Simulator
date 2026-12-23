@@ -107,11 +107,25 @@ existing API (`get_frame`, `set_target`, `set_box`, `primary_target`,
 
 ## Voice control (branch `voice-control`)
 
-Panel > Voice control. Hold the button (or a key / controller button set for
-"Voice control: talk" in Preferences > Keymapping, none by default), speak, let
-go. English, Mandarin and Cantonese all work without switching; or type a
-command. What was understood is shown, and it waits up to 15 s for Confirm or
-Cancel, by button or by saying so ("confirm", "确认", "確認").
+The control panel has a Voice control row between Move Robot to Pose and Bake
+Movement Path (`MainWindow.Voice.cs`). Click the red dot, speak, click again; or
+hold it while you speak. The key or controller button for "Voice control: talk"
+(Preferences > Keymapping, none by default) works as holding does. English,
+Mandarin and Cantonese all work without switching.
+
+- What was said appears in the box and is done 1 second later, what it was taken
+  for beside the label. Enter does it at once. Editing the text, clicking into it
+  or Esc holds it back; Enter then does what the box says.
+- A command can also be typed; Enter does it at once.
+- What isn't understood shows an error bubble and stays in the box to be put right.
+- Anything that moves the real arm waits up to 15 s for Confirm or Cancel in a card
+  under the row, or by saying so ("confirm", "确认", "確認"). So does a sim arm
+  command whose row has "Ask first" ticked.
+- Moves go to the arm the Jog Mode switch is on. "Use real arm" / "use sim arm"
+  flips that same switch, from the PC or a phone.
+
+Panel > Voice control has the settings: language, microphone, limits, the phone
+and the command table.
 
 Speech to text runs on the PC, without internet or an LLM: SenseVoice through
 sherpa-onnx (`src/ArcsSim.Core/Voice`). On Automatic, what isn't a command is
@@ -145,14 +159,15 @@ speed %, on the arm the Jog Mode switch is set to. Reach, joint limits and the
 arm's safety state are checked as for a block program. A step over "Largest
 move" (300 mm) or "Largest turn" (90°) is refused.
 
-Anything that moves the real arm asks first, whatever its row says. "Stop" acts
+"Stop" acts
 at once, also in the middle of a sentence. **It is not a safety stop**: it takes a
 moment to be recognised and may be misheard. Keep the emergency stop within
 reach.
 
 **Phone as the microphone**: Voice control > Phone, switch it on and scan the QR
 code with a phone on the same network. The phone gets a page with hold to talk,
-Confirm / Cancel, Stop and a text box. Commands go through the same table and
+Confirm / Cancel, Stop and a text box. A spoken sim arm command has the same second
+to be cancelled in. Commands go through the same table and
 limits as on the PC. It is off until switched on, and then stays on at the next
 start.
 
@@ -183,9 +198,9 @@ On the PC itself: `/api/voice` (POST JSON, with `--web`; in the window `Routes.C
 | act | What it does |
 |---|---|
 | `status` | state (`no_model`, `idle`, `loading`, `ready`, `listening`, `recognising`, `error`), input level, and `results` newer than the id in `after` |
-| `start` / `stop` / `cancel` | hold to talk on the PC's microphone: `stop` recognises, `cancel` drops it. The text comes as a result |
+| `start` / `stop` / `cancel` | record on the PC's microphone: `stop` recognises, `cancel` drops it. The text comes as a result |
 | `warm` | loads the model ahead of the first word (1 to 2 s) |
-| `say` | `text`: a typed command, handled like a spoken one |
+| `say` | `text`: a typed command. Done at once, where a spoken one is `auto` for a second first (`cancel_command` takes it back, `confirm` does it now); `ask` waits for `confirm` |
 | `confirm` / `cancel_command` | yes / no to the command waiting, by its `id` |
 | `table` / `table_set` / `table_reset` | the command table: read it, replace it (`commands`), back to the defaults |
 | `phone` / `phone_set` / `phone_new_key` | the phone server: its state and addresses, `on`, a new key |

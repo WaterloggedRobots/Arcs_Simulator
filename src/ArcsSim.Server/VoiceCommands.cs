@@ -8,18 +8,19 @@ namespace ArcsSim.Server;
 
 /// <summary>
 /// What was said (or typed), matched with the command table and done through the same routes as the buttons.
-/// A row with "ask first", and anything that moves the real arm whatever its row says, waits for a yes by button or by
-/// voice, and lapses after <see cref="AskSeconds"/>. One command at a time: a new one takes the place of one still waiting.
+/// A spoken command is shown for <see cref="AutoSeconds"/> and then done; a typed one is done at once. A row with "ask first",
+/// and anything that moves the real arm whatever its row says, waits for a yes by button or by voice instead, and lapses
+/// after <see cref="AskSeconds"/>. One command at a time: a new one takes the place of one still waiting.
 /// Voice is no safety stop: it takes a moment to recognise, and may mishear. The emergency stop button is the safety stop.
 /// </summary>
 public static class VoiceCommands
 {
-    public const double AskSeconds = 15;
+    public const double AskSeconds = 15, AutoSeconds = 1;
 
     sealed class Cmd
     {
         public long Id; public VoiceMatch M; public bool Real; public string Arm;
-        public string State, Error = "", Text = "";   // ask / running / done / failed / cancelled / expired / none
+        public string State, Error = "", Text = "";   // ask / auto (done when `Until` comes) / running / done / failed / cancelled / expired / none
         public DateTime Until;
     }
     static readonly object _lock = new();   // never held while Sim.Lock is taken
@@ -46,8 +47,8 @@ public static class VoiceCommands
     public static bool Understood(string text) => VoiceTable.Matcher.Match(text, Context()).match != null;
 
     // ------------------------------------------------------------------ in
-    /// <summary>Do what `text` says, or ask first. Returns <see cref="State"/>.</summary>
-    public static JsonObject Hear(string text)
+    /// <summary>Do what `text` says, or ask first. `spoken`: it can still be taken back for a second. Returns <see cref="State"/>.</summary>
+    public static JsonObject Hear(string text, bool spoken = false)
     {
         var (m, error) = VoiceTable.Matcher.Match(text, Context());
         if (m == null) return Refuse(text, null, error);
@@ -70,6 +71,17 @@ public static class VoiceCommands
         bool real; string arm; lock (S.Lock) { real = m.Action.Id == "run" || m.Action.Real && S.PadTarget == "real"; arm = S.ActiveArm; }
         var c = new Cmd { M = m, Real = real, Arm = arm, Text = text };
         if (m.Row.Ask || real) { c.State = "ask"; c.Until = DateTime.UtcNow.AddSeconds(AskSeconds); return Put(c); }
+        if (spoken)
+        {
+            c.State = "auto"; c.Until = DateTime.UtcNow.AddSeconds(AutoSeconds);
+            var j = Put(c);
+            _ = Task.Delay(TimeSpan.FromSeconds(AutoSeconds)).ContinueWith(_ =>
+            {
+                lock (_lock) { if (_cmd != c || c.State != "auto") return; c.State = "running"; }
+                Do(c);
+            });
+            return j;
+        }
         c.State = "running"; Put(c); Do(c);
         return State();
     }
@@ -90,7 +102,7 @@ public static class VoiceCommands
         lock (_lock)
         {
             Lapse(); c = _cmd;
-            if (c is not { State: "ask" } || id != null && id != c.Id) c = null;
+            if (c is not { State: "ask" or "auto" } || id != null && id != c.Id) c = null;
             else c.State = "running";
         }
         if (c == null) return id == null ? Refuse("", null, "nothing to confirm") : State();
@@ -100,11 +112,11 @@ public static class VoiceCommands
 
     public static JsonObject Cancel(long? id)
     {
-        lock (_lock) if (_cmd is { State: "ask" } c && (id == null || id == c.Id)) c.State = "cancelled";
+        lock (_lock) if (_cmd is { State: "ask" or "auto" } c && (id == null || id == c.Id)) c.State = "cancelled";
         return State();
     }
 
-    static void Drop(string state) { lock (_lock) if (_cmd is { State: "ask" } c) c.State = state; }
+    static void Drop(string state) { lock (_lock) if (_cmd is { State: "ask" or "auto" } c) c.State = state; }
     static void Lapse() { if (_cmd is { State: "ask" } c && DateTime.UtcNow > c.Until) c.State = "expired"; }
     static JsonObject Put(Cmd c) { lock (_lock) { c.Id = _next++; _cmd = c; return Json(c); } }
 
@@ -112,7 +124,7 @@ public static class VoiceCommands
     static JsonObject Refuse(string text, VoiceMatch m, string why)
     {
         var c = new Cmd { M = m, Text = text, State = m == null ? "none" : "failed", Error = why };
-        lock (_lock) { Lapse(); if (_cmd is { State: "ask" }) { c.Id = _next++; return Json(c); } }
+        lock (_lock) { Lapse(); if (_cmd is { State: "ask" or "auto" }) { c.Id = _next++; return Json(c); } }
         return Put(c);
     }
 
@@ -123,7 +135,7 @@ public static class VoiceCommands
     {
         ["id"] = c.Id, ["state"] = c.State, ["heard"] = c.Text, ["action"] = c.M?.Action.Id, ["title"] = c.M?.Action.Title, ["detail"] = Detail(c.M),
         ["bot"] = c.M == null ? null : c.Real ? "real" : c.M.Action.Real ? "sim" : null, ["error"] = c.Error,
-        ["left_s"] = c.State == "ask" ? Math.Round(Math.Max(0, (c.Until - DateTime.UtcNow).TotalSeconds), 1) : null,
+        ["left_s"] = c.State is "ask" or "auto" ? Math.Round(Math.Max(0, (c.Until - DateTime.UtcNow).TotalSeconds), 1) : null,
     };
 
     static string Detail(VoiceMatch m)

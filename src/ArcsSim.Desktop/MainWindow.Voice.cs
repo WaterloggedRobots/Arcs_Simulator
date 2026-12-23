@@ -1,0 +1,198 @@
+using System.Text.Json.Nodes;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
+using Avalonia.Controls.Shapes;
+using Avalonia.Input;
+using Avalonia.Layout;
+using Avalonia.Media;
+using Avalonia.Threading;
+using static ArcsSim.Desktop.Backend;
+
+namespace ArcsSim.Desktop;
+
+/// <summary>
+/// The control panel's voice row: a record button and a command box. What was said is shown in the box and done a second
+/// later (Server/VoiceCommands.cs counts it down), unless the text is touched first; Enter does what the box says at once.
+/// What moves the real arm (or a row with "ask first") waits for a yes in a card under the row.
+/// The table and the settings are in Dialogs/VoiceWindow.cs.
+/// </summary>
+public partial class MainWindow
+{
+    Button _voiceRec; Control _voiceDot, _voiceSquare; TextBox _voiceBox; TextBlock _voiceInfo, _voiceAskText; Popup _voiceAsk; Button _voiceYes, _voiceNo; Border _voiceCard;
+    DispatcherTimer _voiceTimer; bool _voicePolling, _voiceFilling, _voiceOn; long _voiceSeen, _voiceTold; long? _voiceAuto, _voiceAsking; DateTime _voiceSince;
+    Task _voiceLast = Task.CompletedTask;
+
+    Control BuildVoiceRow()
+    {
+        _voiceDot = new Ellipse { Width = 16, Height = 16, Fill = Br("#e5443b") };
+        _voiceSquare = new Border { Width = 14, Height = 14, CornerRadius = new CornerRadius(2), Background = Brushes.White, IsVisible = false };
+        _voiceRec = Btn("", "act outline"); _voiceRec.Focusable = false;   // the keyboard keeps jogging
+        _voiceRec.Width = 36; _voiceRec.Padding = new Thickness(0);
+        _voiceRec.Content = new Panel { Children = { _voiceDot, _voiceSquare } };
+        ToolTip.SetTip(_voiceRec, "Record a voice command: click to start and again to finish, or hold while you speak");
+        // a click records until the next click; held down, it records until it is let go
+        bool finger = false; DateTime down = default;
+        _voiceRec.AddHandler(PointerPressedEvent, (_, e) =>
+        {
+            if (!e.GetCurrentPoint(_voiceRec).Properties.IsLeftButtonPressed) return;
+            if (_voiceOn) { finger = false; _ = VoiceTalk(false); return; }
+            finger = true; down = DateTime.UtcNow; _ = VoiceTalk(true);
+        }, Avalonia.Interactivity.RoutingStrategies.Tunnel);
+        _voiceRec.AddHandler(PointerReleasedEvent, (_, _) => { if (finger && (DateTime.UtcNow - down).TotalSeconds > 0.4) _ = VoiceTalk(false); finger = false; }, Avalonia.Interactivity.RoutingStrategies.Tunnel);
+
+        _voiceBox = new TextBox { Classes = { "big", "noi18n" }, MinHeight = 36, VerticalContentAlignment = VerticalAlignment.Center, MaxLength = 300 };
+        _voiceBox.KeyDown += async (_, e) =>
+        {
+            if (e.Key == Key.Escape) { e.Handled = true; if (_voiceOn) await VoiceTalk(false, drop: true); else await VoiceHold(); return; }
+            if (e.Key != Key.Enter || string.IsNullOrWhiteSpace(_voiceBox.Text)) return;
+            e.Handled = true;
+            // still counting down: the same command now, not a second one
+            bool now = _voiceAuto != null; var body = now ? new JsonObject { ["act"] = "confirm", ["id"] = _voiceAuto.Value } : new JsonObject { ["act"] = "say", ["text"] = _voiceBox.Text.Trim() };
+            _voiceAuto = null; _voiceBox.SelectAll();
+            var r = await Call("/api/voice", body);
+            if (!B(r["ok"])) ToastError(I18n.T(Str(r["error"]) ?? ""));
+            VoiceShow(r["command"] as JsonObject); VoiceTell(r["command"] as JsonObject);
+        };
+        // touching the text means it isn't right yet: nothing is done until Enter
+        _voiceBox.TextChanging += (_, _) => { if (!_voiceFilling) _ = VoiceHold(); };
+        _voiceBox.AddHandler(PointerPressedEvent, (_, _) => _ = VoiceHold(), Avalonia.Interactivity.RoutingStrategies.Tunnel);
+
+        _voiceInfo = new TextBlock { FontSize = 11, Foreground = Br("#9a9aa3"), TextTrimming = TextTrimming.CharacterEllipsis, TextAlignment = TextAlignment.Right, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0), Classes = { "noi18n" } };
+        var label = new TextBlock { Text = "Voice control", Classes = { "field" } };
+        DockPanel.SetDock(label, Dock.Left); DockPanel.SetDock(_voiceRec, Dock.Left); _voiceRec.Margin = new Thickness(0, 0, 8, 0);
+
+        _voiceAskText = new TextBlock { FontSize = 14, FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap, Classes = { "noi18n" } };
+        _voiceYes = Btn("Confirm", "act real"); _voiceNo = Btn("Cancel", "act outline"); _voiceYes.Classes.Add("noi18n");
+        _voiceYes.Click += async (_, _) => await VoiceAnswer("confirm");
+        _voiceNo.Click += async (_, _) => await VoiceAnswer("cancel_command");
+        var two = new Grid { ColumnDefinitions = new ColumnDefinitions("*,8,*"), Margin = new Thickness(0, 10, 0, 0), Children = { _voiceNo, _voiceYes } }; Grid.SetColumn(_voiceYes, 2);
+        _voiceCard = new Border
+        {
+            Background = Br("#33343c"), BorderBrush = Br("#e39a3c"), BorderThickness = new Thickness(1), Padding = new Thickness(12, 10),   // square: a popup's corners may not be see-through
+            Child = new StackPanel { Children = { _voiceAskText, two } },
+        };
+        var row = new DockPanel { Children = { _voiceRec, _voiceBox } };
+        // over what is below, so the buttons there don't jump
+        _voiceAsk = new Popup { PlacementTarget = row, Placement = PlacementMode.Bottom, VerticalOffset = 6, IsLightDismissEnabled = false, Child = _voiceCard };
+        row.SizeChanged += (_, e) => _voiceCard.Width = e.NewSize.Width;
+
+        _voiceTimer = new DispatcherTimer(TimeSpan.FromMilliseconds(400), DispatcherPriority.Background, async (_, _) => await VoicePoll());
+        Opened += async (_, _) =>
+        {
+            foreach (var x in (await Call("/api/voice"))["results"] as JsonArray ?? new()) _voiceSeen = Math.Max(_voiceSeen, (long)D(x["id"]));
+            _voiceTimer.Start();
+        };
+        Closed += (_, _) => _voiceTimer.Stop();
+        VoiceDraw("");
+        return new StackPanel { Margin = new Thickness(0, 0, 0, 14), Children = { new DockPanel { Children = { label, _voiceInfo } }, row, _voiceAsk } };
+    }
+
+    /// <summary>Start / finish recording (the button, or the key or controller button for "Voice control: talk").</summary>
+    async Task VoiceTalk(bool on, bool drop = false)
+    {
+        if (on == _voiceOn) return;
+        _voiceOn = on; _voiceSince = DateTime.UtcNow;
+        if (on) { await VoiceHold(); VoiceFill(""); }
+        VoiceDraw(on ? "listening" : "recognising");
+        // one after the other: a quick release must not overtake the microphone's opening
+        var before = _voiceLast; JsonObject r = null;
+        async Task Go() { await before; r = await Call("/api/voice", new JsonObject { ["act"] = on ? "start" : drop ? "cancel" : "stop" }); }
+        await (_voiceLast = Go());
+        if (!B(r["ok"])) { if (on) _voiceOn = false; if (Str(r["error"]) != "not listening") ToastError(I18n.T(Str(r["error"]) ?? "")); }
+        await VoicePoll();
+    }
+
+    /// <summary>The command counting down is not done; its text stays.</summary>
+    async Task VoiceHold()
+    {
+        if (_voiceAuto is not long id) return;
+        _voiceAuto = null;
+        await Call("/api/voice", new JsonObject { ["act"] = "cancel_command", ["id"] = id });
+    }
+
+    async Task VoiceAnswer(string act)
+    {
+        if (_voiceAsking is not long id) return;
+        var c = (await Call("/api/voice", new JsonObject { ["act"] = act, ["id"] = id }))["command"] as JsonObject;
+        VoiceShow(c); VoiceTell(c);
+    }
+
+    void VoiceFill(string text) { _voiceFilling = true; _voiceBox.Text = text; _voiceBox.CaretIndex = text.Length; Dispatcher.UIThread.Post(() => _voiceFilling = false, DispatcherPriority.Input); }
+
+    async Task VoicePoll()
+    {
+        if (_voicePolling) return;
+        _voicePolling = true;
+        try
+        {
+            var s = await Call("/api/voice", new JsonObject { ["act"] = "status", ["after"] = _voiceSeen });
+            var state = Str(s["state"]); var c = s["command"] as JsonObject;
+            foreach (var x in (s["results"] as JsonArray ?? new()).OfType<JsonObject>())
+            {
+                _voiceSeen = Math.Max(_voiceSeen, (long)D(x["id"]));
+                if (Str(x["source"]) != "pc") continue;   // a phone shows its own
+                var h = x["command"] as JsonObject;
+                if (!_voiceOn) VoiceFill(Str(x["text"]) ?? "");
+                _voiceAuto = Str(h?["state"]) == "auto" ? (long)D(h["id"]) : null;
+                VoiceTell(h);
+            }
+            if (_voiceAuto is long id && !(Str(c?["state"]) == "auto" && (long)D(c["id"]) == id)) _voiceAuto = null;   // it is being done
+            if (_voiceOn && (DateTime.UtcNow - _voiceSince).TotalSeconds > ArcsSim.Voice.VoiceHub.MaxSeconds + 0.5) _ = VoiceTalk(false);
+            VoiceDraw(_voiceOn ? "listening" : state, D(s["level"]));
+            VoiceShow(c, state);
+            VoiceTell(c, late: true);
+            _voiceTimer.Interval = TimeSpan.FromMilliseconds(_voiceOn || state is "recognising" or "loading" || Str(c?["state"]) is "auto" or "ask" or "running" ? 100 : 400);
+        }
+        finally { _voicePolling = false; }
+    }
+
+    void VoiceDraw(string state, double level = 0)
+    {
+        _voiceDot.IsVisible = !_voiceOn; _voiceSquare.IsVisible = _voiceOn;
+        _voiceRec.Classes.Set("outline", !_voiceOn); _voiceRec.Classes.Set("stop", _voiceOn);
+        _voiceSquare.Opacity = _voiceOn ? 0.55 + 0.45 * Math.Clamp(Math.Sqrt(level) * 1.6, 0, 1) : 1;
+        _voiceBox.Watermark = I18n.T(state switch { "listening" => "Listening…", "recognising" => "Recognising…", "loading" => "Getting the speech model ready…", _ => "Say or type a command" });
+    }
+
+    static string VoiceName(JsonObject c)
+    {
+        var bot = Str(c["bot"]) switch { "real" => I18n.T("real arm"), "sim" => I18n.T("sim arm"), _ => "" };
+        return (I18n.T(Str(c["title"]) ?? "") + " " + Str(c["detail"])).Trim() + (bot != "" ? "  ·  " + bot : "");
+    }
+
+    /// <summary>What the words were taken for, beside the label, and the card that asks.</summary>
+    void VoiceShow(JsonObject c, string state = "")
+    {
+        var st = Str(c?["state"]); bool ask = st == "ask", real = Str(c?["bot"]) == "real";
+        (_voiceInfo.Text, var colour) = _voiceOn || state == "recognising" ? ("", "#9a9aa3") : st switch
+        {
+            "auto" or "running" => (VoiceName(c) + "…", "#7fa6ec"), "done" => ("✓ " + VoiceName(c), "#6fd3a5"),
+            "cancelled" => (I18n.T("cancelled"), "#9a9aa3"), "expired" => (I18n.T("no answer, not done"), "#9a9aa3"),
+            _ => ("", "#9a9aa3"),
+        };
+        _voiceInfo.Foreground = Br(colour);
+        ToolTip.SetTip(_voiceInfo, _voiceInfo.Text == "" ? null : _voiceInfo.Text);
+        _voiceAsking = ask ? (long)D(c["id"]) : null;
+        if (ask)
+        {
+            _voiceAskText.Text = VoiceName(c) + "?"; _voiceAskText.Foreground = Br(real ? "#f0b060" : "#e8e8ea");
+            _voiceCard.BorderBrush = Br(real ? "#e39a3c" : "#3d6ebd");
+            _voiceYes.Classes.Set("real", real); _voiceYes.Classes.Set("play", !real);
+            _voiceYes.Content = I18n.T("Confirm") + $" ({Math.Ceiling(D(c["left_s"])):0})";
+        }
+        if (_voiceAsk.IsOpen != ask) _voiceAsk.IsOpen = ask;
+    }
+
+    /// <summary>An error bubble for what wasn't understood or didn't work, once. `late` = it failed after it had started.</summary>
+    void VoiceTell(JsonObject c, bool late = false)
+    {
+        if (c == null) return;
+        var st = Str(c["state"]); long id = (long)D(c["id"]);
+        if (st is not ("none" or "failed") || id <= _voiceTold) return;
+        _voiceTold = id;
+        if (late && st == "none") return;   // a phone's: it says so itself
+        var err = I18n.T(Str(c["error"]) ?? ""); var heard = Str(c["heard"]);
+        ToastError(st == "failed" && c["title"] != null ? VoiceName(c) + ": " + err : string.IsNullOrWhiteSpace(heard) ? err : $"“{heard}”: {err}");
+    }
+}

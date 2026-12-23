@@ -658,6 +658,7 @@ public sealed partial class MainWindow
         });
         sp.Children.Add(new DockPanel { Margin = new Thickness(0, 0, 0, 4), Children = { DockRight(_levelBtn, new Thickness(8, 0, 0, 0)), _moveBtn } });
         sp.Children.Add(BuildSpeedSlider());
+        sp.Children.Add(BuildVoiceRow());
 
         sp.Children.Add(new TextBlock { Text = "Bake Movement Path", Classes = { "field" } });
         _bakeBtn = Btn("Bake path (Ctrl+B)", "act outline");

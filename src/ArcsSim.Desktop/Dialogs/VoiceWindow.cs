@@ -11,37 +11,18 @@ using static ArcsSim.Desktop.Backend;
 
 namespace ArcsSim.Desktop.Dialogs;
 
-/// <summary>Panel › Voice control: hold to talk, what was heard and the command waiting for a yes, and the command table
-/// (Core/Voice/VoiceTable.cs). Stays open beside the main window; one at a time.</summary>
+/// <summary>Panel › Voice control: the command table (Core/Voice/VoiceTable.cs) and the settings of voice input. Commands are given in the
+/// control panel's voice row (MainWindow.Voice.cs). Stays open beside the main window; one at a time.</summary>
 public sealed class VoiceWindow : Window
 {
     static IBrush Br(string c) => new SolidColorBrush(Color.Parse(c));
     static VoiceWindow _open;
 
-    /// <summary>`activate` false (a key is held to talk): the main window keeps the keyboard, or it would miss the key's release.</summary>
-    public static void ShowFor(Window owner, bool activate = true)
+    public static void ShowFor(Window owner)
     {
-        if (_open == null) { _open = new VoiceWindow { ShowActivated = activate }; _open.Show(owner); }
-        else if (activate) { if (_open.WindowState == WindowState.Minimized) _open.WindowState = WindowState.Normal; _open.Activate(); }
+        if (_open == null) { _open = new VoiceWindow(); _open.Show(owner); }
+        else { if (_open.WindowState == WindowState.Minimized) _open.WindowState = WindowState.Normal; _open.Activate(); }
     }
-
-    // ------------------------------------------------------------------ hold to talk (the button here, or a key / controller button)
-    static bool _talking; static Task<JsonObject> _last = Task.FromResult<JsonObject>(null);
-    public static async Task Talk(bool down)
-    {
-        if (down == _talking) return;
-        _talking = down;
-        // one after the other: a quick release must not overtake the microphone's opening
-        var r = await (_last = After(_last, down ? "start" : "stop"));
-        if (!B(r["ok"])) { if (_open != null) _open._refused = Str(r["error"]) ?? ""; }
-        else if (down && _open != null) _open._refused = "";
-        if (_open != null) await _open.Poll();
-    }
-    static async Task<JsonObject> After(Task before, string act) { await before; return await Call("/api/voice", new JsonObject { ["act"] = act }); }
-
-    readonly Border _talk; readonly TextBlock _talkText, _heard, _what, _state; readonly Border _level;
-    readonly Button _yes, _no; readonly TextBox _say;
-    readonly DispatcherTimer _timer; bool _polling; string _refused = ""; long _seen; long? _asking;
 
     // table
     sealed class Line { public CheckBox On, Ask; public ComboBox Action; public TextBlock Slot, No; public TextBox Value, En, Zh, Yue; public Control Row; }
@@ -56,43 +37,6 @@ public sealed class VoiceWindow : Window
     {
         Title = "Voice control"; Icon = App.Icon; Width = 1180; Height = 780; MinWidth = 860; MinHeight = 480;
         WindowStartupLocation = WindowStartupLocation.CenterOwner; Background = Br("#2a2b31");
-
-        // ---- top: talk | what was heard, and yes / no
-        _talkText = new TextBlock { Text = "Hold to talk", FontSize = 16, FontWeight = FontWeight.SemiBold, Foreground = Brushes.White, HorizontalAlignment = HorizontalAlignment.Center };
-        _level = new Border { Height = 4, Width = 0, CornerRadius = new CornerRadius(2), Background = Brushes.White, Margin = new Thickness(0, 8, 0, 0), HorizontalAlignment = HorizontalAlignment.Center };
-        _talk = new Border
-        {
-            Width = 210, MinHeight = 96, CornerRadius = new CornerRadius(8), Background = Br("#3d6ebd"), Cursor = new Cursor(StandardCursorType.Hand), Focusable = true,
-            Child = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Children = { _talkText, _level } },
-        };
-        ToolTip.SetTip(_talk, "Speak while you hold this. A key or controller button can do the same (Preferences > Keymapping)");
-        _talk.PointerPressed += (_, e) => { if (e.GetCurrentPoint(_talk).Properties.IsLeftButtonPressed) { e.Pointer.Capture(_talk); _talk.Focus(); _ = Talk(true); } };
-        _talk.PointerReleased += (_, _) => _ = Talk(false);
-        _talk.PointerCaptureLost += (_, _) => _ = Talk(false);
-        _talk.KeyDown += (_, e) => { if (e.Key == Key.Space) { e.Handled = true; _ = Talk(true); } };
-        _talk.KeyUp += (_, e) => { if (e.Key == Key.Space) { e.Handled = true; _ = Talk(false); } };
-        _talk.LostFocus += (_, _) => _ = Talk(false);
-
-        _state = new TextBlock { FontSize = 12, Foreground = Br("#9a9aa3") };
-        _heard = new TextBlock { FontSize = 13, Foreground = Br("#c8c8cf"), TextTrimming = TextTrimming.CharacterEllipsis }; _heard.Classes.Add("noi18n");
-        _what = new TextBlock { FontSize = 18, FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 4) }; _what.Classes.Add("noi18n");
-        _yes = Btn("Confirm", "act play"); _no = Btn("Cancel", "act outline");
-        foreach (var b in new[] { _yes, _no }) { b.Width = 130; b.Height = 40; b.IsVisible = false; }
-        _yes.Click += async (_, _) => await Answer("confirm");
-        _no.Click += async (_, _) => await Answer("cancel_command");
-        _say = new TextBox { Watermark = "Or type a command and press Enter", MinWidth = 320 };
-        _say.KeyDown += async (_, e) =>
-        {
-            if (e.Key != Key.Enter || string.IsNullOrWhiteSpace(_say.Text)) return;
-            e.Handled = true; var t = _say.Text; _say.Text = ""; _refused = "";
-            Show((await Call("/api/voice", new JsonObject { ["act"] = "say", ["text"] = t }))["command"] as JsonObject);
-        };
-        var texts = new StackPanel { Children = { _state, _what, _heard }, VerticalAlignment = VerticalAlignment.Center };
-        var answer = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Center, Children = { _yes, _no } };
-        var card = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), Children = { texts, answer } }; Grid.SetColumn(answer, 1);
-        var top = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,14,*") };
-        var cardB = new Border { Background = Br("#1f2025"), CornerRadius = new CornerRadius(8), Padding = new Thickness(16, 10), Child = card };
-        Grid.SetColumn(cardB, 2); top.Children.Add(_talk); top.Children.Add(cardB);
 
         // ---- settings
         _lang = new ComboBox { ItemsSource = Langs.Select(l => l.code == "auto" ? I18n.T(l.name) : l.name).ToList(), Width = 170 }; _lang.Classes.Add("noi18n");
@@ -112,10 +56,10 @@ public sealed class VoiceWindow : Window
             box.KeyDown += (_, e) => { if (e.Key == Key.Enter) Commit(); };
         }
         var opts = new WrapPanel { Margin = new Thickness(0, 10, 0, 10) };
-        foreach (var (label, c) in new (string, Control)[] { (null, _say), ("Language", _lang), ("Microphone", _mic), ("Unit if none is said", _unit), ("Largest move (mm)", _maxMove), ("Largest turn (°)", _maxTurn) })
+        foreach (var (label, c) in new (string, Control)[] { ("Language", _lang), ("Microphone", _mic), ("Unit if none is said", _unit), ("Largest move (mm)", _maxMove), ("Largest turn (°)", _maxTurn) })
         {
             var p = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Margin = new Thickness(0, 0, 16, 6) };
-            if (label != null) p.Children.Add(new TextBlock { Text = label, FontSize = 12, Foreground = Br("#c8c8cf"), VerticalAlignment = VerticalAlignment.Center });
+            p.Children.Add(new TextBlock { Text = label, FontSize = 12, Foreground = Br("#c8c8cf"), VerticalAlignment = VerticalAlignment.Center });
             p.Children.Add(c); opts.Children.Add(p);
         }
 
@@ -135,7 +79,7 @@ public sealed class VoiceWindow : Window
         var scroll = new ScrollViewer { Content = _rows, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, AllowAutoHide = false };
         _rows.Margin = new Thickness(0, 0, 12, 0);
 
-        var add = Btn("+ Add command", "act outline"); add.Click += (_, _) => { AddLine(new JsonObject { ["on"] = true, ["action"] = "forward", ["ask"] = true }); Dirty(); Dispatcher.UIThread.Post(scroll.ScrollToEnd, DispatcherPriority.Background); };
+        var add = Btn("+ Add command", "act outline"); add.Click += (_, _) => { AddLine(new JsonObject { ["on"] = true, ["action"] = "forward", ["ask"] = false }); Dirty(); Dispatcher.UIThread.Post(scroll.ScrollToEnd, DispatcherPriority.Background); };
         var reset = Btn("Reset to defaults", "act outline");
         reset.Click += async (_, _) =>
         {
@@ -151,19 +95,15 @@ public sealed class VoiceWindow : Window
         var notes = new StackPanel { Children =
         {
             Note("Separate phrases with ;   [word] may be left out   (one|other) is either   {distance} {angle} {percent} {point} {path} is where the number or name goes. Value is used when none is said."),
-            Note("Anything that moves the real arm always asks first. Saying \"stop\" is not a safety stop: it takes a moment to be recognised. Keep the emergency stop within reach."),
+            Note("What you say is done after 1 second, or once you confirm it for commands with Ask first. Anything that moves the real arm always asks first. Saying \"stop\" is not a safety stop: it takes a moment to be recognised. Keep the emergency stop within reach."),
         } };
 
-        var root = new Grid { Margin = new Thickness(16, 14, 16, 14), RowDefinitions = new RowDefinitions("Auto,Auto,Auto,*,Auto,Auto") };
-        int r = 0; foreach (var c in new Control[] { top, opts, head, scroll, foot, notes }) { Grid.SetRow(c, r++); root.Children.Add(c); }
+        var root = new Grid { Margin = new Thickness(16, 14, 16, 14), RowDefinitions = new RowDefinitions("Auto,Auto,*,Auto,Auto") };
+        int r = 0; foreach (var c in new Control[] { opts, head, scroll, foot, notes }) { Grid.SetRow(c, r++); root.Children.Add(c); }
         Content = root;
 
-        _timer = new DispatcherTimer(TimeSpan.FromMilliseconds(100), DispatcherPriority.Background, async (_, _) => await Poll());
         Opened += async (_, _) =>
         {
-            var last = await Call("/api/voice", new JsonObject { ["act"] = "warm" });   // the model loads while the window is looked at
-            foreach (var x in last["results"] as JsonArray ?? new()) _seen = Math.Max(_seen, (long)D(x["id"]));
-            _timer.Start();
             var t = await Call("/api/voice", new JsonObject { ["act"] = "table" });
             _actions = (t["actions"] as JsonArray ?? new()).Select(a => (Str(a["id"]), Str(a["title"]), Str(a["slot"]))).ToList();
             Fill(t);
@@ -177,72 +117,11 @@ public sealed class VoiceWindow : Window
             if (pick == "drop") _dirty = false; else if (pick == "save") await Save(); else return;
             if (!_dirty) Close();
         };
-        Closed += (_, _) => { _timer.Stop(); _open = null; _ = Talk(false); };
+        Closed += (_, _) => { _open = null; };
     }
 
     static Button Btn(string text, string classes) { var b = new Button { Content = text }; foreach (var c in classes.Split(' ')) b.Classes.Add(c); return b; }
     static TextBlock Note(string t) => new() { Text = t, FontSize = 11, Foreground = Br("#8a8a92"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0) };
-
-    // ------------------------------------------------------------------ what was heard
-    async Task Poll()
-    {
-        if (_polling) return;
-        _polling = true;
-        try
-        {
-            var s = await Call("/api/voice", new JsonObject { ["act"] = "status", ["after"] = _seen });
-            var state = Str(s["state"]);
-            bool on = state == "listening";
-            _talk.Background = Br(on ? "#e0684c" : state is "no_model" ? "#3a3b42" : "#3d6ebd");
-            _talkText.Text = on ? "Listening…" : "Hold to talk";
-            _level.Width = on ? Math.Clamp(Math.Sqrt(D(s["level"])) * 170, 4, 170) : 0;
-            _state.Text = _refused != "" ? _refused : state switch
-            {
-                "loading" => "Getting the speech model ready…", "recognising" => "Recognising…", "listening" => "Let go when you have finished",
-                "no_model" => "The speech model is not installed: run build.bat while online", "error" => Str(s["error"]), _ => "",
-            };
-            _state.Foreground = Br(_refused != "" || state is "error" or "no_model" ? "#ff8f80" : "#9a9aa3");
-            _state.IsVisible = !string.IsNullOrEmpty(_state.Text);
-            JsonObject heard = null;
-            foreach (var x in (s["results"] as JsonArray ?? new()).OfType<JsonObject>()) { _seen = Math.Max(_seen, (long)D(x["id"])); heard = x["command"] as JsonObject; }
-            Show(s["command"] as JsonObject, heard);
-        }
-        finally { _polling = false; }
-    }
-
-    string _said = "";
-    /// <summary>The command there is now; `said` = what was just heard, which may not have become a command.</summary>
-    void Show(JsonObject c, JsonObject said = null)
-    {
-        if (said != null && Str(said["state"]) == "none" && c != null && Str(c["state"]) == "ask") _said = $"“{Str(said["heard"])}”: {I18n.T(Str(said["error"]))}";
-        else if (said != null) _said = "";
-        var state = Str(c?["state"]);
-        bool ask = state == "ask";
-        _asking = ask ? (long)D(c["id"]) : null;
-        _yes.IsVisible = _no.IsVisible = ask;
-        if (c == null) { _what.Text = I18n.T("Say a command, or type one below"); _what.Foreground = Br("#8a8a92"); _heard.Text = ""; return; }
-        var bot = Str(c["bot"]) switch { "real" => I18n.T("real arm"), "sim" => I18n.T("sim arm"), _ => "" };
-        var name = (I18n.T(Str(c["title"])) + " " + Str(c["detail"])).Trim() + (bot != "" ? "  ·  " + bot : "");
-        var err = I18n.T(Str(c["error"]) ?? "");
-        (_what.Text, var colour) = state switch
-        {
-            "ask" => (name + "?", Str(c["bot"]) == "real" ? "#e39a3c" : "#e8e8ea"),
-            "running" => (name + "…", "#7fa6ec"), "done" => (name + "  ✓", "#6fd3a5"),
-            "cancelled" => (name + ": " + I18n.T("cancelled"), "#9a9aa3"), "expired" => (name + ": " + I18n.T("no answer, not done"), "#9a9aa3"),
-            "none" => (err, "#ff8f80"), _ => (name + ": " + err, "#ff8f80"),
-        };
-        _what.Foreground = Br(colour);
-        _yes.Content = I18n.T("Confirm") + (ask ? $" ({Math.Ceiling(D(c["left_s"])):0})" : "");
-        _yes.Classes.Set("real", ask && Str(c["bot"]) == "real"); _yes.Classes.Set("play", !(ask && Str(c["bot"]) == "real"));
-        _heard.Text = _said != "" ? _said : Str(c["heard"]) is { Length: > 0 } h ? $"“{h}”" : "";
-        _heard.IsVisible = _heard.Text != "";
-    }
-
-    async Task Answer(string act)
-    {
-        if (_asking is not long id) return;
-        Show((await Call("/api/voice", new JsonObject { ["act"] = act, ["id"] = id }))["command"] as JsonObject);
-    }
 
     // ------------------------------------------------------------------ settings
     async Task LoadSettings()

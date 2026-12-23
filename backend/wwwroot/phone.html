@@ -85,8 +85,8 @@ function link() {
   draw();
 }
 function draw() {
-  const st = cmd && cmd.state, ask = st === 'ask' && online;
-  $('ask').className = ask ? '' : 'idle'; $('yes').className = ask && cmd.bot === 'real' ? 'real' : '';
+  const st = cmd && cmd.state, ask = st === 'ask' && online, auto = st === 'auto' && online;
+  $('ask').className = ask || auto ? '' : 'idle'; $('yes').style.visibility = auto ? 'hidden' : ''; $('yes').className = ask && cmd.bot === 'real' ? 'real' : '';
   $('yes').textContent = T('Confirm') + (ask ? ` (${Math.ceil(cmd.left_s)})` : '');
   const bot = cmd && cmd.bot ? '  ·  ' + T(cmd.bot === 'real' ? 'real arm' : 'sim arm') : '', name = cmd && cmd.title ? (T(cmd.title) + ' ' + (cmd.detail || '')).trim() + bot : '';
   const say = (t, c) => { $('what').textContent = t; $('what').style.color = c; };
@@ -94,7 +94,7 @@ function draw() {
   else if (busy) say(T('Recognising…'), '#9a9aa3');
   else if (!cmd) say(T('Hold the button and say a command'), '#9a9aa3');
   else if (st === 'ask') say(name + '?', cmd.bot === 'real' ? '#f0b060' : '#e8e8ea');
-  else if (st === 'running') say(name + '…', '#9fc0ff');
+  else if (st === 'running' || st === 'auto') say(name + '…', '#9fc0ff');
   else if (st === 'done') say(name + '  ✓', '#6fd3a5');
   else if (st === 'cancelled') say(name + ': ' + T('cancelled'), '#9a9aa3');
   else if (st === 'expired') say(name + ': ' + T('no answer, not done'), '#9a9aa3');
@@ -110,7 +110,7 @@ let turn = 0;
 async function ask(path, body, ms) { const n = ++turn; const r = await api(path, body, ms); if (n === turn && 'command' in r) cmd = r.command; if (r.state) state = r.state; draw(); return r; }
 async function poll() {
   if (!document.hidden && paired) { const n = turn; try { const r = await api('?after=9007199254740991', undefined, 3000); if (n === turn) cmd = r.command; state = r.state; draw(); } catch {} }
-  setTimeout(poll, cmd && (cmd.state === 'ask' || cmd.state === 'running') ? 350 : 1500);
+  setTimeout(poll, cmd && ['ask', 'auto', 'running'].includes(cmd.state) ? 350 : 1500);
 }
 
 // ------------------------------------------------------------------ the microphone
