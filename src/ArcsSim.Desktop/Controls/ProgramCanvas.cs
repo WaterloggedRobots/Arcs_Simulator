@@ -18,7 +18,7 @@ public sealed partial class ProgramCanvas : Control
     public JsonObject Doc { get; private set; } = ProgBlocks.Empty();
     /// <summary>Shown under blocks: conversion results, values from the last run, errors.</summary>
     public Dictionary<string, (string text, bool err)> Results = new();
-    public Dictionary<string, string> SavedNames = new();
+    public Dictionary<string, string> SavedNames = new(), ObjectNames = new();
     public string RunBlock, ErrBlock;
     public string Selected { get; private set; }
     /// <summary>The program runs: look, don't touch.</summary>
@@ -85,11 +85,14 @@ public sealed partial class ProgramCanvas : Control
                 _palette.Add((first ? id : null, y, n)); first = false;
                 y += n.H + 9;
             }
-            if (id == "pose") y += 20;   // the note about saved points
+            if (Note(id) != null) y += 20;
             y += 6;
         }
         _palH = Math.Max(y, _palette.Last(p => p.group != null).y - 22 + Bounds.Height / PalZ);   // the last category can reach the top too
     }
+
+    /// <summary>What can be dragged in from the side panel, under its category.</summary>
+    static string Note(string group) => group switch { "pose" => "★ Drag saved points in from Bookmarks", "look" or "cam" => "Drag objects in from the Objects list", _ => null };
 
     // ------------------------------------------------------------------ render
     static readonly IBrush WorkB = B("#1a1b20"), PalB = B("#202127"), CatB = B("#26272e"), CatOn = B("#33353f"), HeadT = B("#b9bac4"), DotB = B("#30323b");
@@ -121,7 +124,7 @@ public sealed partial class ProgramCanvas : Control
                 double sy = y * PalZ - _palScroll;
                 if (grp != null && sy > -40 && sy < all.Height + 30) g.DrawText(Txt(I18n.T(ProgBlocks.Groups.First(x => x.id == grp).name), HeadT, 11.5), new Point(8, y - 19));
                 if (sy < all.Height && sy + n.H * PalZ > 0) DrawNode(g, n, true);
-                if (n.Sp.Type == "target") g.DrawText(Txt(I18n.T("★ Drag saved points in from Bookmarks"), HeadT, 10.5), new Point(8, y + n.H + 9));
+                if (Note(n.Sp.Group) is string note && ProgBlocks.All.Last(s => s.Group == n.Sp.Group && !s.Hidden) == n.Sp) g.DrawText(Txt(I18n.T(note), HeadT, 10.5), new Point(8, y + n.H + 9));
             }
         g.FillRectangle(CatB, new Rect(0, 0, CatW, all.Height));
         string cur = CurrentGroup(); double cy = 4, ch = CatH;
@@ -376,7 +379,7 @@ public sealed partial class ProgramCanvas : Control
         double mid = Math.Min(first.H / 2, 11); var box = new Rect(x, y, first.W, first.H); var at = ToWorld(_drag.At);
         foreach (var n in AllNodes)
             foreach (var p in n.Pieces)
-                if (p.It.Kind == "slot" && n.Sp.Type != "number" && ProgBlocks.Fits(first.Sp.Out, p.It.Accepts))
+                if (p.It.Kind == "slot" && n.Sp.Type is not ("number" or "text") && ProgBlocks.Fits(first.Sp.Out, p.It.Accepts))
                 {
                     double sy = p.Y + Math.Min(p.H / 2, 11) - mid;
                     // laid over an input counts too, however far apart their corners are: the nearest such input wins
@@ -397,13 +400,24 @@ public sealed partial class ProgramCanvas : Control
         if (d.Trash) { if (d.New) { Rebuild(); return; } if (ProgBlocks.List(d.Blocks).SelectMany(ProgBlocks.Walk).Any(b => ProgBlocks.Id(b) == Selected)) Select(null); Edited(); return; }
         if (d.New && d.At.X < PaletteW) { Rebuild(); return; }
         string firstId = ProgBlocks.Id((JsonObject)d.Blocks[0]);
+        bool isObj = ProgBlocks.Type((JsonObject)d.Blocks[0]) == "obj";
+        if (isObj && d.Snap == null && ToWorld(d.At) is var on && Hit(on) is Node hn && HitPiece(hn, on) is Piece { It.Kind: "slot" } hp)
+        {
+            // laid on an input that takes something else
+            Rebuild(); ObjectRefused?.Invoke(hp.It.TakesObject ? null : "this input doesn't take an object"); return;
+        }
         if (d.Snap is SnapTo s)
         {
             if (s.Slot != null)
             {
                 // what was in the input steps aside: its block, or a typed value as a value block of its own
                 var old = s.Slot["b"]?.DeepClone() as JsonObject; s.Slot.Remove("b");
-                if (old == null && s.Piece.It.Literal && D(s.Slot["v"]) != s.Piece.It.Def)
+                if (old == null && s.Piece.It.Accepts == "text")
+                {
+                    var was = ProgBlocks.Text(s.Slot["v"]);
+                    if (was != "") { old = ProgBlocks.New("text"); old["in"]["v"]["v"] = was; s.Slot["v"] = ""; }
+                }
+                else if (old == null && s.Piece.It.Literal && D(s.Slot["v"]) != s.Piece.It.Def)
                 {
                     old = ProgBlocks.New("number"); old["in"]["v"]["v"] = D(s.Slot["v"]); s.Slot["v"] = s.Piece.It.Def;
                 }
@@ -428,8 +442,40 @@ public sealed partial class ProgramCanvas : Control
         // read pose straight into an input is often a mix-up with the sim arm's pose: nothing is sent until the window has asked
         if (d.Snap?.Slot != null && AskRead != null && ProgBlocks.Type((JsonObject)d.Snap.Slot["b"]) == "cur" && d.Snap.Owner.Sp.Type != "offset"
             && !(d.From?.Parent?.Id == d.Snap.Owner.Id && d.From.Slot == d.Snap.Piece.It.Key)) { Rebuild(); AskRead(firstId); return; }
+        // an object needs the right component: the window asks the core before anything is sent
+        if (isObj && d.Snap?.Slot != null && AskObject != null) { Rebuild(); AskObject(firstId); return; }
         Edited();
         if (d.New) Select(firstId);
+    }
+
+    /// <summary>An object was dropped into an input. Answer with KeepObject, or load the program again to undo the drop.</summary>
+    public event Action<string> AskObject;
+    /// <summary>An object was dropped on an input that never takes one: why; the program must be loaded again.</summary>
+    public event Action<string> ObjectRefused;
+    public void KeepObject(string id) { if (Find(id) == null) return; Edited(); Select(id); }
+    /// <summary>Where a plugged-in object block sits: the object, what its input takes, and the object in the block's other input.</summary>
+    public (string obj, string accepts, string other)? ObjectAt(string id)
+    {
+        if (Find(id) is not Node { Slot: not null } n) return null;
+        var other = n.Parent.Sp.Slots.Where(i => i.TakesObject && i.Key != n.Slot).Select(i => ProgBlocks.Plugged(n.Parent.B, i.Key)).FirstOrDefault(x => ProgBlocks.Type(x) == "obj");
+        return (n.B["ref"]?.ToString(), n.Parent.Sp.Slots.First(i => i.Key == n.Slot).Accepts, other?["ref"]?.ToString());
+    }
+
+    /// <summary>A script input was clicked: (block id, field, its path now).</summary>
+    public event Action<string, string, string> PickFile;
+    public void SetFile(string id, string key, string path)
+    {
+        if (Locked || Find(id) is not Node n || n.B[key]?.ToString() == path) return;
+        n.B[key] = path; Edited();
+    }
+
+    /// <summary>Pick a block and bring it into view.</summary>
+    public void Reveal(string id)
+    {
+        if (Find(id) is not Node n) return;
+        var r = ToScreen(n.Rect); var view = new Rect(PaletteW + 10, 10, Math.Max(60, Bounds.Width - PaletteW - 20), Math.Max(60, Bounds.Height - 20));
+        if (!view.Contains(r.TopLeft) || r.Y + Math.Min(r.Height, 40) > view.Bottom) _pan += new Vector(view.X + Math.Min(60, view.Width / 4) - r.X, view.Y + view.Height / 3 - r.Y);
+        Select(id); InvalidateVisual();
     }
 
     /// <summary>A read pose block was dropped into an input that isn't an offset's. Answer with KeepRead, or load the program again to undo the drop.</summary>
@@ -483,6 +529,7 @@ public sealed partial class ProgramCanvas : Control
     {
         switch (p.It.Kind)
         {
+            case "file": PickFile?.Invoke(n.Id, p.It.Key, n.B[p.It.Key]?.ToString() ?? ""); break;
             case "here": FillPose?.Invoke(n.Id); break;
             case "units":
             {
@@ -503,7 +550,7 @@ public sealed partial class ProgramCanvas : Control
                 }
                 m.Open(this); break;
             }
-            case "name" when n.Sp.Type != "saved":
+            case "name" when !Named(n):
             case "slot" when p.It.Literal:
                 Edit(n, p); break;
         }
@@ -521,7 +568,7 @@ public sealed partial class ProgramCanvas : Control
         Edited();
     }
 
-    void Edit(Node n, Piece p) => EditField?.Invoke(n.Id, p.It, ToScreen(new Rect(p.X, p.Y, p.W, p.H)), p.Text);
+    void Edit(Node n, Piece p) => EditField?.Invoke(n.Id, p.It, ToScreen(new Rect(p.X, p.Y, p.W, p.H)), p.It.Accepts == "text" ? ProgBlocks.Text(ProgBlocks.SlotOf(n.B, p.It.Key)?["v"]) : p.Text);
 
     /// <summary>Text typed into a block's input or name. False when it isn't a number.</summary>
     public bool SetField(string id, ProgItem it, string text)
@@ -532,6 +579,11 @@ public sealed partial class ProgramCanvas : Control
         {
             if ((n.B[it.Key]?.ToString() ?? "") == text) return true;
             n.B[it.Key] = text; Edited(); return true;
+        }
+        if (it.Accepts == "text")
+        {
+            if (ProgBlocks.SlotOf(n.B, it.Key) is JsonObject ts && ProgBlocks.Text(ts["v"]) != text) { ts["v"] = text; Edited(); }
+            return true;
         }
         if (!double.TryParse(text.Replace(',', '.').Replace("%", ""), NumberStyles.Float, CultureInfo.InvariantCulture, out var v) || !double.IsFinite(v)) return false;
         v = ProgBlocks.ClampInput(n.Sp.Type, it.Key, v);
@@ -588,12 +640,12 @@ public sealed partial class ProgramCanvas : Control
         var n = Hit(ToWorld(p));
         Select(n?.Id);
         var m = new ContextMenu { Placement = PlacementMode.Pointer };
-        void Item(string text, Action act, bool on = true) { var i = new MenuItem { Header = text, IsEnabled = on }; i.Click += (_, _) => act(); m.Items.Add(i); }
+        void Item(string text, Action act, bool on, KeyGesture key) { var i = new MenuItem { Header = text, IsEnabled = on, InputGesture = key }; i.Click += (_, _) => act(); m.Items.Add(i); }
         bool can = n != null && n.Sp.Type != "start";
-        Item("Copy", () => Copy(), can);
-        Item("Cut", () => { if (Copy()) Delete(); }, can);
-        Item("Paste", Paste, _clip != null);
-        Item("Delete", () => Delete(), can);
+        Item("Cut", () => { if (Copy()) Delete(); }, can, new KeyGesture(Key.X, KeyModifiers.Control));
+        Item("Copy", () => Copy(), can, new KeyGesture(Key.C, KeyModifiers.Control));
+        Item("Paste", Paste, _clip != null, new KeyGesture(Key.V, KeyModifiers.Control));
+        Item("Delete", () => Delete(), can, new KeyGesture(Key.Delete));
         m.Open(this);
     }
 }
@@ -612,7 +664,7 @@ public sealed class ProgramPanel : Panel
         Canvas.EditField += (id, it, r, text) =>
         {
             _edit = null;
-            _box.Text = text; _box.Width = Math.Max(it.Kind == "name" ? 130 : 64, r.Width + 8); _box.Height = Math.Max(22, r.Height + 4);
+            _box.Text = text; _box.Width = Math.Max(it.Accepts == "text" ? 200 : it.Kind == "name" ? 130 : 64, r.Width + 8); _box.Height = Math.Max(22, r.Height + 4);
             _box.Margin = new Thickness(Math.Max(0, r.X - 3), Math.Max(0, r.Y - 2), 0, 0);
             _box.IsVisible = true; _edit = (id, it);
             Avalonia.Threading.Dispatcher.UIThread.Post(() => { _box.Focus(); _box.SelectAll(); });

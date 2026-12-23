@@ -225,7 +225,7 @@ public sealed partial class Sim
     JsonObject MergedRealStatus()
     {
         var mine = RealStatus();
-        if (ProgramOnReal) { mine["active"] = true; mine["t"] = _run.T; mine["t_end"] = _run.T; mine["phase"] = "running the program"; return mine; }
+        if (ProgramOnReal) { mine["active"] = true; mine["paused"] = _run.Paused; mine["t"] = _run.T; mine["t_end"] = _run.T; mine["phase"] = "running the program"; return mine; }
         if (Rp.Active || Rp.Uploading || Rp.Uploaded || _armList.Count < 2) return mine;
         foreach (var (aid, st) in EachArm(() => Rp.Active || Rp.Uploading || Rp.Uploaded ? RealStatus() : null)) if (st != null) { st["connected"] = mine["connected"]?.DeepClone(); return st; }
         return mine;

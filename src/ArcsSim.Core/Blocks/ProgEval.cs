@@ -5,13 +5,15 @@ using ArcsSim.Runtime;
 
 namespace ArcsSim.Blocks;
 
-/// <summary>A value a block gives: a number, a condition, a pose [x y z rx ry rz] (base frame, m and rad), six joints (rad), or a time to turn into a speed.</summary>
+/// <summary>A value a block gives: a number, a condition, a pose [x y z rx ry rz] (base frame, m and rad), six joints (rad), or a text.</summary>
 public sealed class ProgVal
 {
-    public string Kind;          // num | bool | pose | joints | time
+    public string Kind;          // num | bool | pose | joints | text
     public double N; public double[] V;
     /// <summary>pose: the joints it was made from (joints to pose, a saved point), to show the sim arm exactly so.</summary>
     public double[] Q;
+    public string S;
+    public static ProgVal Text(string s) => new() { Kind = "text", S = s ?? "" };
     public static ProgVal Num(double n) => new() { Kind = "num", N = n };
     public static ProgVal Bool(bool b) => new() { Kind = "bool", N = b ? 1 : 0 };
     public static ProgVal Pose(double[] p, double[] q = null) => new() { Kind = "pose", V = p, Q = q };
@@ -21,6 +23,7 @@ public sealed class ProgVal
     static string F(double v, string f) { var s = v.ToString(f, CultureInfo.InvariantCulture); return s.TrimStart('-').Trim('0', '.') == "" ? s.TrimStart('-') : s; }
     public override string ToString() => Kind switch
     {
+        "text" => S,
         "bool" => True ? "True" : "False",
         "pose" => $"x {F(V[0], "0.000")}  y {F(V[1], "0.000")}  z {F(V[2], "0.000")} m\nrx {F(V[3] / MathX.Deg, "0.0")}  ry {F(V[4] / MathX.Deg, "0.0")}  rz {F(V[5] / MathX.Deg, "0.0")}°",
         "joints" => $"J1 {F(V[0] / MathX.Deg, "0.0")}  J2 {F(V[1] / MathX.Deg, "0.0")}  J3 {F(V[2] / MathX.Deg, "0.0")}°\nJ4 {F(V[3] / MathX.Deg, "0.0")}  J5 {F(V[4] / MathX.Deg, "0.0")}  J6 {F(V[5] / MathX.Deg, "0.0")}°",
@@ -53,6 +56,9 @@ public sealed class ProgEval
     /// <summary>Told every value worked out: (block id, block type, value).</summary>
     public Action<string, string, ProgVal> Note;
 
+    /// <summary>Told when something is not as wanted but the program can go on: (block id, message).</summary>
+    public Action<string, string> Warn;
+
     public ProgEval(Sim s, double[] q) { S = s; SetQ(q); }
     public void SetQ(double[] q) { Q = MathX.Copy(q); Pose = S.AuboPose(S.Kin.Fk(q)); }
     public void SetPose(double[] p) { Pose = p; Q = null; }
@@ -67,8 +73,9 @@ public sealed class ProgEval
     {
         var item = ProgBlocks.Get(ProgBlocks.Type(b)).Slots.First(i => i.Key == key);
         if (ProgBlocks.Plugged(b, key) is JsonObject p) return Eval(p);
+        if (item.Accepts == "text") return ProgVal.Text(ProgBlocks.Text(ProgBlocks.SlotOf(b, key)?["v"]));
         if (item.Literal) return ProgVal.Num(Sim.Num(ProgBlocks.SlotOf(b, key)?["v"]) ?? item.Def);
-        throw new ProgError(ProgBlocks.Id(b), item.Accepts switch { "pose" => "needs a pose block", "joints" => "needs a joints block", "bool" => "needs a condition block", _ => "needs a block" });
+        throw new ProgError(ProgBlocks.Id(b), ProgBlocks.Needs(item.Accepts));
     }
     public double N(JsonObject b, string key)
     {
@@ -125,12 +132,9 @@ public sealed class ProgEval
                 if (n < 1 || n > 4 || n != Math.Floor(n)) throw new ProgError(id, "the end effector outputs are 1 to 4");
                 return ProgVal.Bool(ReadEe((int)n - 1));
             }
-            case "time_speed":
-            {
-                double t = N(b, "t");
-                if (t <= 0) throw new ProgError(id, "the time must be over 0 s");
-                return new ProgVal { Kind = "time", N = t };
-            }
+            case "text": return In(b, "v");
+            case "join": return ProgVal.Text(In(b, "a").ToString() + In(b, "b"));
+            case "obj": throw new ProgUnknown();   // only read by the block it is plugged into
             case "pose":
             {
                 var k = Angle(b);
@@ -154,7 +158,11 @@ public sealed class ProgEval
             case "cur": return ProgVal.Pose((double[])Pose.Clone(), Q);
             case "target":
             {
-                if (S.PrimaryTargetPos() is not Vec3 t) throw new ProgError(id, "no primary target is being tracked");
+                if (S.PrimaryTargetPos() is not Vec3 t)
+                {
+                    Warn?.Invoke(id, "no primary target: the arm's own pose is used");
+                    return ProgVal.Pose((double[])Pose.Clone(), Q);
+                }
                 var l = S.ArmBase.Inverse().Apply(t);
                 return ProgVal.Pose(new[] { l.X, l.Y, l.Z, Pose[3], Pose[4], Pose[5] });
             }

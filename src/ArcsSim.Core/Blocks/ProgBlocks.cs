@@ -6,22 +6,24 @@ namespace ArcsSim.Blocks;
 /// <summary>One thing on a row of a block: a word, an input, a menu, a typed name or the rad / deg switch.</summary>
 public sealed class ProgItem
 {
-    /// <summary>text | slot | menu | name | units | here (the + on an empty pose)</summary>
+    /// <summary>text | slot | menu | name | units | here (the + on an empty pose) | file (a Python script to choose)</summary>
     public string Kind;
     public string Text;          // text: the word; name: what an empty field shows
     public string Key;           // slot / menu / name: the block's field
-    public string Accepts;       // slot: num | bool | any | all | speed | pose | joints
+    public string Accepts;       // slot: num | bool | any | text | speed | pose | joints, or an object: cam (with a camera) | look (with Look At) | aimat (one to look at, or a pose)
     public double Def;           // slot: the typed value it starts with
     public string[] Options;     // menu
     /// <summary>Inputs you can type a number into (pose, joints and condition inputs only take blocks).</summary>
-    public bool Literal => Kind == "slot" && Accepts is "num" or "any" or "all" or "speed";
+    public bool Literal => Kind == "slot" && Accepts is "num" or "any" or "text" or "speed";
+    /// <summary>Takes an object dragged in from the Objects list.</summary>
+    public bool TakesObject => Accepts is "cam" or "look" or "aimat";
 }
 
 /// <summary>A type of block: its shape (what it gives back), its colour and its rows.</summary>
 public sealed class ProgSpec
 {
     public string Type, Group, Color;
-    /// <summary>hat | stmt (stack blocks), or the value the block gives: num | bool | speed | pose | joints.</summary>
+    /// <summary>hat | stmt (stack blocks), or the value the block gives: num | bool | text | pose | joints | obj.</summary>
     public string Out;
     public List<List<ProgItem>> Rows;
     /// <summary>Mouths that hold other blocks: "body", and "else" for if / else.</summary>
@@ -45,8 +47,8 @@ public static class ProgBlocks
 {
     public static readonly (string id, string name)[] Groups =
     {
-        ("motion", "Motion"), ("speed", "Speed"), ("pose", "Poses"), ("joints", "Joints"), ("ee", "End Effector"), ("control", "Control"),
-        ("cond", "Conditions"), ("math", "Arithmetic"), ("var", "Variables"), ("custom", "My Blocks"),
+        ("motion", "Motion"), ("speed", "Speed"), ("pose", "Poses"), ("joints", "Joints"), ("ee", "End Effector"), ("look", "Look At"), ("cam", "Cameras"), ("control", "Control"),
+        ("cond", "Conditions"), ("math", "Arithmetic"), ("var", "Variables"), ("log", "Logs"), ("script", "Scripts"), ("custom", "My Blocks"),
     };
 
     static readonly List<ProgSpec> _all = new();
@@ -54,8 +56,8 @@ public static class ProgBlocks
     public static IReadOnlyList<ProgSpec> All => _all;
     public static ProgSpec Get(string type) => type != null && _by.TryGetValue(type, out var s) ? s : null;
 
-    // rows: words, {slot:accepts=default}, [menu:a|b], <name:empty text>, %units
-    static readonly Regex Token = new(@"\{(\w+):(\w+)(?:=(-?[\d.]+))?\}|\[(\w+):([^\]]+)\]|<(\w+):([^>]*)>|(%units)|(%here)");
+    // rows: words, {slot:accepts=default}, [menu:a|b], <name:empty text>, %units, %here, %file
+    static readonly Regex Token = new(@"\{(\w+):(\w+)(?:=(-?[\d.]+))?\}|\[(\w+):([^\]]+)\]|<(\w+):([^>]*)>|(%units)|(%here)|(%file)");
 
     static ProgSpec Add(string group, string type, string result, string color, string rows, string tip, params string[] bodies)
     {
@@ -76,6 +78,7 @@ public static class ProgBlocks
             else if (m.Groups[4].Success) o.Add(new ProgItem { Kind = "menu", Key = m.Groups[4].Value, Options = m.Groups[5].Value.Split('|') });
             else if (m.Groups[6].Success) o.Add(new ProgItem { Kind = "name", Key = m.Groups[6].Value, Text = m.Groups[7].Value });
             else if (m.Groups[9].Success) o.Add(new ProgItem { Kind = "here", Key = "here" });
+            else if (m.Groups[10].Success) o.Add(new ProgItem { Kind = "file", Key = "path", Text = "choose a script" });
             else o.Add(new ProgItem { Kind = "units", Key = "units" });
         }
         Word(row[at..]);
@@ -92,13 +95,13 @@ public static class ProgBlocks
         Add("motion", "delay", "stmt", "#b98a1e", "delay {t:num=1} s", "Hold the arm still for this many seconds");
 
         Add("speed", "set_speed", "stmt", "#16858f", "set speed to {v:speed=50} %", "Speed of every move after this block, 1 to 100 %");
-        Add("speed", "time_speed", "speed", "#2aa5a0", "{t:num=2} s to speed", "The speed that makes the next move take this many seconds").Result = true;
+        Add("speed", "set_time", "stmt", "#2a8f8a", "set move time to {t:num=2} s", "Every move after this block takes this long, until a set speed block. The speed is worked out as each move starts and never passes 100 %");
 
         Add("pose", "pose", "pose", "#8a4fc4", "pose %here %units\nx {x:num} y {y:num} z {z:num} m\nrx {rx:num} ry {ry:num} rz {rz:num}", "Flange position (m) and orientation in the arm's base frame; + fills an empty one with the sim arm's pose");
         Add("pose", "joint_pose", "pose", "#a24fb4", "joints to pose %units" + j6, "The pose the flange has at these joint angles").Result = true;
         Add("pose", "offset", "pose", "#7a5fd0", "offset in [frame:base|tool] frame\n{a:pose} + {b:pose}", "The second pose added to the first, along the base's axes or the first pose's own (tool) axes").Result = true;
         Add("pose", "cur", "pose", "#b0489a", "read pose", "Where the arm is when the program reaches this block");
-        Add("pose", "target", "pose", "#c43f6e", "primary target", "The primary tracking target's position when the program reaches this block; the tool keeps its orientation");
+        Add("pose", "target", "pose", "#c43f6e", "primary target", "The primary tracking target's position when the program reaches this block; the tool keeps its orientation. With no target: where the arm is, with a warning");
         Add("pose", "saved", "pose", "#c2589c", "★ <label:saved point>", "A saved point from Bookmarks").Hidden = true;
 
         Add("joints", "joints", "joints", "#c05a32", "joints %units" + j6, "Six joint angles");
@@ -107,6 +110,17 @@ public static class ProgBlocks
 
         Add("ee", "ee", "stmt", "#c2477f", "end effector 1: {s1:any} 2: {s2:any} 3: {s3:any} 4: {s4:any}", "Set the four end effector outputs: 0 is off, 1 is on");
         Add("ee", "ee_read", "bool", "#a93a6b", "end effector {n:num=1} is on", "True while this end effector output (1 to 4) is on");
+
+        Add("look", "look_at", "stmt", "#3f86a8", "{who:look} looks at {at:aimat}\nin {t:num=1} s [wait:and wait|and go on]", "Turns to a new target in this time and keeps looking at it; switches Look At on if it was off. Drag in the Sim Arm Cursor or a gimbal with Look At, and an object, primary target or a pose to look at");
+        Add("look", "look_off", "stmt", "#35718e", "stop {who:look} looking", "Switches Look At off: the tool stays turned as it is");
+        Add("look", "obj", "obj", "#4d6472", "<label:object>", "An object from the Objects list").Hidden = true;
+
+        Add("cam", "rec_start", "stmt", "#c23b4a", "start recording {cam:cam}", "A Sony camera records on its own card; a webcam or OpenCV camera to user_files/recordings");
+        Add("cam", "rec_stop", "stmt", "#a33341", "stop recording {cam:cam}", "Recording also stops when the program ends");
+        Add("cam", "cam_on", "stmt", "#4b6fa8", "enable camera {cam:cam}", "Starts a camera that is off. After the program every camera goes back to how it was set up");
+        Add("cam", "cam_off", "stmt", "#4b6fa8", "disable camera {cam:cam}", "Stops the camera and its script");
+        Add("cam", "cam_script", "stmt", "#5a62a0", "switch {cam:cam} to script %file", "Runs another OpenCV script on this camera until the program ends");
+        Add("cam", "cam_setup", "stmt", "#46799a", "set up {cam:cam} as [kind:webcam|OpenCV script|Sony]\ndevice {n:num}", "The camera's type and device number until the program ends (-1: the script or the first Sony camera picks)");
 
         Add("control", "for", "stmt", "#cf7a22", "for <var:i> = {a:num} while {c:bool} step {s:num=1}", "Sets the variable, then repeats while the condition is true, adding the step after each round", "body");
         Add("control", "while", "stmt", "#c98a1c", "while {c:bool}", "Repeats while the condition is true", "body");
@@ -130,12 +144,19 @@ public static class ProgBlocks
 
         Add("var", "var", "num", "#c9562b", "<name:variable>", "A variable's value");
         Add("var", "number", "num", "#a8763e", "{v:num}", "A value on its own: a typed value moves into one when a block takes its place");
+        Add("var", "text", "text", "#8d7a55", "{v:text}", "A text on its own");
+        Add("var", "join", "text", "#7d6d4c", "join {a:text} {b:text}", "Two texts or values, one after the other");
         Add("var", "set_var", "stmt", "#c9562b", "set <name:variable> to {v:any}", "Gives a variable a value");
         Add("var", "change_var", "stmt", "#c9562b", "change <name:variable> by {v:num=1}", "Adds to a variable");
 
+        Add("log", "print", "stmt", "#5f7480", "print {v:text}", "Writes a line in the log panel: type a text or plug in any value");
+        Add("log", "warn", "stmt", "#b7791f", "warning {v:text}", "A warning in the log panel, and a bubble at the top of the window");
+        Add("log", "error", "stmt", "#b23a3a", "error {v:text}", "An error in the log panel, and a bubble at the top of the window; the program goes on");
+
+        Add("script", "run_py", "stmt", "#3572a5", "run: %file\n[wait:wait until program finishes|run independently]", "Runs a Python script with the app's own Python. Waiting, the program goes on when the script ends and stops if it fails");
+
         Add("custom", "define", "hat", "#6b6f9c", "define <name:my block>", "The blocks under it run wherever \"run\" has the same name");
         Add("custom", "call", "stmt", "#6b6f9c", "run <name:my block>", "Runs your block of this name");
-        Add("custom", "print", "stmt", "#5f7480", "print {v:all}", "Shows a value on the block and in View › Console");
         Add("custom", "comment", "stmt", "#8a8250", "# <text:comment>", "A note; does nothing");
     }
 
@@ -143,9 +164,11 @@ public static class ProgBlocks
     public static bool Fits(string give, string accepts) => accepts switch
     {
         "num" => give == "num",
-        "speed" => give is "speed" or "num",
+        "speed" => give == "num",
         "any" => give is "num" or "bool",
-        "all" => give is "num" or "bool" or "pose" or "joints",
+        "text" => give is "text" or "num" or "bool" or "pose" or "joints",
+        "cam" or "look" => give == "obj",
+        "aimat" => give is "obj" or "pose",
         _ => give == accepts,
     };
 
@@ -164,7 +187,8 @@ public static class ProgBlocks
         foreach (var i in s.Items)
             switch (i.Kind)
             {
-                case "slot": inp[i.Key] = i.Literal ? new JsonObject { ["v"] = i.Def } : new JsonObject(); break;
+                case "slot": inp[i.Key] = i.Literal ? new JsonObject { ["v"] = i.Accepts == "text" ? "" : i.Def } : new JsonObject(); break;
+                case "file": b[i.Key] = ""; break;
                 case "menu": b[i.Key] = i.Options[0]; break;
                 case "units": b["units"] = "deg"; break;
                 case "name": b[i.Key] = type is "for" or "var" or "set_var" or "change_var" ? "i" : type is "define" or "call" ? "my block" : ""; break;
@@ -234,6 +258,9 @@ public static class ProgBlocks
 
     static JsonObject CleanBlock(JsonObject b, HashSet<string> ids, int depth)
     {
+        // "s to speed" was a speed until 23 Dec 2026: the block that held it becomes set move time
+        if (Type(b) == "set_speed" && Type(Plugged(b, "v")) == "time_speed")
+            b = new JsonObject { ["id"] = Id(b), ["type"] = "set_time", ["in"] = new JsonObject { ["t"] = SlotOf(Plugged(b, "v"), "t")?.DeepClone() } };
         var s = Get(Type(b));
         if (s == null || depth > 60) return null;
         var id = Id(b);
@@ -245,19 +272,40 @@ public static class ProgBlocks
             {
                 case "slot":
                     var src = SlotOf(b, i.Key); var slot = new JsonObject();
-                    if (i.Literal) slot["v"] = ClampInput(s.Type, i.Key, Runtime.Sim.Num(src?["v"]) ?? i.Def);
+                    if (i.Accepts == "text") slot["v"] = Text(src?["v"]);
+                    else if (i.Literal) slot["v"] = ClampInput(s.Type, i.Key, Runtime.Sim.Num(src?["v"]) ?? i.Def);
                     if (src?["b"] is JsonObject pb && Get(Type(pb)) is ProgSpec ps && Fits(ps.Out, i.Accepts) && CleanBlock(pb, ids, depth + 1) is JsonObject pc) slot["b"] = pc;
                     inp[i.Key] = slot; break;
                 case "menu": var v = b[i.Key]?.ToString(); o[i.Key] = i.Options.Contains(v) ? v : i.Options[0]; break;
                 case "units": o["units"] = b["units"]?.ToString() == "rad" ? "rad" : "deg"; break;
-                case "name": o[i.Key] = b[i.Key]?.ToString() ?? ""; break;
+                case "name" or "file": o[i.Key] = b[i.Key]?.ToString() ?? ""; break;
             }
         o["in"] = inp;
         if (s.Type == "saved") { o["ref"] = b["ref"]?.ToString(); o["q"] = b["q"] is JsonArray q ? q.DeepClone() : null; }
+        if (s.Type == "obj") o["ref"] = b["ref"]?.ToString();
         foreach (var k in s.Bodies)
             o[k] = new JsonArray(List(b[k]).Where(c => Get(Type(c))?.Out == "stmt").Select(c => (JsonNode)CleanBlock(c, ids, depth + 1)).Where(c => c != null).ToArray());
         return o;
     }
+
+    /// <summary>A typed text; numbers from older print blocks read as text.</summary>
+    public static string Text(JsonNode v) => v == null ? "" : Runtime.Sim.Num(v) is double d && v.GetValueKind() == System.Text.Json.JsonValueKind.Number ? ProgVal.Num(d).ToString() : v.ToString();
+
+    /// <summary>What an input that only takes blocks says while it is empty.</summary>
+    public static string Needs(string accepts) => accepts switch
+    {
+        "pose" => "needs a pose block", "joints" => "needs a joints block", "bool" => "needs a condition block",
+        "cam" => "needs a camera: drag in an object with a Camera component", "look" => "needs something with Look At: drag in the Sim Arm Cursor or a gimbal",
+        "aimat" => "needs a target: drag in an object, primary target or a pose", _ => "needs a block",
+    };
+
+    /// <summary>Scripts are kept relative to the app folder when they are in it, so the folder can be moved.</summary>
+    public static string RelPath(string p)
+    {
+        var r = System.IO.Path.GetRelativePath(AppPaths.Root, p);
+        return System.IO.Path.IsPathRooted(r) || r.StartsWith("..") ? p : r.Replace('\\', '/');
+    }
+    public static string AbsPath(string p) => System.IO.Path.IsPathRooted(p) ? p : System.IO.Path.Combine(AppPaths.Root, p);
 
     /// <summary>Typed values kept in range: speed 1 to 100 %, end effector 0 / 1, no negative times.</summary>
     public static double ClampInput(string type, string key, double v)
@@ -268,7 +316,8 @@ public static class ProgBlocks
             ("set_speed", "v") => Math.Clamp(v, 1, 100),
             ("ee", _) => v != 0 ? 1 : 0,
             ("ee_read", "n") => Math.Clamp(Math.Round(v), 1, 4),
-            ("delay", "t") or ("time_speed", "t") or ("wait_until", "t") => Math.Max(0, v),
+            ("delay", "t") or ("set_time", "t") or ("look_at", "t") or ("wait_until", "t") => Math.Max(0, v),
+            ("cam_setup", "n") => Math.Max(-1, Math.Round(v)),
             ("repeat", "n") => Math.Max(0, Math.Round(v)),
             _ => v,
         };
