@@ -668,7 +668,7 @@ public sealed partial class MainWindow
         sp.Children.Add(new DockPanel { Children = { DockRight(_clearBakeBtn, new Thickness(8, 0, 0, 0)), _bakeBtn } });
         _bakeHint = new TextBlock { FontSize = 11, Foreground = Br("#9a9aa3"), Margin = new Thickness(0, 6, 0, 0), TextWrapping = TextWrapping.Wrap };
         _statusLine = new StatusSink(this);   // messages drop down as bubbles at the top (MainWindow.Toasts)
-        sp.Children.Add(_bakeHint); sp.Children.Add(new Border { Height = 36 });   // where the status line was (one empty line + margins)
+        sp.Children.Add(_bakeHint); sp.Children.Add(new Border { Height = 18 });
 
         _simBtn = Btn("Simulate", "act play"); _simBtn.Click += async (_, _) => await Simulate();
         _uploadBtn = Btn("Upload", "act real"); _uploadBtn.Click += async (_, _) => await Upload(Preview);
