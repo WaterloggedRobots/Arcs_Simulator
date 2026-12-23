@@ -1466,11 +1466,11 @@
     "The real arm's pose when the block was added. It stays as it is when the arm moves; ↻ stores the pose the arm has now": "添加积木时真实机械臂的位姿。机械臂移动时它保持不变；↻ 存入当前位姿",
     "Flange position (m) and orientation in the arm's base frame": "法兰在机械臂基坐标系中的位置（m）和姿态",
     "A saved point from Bookmarks": "书签中的已保存点",
-    "set the start pose: press ↻ on a Sim pose or Real pose block, drag in a saved point, or type one in": "请设置起始位姿：在仿真姿态或真实姿态积木上按 ↻，拖入保存的点，或直接输入",
     "no pose stored yet: connect the robot and press ↻": "尚未保存位姿：请连接机器人并按 ↻",
     "no pose stored yet: press ↻": "尚未保存位姿：请按 ↻",
     "Add a Real pose block with the arm's pose now (E)": "添加真实姿态积木，存入机械臂当前位姿 (E)",
-    "Add a Sim pose block with the arm's pose now (R)": "添加仿真姿态积木，存入机械臂当前位姿 (R)"
+    "Add a Sim pose block with the arm's pose now (R)": "添加仿真姿态积木，存入机械臂当前位姿 (R)",
+    "the start pose is empty: drag a pose in": "起始位姿为空：请拖入一个位姿"
   },
   "skip": []
 }

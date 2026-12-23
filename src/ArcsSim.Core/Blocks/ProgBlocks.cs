@@ -236,7 +236,6 @@ public static class ProgBlocks
         if (s.Py) inp["a0"] = new JsonObject { ["v"] = "" };
         b["in"] = inp;
         foreach (var k in s.Bodies) b[k] = new JsonArray();
-        if (type == "start") inp["pose"]["b"] = New("sim_pose");
         if (type == "for")
         {
             var c = New("cmp"); c["op"] = "<"; ((JsonObject)c["in"])["a"] = new JsonObject { ["v"] = 0.0, ["b"] = New("var") }; ((JsonObject)c["in"])["b"] = new JsonObject { ["v"] = 5.0 };
@@ -318,8 +317,8 @@ public static class ProgBlocks
         }
         // the real pose was a saved point until 23 Dec 2026
         if (Type(b) == "saved" && b["ref"]?.ToString() == "real") { b = (JsonObject)b.DeepClone(); b["type"] = "real_pose"; }
-        // start had no pose until 23 Dec 2026
-        if (Type(b) == "start" && SlotOf(b, "pose") == null) { var id0 = Id(b); b = New("start"); b["id"] = id0; }
+        // a new start block held an unread Sim pose for a while on 23 Dec 2026: its input is empty now
+        if (Type(b) == "start" && Plugged(b, "pose") is JsonObject sp && Type(sp) == "sim_pose" && Unset(sp)) { b = (JsonObject)b.DeepClone(); SlotOf(b, "pose").Remove("b"); }
         var s = Get(Type(b));
         if (s == null || depth > 60) return null;
         var id = Id(b);

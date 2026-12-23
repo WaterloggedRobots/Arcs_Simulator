@@ -22,7 +22,8 @@ public sealed partial class Sim
     ProgVal ProgStartPose()
     {
         var b = ProgStartBlock(); var id = ProgBlocks.Id(b);
-        if (ProgBlocks.Plugged(b, "pose") is not JsonObject p || ProgBlocks.Unset(p)) throw new ProgError(id, "set the start pose: press ↻ on a Sim pose or Real pose block, drag in a saved point, or type one in");
+        if (ProgBlocks.Plugged(b, "pose") is not JsonObject p || ProgBlocks.EmptyPose(p)) throw new ProgError(id, "the start pose is empty: drag a pose in");
+        if (ProgBlocks.Unset(p)) throw new ProgError(id, ProgBlocks.NoArmPose(p));
         const string moving = "the start pose has to be a fixed one: a pose, joints or a saved point";
         if (ProgBlocks.Walk(p).Any(x => ProgBlocks.Type(x) is "cur" or "target")) throw new ProgError(id, moving);
         try { return new ProgEval(this, SimQ).In(b, "pose"); } catch (ProgUnknown) { throw new ProgError(id, moving); }

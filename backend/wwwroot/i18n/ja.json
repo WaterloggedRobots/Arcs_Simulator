@@ -1466,11 +1466,11 @@
     "The real arm's pose when the block was added. It stays as it is when the arm moves; ↻ stores the pose the arm has now": "ブロックを追加した時の実機アームの姿勢です。アームが動いても変わりません。↻ で今の姿勢を保存します",
     "Flange position (m) and orientation in the arm's base frame": "アームのベース座標系でのフランジの位置（m）と姿勢",
     "A saved point from Bookmarks": "ブックマークの保存済みポイント",
-    "set the start pose: press ↻ on a Sim pose or Real pose block, drag in a saved point, or type one in": "開始姿勢を設定してください: シミュレーション姿勢か実機姿勢の ↻ を押す、保存した点をドラッグする、または入力します",
     "no pose stored yet: connect the robot and press ↻": "まだ姿勢がありません: ロボットを接続して ↻ を押してください",
     "no pose stored yet: press ↻": "まだ姿勢がありません: ↻ を押してください",
     "Add a Real pose block with the arm's pose now (E)": "アームの今の姿勢で「実機姿勢」ブロックを追加 (E)",
-    "Add a Sim pose block with the arm's pose now (R)": "アームの今の姿勢で「シミュレーション姿勢」ブロックを追加 (R)"
+    "Add a Sim pose block with the arm's pose now (R)": "アームの今の姿勢で「シミュレーション姿勢」ブロックを追加 (R)",
+    "the start pose is empty: drag a pose in": "開始姿勢が空です: 姿勢をドラッグして入れてください"
   },
   "skip": []
 }

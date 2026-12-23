@@ -231,8 +231,8 @@ one, so saved points and paths still drag over, and shortcuts work in both. Code
   conditions, arrows speeds, cut-corner boxes poses, slanted boxes joints;
   square inputs take a number or a condition. Only the stack under *start at* runs.
 - **Start at** a pose: the first block holds where the arm stands when the program
-  starts. It starts as an empty *Sim pose*: press its ↻, or put another pose or a saved
-  point there (all of these but a typed pose also fix the joints). It must be a fixed pose; without one the program
+  starts. Its input starts empty: drag in a Sim pose, a Real pose, a typed pose or a saved
+  point (all of these but a typed pose also fix the joints). It must be a fixed pose; without one the program
   doesn't run. The sim arm is put there at each start, the real arm has to be
   moved there first (`Sim.ProgramStart.cs`).
 - **Moves**: *move to* is `moveLine`, *move joints to* is `moveJoint`, one at a

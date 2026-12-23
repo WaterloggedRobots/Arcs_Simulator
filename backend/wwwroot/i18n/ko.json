@@ -1466,11 +1466,11 @@
     "The real arm's pose when the block was added. It stays as it is when the arm moves; ↻ stores the pose the arm has now": "블록을 추가했을 때 실제 암의 자세입니다. 암이 움직여도 그대로이며 ↻로 지금 자세를 저장합니다",
     "Flange position (m) and orientation in the arm's base frame": "암 베이스 좌표계에서 플랜지의 위치(m)와 방향",
     "A saved point from Bookmarks": "북마크의 저장된 점",
-    "set the start pose: press ↻ on a Sim pose or Real pose block, drag in a saved point, or type one in": "시작 자세를 정하세요: 시뮬레이션 자세나 실제 자세 블록의 ↻를 누르거나, 저장한 점을 끌어오거나, 직접 입력하세요",
     "no pose stored yet: connect the robot and press ↻": "아직 저장된 자세가 없습니다: 로봇을 연결하고 ↻를 누르세요",
     "no pose stored yet: press ↻": "아직 저장된 자세가 없습니다: ↻를 누르세요",
     "Add a Real pose block with the arm's pose now (E)": "암의 지금 자세로 실제 자세 블록 추가 (E)",
-    "Add a Sim pose block with the arm's pose now (R)": "암의 지금 자세로 시뮬레이션 자세 블록 추가 (R)"
+    "Add a Sim pose block with the arm's pose now (R)": "암의 지금 자세로 시뮬레이션 자세 블록 추가 (R)",
+    "the start pose is empty: drag a pose in": "시작 자세가 비어 있습니다: 자세를 끌어다 놓으세요"
   },
   "skip": []
 }
