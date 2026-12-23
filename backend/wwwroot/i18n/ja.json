@@ -1226,7 +1226,11 @@
     "★ Drag saved points in from Bookmarks": "★ ブックマークから保存済みポイントをドラッグできます",
     "Drop here to delete": "ここにドロップで削除",
     "The blocks under it run wherever \"run\" has the same name": "同じ名前の「実行」ブロックで、この下のブロックが動きます",
-    "running the program": "プログラムを実行中"
+    "running the program": "プログラムを実行中",
+    "Pop out": "別ウィンドウ",
+    "Put back": "元に戻す",
+    "Put this panel back in the main window": "このパネルをメインウィンドウに戻します",
+    "Open this panel in its own window": "このパネルを別のウィンドウで開きます"
   },
   "skip": []
 }

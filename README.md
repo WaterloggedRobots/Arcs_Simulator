@@ -210,11 +210,14 @@ CineRobo files open the same way, as the Python app:
 
 ## Program mode
 
-The `</>` button on the timeline's header swaps the timeline for a workspace of
-blocks (Scratch style) that drives the arm; the clock button swaps back.
+The `</> Program` button on the timeline's header swaps the timeline for a workspace of
+blocks (Scratch style) that drives the arm; the clock button (`Timeline`) swaps back.
 Swapping erases what is on the panel being left (waypoints, animation and
 gimbal keys, record keys, audio; or the blocks), so it asks first unless that
-panel is empty. Undo brings it back. Code: `Core/Blocks` (block list, values),
+panel is empty. Undo brings it back. "Pop out" at the right of the header moves
+the panel, in either mode, into its own window (`MainWindow.PanelWindow.cs`);
+"Put back" or closing that window returns it. That window stays above the main
+one, so saved points and paths still drag over, and shortcuts work in both. Code: `Core/Blocks` (block list, values),
 `Sim.Program.cs`, `Sim.ProgramRun.cs`, `Desktop/Controls/ProgramCanvas*.cs`,
 `MainWindow.Program.cs`; everything goes through `POST /api/program`.
 

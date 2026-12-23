@@ -118,7 +118,7 @@ public sealed partial class MainWindow
         if (Capturing) return;
         if (e.Key == Key.F11) { ToggleFullscreen(); e.Handled = true; return; }
         if (e.Key == Key.Escape && WindowState == WindowState.FullScreen && _toolPick == null) { ToggleFullscreen(); e.Handled = true; return; }
-        if (FocusManager?.GetFocusedElement() is TextBox) return;   // typing in a field
+        if (FrontWindow.FocusManager?.GetFocusedElement() is TextBox) return;   // typing in a field
         var ctrl = e.KeyModifiers.HasFlag(KeyModifiers.Control) || e.KeyModifiers.HasFlag(KeyModifiers.Meta);
         var shift = e.KeyModifiers.HasFlag(KeyModifiers.Shift);
         switch (e.Key)

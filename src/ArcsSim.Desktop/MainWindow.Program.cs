@@ -32,22 +32,21 @@ public sealed partial class MainWindow
 
     Button BuildModeButton()
     {
-        _modeBtn = Btn("", "tiny"); _modeBtn.Width = 30; _modeBtn.Content = CodeIcon();
-        ToolTip.SetTip(_modeBtn, "Program mode: control the robot with blocks");
+        _modeBtn = Btn("", "tiny on"); _modeBtn.Width = double.NaN; _modeBtn.Padding = new Thickness(8, 0);
+        SyncModeButton();
         _modeBtn.Click += async (_, _) => await SwapMode();
         var c = _prog.Canvas;
         c.Changed += () => _ = SendProgram();
         c.SelectionChanged += id => _ = HighlightBlock(id);
         c.AltWheel += () => _altWheel = true;
-        DragDrop.SetAllowDrop(_prog, true);
-        _prog.AddHandler(DragDrop.DragOverEvent, (_, e) =>
-        {
-            e.DragEffects = DragDropEffects.None;
-            if (e.Data.Get(PoseDragFormat) is string id && SavedBlock(id) is JsonObject b && !c.Locked) { c.ExternalDrag(e.GetPosition(c), b); e.DragEffects = DragDropEffects.Copy; }
-        });
-        _prog.AddHandler(DragDrop.DragLeaveEvent, (_, _) => c.ExternalLeave());
-        _prog.AddHandler(DragDrop.DropEvent, (_, e) => { if (e.Data.Get(PoseDragFormat) is string id && SavedBlock(id) is JsonObject b) c.ExternalDrop(e.GetPosition(c), b); });
         return _modeBtn;
+    }
+
+    /// <summary>The button names the mode it goes to; the title beside it, the one shown.</summary>
+    void SyncModeButton()
+    {
+        SetIconText(_modeBtn, _progMode ? ClockIcon() : CodeIcon(), _progMode ? "Timeline" : "Program");
+        ToolTip.SetTip(_modeBtn, _progMode ? "Back to the timeline" : "Program mode: control the robot with blocks");
     }
 
     async Task SwapMode()
@@ -78,8 +77,8 @@ public sealed partial class MainWindow
             _prog.IsVisible = on; _tlBody.IsVisible = !on;
             foreach (var c in _tlTools) c.IsVisible = !on;
             _tlTitle.Text = on ? "Program" : "Timeline";
-            _modeBtn.Content = on ? ClockIcon() : CodeIcon();
-            ToolTip.SetTip(_modeBtn, on ? "Back to the timeline" : "Program mode: control the robot with blocks");
+            SyncModeButton();
+            if (_panelWin != null) _panelWin.Title = PanelTitle;
             _exportMenu.Header = on ? "Export workspace (.json)" : "Export path (.json)";
             _importMenu.Header = on ? "Import workspace (.json)…" : "Import path (.json)…";
             _repeat.IsEnabled = _infBtn.IsEnabled = _delay.IsEnabled = _previewChk.IsEnabled = !on;
@@ -166,7 +165,6 @@ public sealed partial class MainWindow
     }
 
     // ------------------------------------------------------------------ saved points dragged in from Bookmarks
-    const string PoseDragFormat = "arcs-saved-point";
     (string id, Point at)? _posePress;
 
     JsonObject SavedBlock(string id)
@@ -180,19 +178,55 @@ public sealed partial class MainWindow
     void AttachPoseDrag(Control row, string id) =>
         row.AddHandler(PointerPressedEvent, (_, e) => { if (_progMode && e.GetCurrentPoint(row).Properties.IsLeftButtonPressed) _posePress = (id, e.GetPosition(this)); }, Avalonia.Interactivity.RoutingStrategies.Tunnel);
 
+    /// <summary>The window follows the pointer itself: the workspace may be in the popped-out window, which system drag and drop
+    /// between two windows doesn't reach everywhere.</summary>
     void SetupPoseDrag()
     {
-        AddHandler(PointerReleasedEvent, (_, _) => _posePress = null, Avalonia.Interactivity.RoutingStrategies.Tunnel, handledEventsToo: true);
-        AddHandler(PointerMovedEvent, async (_, e) =>
+        JsonObject block = null;
+        TrackRowDrag(() => _posePress, () => _posePress = null, id => block = SavedBlock(id),
+            (id, at) =>
+            {
+                var c = _prog.Canvas; if (block == null) return false;
+                if (!_progMode || c.Locked || !Over(c, at, out var p)) { c.ExternalLeave(); return false; }
+                c.ExternalDrag(p, block); return true;
+            },
+            (id, at) => { if (block != null && _progMode && Over(_prog.Canvas, at, out var p)) _prog.Canvas.ExternalDrop(p, block); else _prog.Canvas.ExternalLeave(); },
+            () => _prog.Canvas.ExternalLeave());
+    }
+
+    /// <summary>Is this screen point over a control (in whichever window it is)?</summary>
+    static bool Over(Control c, PixelPoint at, out Point p)
+    {
+        p = default;
+        if (!c.IsEffectivelyVisible || TopLevel.GetTopLevel(c) == null) return false;
+        p = c.PointToClient(at);
+        return new Rect(c.Bounds.Size).Contains(p);
+    }
+
+    /// <summary>Drag a side panel row somewhere: starts once the pressed pointer moves 8 px, `over` says whether it can be dropped there.</summary>
+    void TrackRowDrag(Func<(string id, Point at)?> press, Action clear, Action<string> start, Func<string, PixelPoint, bool> over, Action<string, PixelPoint> drop, Action cancel)
+    {
+        bool on = false; string id = null;
+        void End() { on = false; Cursor = Cursor.Default; clear(); }
+        AddHandler(PointerMovedEvent, (_, e) =>
         {
-            if (_posePress is not var (id, d)) return;
-            if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) { _posePress = null; return; }
+            if (press() is not var (rid, d)) return;
             var p = e.GetPosition(this);
-            if (Math.Abs(p.X - d.X) + Math.Abs(p.Y - d.Y) < 8) return;
-            _posePress = null;
-            var data = new DataObject(); data.Set(PoseDragFormat, id);
-            await DragDrop.DoDragDrop(e, data, DragDropEffects.Copy);
-            _prog.Canvas.ExternalLeave();
-        }, Avalonia.Interactivity.RoutingStrategies.Tunnel, handledEventsToo: true);
+            if (!on)
+            {
+                if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) { clear(); return; }
+                if (Math.Abs(p.X - d.X) + Math.Abs(p.Y - d.Y) < 8) return;
+                on = true; id = rid; start(id); e.Pointer.Capture(this);
+            }
+            Cursor = new Cursor(over(id, this.PointToScreen(p)) ? StandardCursorType.DragCopy : StandardCursorType.No);
+            e.Handled = true;
+        }, Avalonia.Interactivity.RoutingStrategies.Tunnel | Avalonia.Interactivity.RoutingStrategies.Bubble, handledEventsToo: true);
+        AddHandler(PointerReleasedEvent, (_, e) =>
+        {
+            if (!on) { clear(); return; }
+            var at = this.PointToScreen(e.GetPosition(this)); End(); e.Pointer.Capture(null); e.Handled = true;
+            drop(id, at);
+        }, Avalonia.Interactivity.RoutingStrategies.Tunnel | Avalonia.Interactivity.RoutingStrategies.Bubble, handledEventsToo: true);
+        AddHandler(PointerCaptureLostEvent, (_, e) => { if (on && e.Source == this) { End(); cancel(); } }, handledEventsToo: true);
     }
 }

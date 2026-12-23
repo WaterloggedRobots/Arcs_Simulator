@@ -547,8 +547,6 @@ public sealed partial class MainWindow
     }
 
     // ------------------------------------------------------------------ saved path drag and drop onto the timeline
-    const string PathDragFormat = "arcs-saved-path";
-
     /// <summary>Drag a saved path's row onto the timeline: it is placed where it is dropped (snapped to the grid).</summary>
     /// <summary>A saved path row pressed with the left button: (path id, window point). The drag starts once the pointer moves 8 px;
     /// the window watches the pointer (the row may be rebuilt when the press selects it).</summary>
@@ -561,23 +559,18 @@ public sealed partial class MainWindow
 
     void SetupPathDrop()
     {
-        AddHandler(PointerReleasedEvent, (_, _) => _pathPress = null, Avalonia.Interactivity.RoutingStrategies.Tunnel, handledEventsToo: true);
-        AddHandler(PointerMovedEvent, async (_, e) =>
-        {
-            if (_pathPress is not (string id, Point d)) return;
-            if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) { _pathPress = null; return; }
-            var p = e.GetPosition(this);
-            if (Math.Abs(p.X - d.X) + Math.Abs(p.Y - d.Y) < 8) return;
-            _pathPress = null;
-            var data = new DataObject(); data.Set(PathDragFormat, id);
-            await DragDrop.DoDragDrop(e, data, DragDropEffects.Copy);
-            _tl.DropHint = null; _tl.InvalidateVisual();
-        }, Avalonia.Interactivity.RoutingStrategies.Tunnel, handledEventsToo: true);
+        void Hint(double? t) { _tl.DropHint = t; _tl.InvalidateVisual(); }
+        double TimeAt(Point p) => Math.Max(0, _tl.SnapTime(_tl.XToTime(p.X)));
+        bool Can(PixelPoint at, out Point p) => Over(_tl, at, out p) && !B((_status["real"] as JsonObject)?["locked"]);
+        TrackRowDrag(() => _pathPress, () => _pathPress = null, _ => { },
+            (_, at) => { bool ok = Can(at, out var p); Hint(ok ? TimeAt(p) : null); return ok; },
+            async (id, at) => { Hint(null); if (Can(at, out var p)) await PlacePath(id, TimeAt(p)); },
+            () => Hint(null));
         DragDrop.SetAllowDrop(_tl, true);
         _tl.AddHandler(DragDrop.DragOverEvent, (_, e) =>
         {
             bool mp3 = e.Data.Contains(DataFormats.Files) && (e.Data.GetFiles() ?? Enumerable.Empty<Avalonia.Platform.Storage.IStorageItem>()).Any(f => f.Name.EndsWith(".mp3", StringComparison.OrdinalIgnoreCase));
-            if ((!e.Data.Contains(PathDragFormat) && !mp3) || B((_status["real"] as JsonObject)?["locked"])) { e.DragEffects = DragDropEffects.None; return; }
+            if (!mp3 || B((_status["real"] as JsonObject)?["locked"])) { e.DragEffects = DragDropEffects.None; return; }
             e.DragEffects = DragDropEffects.Copy;
             _tl.DropHint = Math.Max(0, _tl.SnapTime(_tl.XToTime(e.GetPosition(_tl).X))); _tl.InvalidateVisual();
         });
@@ -589,8 +582,6 @@ public sealed partial class MainWindow
             // .mp3 files: onto the audio track under the pointer (a new one when there's none)
             var mp3s = (e.Data.GetFiles() ?? Enumerable.Empty<Avalonia.Platform.Storage.IStorageItem>()).Select(f => f.Path?.LocalPath).Where(p => p != null && p.EndsWith(".mp3", StringComparison.OrdinalIgnoreCase)).ToList();
             if (mp3s.Count > 0) { await AudioAddFiles(_tl.AudioTrackAt(e.GetPosition(_tl)), mp3s, t); return; }
-            if (e.Data.Get(PathDragFormat) is not string id) return;
-            await PlacePath(id, t);
         });
     }
 

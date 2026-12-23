@@ -71,7 +71,7 @@ public static class TimelineDialogs
             C2 = (cur["c2"] as JsonArray)?.Select(n => D(n)).ToArray() ?? new[] { 2 / 3.0, 2 / 3.0 },
         };
         var body = new StackPanel { Spacing = 6, Children = { Dialogs.Note("Drag the two yellow handles. Steep = fast, flat = slow; the span's two keyframes keep their times."), ed } };
-        var r = await Dialogs.Card("Custom transition", body, ("Cancel", "stop", null), ("Apply", "play", "ok")).ShowDialog<object>(owner);
+        var r = await Dialogs.Card("Custom transition", body, ("Cancel", "stop", null), ("Apply", "play", "ok")).ShowDialog<object>(Dialogs.Front(owner));
         if (r as string != "ok") return false;
         await Call("/api/transition", new JsonObject { ["index"] = idx, ["mode"] = "custom", ["c1"] = new JsonArray(ed.C1[0], ed.C1[1]), ["c2"] = new JsonArray(ed.C2[0], ed.C2[1]) });
         return true;
@@ -129,7 +129,7 @@ public static class TimelineDialogs
         strength.PropertyChanged += (_, e) => { if (e.Property == Slider.ValueProperty) _ = Preview(); };
         range.PropertyChanged += (_, e) => { if (e.Property == Slider.ValueProperty) _ = Preview(); };
         w.Opened += (_, _) => _ = Preview();
-        var res = await w.ShowDialog<object>(owner);
+        var res = await w.ShowDialog<object>(Dialogs.Front(owner));
         if (res as string != "ok") return false;
         var a = await Call("/api/smooth_key", new JsonObject { ["index"] = idx, ["range"] = range.Value, ["strength"] = strength.Value / 100, ["grid"] = grid, ["apply"] = true });
         if (!B(a["ok"])) await Dialogs.Info(owner, "Smooth", Str(a["error"]) ?? "Smooth failed");
@@ -161,7 +161,7 @@ public static class TimelineDialogs
         void Live() { bool l = type.SelectedIndex == 1; foreach (var a in ang) a.IsEnabled = !l; }
         type.SelectionChanged += (_, _) => Live(); Live();
         var body = new StackPanel { Spacing = 6, Children = { grid, note } };
-        var r = await Dialogs.Card("Edit gimbal frame", body, ("Cancel", "stop", null), ("OK", "play", "ok")).ShowDialog<object>(owner);
+        var r = await Dialogs.Card("Edit gimbal frame", body, ("Cancel", "stop", null), ("OK", "play", "ok")).ShowDialog<object>(Dialogs.Front(owner));
         if (r as string != "ok") return false;
         double P(TextBox b, double def) => double.TryParse(b.Text, System.Globalization.NumberStyles.Float, inv, out var v) ? v : def;
         await Call("/api/gimbal", new JsonObject

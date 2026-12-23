@@ -92,7 +92,7 @@ public sealed partial class MainWindow : Window
         _rootGrid = root;
         var split1 = _tlSplit = RowSplitter(3);
         Grid.SetRow(split1, 2); Grid.SetColumn(split1, 1); root.Children.Add(split1);
-        var tl = BuildTimeline();
+        var tl = _tlPanel = BuildTimeline();
         Grid.SetRow(tl, 3); Grid.SetColumn(tl, 1); root.Children.Add(tl);
         _spdSplit = RowSplitter(5);
         Grid.SetRow(_spdSplit, 4); Grid.SetColumn(_spdSplit, 1); root.Children.Add(_spdSplit);
@@ -108,7 +108,7 @@ public sealed partial class MainWindow : Window
     /// <summary>Size the timeline so its top is level with the bottom of the control panel's robot status row.</summary>
     void AlignTimeline()
     {
-        if (!_tlAuto || _sidebar == null || _rootGrid == null) return;
+        if (!_tlAuto || _sidebar == null || _rootGrid == null || _panelWin != null) return;
         var rows = _rootGrid.RowDefinitions;
         double below = rows[4].Height.Value + (_spdPanel.IsVisible ? rows[5].Height.Value : 0);
         double max = Math.Max(60, _rootGrid.Bounds.Height - rows[0].Height.Value - rows[2].Height.Value - below - 120);   // keep 120 px of 3D view
@@ -307,7 +307,7 @@ public sealed partial class MainWindow : Window
     {
         // Preferences > App frame rate caps (lower while the window is in the background; nothing while minimised)
         if (WindowState == WindowState.Minimized) return;
-        double fps = IsActive ? AppLimits.Fps : AppLimits.BgFps;
+        double fps = IsActive || _panelWin?.IsActive == true ? AppLimits.Fps : AppLimits.BgFps;
         long nowT = System.Diagnostics.Stopwatch.GetTimestamp();
         if ((nowT - _lastPump) / (double)System.Diagnostics.Stopwatch.Frequency < 1.0 / fps - 0.002) return;
         _lastPump = nowT;
@@ -360,7 +360,7 @@ public sealed partial class MainWindow : Window
         var head = new Border
         {
             Background = PanelB, BorderBrush = LineB, BorderThickness = new Thickness(0, 0, 0, 1), Padding = new Thickness(10, 6),
-            Child = new DockPanel { Children = { DockRight(_snapBtn), DockRight(mirrorBtn, new Thickness(0, 0, 6, 0)), DockRight(_tlReadout, new Thickness(0, 0, 12, 0)),
+            Child = new DockPanel { Children = { DockRight(BuildPopButton()), DockRight(_snapBtn, new Thickness(0, 0, 10, 0)), DockRight(mirrorBtn, new Thickness(0, 0, 6, 0)), DockRight(_tlReadout, new Thickness(0, 0, 12, 0)),
                 new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Children = { BuildModeButton(), _tlTitle } } } },
         };
         _tlTools = new() { _snapBtn, mirrorBtn, _tlReadout };

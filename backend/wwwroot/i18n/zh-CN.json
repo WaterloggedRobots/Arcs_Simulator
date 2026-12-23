@@ -1226,7 +1226,11 @@
     "★ Drag saved points in from Bookmarks": "★ 可从书签拖入已保存点",
     "Drop here to delete": "拖到此处删除",
     "The blocks under it run wherever \"run\" has the same name": "名称相同的“运行”积木会执行它下面的积木",
-    "running the program": "正在运行程序"
+    "running the program": "正在运行程序",
+    "Pop out": "弹出窗口",
+    "Put back": "放回",
+    "Put this panel back in the main window": "将此面板放回主窗口",
+    "Open this panel in its own window": "在单独的窗口中打开此面板"
   },
   "skip": []
 }

@@ -1226,7 +1226,11 @@
     "★ Drag saved points in from Bookmarks": "★ 북마크에서 저장된 포인트를 끌어오세요",
     "Drop here to delete": "여기에 놓으면 삭제",
     "The blocks under it run wherever \"run\" has the same name": "이름이 같은 \"실행\" 블록이 이 아래의 블록을 실행합니다",
-    "running the program": "프로그램 실행 중"
+    "running the program": "프로그램 실행 중",
+    "Pop out": "새 창으로",
+    "Put back": "되돌리기",
+    "Put this panel back in the main window": "이 패널을 메인 창으로 되돌립니다",
+    "Open this panel in its own window": "이 패널을 별도의 창에서 엽니다"
   },
   "skip": []
 }

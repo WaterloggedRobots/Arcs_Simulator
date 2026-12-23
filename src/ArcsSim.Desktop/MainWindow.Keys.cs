@@ -38,7 +38,8 @@ public partial class MainWindow
     Control WithKeyOverlay(Control layout)
     {
         _keyOverlay = KeyOverlay();
-        return new Panel { Children = { layout, ToastLayer(), _keyOverlay } };
+        Activated += (_, _) => MoveToasts(_overlayHost);
+        return _overlayHost = new Panel { Children = { layout, ToastLayer(), _keyOverlay } };
     }
 
     /// <summary>The dark "Press New Key Bind Button(s)" cover (main window and Preferences, while a bind is recorded).</summary>
@@ -62,7 +63,7 @@ public partial class MainWindow
         Deactivated += (_, _) => ReleaseAllKeys();
     }
 
-    bool Typing => FocusManager?.GetFocusedElement() is TextBox || _menuBar?.IsOpen == true;
+    bool Typing => FrontWindow.FocusManager?.GetFocusedElement() is TextBox || _menuBar?.IsOpen == true;
 
     static string Bind(string id) => Keymap.KeyBinds.GetValueOrDefault(id) ?? "";
 
