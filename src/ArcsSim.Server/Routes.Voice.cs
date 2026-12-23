@@ -15,7 +15,7 @@ public static partial class Routes
     /// <summary>
     /// `after` = last result id seen: every status reply lists only newer ones. act: "status" (default), "start" / "stop" / "cancel" (hold to talk on the PC's
     /// microphone; the text comes as a result), "warm" (load the model), "devices", "set" (language, mic, unit, max_move_mm, max_turn_deg),
-    /// "say" (text typed instead of spoken), "confirm" / "cancel_command" (id), "table", "table_set" (commands), "table_reset".
+    /// "say" (text typed instead of spoken), "confirm" / "cancel_command" (id), "table", "table_set" (commands), "table_reset", "phone", "phone_set" (on), "phone_new_key" (PhoneHost.cs).
     /// </summary>
     static JsonObject VoiceAct(JsonObject b)
     {
@@ -59,6 +59,15 @@ public static partial class Routes
                     }
                     return VoiceTable.Save(rows) is string bad ? new JsonObject { ["ok"] = false, ["error"] = bad } : VoiceTableJson();
                 }
+                case "phone": return PhoneHost.State();
+                case "phone_set":
+                {
+                    bool on = B(b["on"]);
+                    Settings.Save(new JsonObject { ["phone_on"] = on });
+                    PhoneHost.Switch(on).Wait();
+                    return PhoneHost.State();
+                }
+                case "phone_new_key": PhoneHost.NewKey(); return PhoneHost.State();
                 case "set":
                 {
                     var st = new JsonObject();
@@ -100,22 +109,41 @@ public static partial class Routes
         Free["/api/voice"] = VoiceAct;
         app.MapGet("/api/voice", (HttpRequest r) => Json(VoiceAct(new JsonObject { ["after"] = double.TryParse(r.Query["after"], out var a) ? a : 0 })));
         app.MapPost("/api/voice", async (HttpRequest r) => Json(VoiceAct(await Body(r))));
-        // a recording made elsewhere (the phone): the body is a WAV, the answer the text and the command it was
-        app.MapPost("/api/voice/audio", async (HttpRequest r) =>
-        {
-            if (r.ContentLength > MaxWavBytes) return Json(new JsonObject { ["ok"] = false, ["error"] = "recording too large" }, 413);
-            var ms = new MemoryStream(); var buf = new byte[1 << 16]; int n;
-            while ((n = await r.Body.ReadAsync(buf)) > 0)
-            {
-                if (ms.Length + n > MaxWavBytes) return Json(new JsonObject { ["ok"] = false, ["error"] = "recording too large" }, 413);
-                ms.Write(buf, 0, n);
-            }
-            try
-            {
-                var (x, rate) = Wav.Read(ms.GetBuffer().AsSpan(0, (int)ms.Length));
-                return Json(await VoiceHub.Submit(x, rate, "remote"));
-            }
-            catch (InvalidDataException e) { return Json(new JsonObject { ["ok"] = false, ["error"] = e.Message }, 400); }
-        });
+        app.MapPost("/api/voice/audio", VoiceAudio);
     }
+
+    /// <summary>A recording made elsewhere (the phone): the body is a WAV, the answer the text and the command it was.</summary>
+    static async Task<IResult> VoiceAudio(HttpRequest r)
+    {
+        if (r.ContentLength > MaxWavBytes) return Json(new JsonObject { ["ok"] = false, ["error"] = "recording too large" }, 413);
+        var ms = new MemoryStream(); var buf = new byte[1 << 16]; int n;
+        while ((n = await r.Body.ReadAsync(buf)) > 0)
+        {
+            if (ms.Length + n > MaxWavBytes) return Json(new JsonObject { ["ok"] = false, ["error"] = "recording too large" }, 413);
+            ms.Write(buf, 0, n);
+        }
+        try
+        {
+            var (x, rate) = Wav.Read(ms.GetBuffer().AsSpan(0, (int)ms.Length));
+            return Json(await VoiceHub.Submit(x, rate, "remote"));
+        }
+        catch (InvalidDataException e) { return Json(new JsonObject { ["ok"] = false, ["error"] = e.Message }, 400); }
+    }
+
+    // ------------------------------------------------------------------ the phone's server (PhoneHost.cs): voice control only
+    internal static void MapPhone(WebApplication app)
+    {
+        // named one by one: what the window's /api/voice can change (the table, the limits, pairing) stays on the PC
+        JsonObject Act(string act, JsonObject b) => VoiceAct(new JsonObject { ["act"] = act, ["id"] = b?["id"]?.DeepClone(), ["text"] = b?["text"]?.DeepClone(), ["after"] = b?["after"]?.DeepClone() });
+        app.MapGet("/api/voice", (HttpRequest r) => Json(Act("status", new JsonObject { ["after"] = double.TryParse(r.Query["after"], out var a) ? a : 0 })));
+        app.MapPost("/api/voice/audio", VoiceAudio);
+        app.MapPost("/api/voice/warm", () => Json(Act("warm", null)));
+        app.MapPost("/api/voice/say", async (HttpRequest r) => Json(Act("say", await Body(r))));
+        app.MapPost("/api/voice/confirm", async (HttpRequest r) => Json(Act("confirm", await Body(r))));
+        app.MapPost("/api/voice/cancel", async (HttpRequest r) => Json(Act("cancel_command", await Body(r))));
+        app.MapPost("/api/voice/stop", () => Json(new JsonObject { ["ok"] = true, ["command"] = VoiceCommands.Stop("") }));
+    }
+
+    /// <summary>The app's translations, for the phone page.</summary>
+    internal static JsonObject PhoneWords(string lang) => I18nDict(lang)?["exact"]?.DeepClone() as JsonObject ?? new JsonObject();
 }

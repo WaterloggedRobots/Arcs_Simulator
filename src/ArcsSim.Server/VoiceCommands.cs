@@ -53,7 +53,7 @@ public static class VoiceCommands
         if (m == null) return Refuse(text, null, error);
         switch (m.Action.Id)
         {
-            case "stop": Drop("cancelled"); Routes.Call("/api/halt", new JsonObject()); return Put(new Cmd { M = m, Text = text, State = "done" });
+            case "stop": return Stop(text);
             case "confirm": return Confirm(null);
             case "cancel": return Cancel(null);
         }
@@ -72,6 +72,15 @@ public static class VoiceCommands
         if (m.Row.Ask || real) { c.State = "ask"; c.Until = DateTime.UtcNow.AddSeconds(AskSeconds); return Put(c); }
         c.State = "running"; Put(c); Do(c);
         return State();
+    }
+
+    /// <summary>Everything that moves stops, and nothing waits for a yes any more.</summary>
+    public static JsonObject Stop(string text)
+    {
+        Drop("cancelled");
+        var r = Routes.Call("/api/halt", new JsonObject());
+        bool ok = r["ok"]?.GetValue<bool>() == true;
+        return Put(new Cmd { M = new(null, VoiceTable.Get("stop"), null, null, 0), Text = text, State = ok ? "done" : "failed", Error = ok ? "" : r["error"]?.ToString() ?? "" });
     }
 
     /// <summary>Yes to the command waiting; `id` (a button's) only fits the one that was shown.</summary>

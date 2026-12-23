@@ -105,7 +105,7 @@ existing API (`get_frame`, `set_target`, `set_box`, `primary_target`,
 `targets`, `close`); gimbal drivers keep theirs (`connect`, `get_angles`,
 `move_to`, `track_*`, `close`).
 
-## Voice control (branch `voice-control`; the phone page is still to come)
+## Voice control (branch `voice-control`)
 
 Panel > Voice control. Hold the button (or a key / controller button set for
 "Voice control: talk" in Preferences > Keymapping, none by default), speak, let
@@ -146,7 +146,35 @@ at once, also in the middle of a sentence. **It is not a safety stop**: it takes
 moment to be recognised and may be misheard. Keep the emergency stop within
 reach.
 
-`/api/voice` (POST JSON, with `--web`; in the window `Routes.Call`), by `act`:
+**Phone as the microphone**: Voice control > Phone, switch it on and scan the QR
+code with a phone on the same network. The phone gets a page with hold to talk,
+Confirm / Cancel, Stop and a text box. Commands go through the same table and
+limits as on the PC. It is off until switched on, and then stays on at the next
+start.
+
+- Browsers only give a microphone to an https page, so the app makes its own
+  certificate and the phone warns about it once. Windows' firewall asks the first
+  time: allow private networks.
+- The QR code carries a key that every request needs. "New code" makes another
+  one, which unpairs all phones. Key and certificate are in `backend\state`
+  (`phone.json`, `phone.pfx`).
+- This is a second server (`PhoneHost.cs`, port 5443 or the next free one) with
+  nothing but the page and voice control: a phone can't edit the table, change
+  the limits or use the rest of the API.
+
+Other devices can use the same API. Send `Authorization: Bearer <key>` (the part
+after `#k=` in Copy link):
+
+```
+curl -k -H "Authorization: Bearer KEY" --data-binary @command.wav https://PC:5443/api/voice/audio
+curl -k -H "Authorization: Bearer KEY" -H "Content-Type: application/json" -d "{\"id\":3}" https://PC:5443/api/voice/confirm
+```
+
+`GET /api/voice` is the status; `POST /api/voice/audio` (WAV, up to 8 MB), `/say`
+(`text`), `/confirm` and `/cancel` (`id` of the command waiting), `/stop`, `/warm`.
+Answers are as in the table below.
+
+On the PC itself: `/api/voice` (POST JSON, with `--web`; in the window `Routes.Call`), by `act`:
 
 | act | What it does |
 |---|---|
@@ -156,15 +184,16 @@ reach.
 | `say` | `text`: a typed command, handled like a spoken one |
 | `confirm` / `cancel_command` | yes / no to the command waiting, by its `id` |
 | `table` / `table_set` / `table_reset` | the command table: read it, replace it (`commands`), back to the defaults |
+| `phone` / `phone_set` / `phone_new_key` | the phone server: its state and addresses, `on`, a new key |
 | `devices` | the microphones |
 | `set` | `language` (`auto`, `zh`, `en`, `ja`, `ko`, `yue`), `mic` (a name from `devices`, empty = the system's default), `unit` (`mm`, `cm`, `m`), `max_move_mm`, `max_turn_deg`; kept in settings.json |
 
 `POST /api/voice/audio` takes a WAV as its body (16-bit or float, any rate) and
 answers with the text and the `command` it was (`state`: `ask`, `running`,
 `done`, `failed`, `cancelled`, `expired`, `none`); `status` has the latest one.
-The phone will use it. A recording is 0.2 to 20 s; a
+A recording is 0.2 to 20 s; a
 longer one is refused rather than cut, as half a command could read as another.
-The web server still listens on this PC only (127.0.0.1).
+The `--web` server itself listens on this PC only (127.0.0.1).
 
 The model comes under its own licence (`build\voice\LICENSE`).
 

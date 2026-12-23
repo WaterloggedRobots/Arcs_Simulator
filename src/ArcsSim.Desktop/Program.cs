@@ -45,6 +45,7 @@ static class Program
         try { AppLimits.Apply(ArcsSim.Settings.Load()); } catch (Exception e) { Log.Info("app limits: " + e.Message); }
         ArcsSim.Voice.VoiceHub.Mic = new Microphone();
         ServerHost.StartThreads();
+        PhoneHost.Resume();
         if (args.Contains("--web"))
         {
             web.StartAsync().GetAwaiter().GetResult();
@@ -59,6 +60,7 @@ static class Program
         finally
         {
             ServerHost.Shutdown();
+            PhoneHost.Switch(false).Wait(2000);
             try { web.StopAsync().Wait(1500); } catch { }
         }
     }

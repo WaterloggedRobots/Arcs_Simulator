@@ -119,6 +119,11 @@ public sealed class VoiceWindow : Window
             p.Children.Add(c); opts.Children.Add(p);
         }
 
+        var phone = Btn("Phone…", "act outline"); phone.Height = 26; phone.FontSize = 12; phone.Padding = new Thickness(12, 0); phone.HorizontalAlignment = HorizontalAlignment.Left;
+        ToolTip.SetTip(phone, "Use a phone as the microphone");
+        phone.Click += async (_, _) => await new PhoneWindow().ShowDialog(this);
+        opts.Children.Add(phone);
+
         // ---- table
         var head = new Grid { ColumnDefinitions = Cols(), Margin = new Thickness(0, 0, 12, 4) };
         foreach (var (i, t, own) in new[] { (1, "On", false), (2, "Command", false), (3, "Value", false), (4, "English", true), (5, "普通话", true), (6, "粵語", true), (7, "Ask first", false) })
