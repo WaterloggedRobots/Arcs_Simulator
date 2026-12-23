@@ -117,7 +117,7 @@ Mandarin and Cantonese all work without switching.
   for beside the label. Enter does it at once. Editing the text, clicking into it
   or Esc holds it back; Enter then does what the box says.
 - A command can also be typed; Enter does it at once.
-- What isn't understood shows an error bubble and stays in the box to be put right.
+- A bubble at the top tells when it is done. What isn't understood shows an error bubble and stays in the box to be put right.
 - Anything that moves the real arm waits up to 15 s for Confirm or Cancel in a card
   under the row, or by saying so ("confirm", "确认", "確認"). So does a sim arm
   command whose row has "Ask first" ticked.

@@ -20,7 +20,7 @@ namespace ArcsSim.Desktop;
 public partial class MainWindow
 {
     Button _voiceRec; Control _voiceDot, _voiceSquare; TextBox _voiceBox; TextBlock _voiceInfo, _voiceAskText; Popup _voiceAsk; Button _voiceYes, _voiceNo; Border _voiceCard;
-    DispatcherTimer _voiceTimer; bool _voicePolling, _voiceFilling, _voiceOn; long _voiceSeen, _voiceTold; long? _voiceAuto, _voiceAsking; DateTime _voiceSince;
+    DispatcherTimer _voiceTimer; bool _voicePolling, _voiceFilling, _voiceOn; long _voiceSeen; readonly HashSet<long> _voiceTold = new(); long? _voiceAuto, _voiceAsking; DateTime _voiceSince;
     Task _voiceLast = Task.CompletedTask;
 
     Control BuildVoiceRow()
@@ -58,7 +58,7 @@ public partial class MainWindow
         _voiceBox.TextChanging += (_, _) => { if (!_voiceFilling) _ = VoiceHold(); };
         _voiceBox.AddHandler(PointerPressedEvent, (_, _) => _ = VoiceHold(), Avalonia.Interactivity.RoutingStrategies.Tunnel);
 
-        _voiceInfo = new TextBlock { FontSize = 11, Foreground = Br("#9a9aa3"), TextTrimming = TextTrimming.CharacterEllipsis, TextAlignment = TextAlignment.Right, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0), Classes = { "noi18n" } };
+        _voiceInfo = new TextBlock { FontSize = 11, Foreground = Br("#7fa6ec"), TextTrimming = TextTrimming.CharacterEllipsis, TextAlignment = TextAlignment.Right, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0), Classes = { "noi18n" } };
         var label = new TextBlock { Text = "Voice control", Classes = { "field" } };
         DockPanel.SetDock(label, Dock.Left); DockPanel.SetDock(_voiceRec, Dock.Left); _voiceRec.Margin = new Thickness(0, 0, 8, 0);
 
@@ -161,17 +161,11 @@ public partial class MainWindow
         return (I18n.T(Str(c["title"]) ?? "") + " " + Str(c["detail"])).Trim() + (bot != "" ? "  ·  " + bot : "");
     }
 
-    /// <summary>What the words were taken for, beside the label, and the card that asks.</summary>
+    /// <summary>What the words were taken for, beside the label until it is done, and the card that asks.</summary>
     void VoiceShow(JsonObject c, string state = "")
     {
         var st = Str(c?["state"]); bool ask = st == "ask", real = Str(c?["bot"]) == "real";
-        (_voiceInfo.Text, var colour) = _voiceOn || state == "recognising" ? ("", "#9a9aa3") : st switch
-        {
-            "auto" or "running" => (VoiceName(c) + "…", "#7fa6ec"), "done" => ("✓ " + VoiceName(c), "#6fd3a5"),
-            "cancelled" => (I18n.T("cancelled"), "#9a9aa3"), "expired" => (I18n.T("no answer, not done"), "#9a9aa3"),
-            _ => ("", "#9a9aa3"),
-        };
-        _voiceInfo.Foreground = Br(colour);
+        _voiceInfo.Text = !_voiceOn && state != "recognising" && (st is "auto" or "running") ? VoiceName(c) + "…" : "";
         ToolTip.SetTip(_voiceInfo, _voiceInfo.Text == "" ? null : _voiceInfo.Text);
         _voiceAsking = ask ? (long)D(c["id"]) : null;
         if (ask)
@@ -184,13 +178,13 @@ public partial class MainWindow
         if (_voiceAsk.IsOpen != ask) _voiceAsk.IsOpen = ask;
     }
 
-    /// <summary>An error bubble for what wasn't understood or didn't work, once. `late` = it failed after it had started.</summary>
+    /// <summary>A bubble for how a command ended, once: done, not answered, not understood or failed. `late` = seen by the poll.</summary>
     void VoiceTell(JsonObject c, bool late = false)
     {
-        if (c == null) return;
-        var st = Str(c["state"]); long id = (long)D(c["id"]);
-        if (st is not ("none" or "failed") || id <= _voiceTold) return;
-        _voiceTold = id;
+        var st = Str(c?["state"]);
+        if (st is not ("done" or "expired" or "none" or "failed") || !_voiceTold.Add((long)D(c["id"]))) return;
+        if (st == "done") { Toast("✓ " + VoiceName(c)); return; }
+        if (st == "expired") { Toast(VoiceName(c) + ": " + I18n.T("no answer, not done"), true); return; }
         if (late && st == "none") return;   // a phone's: it says so itself
         var err = I18n.T(Str(c["error"]) ?? ""); var heard = Str(c["heard"]);
         ToastError(st == "failed" && c["title"] != null ? VoiceName(c) + ": " + err : string.IsNullOrWhiteSpace(heard) ? err : $"“{heard}”: {err}");
