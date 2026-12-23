@@ -18,7 +18,9 @@ namespace ArcsSim.Desktop;
 public sealed partial class MainWindow
 {
     // ------------------------------------------------------------------ run buttons
-    StackPanel _runBtns; Button _playBtn, _backBtn, _stepBtn, _progStop, _estopBtn; string _playSig;
+    StackPanel _runBtns; Button _playBtn, _backBtn, _stepBtn, _progStop; string _playSig;
+    // which arm the run buttons work on. A switch of its own, so that choosing the real arm here doesn't arm the jog keys
+    ToggleSwitch _progSwitch; bool _progReal, _progAtStart, _startPress, _runSeen;
 
     static Control Glyph(string path, string fill = "#f0f0f3", double w = 14, double h = 14) => new Avalonia.Controls.Shapes.Path
     { Data = Geometry.Parse(path), Fill = Br(fill), Width = w, Height = h, Stretch = Stretch.None, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
@@ -30,22 +32,40 @@ public sealed partial class MainWindow
         Width = 18, Height = 17, Stretch = Stretch.None, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
     };
 
+    /// <summary>In the robot status row, there in both modes.</summary>
+    Button BuildEmergencyButton()
+    {
+        var b = Btn("", "tiny estop"); b.Width = 40; b.Focusable = false; b.Content = AlarmIcon();
+        ToolTip.SetTip(b, "Emergency stop: stops the arm at once and powers it off, whatever is moving it, and ends the program. It works over the network, so it doesn't replace the red button on the teach pendant");
+        b.Click += async (_, _) => await EmergencyStop();
+        return b;
+    }
+
     Control BuildRunButtons()
     {
-        Button Make(Control icon, string tip, Func<Task> act, string cls = "tiny")
+        Button Make(Control icon, string tip, Func<Task> act)
         {
-            var b = Btn("", cls); b.Width = 34; b.Content = icon; ToolTip.SetTip(b, tip); ToolTip.SetShowOnDisabled(b, true); b.Focusable = false;
+            var b = Btn("", "tiny"); b.Width = 34; b.Content = icon; ToolTip.SetTip(b, tip); ToolTip.SetShowOnDisabled(b, true); b.Focusable = false;
             b.Click += async (_, _) => await act();
             return b;
         }
         async Task Act(JsonObject body) { _prog.Commit(); await _progSending; var r = await Call("/api/program", body); if (Str(r["error"]) is string e && Str(body["act"]) == "step" && D(body["dir"]) < 0) SetNote(e); await PollStatus(); }
         _backBtn = Make(Glyph("M3,2 L5,2 L5,12 L3,12 Z M12,2 L12,12 L6,7 Z"), "Step back: undo the last block, the arm goes back to where it was", () => Act(new() { ["act"] = "step", ["dir"] = -1 }));
-        _playBtn = Make(null, "", () => _progRunning ? Act(new() { ["act"] = "pause" }) : RunProgram(false));
-        _stepBtn = Make(Glyph("M9,2 L11,2 L11,12 L9,12 Z M2,2 L8,7 L2,12 Z"), "Step forward: run one block, then pause", () => Act(new() { ["act"] = "step", ["dir"] = 1 }));
+        _playBtn = Make(null, "", () => _progRunning ? Act(new() { ["act"] = "pause" }) : _startPress ? Task.CompletedTask : RunProgram(_progReal));
+        HoldToStart(_playBtn, () => _progReal);
+        _stepBtn = Make(Glyph("M9,2 L11,2 L11,12 L9,12 Z M2,2 L8,7 L2,12 Z"), "Step forward: run one block, then pause", () => Act(new() { ["act"] = "step", ["dir"] = 1, ["real"] = _progReal }));
         _progStop = Make(Glyph("M3,3 L11,3 L11,11 L3,11 Z"), "Stop the program and go back to its beginning", () => Act(new() { ["act"] = "stop" }));
-        _estopBtn = Make(AlarmIcon(), "Emergency stop: stops the program, stops the arm at once and powers it off. It works over the network, so it doesn't replace the red button on the teach pendant", EmergencyStop, "tiny estop");
-        _estopBtn.Width = 40; _estopBtn.Margin = new Thickness(12, 0, 0, 0);
-        _runBtns = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 5, IsVisible = false, HorizontalAlignment = HorizontalAlignment.Center, Children = { _backBtn, _playBtn, _stepBtn, _progStop, _estopBtn } };
+        _progSwitch = new ToggleSwitch { Margin = new Thickness(4, 0), Focusable = false };
+        ToolTip.SetTip(_progSwitch, "Which arm the run buttons work on. The jog keys keep their own switch");
+        _progSwitch.IsCheckedChanged += (_, _) =>
+        {
+            bool real = _progSwitch.IsChecked == true;
+            if (real == _progReal) return;
+            if (real && !RealConnected) { ToastError(I18n.T("Robot not connected")); real = false; }
+            SetProgReal(real); SyncPlayButton();
+        };
+        var sw = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 12, 0), Children = { T("Sim", 12), _progSwitch, T("Real", 12) } };
+        _runBtns = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 5, IsVisible = false, HorizontalAlignment = HorizontalAlignment.Center, Children = { sw, _backBtn, _playBtn, _stepBtn, _progStop } };
         DockPanel.SetDock(_runBtns, Dock.Right); _runBtns.Margin = new Thickness(0, 0, 24, 0);
         return _runBtns;
     }
@@ -53,21 +73,49 @@ public sealed partial class MainWindow
     void SyncRunButtons(JsonObject run, bool empty, int scripts)
     {
         bool active = B(run["active"]), paused = B(run["paused"]);
-        var sig = !active ? "play" : paused ? "resume" : "pause";
-        if (sig != _playSig)
-        {
-            _playSig = sig;
-            _playBtn.Content = Glyph(sig == "pause" ? "M3,2 L6,2 L6,12 L3,12 Z M8.5,2 L11.5,2 L11.5,12 L8.5,12 Z" : "M3.5,1.5 L12,7 L3.5,12.5 Z");
-            ToolTip.SetTip(_playBtn, sig switch { "play" => "Run the program on the sim arm", "resume" => "Resume the program", _ => "Pause the program" });
-        }
-        _playBtn.Classes.Set("sim", !active || paused);
+        // the switch shows the arm a running program is on; without a robot it falls back to Sim
+        if (active && !_runSeen) SetProgReal(B(run["real"])); else if (!active && !RealConnected) SetProgReal(false);
+        _runSeen = active;
+        _progSwitch.IsEnabled = !active;
+        SyncPlayButton(active, paused);
         _playBtn.IsEnabled = active || !empty;
         _stepBtn.IsEnabled = active || !empty; _backBtn.IsEnabled = active && D(run["steps"]) > 0;
         _progStop.IsEnabled = active || scripts > 0;
     }
 
+    bool RealConnected => B((_status?["real"] as JsonObject)?["connected"]);
+    void SetProgReal(bool real) { _progReal = real; if ((_progSwitch.IsChecked == true) != real) _progSwitch.IsChecked = real; }
+
+    /// <summary>Pause while it runs; on the real arm "M" until the arm is at the start pose; the play triangle otherwise.</summary>
+    void SyncPlayButton(bool active = false, bool paused = false)
+    {
+        var sig = active && !paused ? "pause" : active ? "resume" : !_progReal ? "play" : _progAtStart ? "real" : "move";
+        if (sig != _playSig)
+        {
+            _playSig = sig;
+            var m = new TextBlock { Text = "M", FontSize = 14, FontWeight = FontWeight.Bold, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center }; m.Classes.Add("noi18n");
+            _playBtn.Content = sig == "move" ? m : Glyph(sig == "pause" ? "M3,2 L6,2 L6,12 L3,12 Z M8.5,2 L11.5,2 L11.5,12 L8.5,12 Z" : "M3.5,1.5 L12,7 L3.5,12.5 Z");
+            ToolTip.SetTip(_playBtn, sig switch { "play" => "Run the program on the sim arm", "real" => "Run the program on the real robot", "move" => "Hold to move the real arm to the start pose", "resume" => "Resume the program", _ => "Pause the program" });
+        }
+        _playBtn.Classes.Set("sim", sig != "pause" && !_progReal); _playBtn.Classes.Set("real", sig != "pause" && _progReal);
+    }
+
+    /// <summary>A run button for the real arm: while the arm isn't at the start pose, holding it moves it there. That press never
+    /// starts the program, even when the arm has arrived by its release.</summary>
+    void HoldToStart(Button b, Func<bool> real) => HoldButton(b, async () =>
+    {
+        _prog.Commit(); await _progSending;
+        await Call("/api/program", new JsonObject { ["act"] = "to_start" });   // why it doesn't move comes through the log
+    }, () => _startPress = _progMode && !_progRunning && real() && !_progAtStart);
+
     /// <summary>Straight to the core, not behind anything that waits for the state lock.</summary>
-    async Task EmergencyStop() { await Task.Run(() => S.EmergencyStop()); await PollStatus(); }
+    async Task EmergencyStop()
+    {
+        SetProgReal(false);
+        var r = await Task.Run(() => S.EmergencyStop());
+        if (!_progMode) ToastError(I18n.T(LogHead("error")) + " " + I18n.T(Str(r["text"])));   // the program's log shows it otherwise
+        await PollStatus();
+    }
 
     // ------------------------------------------------------------------ the log
     sealed record LogLine(string Kind, string Text, string Block, string At, int N, long Seq, string[] Before);

@@ -27,7 +27,7 @@ public sealed partial class Sim
         public string Arm, Block, Error, ErrorBlock, Finish;
         public double T;
         public int Seq;                       // one per run
-        public double[] SavedQ;
+        public double[] SavedQ, StartQ;
         public RobotArcs Bot;
         /// <summary>Held while a command goes to the arm, so a stop can't slip in between the check and the move.</summary>
         public readonly object Cmd = new();
@@ -43,7 +43,6 @@ public sealed partial class Sim
         public readonly System.Collections.Concurrent.ConcurrentDictionary<object, string> Also = new();
         /// <summary>What went wrong in a thread or in a move the program doesn't wait for: the main program ends with it.</summary>
         public volatile ProgError Fail;
-        /// <summary>A thread ran into a stop program block.</summary>
         /// <summary>The main program is over: its threads and moves end too.</summary>
         public volatile bool Quit;
         /// <summary>Goes up with every step forward: each thread runs one block of its own.</summary>
@@ -101,7 +100,7 @@ public sealed partial class Sim
                 var type = ProgBlocks.Type(b); var id = ProgBlocks.Id(b); var body = ProgBlocks.List(b["body"]);
                 bool asks = ProgBlocks.SlotsOf(b).Select(s => ProgBlocks.Plugged(b, s.Key)).Where(p => p != null).SelectMany(ProgBlocks.Walk).Any(p => ProgBlocks.Type(p) == "is_moving");
                 if (asks || type == "interrupt") open = null;
-                if (IsMove(type) || type == "look_at" && RefIn(b, "who")?.Split('@')[0] == "sim" && !ProgBlocks.Tracks(b))
+                if (IsMove(type) || type == "look_at" && RefIn(b, "who")?.Split('@')[0] == "sim")
                 {
                     if (open != null) throw new ProgError(id, "the arm may still be on the move before this one, which the program doesn't wait for: put an isMoving block in between, like \"wait until not isMoving\", or interrupt motion");
                     open = GoesOn(b) ? id : null;
@@ -147,25 +146,21 @@ public sealed partial class Sim
     /// <summary>Run from Start. step: only the first block, then pause.</summary>
     public JsonObject RunProgram(bool real, bool step = false)
     {
-        JsonObject Err(string e, string block = null)
-        {
-            _run.ClearResults(); _run.Error = e; _run.ErrorBlock = block; Version++;
-            ProgLog("error", e, block);
-            return new JsonObject { ["ok"] = false, ["error"] = e, ["block"] = block };
-        }
+        JsonObject Err(string e, string block = null) => ProgRefuse(e, block);
         if (!ProgramMode) return new JsonObject { ["ok"] = false, ["error"] = "not in program mode" };
         if (EditsLocked) return new JsonObject { ["ok"] = false, ["error"] = "already running" };
         if (Holding || _jog.Jogging) return Err("let go of the arm first");
         ProgHighlight(null);
-        List<JsonObject> main; Dictionary<string, List<JsonObject>> defs, heads;
-        try { (main, defs, heads) = ProgParts(); } catch (ProgError e) { return Err(e.Message, e.Block); }
+        List<JsonObject> main; Dictionary<string, List<JsonObject>> defs, heads; double[] q0 = null; bool there;
+        try { (main, defs, heads) = ProgParts(); there = ProgAtStart(); if (!real) q0 = ProgStartQ(SimQ); } catch (ProgError e) { return Err(e.Message, e.Block); }
         if (real)
         {
             if (!RobotConnected) return Err("the robot isn't connected");
             if (ArmTrouble(ArmState) is string why) return Err("the robot can't move: " + why);
+            if (!there) return Err("the robot isn't at the start pose: hold M until it is there");
         }
         Python.ScriptRun.KillAll();   // scripts the last run left going on their own
-        var run = _run = new ProgRun { Active = true, Real = real, Paused = step, StepReq = step ? 1 : 0, Arm = _activeArm, Bot = Robot, SavedQ = MathX.Copy(SimQ), Seq = _run.Seq + 1 };
+        var run = _run = new ProgRun { Active = true, Real = real, Paused = step, StepReq = step ? 1 : 0, Arm = _activeArm, Bot = Robot, SavedQ = MathX.Copy(SimQ), StartQ = q0, Seq = _run.Seq + 1 };
         _lastMotion["sim"] = null; SimGizmo = false; LinSim = 0;
         double pct = Math.Clamp((real ? Robot.Fraction : RobotConnected ? Robot.Fraction : null) ?? 1, 0.01, 1) * 100;
         ProgLog("info", real ? "program started on the robot" : "program started");
@@ -184,11 +179,11 @@ public sealed partial class Sim
         return _run.Paused;
     }
 
-    /// <summary>One block on (1) or back (-1). A running program pauses; an idle one starts paused, on the sim arm.</summary>
-    public JsonObject StepProgram(int dir)
+    /// <summary>One block on (1) or back (-1). A running program pauses; an idle one starts paused.</summary>
+    public JsonObject StepProgram(int dir, bool real = false)
     {
         var run = _run;
-        if (!run.Active) return dir > 0 ? RunProgram(false, true) : new JsonObject { ["ok"] = false, ["error"] = "nothing to step back to" };
+        if (!run.Active) return dir > 0 ? RunProgram(real, true) : new JsonObject { ["ok"] = false, ["error"] = "nothing to step back to" };
         if (dir < 0 && run.Steps == 0) return new JsonObject { ["ok"] = false, ["error"] = "nothing to step back to" };
         if (!run.Paused) { run.Stepping = false; run.Paused = true; if (dir < 0) run.StepReq = -1; }
         else if (dir < 0) { run.Stepping = false; run.StepReq = -1; }
@@ -214,15 +209,16 @@ public sealed partial class Sim
     public JsonObject EmergencyStop()
     {
         var run = _run; run.Stop = true;
-        var bots = new HashSet<RobotArcs> { Robot }; if (run.Bot != null) bots.Add(run.Bot);
+        var bots = new HashSet<RobotArcs>(_bots.Values) { Robot }; if (run.Bot != null) bots.Add(run.Bot);
         var arms = bots.Where(b => b?.HasConnected == true).ToList();
         string err = null;
         foreach (var b in arms) try { if (b.EmergencyStop() is int c && c != 0) err = $"the arm stopped, but it refused to power off (code {c})"; } catch (Exception e) { err = "the stop didn't reach the robot: " + e.Message; }
         Python.ScriptRun.KillAll();
-        ProgLog("error", arms.Count == 0 ? "emergency stop: the program is stopped, no robot is connected" : err != null ? "emergency stop: " + err : "emergency stop: the arm is stopped and powered off. Power it on again from the teach pendant");
+        var text = arms.Count == 0 ? "emergency stop: everything is stopped, no robot is connected" : err != null ? "emergency stop: " + err : "emergency stop: the arm is stopped and powered off. Power it on again from the teach pendant";
+        ProgLog("error", text);
         // everything else that may be moving: a path, a hold, a jog
-        ThreadPool.QueueUserWorkItem(_ => { try { lock (Lock) { EachArm(() => { Halt(); return true; }); Version++; } } catch (Exception e) { Log.Error("emergency stop", e); } });
-        return new JsonObject { ["ok"] = err == null, ["robot"] = arms.Count > 0, ["error"] = err };
+        ThreadPool.QueueUserWorkItem(_ => { try { lock (Lock) { EachArm(() => { Halt(); return true; }); SetPadTarget("sim"); Version++; } } catch (Exception e) { Log.Error("emergency stop", e); } });
+        return new JsonObject { ["ok"] = err == null, ["robot"] = arms.Count > 0, ["error"] = err, ["text"] = text };
     }
 
     /// <summary>A file is being opened: stop the run and let it go, so it can't write into the new state.</summary>
@@ -245,7 +241,7 @@ public sealed partial class Sim
         sealed class Snap
         {
             public JsonObject Block; public List<Frame> Stack; public Dictionary<string, ProgVal> Vars; public double Pct, T, Timer; public double? Time; public double[] Q; public bool[] Io;
-            public Aim Aim, Still; public string AimBlock; public Dictionary<string, JsonObject> Cams; public Dictionary<string, GimbalLook> Gimbals;
+            public Aim Aim; public Dictionary<string, JsonObject> Cams; public Dictionary<string, GimbalLook> Gimbals;
         }
         readonly List<Snap> _past = new();
 
@@ -266,6 +262,7 @@ public sealed partial class Sim
                 Locked(() =>
                 {
                     if (_r.Real && _s.RealQ != null) { _s.SimQ = MathX.Copy(_s.RealQ); _s.SnapCursorToEe(); }
+                    if (_r.StartQ != null) { _s.SimQ = MathX.Copy(_r.StartQ); _s.SnapCursorToEe(); _s.MoveCursorChildren(); }
                     _ev = NewEval();
                     // the Look At component works in the program too, from its start
                     if (Truthy(_s.SimTrack["added"]) && Truthy(_s.SimTrack["on"]) && _s.SimTrack["name"]?.ToString() is { Length: > 0 } n)
@@ -273,22 +270,20 @@ public sealed partial class Sim
                 });
                 BakePaths(main); LoadScripts(main);
                 _last = _sw.Elapsed.TotalSeconds;
-                if (start is { Primary: true } && _s.LiveEnabled) LookAt(start, 0, null); else _still = start;
+                _aim = start;
                 _stack.Add(new Frame { Kind = "main", List = main });
                 Run(); Ends();
-                EndLook();
             }
             catch (ProgStop) { finish = "stopped"; }
             catch (ProgError e) { err = e.Message; block = e.Block; finish = "error"; }
             catch (Exception e) { err = e.Message; block = Blk; finish = "error"; Log.Error("program", e); }
             _r.Quit = true;
-            if (finish != "done") _lkEnd = true;
             if (_r.Real)
             {
                 // an error part-way leaves nothing moving
                 try { lock (_r.Cmd) { if (finish != "done") _r.Bot.StopMove(); _r.Bot.RestoreSpeed(); } } catch (Exception e) { Log.Info("program end: " + e.Message); }
             }
-            _lkT?.Join(1000); _going?.Join(1000);
+            _going?.Join(1000);
             foreach (var t in _threads.Values.ToList()) t.t.Join(1000);
             foreach (var h in _r.Hosts.Values) h.Dispose();
             foreach (var id in _r.Recorders.Keys.ToList()) _s.StopRecorder(_r, id, null);
@@ -350,7 +345,7 @@ public sealed partial class Sim
             Locked(() => _past.Add(new Snap
             {
                 Block = b, Stack = _stack.Select(x => x.Copy()).ToList(), Vars = new(_ev.Vars), Pct = _pct, Time = _time, T = _r.T, Timer = _timer, Q = MathX.Copy(_s.SimQ), Io = _ioReady ? (bool[])_io.Clone() : null,
-                Aim = Looking ? _aim : null, Still = _still, AimBlock = _aimBlock, Cams = _r.Cams.ToDictionary(k => k.Key, k => (JsonObject)k.Value.DeepClone()), Gimbals = new(_r.Gimbals),
+                Aim = _aim, Cams = _r.Cams.ToDictionary(k => k.Key, k => (JsonObject)k.Value.DeepClone()), Gimbals = new(_r.Gimbals),
             }));
             if (_past.Count > 500) _past.RemoveAt(0);
             _r.Steps = _past.Count;
@@ -367,8 +362,7 @@ public sealed partial class Sim
             var id = ProgBlocks.Id(s.Block);
             if (ProgBlocks.Type(s.Block) == "split" && _threads.TryGetValue(s.Block["pair"].ToString(), out var th)) { th.r._quit = true; th.t.Join(2000); }
             Locked(() => { Blk = id; _r.Results.Remove(id); _r.Cams = s.Cams; _r.Gimbals = s.Gimbals; _ev.Vars.Clear(); foreach (var v in s.Vars) _ev.Vars[v.Key] = v.Value; _s.Version++; });
-            _still = s.Still;
-            if (s.Aim != _aim || s.Aim != null != Looking) LookAt(s.Aim, s.Aim == null ? 0 : 0.5, s.AimBlock);
+            _aim = s.Aim;
             _r.Stepping = true;   // the way back runs although the program is paused
             try
             {
@@ -377,7 +371,7 @@ public sealed partial class Sim
                 double[] pose = null; Locked(() => pose = _s.AuboPose(_s.Kin.Fk(s.Q)));
                 try { Way(id, !line, line ? pose : s.Q, null); }
                 catch (ProgError) when (line) { Way(id, true, s.Q, null); }
-                if (!_r.Real && !Looking) Locked(() => { _s.SimQ = MathX.Copy(s.Q); _s.SnapCursorToEe(); _s.MoveCursorChildren(); });
+                if (!_r.Real) Locked(() => { _s.SimQ = MathX.Copy(s.Q); _s.SnapCursorToEe(); _s.MoveCursorChildren(); });
             }
             catch (ProgBack) { }   // pressed again on the way: the next one back goes on from here
             finally { _r.Stepping = false; }
@@ -391,7 +385,6 @@ public sealed partial class Sim
             if (_r.Stop || _quit) throw new ProgStop();
             if (!IsMain) { if (_r.Quit) throw new ProgStop(); }
             else if (_r.Fail is ProgError f) throw f;
-            if (_lkErr is string e) throw new ProgError(Blk, e);
             if (!_r.Real) return;
             if (!_r.Bot.HasConnected) throw new ProgError(Blk, "the robot's connection was lost");
         }
@@ -451,7 +444,7 @@ public sealed partial class Sim
         T ValueNow<T>(Func<T> f, Dictionary<string, ProgVal> done)
         {
             double[] real = null;
-            if (_r.Real && !Looking) real = _r.Bot.GetJoints() ?? throw new ProgError(Blk, "can't read the robot's joints");
+            if (_r.Real) real = _r.Bot.GetJoints() ?? throw new ProgError(Blk, "can't read the robot's joints");
             return Locked(() => { _ev.PyDone = done; _ev.SetQ((real ?? _s.SimQ).Take(_s.Kin.Dof).ToArray()); return f(); });
         }
 
@@ -608,7 +601,7 @@ public sealed partial class Sim
                 case "look_off":
                 {
                     var who = RefIn(b, "who");
-                    if (who.Split('@')[0] == "sim") { _m._still = null; if (Looking) Settle(id); LookAt(null, 0, id); }
+                    if (who.Split('@')[0] == "sim") _aim = null;
                     else Locked(() => _r.Gimbals[who.Split('#')[0]] = new GimbalLook());
                     break;
                 }
@@ -644,36 +637,32 @@ public sealed partial class Sim
         /// <summary>look_at: the arm (its Look At turns the tool) or a gimbal, to an object, the primary target or a pose's position.</summary>
         void Look(string id, JsonObject b)
         {
-            var who = RefIn(b, "who"); double dur = Value(() => _ev.N(b, "t")); bool wait = b["wait"]?.ToString() != "and go on";
+            var who = RefIn(b, "who"); double pct = Value(() => _ev.N(b, "v"));
+            if (pct <= 0) throw new ProgError(id, "the speed must be over 0 %");
+            if (pct > 100) { Warn(id, $"{pct:0.#}% is over the most: 100% is used"); pct = 100; }
             var at = ProgBlocks.Plugged(b, "at"); Aim aim;
             if (ProgBlocks.Type(at) == "target") aim = new Aim("the primary target", true, null, null);
             else if (RefIn(b, "at") is string r) aim = r.Split('@')[0] == "sim" ? new Aim("Sim Arm Cursor", false, "sim", null) : new Aim(Locked(() => _s.ProgObjectName(r)), false, r.Split('#')[0], null);
             else aim = Value(() => new Aim("the pose", false, null, _s.WorldFromAubo(_ev.In(b, "at").V).P));
             if (who.Split('@')[0] == "sim")
             {
-                if (!ProgBlocks.Tracks(b))
-                {
-                    // turn to it on the spot; the moves after this one arrive facing it
-                    Settle(id);
-                    if (Looking) LookAt(null, 0, id);
-                    _still = aim;
-                    Go(id, b, r => r.Way(id, false, r.Facing(id, r.Value(() => r._ev.Pose)), dur > 0 ? dur : null));
-                    return;
-                }
-                if (!Looking) Settle(id);
-                _m._still = null;
-                LookAt(aim, dur, id);
-                if (wait) { double end = _lkTime + dur; while (_lkTime < end) Tick(); }
+                // turn to it on the spot; the moves after this one arrive facing it
+                Settle(id);
+                _aim = aim; double was = _pct; _pct = pct;
+                try { Go(id, b, r => r.Way(id, false, Facing(id, Value(() => _ev.Pose)), null)); }
+                finally { _pct = was; }
                 return;
             }
             var gid = who.Split('#')[0];
+            double dur = 0;
             Locked(() =>
             {
                 Vec3? Pos() => aim.Primary ? _s.PrimaryTargetPos() : aim.Object == "sim" ? _s.SimCursorPos : aim.Fixed ?? _s.TrackTargetPos(aim.Object);
-                if (Pos() == null) Warn(id, aim.Primary ? "no primary target to look at yet" : $"{aim.Name} is gone");
+                if (Pos() is Vec3 at0) dur = 1.5 * Gimbals.AimTurn(gid, at0) / (60 * pct / 100);   // eased: 1.5 times as fast in the middle
+                else Warn(id, aim.Primary ? "no primary target to look at yet" : $"{aim.Name} is gone");
                 _r.Gimbals[gid] = new GimbalLook { On = true, Pos = Pos, T0 = GimbalLook.Now, Dur = dur, From = Gimbals.TargetOf(gid) };
             });
-            if (wait) Wait(dur);
+            Wait(dur);
         }
 
         /// <summary>The camera blocks: changes are kept in the run, the camera's own settings aren't touched.</summary>
@@ -739,15 +728,14 @@ public sealed partial class Sim
             Value(() =>
             {
                 var q0 = _ev.Q; var pose = _ev.Pose;
-                mv = joint ? ProgMove.Joints(q0, target, pct) : ProgMove.Line(pose, Looking ? target.Take(3).Concat(pose.Skip(3)).ToArray() : target, pct);
+                mv = joint ? ProgMove.Joints(q0, target, pct) : ProgMove.Line(pose, target, pct);
                 if (time is double t && !mv.Nothing) { _r.Results[id] = TimeText(mv, t, out pct, out slow); _s.Version++; }
                 mv.At(pct);
-                if (!Looking) way = joint ? new List<double[]> { q0, target } : LineWay(id, q0, target, mv);
+                way = joint ? new List<double[]> { q0, target } : LineWay(id, q0, target, mv);
                 return true;
             });
             if (mv.Nothing) return true;
             if (slow) Warn(id, _r.Results[id].Replace("⚠ ", ""));
-            if (Looking) { MoveLooking(id, joint, target, mv); return true; }
             if (_r.Real)
                 lock (_r.Cmd)
                 {

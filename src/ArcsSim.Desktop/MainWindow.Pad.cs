@@ -125,7 +125,17 @@ public partial class MainWindow
             case "run_cycle":
                 if (_progMode)
                 {
-                    if (!_progRunning) await RunProgram(PadTarget == "real");
+                    if (!_progRunning && _progReal && !_progAtStart)
+                    {
+                        if (_actHolds.ContainsKey(id)) return;
+                        _actHolds[id] = "to_start";
+                        _prog.Commit(); await _progSending;
+                        var ms = await Call("/api/program", new JsonObject { ["act"] = "to_start" });
+                        if (B(ms["ok"])) PadSay("moving to the start pose (hold)");
+                        if (!_actHolds.ContainsKey(id)) await Call("/api/move_release");   // let go before it was sent
+                        return;
+                    }
+                    if (!_progRunning) await RunProgram(_progReal);
                     else if (B(((st["program"] as JsonObject)?["run"] as JsonObject)?["real"])) await Call("/api/program", new JsonObject { ["act"] = "stop" });
                     else await Call("/api/sim/pause");
                     await PollStatus(); return;

@@ -446,8 +446,7 @@ class Robot:
         self._moving = False
         self._cut = False
         self._uploaded = None
-        self._look = None
-        self._facing = None                     # Look At without live tracking: what the moves arrive facing
+        self._facing = None                     # Look At: what the moves arrive facing
 
     # ------------------------------------------------------------ connection
     def connect(self):
@@ -615,6 +614,15 @@ class Robot:
         self._seconds = seconds
 
     # ------------------------------------------------------------ moves
+    def start_at(self, target, percent=25):
+        """The start block: all joints to the start pose, slowly."""
+        target = as_pose(target)
+        q = getattr(target, "q", None) or self.pose_to_joints(target)
+        if SIMULATE:
+            self._q = np.array(q)
+            return
+        self._start(self._move, True, True, q, percent, None)
+
     def move(self, target, wait=True):
         """Straight line (moveLine) to a pose. wait=False: the program goes on while the arm is on its way."""
         self._start(self._move, wait, False, self._faced(as_pose(target)), self._percent, self._seconds)
@@ -632,7 +640,7 @@ class Robot:
             if not SIMULATE:
                 raise ProgramError("%s is too fast for the arm: %s" % (name, path["too_fast"]))
             warn("%s is too fast for the arm: %s" % (name, path["too_fast"]))
-        self._start(self._path, wait or self._look is not None, name, path, self._percent, self._seconds)
+        self._start(self._path, wait, name, path, self._percent, self._seconds)
 
     def is_moving(self):
         return self._moving
@@ -693,20 +701,18 @@ class Robot:
         self._call(self._motion.startMove)
 
     def _move(self, joint, target, percent, seconds):
-        q0 = self._q.copy() if self._look is not None else np.array(self.read_joints())
+        q0 = np.array(self.read_joints())
         base = self.arm.base
         if joint:
             speed = Speed(0, float(np.max(np.abs(np.array(target) - q0))), percent, self.setup["max_mps"], True)
         else:
             a, b = inverse(base) @ self.arm.flange(q0), matrix(target)
-            turn = 0.0 if self._look is not None else float(np.linalg.norm(vec_rot(b[:3, :3] @ a[:3, :3].T)))
+            turn = float(np.linalg.norm(vec_rot(b[:3, :3] @ a[:3, :3].T)))
             speed = Speed(float(np.linalg.norm(b[:3, 3] - a[:3, 3])), turn, percent, self.setup["max_mps"])
         if speed.nothing():
             return
         if seconds is not None and not speed.fit(seconds):
             warn("too fast: %g s asked, it takes %.2f s at 100%%" % (seconds, speed.time))
-        if self._look is not None:
-            return self._look.move(joint, q0, target, speed)
         way = [q0, np.array(target)] if joint else self._line(q0, a, b, speed)
         if not SIMULATE:
             self._ready()
@@ -769,35 +775,27 @@ class Robot:
             raise
 
     def _path(self, name, path, percent, seconds):
-        look, self_target = self._look, None
-        if look is not None:                     # the path has the tool's direction in it: Look At waits until it is through
-            self_target = look.target
-            self.stop_looking()
         q0, pts = np.array(self.read_joints()), np.array(path["joints"])
         for j in range(6):                       # joints counted in whole turns as near to the arm as their limits allow
             o = round((q0[j] - pts[0, j]) / (2 * math.pi)) * 2 * math.pi
             if o and np.all(pts[:, j] + o >= self.arm.lower[j]) and np.all(pts[:, j] + o <= self.arm.upper[j]):
                 pts[:, j] += o
         dt, total = path["dt"], path["dt"] * (len(pts) - 1)
-        try:
-            self._move(True, Joints(float(x) for x in pts[0]), percent, seconds)
-            if not SIMULATE:
-                key = (name, tuple(pts[0]))
-                if self._uploaded != key:
-                    self._upload(name, pts, dt)
-                    self._uploaded = key
-            for _ in range(25):
-                self._tick(0.02)                 # half a second for the controller to settle after the upload
-            if not SIMULATE:
-                self._ready()
-                self._call(self._motion.startMove)
-                self._send("the path", self._motion.movePathBuffer, self.PATH_BUFFER)
-            self._follow(total, lambda t: self._along(pts, min(1.0, t / total)), lambda q: self._there(True, pts[-1], q))
-            for _ in range(25):
-                self._tick(0.02)
-        finally:
-            if self_target is not None and not _Run.stop.is_set():
-                self.look_at(self_target, 0)
+        self._move(True, Joints(float(x) for x in pts[0]), percent, seconds)
+        if not SIMULATE:
+            key = (name, tuple(pts[0]))
+            if self._uploaded != key:
+                self._upload(name, pts, dt)
+                self._uploaded = key
+        for _ in range(25):
+            self._tick(0.02)                 # half a second for the controller to settle after the upload
+        if not SIMULATE:
+            self._ready()
+            self._call(self._motion.startMove)
+            self._send("the path", self._motion.movePathBuffer, self.PATH_BUFFER)
+        self._follow(total, lambda t: self._along(pts, min(1.0, t / total)), lambda q: self._there(True, pts[-1], q))
+        for _ in range(25):
+            self._tick(0.02)
 
     def _upload(self, name, pts, dt):
         """Load the path's points into the controller's buffer; nothing moves yet."""
@@ -834,30 +832,24 @@ class Robot:
         return self._outputs[int(number) - 1] if SIMULATE else bool(self._call(self._io.getToolDigitalOutput, int(number) - 1))
 
     # ------------------------------------------------------------ Look At
-    def look_at(self, target, seconds=1.0, wait_for_it=True, live=False):
-        """Turn the tool to a target within `seconds`: "primary target", an object's name, or a pose. Every move() after it arrives
-        facing the target as well: its own rx, ry, rz aren't used. seconds=None: only the moves, no turn now.
-        live=True: the tool follows the target all the time instead, during the moves too."""
+    def look_at(self, target, speed=50):
+        """Turn the tool to a target on the spot at this speed (100 % is 60 deg/s): "primary target", an object's name, or a pose.
+        Every move() after it arrives facing the target as well: its own rx, ry, rz aren't used. speed=None: only the moves, no turn now."""
         if threading.current_thread() is not threading.main_thread():
             raise ProgramError("only the main program may move the arm, not a thread")
-        if not live:
-            self.stop_looking()
-            self.wait_until_still()
-            self._facing = target
-            if seconds is not None:
-                self._start(self._move, wait_for_it, False, self._faced(self.read_pose()), self._percent, seconds if seconds > 0 else None)
+        self.wait_until_still()
+        self._facing = target
+        if speed is None:
             return
-        self._facing = None
-        if self._look is None:
-            self.wait_until_still()
-            self._look = Look(self)
-        self._look.aim(target, seconds)
-        if wait_for_it:
-            wait(seconds)
+        if speed <= 0:
+            raise ProgramError("the speed must be over 0 %")
+        if speed > 100:
+            warn("%g%% is over the most: 100%% is used" % speed)
+        self._start(self._move, True, False, self._faced(self.read_pose()), min(100.0, speed), None)
 
     def _faced(self, p):
         """The pose with the rx, ry, rz that face the look_at target from there; as it is while nothing is looked at."""
-        if self._facing is None or self._look is not None:
+        if self._facing is None:
             return p
         flange = self.arm.flange(np.array(self.read_joints()))
         if self._facing == "primary target":
@@ -877,12 +869,6 @@ class Robot:
 
     def stop_looking(self):
         self._facing = None
-        look = self._look
-        if look is None:
-            return
-        self.wait_until_still()
-        look.end()
-        self._look = None
 
 
 def facing(setup, at, to, now):
@@ -902,211 +888,6 @@ def facing(setup, at, to, now):
         r = np.column_stack([x, np.cross(z, x), z]) @ offset
         eye = at + r @ position
     return r
-
-
-class Look:
-    """Look At: a thread that steers the arm (trackJoint, 50 times a second) so the tool keeps facing its target while the
-    moves only say where the flange goes. The turn is limited to 60 deg/s and 160 deg/s2, the joints to 120 deg/s."""
-    TURN, TURN_ACC, JOINT, DT = math.radians(60), math.radians(160), math.radians(120), 0.02
-
-    def __init__(self, r):
-        self.robot, self.arm = r, r.arm
-        self.target = self.before = None
-        self.t = self.t0 = self.dur = 0.0
-        self.way = None                          # where a move wants the flange: time -> position
-        self.late = self.lost = False
-        self._smooth = None
-        self._end = False
-        self.lock = threading.RLock()
-        self.q = np.array(r.read_joints())
-        self.m = self.arm.flange(self.q)
-        self.from_ = self.m[:3, :3]
-        if not SIMULATE:
-            r._call(r._motion.startMove)
-            r._call(r._motion.clearPath)
-        self.thread = threading.Thread(target=_guard, args=(self._loop,), daemon=True)
-        self.thread.start()
-
-    def aim(self, target, seconds):
-        with self.lock:
-            self.before, self.target = self.target, target
-            self.t0, self.dur, self.from_ = self.t, seconds, self.m[:3, :3]
-            self.late = self.lost = False
-
-    def end(self):
-        with self.lock:
-            self.target = None
-        self._end = True
-        while self.thread.is_alive():
-            wait(0.01)
-        check()
-        if not SIMULATE:
-            for _ in range(100):                 # the arm trails the stream a little
-                if np.max(np.abs(np.array(self.robot.read_joints()) - self.q)) < 0.01:
-                    break
-                wait(0.02)
-            self.robot._call(self.robot._motion.clearPath)
-            self.robot._call(self.robot._motion.startMove)
-
-    def place(self, target):
-        """Where a target is now (world), or None."""
-        if target is None:
-            return None
-        if isinstance(target, str):
-            if target != "primary target":
-                return object_place(target, self.m)[:3, 3]
-            return self._steady(primary_place(self.m))
-        return (self.arm.base @ matrix(as_pose(target)))[:3, 3]
-
-    def _steady(self, p):
-        """The camera's target, held inside a small dead band and smoothed, as set in the app's Real Time Motion."""
-        if p is None:
-            self._smooth = None
-            return None
-        s, now = self.robot.setup["look"], time.perf_counter()
-        if self._smooth is None or np.linalg.norm(p - self._smooth[0]) > 0.5:
-            self._smooth = [p, p, now]
-        held, _, t = self._smooth
-        d = p - held
-        far = float(np.linalg.norm(d))
-        if far > s["deadband"]:
-            k = 1.0 if s["smooth"] <= 1e-6 else 1 - math.exp(-(now - t) / s["smooth"])
-            held = held + d * (1 - s["deadband"] / far) * k
-        self._smooth = [held, p, now]
-        return held
-
-    def facing(self, at, to):
-        return facing(self.robot.setup["look"], at, to, self.m[:3, :3])
-
-    def move(self, joint, q0, target, speed):
-        """A move while looking: only the flange's position follows it."""
-        a, base = self.arm.flange(q0)[:3, 3], self.arm.base
-        if joint:
-            def at(u): return self.arm.flange(q0 + (np.array(target) - q0) * u)[:3, 3]
-        else:
-            b = (base @ matrix(target))[:3, 3]
-            def at(u): return a + (b - a) * u
-        with self.lock:
-            t0 = self.t
-            self.way = lambda t: at(speed.part(t - t0))
-        try:
-            while self.t < t0 + speed.time:
-                self.robot._tick()
-        except Interrupted:
-            brake = 0.33                         # come to a stand over a third of a second
-            with self.lock:
-                go, tc = self.way, self.t
-                def slow(t):
-                    x = min(brake, max(0.0, t - tc))
-                    return go(tc + x - x * x / (2 * brake))
-                self.way = slow
-            wait(brake + 0.02)
-            raise
-        finally:
-            with self.lock:
-                self.way = None
-
-    def _loop(self):
-        w, seen, ahead, fail, full = np.zeros(3), None, np.zeros(3), 0.0, 0.0
-        due = time.perf_counter()
-        while True:
-            check()
-            dt, say = self.DT, None
-            with self.lock:
-                self.t += dt
-                r, p = self.m[:3, :3], self.m[:3, 3]
-                moving, p1 = self.way is not None, self.way(self.t) if self.way else p
-                goal, aimed, off = r, False, 0.0
-                if self.target is not None:
-                    at = self.place(self.target)
-                    if at is not None:
-                        self.lost, aimed = False, True
-                        u = 1.0 if self.dur <= 0 else min(1.0, (self.t - self.t0) / self.dur)
-                        goal = self.facing(p1, at)
-                        if u < 1:
-                            old = self.place(self.before) if self.before is not None and self.before != self.target else None
-                            goal = turn_part(self.facing(p1, old) if old is not None else self.from_, goal, u * u * (3 - 2 * u))
-                        off = float(np.linalg.norm(vec_rot(goal @ r.T)))
-                        if u >= 1 and not self.late:
-                            self.late = True
-                            if self.dur > 0 and off > math.radians(3):
-                                say = "Look At is too fast: still %.0f deg off after %g s" % (math.degrees(off), self.dur)
-                    elif not self.lost:
-                        self.lost, say = True, "nothing to look at: the tool stays as it is"
-                g = vec_rot(goal @ seen.T) / dt if aimed and seen is not None else np.zeros(3)
-                seen = goal if aimed else None
-                ahead = np.zeros(3) if not aimed or np.linalg.norm(g) > 1.5 * self.TURN else ahead * 0.6 + g * 0.4
-                r1, w1 = self._turn(r, w, goal, ahead, dt)
-                rest = np.linalg.norm(w1) < 0.01 and not moving
-                bad = None
-                for part in (1, 0.5, 0.2, 0.05, 0):   # near a singularity: turn as much as the joints can keep up with
-                    m = np.eye(4)
-                    m[:3, :3], m[:3, 3] = r1 if part == 1 else turn_part(r, r1, part), p1
-                    q = self.arm.solve(m, self.q)
-                    bad = "the arm can't reach" if q is None else "a joint would turn too fast" if np.max(np.abs(q - self.q)) > self.JOINT * dt else None
-                    if bad is None and (part > 0 or moving):
-                        break
-                    if part == 0 and bad is None and off > math.radians(1):
-                        bad = "a joint would turn too fast"
-                if bad is None:
-                    self.m, self.q, w, fail = m, q, w1 * part, 0.0
-                    self.robot._q = q
-                elif moving:
-                    raise ProgramError(bad + " while looking at the target")
-                else:
-                    w, rest, fail = np.zeros(3), True, fail + dt
-                    if 0.3 < fail <= 0.3 + dt:
-                        say = bad + ": can't turn further to the target"
-            if say:
-                warn(say)
-            if not SIMULATE:
-                full = self._stream(full)
-            if self._end and rest:
-                return
-            due += dt
-            left = due - time.perf_counter()
-            if left > 0:
-                time.sleep(left)
-            elif left < -0.25:
-                due = time.perf_counter()
-
-    def _stream(self, full):
-        r, s = self.robot, self.robot.setup["look"]
-        while True:
-            check()
-            code = r._call(r._motion.trackJoint, [float(x) for x in self.q], self.DT, s["track_smooth"], s["track_delay"])
-            if code == 0:
-                break
-            if code == 2 and full < 1:           # the queue is full: the same point again
-                full += 0.004
-                time.sleep(0.004)
-            elif code in (-3, -4) and full < 1:
-                full += 0.2
-                r._call(r._motion.clearPath)
-            else:
-                raise ProgramError("the robot refused the Look At stream (code %s)" % code)
-        if int(self.t / self.DT) % 10 == 0:
-            r._ready()
-            if np.max(np.abs(np.array(r._call(r._state.getJointPositions)[:6]) - self.q)) > math.radians(10):
-                raise ProgramError("the arm fell behind the Look At stream: stopped")
-        return 0.0
-
-    def _turn(self, r, w, goal, ahead, dt):
-        """One step towards the goal within the speed and acceleration limits."""
-        e = vec_rot(goal @ r.T)
-        d = float(np.linalg.norm(e))
-        if d < 1e-6 and np.linalg.norm(w) < 1e-4 and np.linalg.norm(ahead) < 1e-4:
-            return r, np.zeros(3)
-        want = ahead + (e * (min(math.sqrt(1.6 * self.TURN_ACC * d), d / dt) / d) if d > 1e-12 else 0)
-        n = np.linalg.norm(want)
-        if n > self.TURN:
-            want = want * (self.TURN / n)
-        dw = want - w
-        n = np.linalg.norm(dw)
-        if n > self.TURN_ACC * dt:
-            dw = dw * (self.TURN_ACC * dt / n)
-        w = w + dw
-        return rot_vec(w * dt) @ r, w
 
 
 # ---------------------------------------------------------------- objects and the primary target
@@ -1387,7 +1168,6 @@ def run(program):
         while any(t.is_alive() for t in _Run.threads.values()):
             wait(0.02)
         check()
-        robot.stop_looking()
         code, bad = 0, False
         log("program finished after %.1f s" % (time.perf_counter() - _Run.started), kind="Info")
     except KeyboardInterrupt:

@@ -101,7 +101,7 @@ public sealed partial class Sim
     }
 
     // ------------------------------------------------------------ results while editing
-    /// <summary>Walk the program from Start with the arm where it is now, as far as that can be known without running
+    /// <summary>Walk the program from Start with the arm at its start pose (where it is now while that isn't set), as far as that can be known without running
     /// it, and work out every value block.</summary>
     void ProgStatic()
     {
@@ -129,6 +129,10 @@ public sealed partial class Sim
             if (ProgBlocks.Type(b) == "extend" && cols.Remove(b["pair"]?.ToString() ?? "", out var next)) StaticList(ProgBlocks.List(next["blocks"]), ev, ref time, cols);
             StaticValues(b, ev);
             var type = ProgBlocks.Type(b);
+            if (type == "start" && ProgBlocks.Plugged(b, "pose") is JsonObject sp && !ProgBlocks.EmptyPose(sp) && _progVals.TryGetValue(ProgBlocks.Id(sp), out var at0) && at0.V?.Length == 6)
+            {
+                if ((at0.Q ?? ev.Ik(at0.V, SimQ)) is double[] q0) ev.SetQ(q0); else _progStatic[ProgBlocks.Id(b)] = ("the arm can't reach this pose", true);
+            }
             if (type == "set_speed") time = null;
             if (type == "set_time") try { time = ev.N(b, "t"); } catch (Exception e) when (e is ProgUnknown or ProgError) { time = null; }
             if (type is "move" or "movej" && ProgBlocks.Plugged(b, type == "move" ? "pose" : "q") is JsonObject p && _progVals.TryGetValue(ProgBlocks.Id(p), out var to))
@@ -232,7 +236,7 @@ public sealed partial class Sim
         if (_run.Error != null && _run.ErrorBlock != null) res[_run.ErrorBlock] = new JsonObject { ["text"] = _run.Error, ["err"] = true };
         return new JsonObject
         {
-            ["mode"] = "program", ["log_seq"] = ProgLogSeq, ["scripts"] = Python.ScriptRun.Running, ["version"] = ProgVersion, ["empty"] = ProgBlocks.IsEmpty(ProgDoc), ["results"] = res,
+            ["mode"] = "program", ["log_seq"] = ProgLogSeq, ["scripts"] = Python.ScriptRun.Running, ["version"] = ProgVersion, ["empty"] = ProgBlocks.IsEmpty(ProgDoc), ["at_start"] = !_run.Active && ProgAtStartNow(), ["results"] = res,
             ["run"] = new JsonObject
             {
                 ["active"] = _run.Active, ["real"] = _run.Real, ["paused"] = _run.Paused, ["stepping"] = _run.Stepping, ["steps"] = _run.Steps, ["block"] = _run.Active ? _run.Block : null, ["also"] = new JsonArray((_run.Active ? _run.Also.Values : Array.Empty<string>()).Select(x => (JsonNode)x).ToArray()), ["seq"] = _run.Seq,
@@ -241,7 +245,8 @@ public sealed partial class Sim
         };
     }
 
-    /// <summary>/api/program: get, set {program}, mode {mode}, highlight {id}, sim_pose, run {real, step}, pause, step {dir}, stop,
+    /// <summary>/api/program: get, set {program}, mode {mode}, highlight {id}, sim_pose, run {real, step}, to_start (the real arm to the start pose, until
+    /// /api/move_release), pause, step {dir, real}, stop,
     /// export_py {path} (Sim.ProgramExport.cs; export_state: how far it is), log, log_clear, note {kind, text} (a line from the window), check_obj {ref, accepts, other}. The red button is /api/estop.</summary>
     public JsonObject ProgramAct(JsonObject b)
     {
@@ -251,8 +256,9 @@ public sealed partial class Sim
             case "mode": return SetProgramMode(b["mode"]?.ToString() == "program");
             case "highlight": return ProgHighlight(b["id"]?.ToString());
             case "sim_pose": return ProgSimPose();
+            case "to_start": return GoToProgStart();
             case "run": return RunProgram(Truthy(b["real"]), Truthy(b["step"]));
-            case "step": return StepProgram(Num(b["dir"]) < 0 ? -1 : 1);
+            case "step": return StepProgram(Num(b["dir"]) < 0 ? -1 : 1, Truthy(b["real"]));
             case "log": return ProgLogJson();
             case "log_clear": ProgLogClear(); return new JsonObject { ["ok"] = true };
             case "note": ProgLog(b["kind"]?.ToString() is "error" ? "error" : b["kind"]?.ToString() is "warning" ? "warning" : "info", b["text"]?.ToString()); return new JsonObject { ["ok"] = true };

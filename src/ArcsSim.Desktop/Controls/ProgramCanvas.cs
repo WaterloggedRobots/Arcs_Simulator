@@ -592,7 +592,6 @@ public sealed partial class ProgramCanvas : Control
                     if (ProgBlocks.SlotOf(n.B, it.Key) is JsonObject s) s["v"] = Math.Round(D(s["v"]) * (toRad ? Math.PI / 180 : 180 / Math.PI), 6);
                 Edited(); break;
             }
-            case "check": n.B[p.It.Key] = !Runtime.Sim.Truthy(n.B[p.It.Key]); Edited(); break;
             case "name" when p.It.Variable:
             {
                 // the names the program has already; a new one is typed

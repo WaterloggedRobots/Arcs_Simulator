@@ -229,7 +229,12 @@ one, so saved points and paths still drag over, and shortcuts work in both. Code
   Ctrl+C / X / V and Delete, for copy, paste and delete.
 - **Shapes** say what fits: notched blocks stack, pills are numbers, hexagons
   conditions, arrows speeds, cut-corner boxes poses, slanted boxes joints;
-  square inputs take a number or a condition. Only the stack under Start runs.
+  square inputs take a number or a condition. Only the stack under *start at* runs.
+- **Start at** a pose: the first block holds where the arm stands when the program
+  starts. Its + fills in the sim arm's pose, or drag in a saved point (a point
+  also fixes the joints). It must be a fixed pose; without one the program
+  doesn't run. The sim arm is put there at each start, the real arm has to be
+  moved there first (`Sim.ProgramStart.cs`).
 - **Moves**: *move to* is `moveLine`, *move joints to* is `moveJoint`, one at a
   time with a stop at each. The program waits for a move to arrive, unless the
   block says *and go on*: then the next blocks run while the arm is on its way.
@@ -251,7 +256,7 @@ one, so saved points and paths still drag over, and shortcuts work in both. Code
   buffer, waits 0.5 s, runs it, and the next block starts 0.5 s after the path's
   time (and not before the arm has arrived). A pause stops the arm; going on
   uploads the rest of the path. Resting the pointer on the block shows the path's
-  preview, as in Bookmarks. Look At waits while a path plays
+  preview, as in Bookmarks. Look At doesn't change a path
   (`Sim.ProgramPath.cs`).
 - **Poses** are the flange in the arm's base frame (m, and deg or rad by the
   switch on the block). The `+` on an empty one (all 0) fills in the sim arm's
@@ -277,19 +282,27 @@ one, so saved points and paths still drag over, and shortcuts work in both. Code
   another column, only for looks. Blocks under it move there. Deleting either end
   of an arrow deletes the other; the blocks stay.
 - **While editing**, conversion blocks show their result (the program is walked
-  from Start with the arm where it is now), and picking a pose or joints block
+  from its start pose), and picking a pose or joints block
   shows the sim arm there; picking something else puts it back.
 - **Running**: the buttons in the panel's header are step back, play / pause /
-  resume, step forward, stop and emergency stop. A step runs one block and
+  resume, step forward and stop. A step runs one block and
   pauses; stepping back undoes the last block (variables, IOs, and the arm
   drives back to where it was), but not a script, a recording or a log line.
   Stop ends the program and puts the sim arm back where it started; the real arm
-  stays where it stopped. Run on robot asks first, and can start step by step.
+  stays where it stopped.
+- **Sim / Real** beside them picks the arm they work on; it is separate from Jog
+  Mode, goes back to Sim when the robot disconnects or after an emergency stop,
+  and can't be flipped during a run. On Real the play button shows **M** until the
+  arm is at the start pose: hold it to move there (letting go stops, the pendant's
+  speed % applies). It then turns into the play triangle, and a new press runs the
+  program. The control panel's Simulate sets the switch to Sim and runs, the
+  orange button sets it to Real and is Move to start or Run on robot in the same way.
   The running block is outlined yellow. An unreachable pose, a singularity or
   limit on the straight line, a *wait until* that times out, a refused move or a
   lost connection stops the program and shows why on the block, in red.
-- **Emergency stop** (red triangle, `/api/estop`): stops the program, sends a
-  quick stop and powers the arm off; power it on again from the teach pendant.
+- **Emergency stop** (red triangle at the right of the control panel's robot
+  status row, in both modes, `/api/estop`): ends the program, sends every connected
+  arm a quick stop whatever moves it (program, path, hold to move, jogging) and powers it off; power it on again from the teach pendant.
   It goes over the network, because AUBO's SDK has no call for the safety
   circuit, so it doesn't replace the pendant's red button.
 - **Log panel** (right side): *print*, *warning* and *error* blocks and the
@@ -301,16 +314,15 @@ one, so saved points and paths still drag over, and shortcuts work in both. Code
 - **Objects as inputs**: drag them in from the Objects list. One without the
   component the input needs shows an error and the drop is undone.
 - **Look At**: a Look At component that is on works from the program's start.
-  *Looks at* turns to a target (an object, primary target or a pose) in the given
-  time, switching the component on if needed; *stop looking* switches it off.
+  *Looks at* turns to a target (an object, primary target or a pose) at the given
+  speed (100 % is 60 °/s) and is always finished before the next block; *stop
+  looking* ends it.
   Only the arm's Sim Arm Cursor and gimbals can look. After it every *move to*
   arrives facing the target: when the block runs, its rx, ry, rz are replaced by
   the ones that look at the target from there (shown under the block; an error if
   the arm can't reach that). The values typed in the block stay as they are and
   count again once Look At is off. *Move joints* and *move path* go as they are.
-  With primary target as the target the block has a *live tracking* box (the
-  component's own "Live" at the program's start): ticked, the tool follows the
-  target all the time, in moves too, at most 60 °/s (`Sim.ProgramLook.cs`).
+  The tool doesn't follow a target that moves between blocks (`Sim.ProgramLook.cs`).
 - **Primary target**: with several cameras it is the one of the camera that was
   added to the scene first; while that one sees none, the next one's.
 - **Cameras**: components run by themselves; blocks enable, disable, set up,
@@ -345,7 +357,7 @@ one, so saved points and paths still drag over, and shortcuts work in both. Code
   app, then the program with one line for each block. `data/` holds the arm's model, objects, points and baked saved
   paths; `scripts/` and `cam_scripts/` the used scripts with the files beside them that they import or name; `python/`
   the app's own Python (without the large camera libraries when nothing uses them). An export made without it, from
-  source, installs the libraries at its first start. It asks before the arm starts (`--yes` doesn't), and
+  source, installs the libraries at its first start. It asks before the arm starts (`--yes` doesn't), moves slowly to the start pose first, and
   `--simulate` runs it without a robot. Ctrl+C is an emergency stop: quick stop, then power off. The robot's
   address and password are in `main.py` as plain text: the window warns about that first. Not in it: gimbals, simulated camera views,
   pause and step.

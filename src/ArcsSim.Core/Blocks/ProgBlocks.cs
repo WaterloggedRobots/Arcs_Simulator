@@ -6,7 +6,7 @@ namespace ArcsSim.Blocks;
 /// <summary>One thing on a row of a block: a word, an input, a menu, a typed name or the rad / deg switch.</summary>
 public sealed class ProgItem
 {
-    /// <summary>text | slot | menu | name | units | here (the + on an empty pose) | file (a Python script to choose) | check (a box to tick)</summary>
+    /// <summary>text | slot | menu | name | units | here (the + on an empty pose) | file (a Python script to choose)</summary>
     public string Kind;
     public string Text;          // text: the word; name: what an empty field shows
     public string Key;           // slot / menu / name: the block's field
@@ -62,8 +62,8 @@ public static class ProgBlocks
     public static IReadOnlyList<ProgSpec> All => _all;
     public static ProgSpec Get(string type) => type != null && _by.TryGetValue(type, out var s) ? s : null;
 
-    // rows: words, {slot:accepts=default}, [menu:a|b], <name:empty text>, %units, %here, %file, ?tick:label?
-    static readonly Regex Token = new(@"\{(\w+):(\w+)(?:=(-?[\d.]+))?\}|\[(\w+):([^\]]+)\]|<(\w+):([^>]*)>|(%units)|(%here)|(%file)|\?(\w+):([^?]+)\?");
+    // rows: words, {slot:accepts=default}, [menu:a|b], <name:empty text>, %units, %here, %file
+    static readonly Regex Token = new(@"\{(\w+):(\w+)(?:=(-?[\d.]+))?\}|\[(\w+):([^\]]+)\]|<(\w+):([^>]*)>|(%units)|(%here)|(%file)");
 
     static ProgSpec Add(string group, string type, string result, string color, string rows, string tip, params string[] bodies)
     {
@@ -85,7 +85,6 @@ public static class ProgBlocks
             else if (m.Groups[6].Success) o.Add(new ProgItem { Kind = "name", Key = m.Groups[6].Value, Text = m.Groups[7].Value, Variable = m.Groups[7].Value == "variable" });
             else if (m.Groups[9].Success) o.Add(new ProgItem { Kind = "here", Key = "here" });
             else if (m.Groups[10].Success) o.Add(new ProgItem { Kind = "file", Key = "path", Text = "choose a script" });
-            else if (m.Groups[11].Success) o.Add(new ProgItem { Kind = "check", Key = m.Groups[11].Value, Text = m.Groups[12].Value });
             else o.Add(new ProgItem { Kind = "units", Key = "units" });
         }
         Word(row[at..]);
@@ -95,7 +94,7 @@ public static class ProgBlocks
     static ProgBlocks()
     {
         const string j6 = "\nJ1 {j1:num} J2 {j2:num} J3 {j3:num=90}\nJ4 {j4:num} J5 {j5:num=90} J6 {j6:num}";
-        Add("control", "start", "hat", "#2f9e58", "▶ start", "The program runs the blocks under Start; loose blocks are ignored").Hidden = true;
+        Add("control", "start", "hat", "#2f9e58", "▶ start at {pose:pose}", "Where the arm stands when the program starts: the sim arm is put there, the real arm is moved there first (hold M). The program runs the blocks under it; loose blocks are ignored").Hidden = true;
 
         Add("motion", "move", "stmt", "#3d6ebd", "move to {pose:pose} [wait:and wait|and go on]", "Move the tool in a straight line (moveLine) to a pose, at the set speed. With \"and go on\" the next block runs while the arm is on its way");
         Add("motion", "movej", "stmt", "#5a55c8", "move joints to {q:joints} [wait:and wait|and go on]", "Turn the joints to these angles (moveJoint) at the set speed: no straight line, so singularities don't matter");
@@ -126,7 +125,7 @@ public static class ProgBlocks
         Add("ee", "ee", "stmt", "#c2477f", "end effector 1: {s1:any} 2: {s2:any} 3: {s3:any} 4: {s4:any}", "Set the four end effector outputs: 0 is off, 1 is on");
         Add("ee", "ee_read", "bool", "#a93a6b", "end effector {n:num=1} is on", "True while this end effector output (1 to 4) is on");
 
-        Add("look", "look_at", "stmt", "#3f86a8", "{who:look} looks at {at:aimat}\nin {t:num=1} s [wait:and wait|and go on]\n?live:live tracking?", "Turns to the target in this time. After it every move to block arrives facing the target: its rx, ry, rz are worked out when it runs, the typed ones stay as they are. With live tracking (primary target only) the tool follows the target all the time. Drag in the Sim Arm Cursor or a gimbal with Look At, and an object, primary target or a pose to look at");
+        Add("look", "look_at", "stmt", "#3f86a8", "{who:look} looks at {at:aimat}\nat speed {v:speed=50} %", "Turns to the target at this speed (100 % is 60°/s); the next block runs once it is there. After it every move to block arrives facing the target: its rx, ry, rz are worked out when it runs, the typed ones stay as they are. Drag in the Sim Arm Cursor or a gimbal with Look At, and an object, primary target or a pose to look at");
         Add("look", "look_off", "stmt", "#35718e", "stop {who:look} looking", "Switches Look At off: the tool stays turned as it is");
         Add("look", "obj", "obj", "#4d6472", "<label:object>", "An object from the Objects list").Hidden = true;
 
@@ -223,12 +222,12 @@ public static class ProgBlocks
                 case "file": b[i.Key] = ""; break;
                 case "menu": b[i.Key] = i.Options[0]; break;
                 case "units": b["units"] = "deg"; break;
-                case "check": b[i.Key] = false; break;
                 case "name": b[i.Key] = type is "for" or "var" or "set_var" ? "i" : type is "define" or "call" ? "my block" : ""; break;
             }
         if (s.Py) inp["a0"] = new JsonObject { ["v"] = "" };
         b["in"] = inp;
         foreach (var k in s.Bodies) b[k] = new JsonArray();
+        if (type == "start") inp["pose"]["b"] = New("pose");   // an empty one: its + fills in the sim arm's pose
         if (type == "for")
         {
             var c = New("cmp"); c["op"] = "<"; ((JsonObject)c["in"])["a"] = new JsonObject { ["v"] = 0.0, ["b"] = New("var") }; ((JsonObject)c["in"])["b"] = new JsonObject { ["v"] = 5.0 };
@@ -239,8 +238,8 @@ public static class ProgBlocks
 
     public static JsonObject Empty() => new() { ["stacks"] = new JsonArray(new JsonObject { ["x"] = 24.0, ["y"] = 20.0, ["blocks"] = new JsonArray(New("start")) }) };
 
-    /// <summary>Only the Start block is there.</summary>
-    public static bool IsEmpty(JsonObject prog) => !Stacks(prog).SelectMany(s => List(s["blocks"])).Any(b => Type(b) != "start");
+    /// <summary>Only the Start block is there, without a pose of its own.</summary>
+    public static bool IsEmpty(JsonObject prog) => !Stacks(prog).SelectMany(s => List(s["blocks"])).Any(b => Type(b) != "start" || Plugged(b, "pose") is JsonObject p && !EmptyPose(p));
 
     public static IEnumerable<JsonObject> Stacks(JsonObject prog) => (prog?["stacks"] as JsonArray ?? new()).OfType<JsonObject>();
     public static IEnumerable<JsonObject> List(JsonNode list) => (list as JsonArray ?? new()).OfType<JsonObject>();
@@ -308,6 +307,8 @@ public static class ProgBlocks
             var sum = New("arith"); sum["in"]["a"]["b"] = New("var"); sum["in"]["a"]["b"]["name"] = b["name"]?.ToString(); sum["in"]["b"] = SlotOf(b, "v")?.DeepClone() ?? new JsonObject { ["v"] = 1.0 };
             var set = New("set_var"); set["id"] = Id(b); set["name"] = b["name"]?.ToString(); set["in"]["v"]["b"] = sum; b = set;
         }
+        // start had no pose until 23 Dec 2026
+        if (Type(b) == "start" && SlotOf(b, "pose") == null) { var id0 = Id(b); b = New("start"); b["id"] = id0; }
         var s = Get(Type(b));
         if (s == null || depth > 60) return null;
         var id = Id(b);
@@ -325,8 +326,6 @@ public static class ProgBlocks
                     inp[i.Key] = slot; break;
                 case "menu": var v = b[i.Key]?.ToString(); o[i.Key] = i.Options.Contains(v) ? v : i.Options[0]; break;
                 case "units": o["units"] = b["units"]?.ToString() == "rad" ? "rad" : "deg"; break;
-                // before the box was there, looking at the primary target always followed it
-                case "check": o[i.Key] = b[i.Key] == null ? Type(Plugged(b, "at")) == "target" : Runtime.Sim.Truthy(b[i.Key]); break;
                 case "name" or "file": o[i.Key] = b[i.Key]?.ToString() ?? ""; break;
             }
         o["in"] = inp;
@@ -349,17 +348,12 @@ public static class ProgBlocks
     public static List<List<ProgItem>> RowsOf(JsonObject b)
     {
         var s = Get(Type(b));
-        if (s.Type == "look_at" && !CanTrack(b)) return s.Rows.Take(s.Rows.Count - 1).ToList();
         if (!s.Py) return s.Rows;
         var o = s.Rows[0].ToList();
         for (int i = 0, n = ArgCount(b); i < n; i++) { if (i > 0) o.Add(Comma); o.Add(Arg(i)); }
         o.Add(Close);
         return new() { o };
     }
-    /// <summary>A look at block that can follow its target live: the arm, looking at the primary target.</summary>
-    static bool CanTrack(JsonObject b) => Type(Plugged(b, "at")) == "target" && !(Plugged(b, "who")?["ref"]?.ToString() is string w && w.Split('@')[0] != "sim");
-    public static bool Tracks(JsonObject b) => CanTrack(b) && Runtime.Sim.Truthy(b["live"]);
-
     /// <summary>The variables a program has, in the order they appear.</summary>
     public static List<string> Variables(JsonObject prog) =>
         WalkAll(prog).SelectMany(b => Get(Type(b)).Items.Where(i => i.Variable).Select(i => b[i.Key]?.ToString()?.Trim())).Where(n => !string.IsNullOrEmpty(n)).Distinct().ToList();
@@ -479,10 +473,10 @@ public static class ProgBlocks
         if (!double.IsFinite(v)) v = 0;
         return (type, key) switch
         {
-            ("set_speed", "v") => Math.Clamp(v, 1, 100),
+            ("set_speed" or "look_at", "v") => Math.Clamp(v, 1, 100),
             ("ee", _) => v != 0 ? 1 : 0,
             ("ee_read", "n") => Math.Clamp(Math.Round(v), 1, 4),
-            ("delay", "t") or ("set_time", "t") or ("look_at", "t") or ("wait_until", "t") => Math.Max(0, v),
+            ("delay", "t") or ("set_time", "t") or ("wait_until", "t") => Math.Max(0, v),
             ("cam_setup", "n") => Math.Max(-1, Math.Round(v)),
             ("repeat", "n") => Math.Max(0, Math.Round(v)),
             _ => v,

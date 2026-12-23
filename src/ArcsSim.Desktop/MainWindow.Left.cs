@@ -600,8 +600,8 @@ public sealed partial class MainWindow
         DockPanel.SetDock(_armRowText, Dock.Left);
         _armRow = new Border
         {
-            Padding = new Thickness(16, 7), Background = Br("#4a4a52"),
-            Child = new DockPanel { Children = { _armRowText, _armRowDetail } },
+            Padding = new Thickness(16, 5, 8, 5), Background = Br("#4a4a52"),
+            Child = new DockPanel { Children = { DockRight(BuildEmergencyButton(), new Thickness(10, 0, 0, 0)), _armRowText, _armRowDetail } },
         };
         SetArmRow(null, false);
         return _armRow;
@@ -670,7 +670,8 @@ public sealed partial class MainWindow
         sp.Children.Add(_bakeHint); sp.Children.Add(new Border { Height = 36 });   // where the status line was (one empty line + margins)
 
         _simBtn = Btn("Simulate", "act play"); _simBtn.Click += async (_, _) => await Simulate();
-        _uploadBtn = Btn("Upload", "act real"); _uploadBtn.Click += async (_, _) => await Upload(Preview);
+        _uploadBtn = Btn("Upload", "act real"); _uploadBtn.Click += async (_, _) => { if (!_progMode || !_startPress) await Upload(Preview); };
+        HoldToStart(_uploadBtn, () => { if (_progMode && !_progRunning) SetProgReal(true); return true; });
         _runBtn = Btn("Move", "act real");
         _runBtn.AddHandler(PointerPressedEvent, async (_, e) =>
         {
@@ -730,12 +731,13 @@ public sealed partial class MainWindow
     /// <summary>A short message in the status line, kept for 8 s over the status polls.</summary>
     void SetNote(string text) => Toast(text);
 
-    void HoldButton(Button b, Func<Task> start)
+    /// <summary>Runs start while the button is held; `when` is asked at each press.</summary>
+    void HoldButton(Button b, Func<Task> start, Func<bool> when = null)
     {
         bool holding = false; Task started = Task.CompletedTask;
         // a release waits for its press to reach the arm first, so a short click can't stop before it starts
         async Task Release() { if (!holding) return; holding = false; try { await started; } catch { } await Call("/api/move_release"); }
-        b.AddHandler(PointerPressedEvent, async (_, _) => { if (!b.IsEnabled) return; holding = true; started = start(); await started; }, Avalonia.Interactivity.RoutingStrategies.Tunnel);
+        b.AddHandler(PointerPressedEvent, async (_, e) => { if (!b.IsEnabled || !e.GetCurrentPoint(b).Properties.IsLeftButtonPressed || when?.Invoke() == false) return; holding = true; started = start(); await started; }, Avalonia.Interactivity.RoutingStrategies.Tunnel);
         b.AddHandler(PointerReleasedEvent, async (_, _) => await Release(), Avalonia.Interactivity.RoutingStrategies.Tunnel);
         b.AddHandler(PointerCaptureLostEvent, async (_, _) => await Release());
     }
@@ -818,12 +820,13 @@ public sealed partial class MainWindow
         _levelBtn.IsEnabled = connected && !playing;
         _addRealBtn.IsEnabled = connected && !playing;
         _addSimBtn.IsEnabled = !playing && !_progMode;
+        ToolTip.SetTip(_uploadBtn, !_progMode ? null : _progAtStart ? "Run the program on the real robot" : "Hold to move the real arm to the start pose");
         if (!_progMode) return;
-        // program mode: Simulate runs the blocks on the sim arm, the orange button on the real one; nothing to bake or upload
+        // program mode: Simulate runs the blocks on the sim arm, the orange button on the real one (held until that is at the start pose); nothing to bake or upload
         bool any = !B((st["program"] as JsonObject)?["empty"]);
         _addRealBtn.IsEnabled = _bakeBtn.IsEnabled = _clearBakeBtn.IsEnabled = false;
         _simBtn.IsEnabled = any && !playing;
-        _uploadBtn.Content = "Run on robot"; _uploadBtn.IsEnabled = any && !playing && connected;
+        _uploadBtn.Content = _progAtStart ? "Run on robot" : "Move to start"; _uploadBtn.IsEnabled = any && !playing && connected;
     }
 
     void UpdateBakeHint(JsonObject st)

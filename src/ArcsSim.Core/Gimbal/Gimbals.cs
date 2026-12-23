@@ -654,6 +654,14 @@ public static class Gimbals
     /// <summary>A gimbal's target angles now (a program's Look At turns from them).</summary>
     public static double[] TargetOf(string oid) => Find(oid) is JsonObject o ? (double[])Target(o).Clone() : null;
 
+    /// <summary>How far (degrees, its busiest joint) a gimbal has to turn from its target now to look at a place; 0 when it can't.</summary>
+    public static double AimTurn(string oid, Vec3 at)
+    {
+        if (Find(oid) is not JsonObject o) return 0;
+        var now = Target(o);
+        return AimAngles(o, at, now) is double[] to ? to.Select((v, i) => Math.Abs(v - now[i])).Max() : 0;
+    }
+
     static bool Aiming(JsonObject obj) { if (_sim.ProgramGimbalLook(obj["id"]?.ToString()) is { } pl) return pl.On; var l = CleanLook(G(obj)["look"]); return Sim.Truthy(l["added"]) && Sim.Truthy(l["on"]); }
 
     /// <summary>Set the Sim gimbal's target so its camera frame turns to camWorld (IK from the current angles). Returns

@@ -39,7 +39,6 @@ public sealed partial class Sim
         {
             Settle(id);
             bool beside = GoesOn(b);
-            if (beside && Looking && ProgBlocks.Type(b) == "move_path") { beside = false; Warn(id, "Look At is on: the program waits for this path"); }
             Interlocked.Increment(ref _moving);
             if (!beside) { Motion(() => move(this)); return; }
             Runner r; try { r = new Runner(this, Kinds.Move, id); } catch { Interlocked.Decrement(ref _moving); throw; }

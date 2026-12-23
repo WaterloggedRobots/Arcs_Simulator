@@ -170,6 +170,9 @@ public sealed partial class Sim
     // ------------------------------------------------------------ real arm link (own thread)
     public void SetRobotAddress(string ip, int? port) { if (Robot.SetAddress(ip, port)) { lock (Lock) RealQ = null; } }
 
+    /// <summary>Every arm's connection, for the emergency stop: it must not wait for the state lock.</summary>
+    readonly System.Collections.Concurrent.ConcurrentDictionary<string, RobotArcs> _bots = new();
+
     /// <summary>Real-arm thread body (real_robot_updater): for every arm, connect, read joints ~25 Hz, reconnect when lost.
     /// RPC runs outside the lock, on the arm's own connection.</summary>
     public void RealArmLoop(CancellationToken stop)
@@ -177,10 +180,11 @@ public sealed partial class Sim
         while (!stop.IsCancellationRequested)
         {
             List<string> ids; lock (Lock) ids = ArmIds.ToList();
+            foreach (var gone in _bots.Keys.Except(ids)) _bots.TryRemove(gone, out _);
             foreach (var aid in ids)
             {
                 RobotArcs bot; RealLink link;
-                lock (Lock) { if (!ArmExists(aid)) continue; using (UsingArm(aid)) { bot = Robot; link = _realLink; } }
+                lock (Lock) { if (!ArmExists(aid)) continue; using (UsingArm(aid)) { bot = Robot; link = _realLink; } _bots[aid] = bot; }
                 try { RealStep(aid, bot, link); } catch (Exception e) { Log.Info("real pose update: " + e.Message); }
             }
             Thread.Sleep(40);

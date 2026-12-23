@@ -42,7 +42,7 @@ public sealed partial class Sim
         lock (_exportLock) if (Truthy(_exportState["busy"])) return new JsonObject { ["ok"] = false, ["error"] = "a program is being exported already" };
         ProgHighlight(null);
         PyPackage pk;
-        try { var (main, defs, heads) = ProgParts(); pk = new PyWriter(this, main, defs, heads).Write(); }
+        try { var (main, defs, heads) = ProgParts(); ProgStartQ(SimQ); pk = new PyWriter(this, main, defs, heads, ProgStartBlock()).Write(); }
         catch (ProgError e) { return Err(e.Message, e.Block); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException) { return Err(e.Message); }
         path ??= System.IO.Path.Combine(AppPaths.EnsureDir(AppPaths.ExportsDir), SafeName(Session["title"]?.ToString() ?? "program") + "_python.zip");
@@ -128,7 +128,7 @@ public sealed partial class Sim
     /// <summary>Writes the blocks as Python and collects what they need. Call under Sim.Lock.</summary>
     sealed class PyWriter
     {
-        readonly Sim _s; readonly List<JsonObject> _main; readonly Dictionary<string, List<JsonObject>> _defs, _heads;
+        readonly Sim _s; readonly JsonObject _start; readonly List<JsonObject> _main; readonly Dictionary<string, List<JsonObject>> _defs, _heads;
         readonly PyPackage _pk = new();
         readonly HashSet<string> _taken;                                     // names main.py uses already
         readonly Dictionary<string, string> _names = new();                  // "var:i", "def:my block", "cam:<id>", "py:<path>" ... -> its Python name
@@ -138,9 +138,9 @@ public sealed partial class Sim
         readonly Dictionary<string, string> _dirs = new();                   // a script's folder on this PC -> its folder in the zip
         bool _primary, _fractions;
 
-        public PyWriter(Sim s, List<JsonObject> main, Dictionary<string, List<JsonObject>> defs, Dictionary<string, List<JsonObject>> heads)
+        public PyWriter(Sim s, List<JsonObject> main, Dictionary<string, List<JsonObject>> defs, Dictionary<string, List<JsonObject>> heads, JsonObject start)
         {
-            _s = s; _main = main; _defs = defs; _heads = heads;
+            _s = s; _main = main; _start = start; _defs = defs; _heads = heads;
             _taken = new("False None True and as assert async await break class continue def del elif else except finally for from global if import in is lambda nonlocal not or pass raise return try while with yield abs int float str list min max round range print input len any all sum type map set dict open sorted zip next iter id vars object program i_".Split(' '));
             foreach (Match m in Regex.Matches(Runtime, @"^(?:(?:def|class)\s+(\w+)|(\w+)\s*=|import\s+(\w+)(?:\s+as\s+(\w+))?)", RegexOptions.Multiline))
                 _taken.Add(m.Groups.Values.Skip(1).Last(g => g.Success).Value);
@@ -426,7 +426,7 @@ public sealed partial class Sim
             if (ProgBlocks.Type(at) == "target") { _primary = true; to = "\"primary target\""; }
             else if (ProgBlocks.Type(at) == "obj") to = Q(Object(_s.FindObject(at["ref"].ToString().Split('#')[0])));
             else to = Value(at);
-            L($"robot.look_at({to}, {In(b, "t")}{(ProgBlocks.Tracks(b) ? ", live=True" : "")}{(GoesOn(b) ? ", wait_for_it=False" : "")})");
+            L($"robot.look_at({to}, {In(b, "v")})");
         }
 
         void Gimbal(JsonObject b, Action<string> L)
@@ -505,8 +505,9 @@ public sealed partial class Sim
             {
                 bool prim = IsPrimary(n); _primary |= prim;
                 var o = prim ? null : _s.FindObject(n) ?? _s.Objects.FirstOrDefault(x => x["name"]?.ToString() == n);
-                if (prim || o != null) { body.Add("    # the Sim Arm Cursor's Look At component is on"); body.Add($"    robot.look_at({(prim ? "\"primary target\"" : Q(Object(o)))}, {(prim && _s.LiveEnabled ? "0, live=True" : "None")})"); }
+                if (prim || o != null) { body.Add("    # the Sim Arm Cursor's Look At component is on"); body.Add($"    robot.look_at({(prim ? "\"primary target\"" : Q(Object(o)))}, None)"); }
             }
+            body.Insert(0, $"    robot.start_at({In(_start, "pose")})");
             Lines(body, _main, "    ", null);
             for (int i = 0; i < _functions.Count; i++)   // writing one can add more
             {
@@ -564,7 +565,7 @@ public sealed partial class Sim
                 " \"max_mps\": " + R(ProgMove.MaxMps),
                 " \"vmax\": " + J(Nums(_s.VmaxRad)), " \"amax\": " + J(Nums(_s.AmaxRad)),
                 " \"look\": {\"offset\": " + J(Nums(ro)) + ", \"position\": " + J(Nums(new[] { po[0], po[1], po[2] + _s.CursorOffset }))
-                    + $", \"deadband\": {R(Math.Max(0, _s.Tune("deadband_mm")) / 1000)}, \"smooth\": {R(Math.Max(0, _s.Tune("smooth_s")))}, \"track_smooth\": {R(_s.Tune("track_smooth"))}, \"track_delay\": {R(_s.Tune("track_delay"))}}}",
+                    + "}",
             }) + "\n}\n";
             string List(IEnumerable<(string name, JsonNode v)> l) => "{\n" + string.Join(",\n", l.Select(x => " " + J(JsonValue.Create(x.name)) + ": " + J(x.v))) + "\n}\n";
             if (_objects.Count > 0) _pk.Texts["data/objects.json"] = List(_objects.Select(o => (o.Key, (JsonNode)o.Value)));

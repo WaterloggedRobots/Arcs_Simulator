@@ -95,14 +95,10 @@ public sealed partial class Sim
         void PlayPath(string id, string pid)
         {
             if (!_m._paths.TryGetValue(pid, out var path)) throw new ProgError(id, "this saved path is gone");
-            // the path has the tool's direction in it: Look At waits until it is through
-            var aim = Looking ? _aim : null; var aimBlock = _aimBlock;
-            if (Looking) LookAt(null, 0, null);
+            // the path has the tool's direction in it: Look At doesn't change it
             Way(id, true, Value(() => { path = Near(path, _ev.Q); return path.S[0].q; }), _time);
             var rest = path;
-            try { while (rest != null) rest = Play(id, rest); }
-            catch (ProgCut) when (aim != null) { LookAt(aim, 0, aimBlock); throw; }
-            if (aim != null) LookAt(aim, 0, aimBlock);   // back to it as fast as the turn limits allow
+            while (rest != null) rest = Play(id, rest);
         }
 
         /// <summary>The same path with joints counted in whole turns as near to q as their limits allow.</summary>

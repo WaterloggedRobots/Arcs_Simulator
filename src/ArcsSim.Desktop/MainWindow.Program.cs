@@ -90,6 +90,7 @@ public sealed partial class MainWindow
             _progBody.IsVisible = _runBtns.IsVisible = _libsBtn.IsVisible = _pyExportBtn.IsVisible = _pyExportMenu.IsVisible = on; _tlBody.IsVisible = !on; _progKeys = on;
             foreach (var c in _tlTools) c.IsVisible = !on;
             _tlTitle.Text = on ? "Program" : "Timeline";
+            _logShown = -1;   // only what is said from now on gets a bubble
             SyncModeButton();
             SyncPopNote();
             _exportMenu.Header = on ? "Export workspace (.json)" : "Export path (.json)";
@@ -108,6 +109,7 @@ public sealed partial class MainWindow
         foreach (var x in (_status["saved_paths"] as JsonArray ?? new()).OfType<JsonObject>()) names[Str(x["id"]) ?? ""] = Str(x["name"]);
         var rb = (run["also"] as JsonArray ?? new()).Select(x => Str(x)).Append(Str(run["block"])).Where(x => x != null).ToHashSet(); string eb = Str(run["error_block"]);
         var objs = (_status["scene_objects"] as JsonArray ?? new()).OfType<JsonObject>().ToDictionary(x => Str(x["id"]) ?? "", x => Str(x["name"]));
+        _progAtStart = B(p["at_start"]);
         SyncRunButtons(run, B(p["empty"]), (int)D(p["scripts"]));
         SyncLog((long)D(p["log_seq"]));
         bool same = cv.Lang == I18n.Lang && cv.RunBlocks.SetEquals(rb) && cv.ErrBlock == eb && Same(cv.Results, res) && cv.SavedNames.Count == names.Count && names.All(kv => cv.SavedNames.GetValueOrDefault(kv.Key) == kv.Value)
@@ -152,11 +154,8 @@ public sealed partial class MainWindow
     async Task RunProgram(bool real)
     {
         _prog.Commit(); await _progSending;
-        string how = "run";
-        if (real) how = await Dialogs.Dialogs.Choose(this, "Run on the real robot?", "The robot starts moving as soon as you press Run. Keep clear of it, and keep the emergency stop within reach.\n\nStep by step pauses after every block: the step buttons run the next one.",
-            ("Cancel", "cancel"), ("Step by step", "step"), ("Run", "run"));
-        if (how is not ("run" or "step")) return;
-        await Call("/api/program", new JsonObject { ["act"] = "run", ["real"] = real, ["step"] = how == "step" });   // why it didn't start comes through the log
+        SetProgReal(real);
+        await Call("/api/program", new JsonObject { ["act"] = "run", ["real"] = real });   // why it didn't start comes through the log
         await PollStatus();
     }
 
