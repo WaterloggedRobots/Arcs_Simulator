@@ -221,9 +221,24 @@ public sealed partial class MainWindow
     }
 
     Button _libsBtn; bool _installing;
+
+    /// <summary>A book with the Python logo on its cover (the logo's outline is Simple Icons', CC0).</summary>
+    static Control PyBookIcon()
+    {
+        static Avalonia.Controls.Shapes.Path P(string d, string fill, string line = null, double w = 0) => new() { Data = Geometry.Parse(d), Fill = fill == null ? null : Br(fill), Stroke = line == null ? null : Br(line), StrokeThickness = w, StrokeJoin = PenLineJoin.Round, StrokeLineCap = PenLineCap.Round };
+        const string blue = "M11.858 0c-.978.005-1.913.088-2.736.234C6.7.662 6.26 1.558 6.26 3.21v2.182h5.725v.727H4.111c-1.664 0-3.121 1-3.577 2.903-.526 2.181-.549 3.542 0 5.82.407 1.694 1.379 2.902 3.043 2.902h1.969v-2.616c0-1.89 1.635-3.557 3.576-3.557h5.72c1.591 0 2.862-1.31 2.862-2.91v-5.45c0-1.553-1.309-2.718-2.863-2.977A18 18 0 0 0 11.858 0M8.762 1.755c.591 0 1.074.491 1.074 1.095 0 .601-.483 1.087-1.074 1.087A1.08 1.08 0 0 1 7.688 2.85c0-.604.48-1.095 1.074-1.095",
+            gold = "M18.418 6.119v2.543c0 1.971-1.671 3.63-3.577 3.63H9.122c-1.566 0-2.862 1.34-2.862 2.91v5.452c0 1.551 1.349 2.464 2.862 2.91 1.813.532 3.55.628 5.72 0 1.44-.418 2.862-1.258 2.862-2.91V18.47h-5.719v-.727h8.582c1.664 0 2.284-1.16 2.862-2.903.598-1.793.573-3.518 0-5.819-.41-1.656-1.196-2.903-2.862-2.903zM15.202 19.926a1.08 1.08 0 0 1 1.074 1.088c0 .604-.48 1.094-1.074 1.094-.592 0-1.075-.49-1.075-1.094 0-.601.483-1.088 1.075-1.088";
+        var logo = new Canvas { Width = 24, Height = 24, Children = { P(blue, "#5aa2e0"), P(gold, "#ffd43b") }, RenderTransformOrigin = RelativePoint.TopLeft, RenderTransform = new MatrixTransform(Matrix.CreateScale(0.42, 0.42) * Matrix.CreateTranslation(5.6, 2.1)) };
+        return new Canvas
+        {
+            Width = 18, Height = 18, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
+            Children = { P("M4,0.7 L17.2,0.7 L17.2,17.3 L4,17.3 A2.2,2.2 0 0 1 1.8,15.1 L1.8,2.9 A2.2,2.2 0 0 1 4,0.7 Z", "#22303f", "#e8e8ea", 1.2), P("M1.8,15.1 A2.2,2.2 0 0 1 4,13.6 L17.2,13.6", null, "#e8e8ea", 1.1), logo },
+        };
+    }
+
     Control BuildLibsButton()
     {
-        _libsBtn = Btn("Python libraries…", "tiny"); _libsBtn.Width = double.NaN; _libsBtn.Padding = new Thickness(8, 0); _libsBtn.IsVisible = false; _libsBtn.FontSize = 12;
+        _libsBtn = Btn("", "tiny"); _libsBtn.Width = 32; _libsBtn.Padding = new Thickness(0); _libsBtn.Content = PyBookIcon(); _libsBtn.IsVisible = false; _libsBtn.FontSize = 12;
         ToolTip.SetTip(_libsBtn, "Install the libraries your scripts need: choose a requirements.txt");
         _libsBtn.Click += async (_, _) => await InstallLibs();
         return _libsBtn;
@@ -249,10 +264,10 @@ public sealed partial class MainWindow
         {
             st = await Get("/api/py_libs");
             if (!B(st["busy"])) break;
-            _libsBtn.Content = I18n.T("Installing…"); ToolTip.SetTip(_libsBtn, Str(st["text"])); ToolTip.SetShowOnDisabled(_libsBtn, true);
+            _libsBtn.Width = double.NaN; _libsBtn.Padding = new Thickness(8, 0); _libsBtn.Content = I18n.T("Installing…"); ToolTip.SetTip(_libsBtn, Str(st["text"])); ToolTip.SetShowOnDisabled(_libsBtn, true);
             await Task.Delay(300);
         }
-        _installing = false; _libsBtn.IsEnabled = true; _libsBtn.Content = "Python libraries…";
+        _installing = false; _libsBtn.IsEnabled = true; _libsBtn.Width = 32; _libsBtn.Padding = new Thickness(0); _libsBtn.Content = PyBookIcon();
         ToolTip.SetTip(_libsBtn, "Install the libraries your scripts need: choose a requirements.txt");
         await ShowLibs(st["result"] as JsonObject ?? new());
     }

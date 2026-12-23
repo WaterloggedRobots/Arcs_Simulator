@@ -18,14 +18,14 @@ public sealed class ScriptRun
     public static int Running { get { lock (_all) return _all.Count; } }
     public static void KillAll() { List<ScriptRun> l; lock (_all) l = _all.ToList(); foreach (var s in l) s.Kill(); }
 
-    public ScriptRun(string path, Action<string> line, Action<ScriptRun> ended = null)
+    public ScriptRun(string path, Action<string> line, Action<ScriptRun> ended = null, string host = null)
     {
         Path = path;
         var psi = new ProcessStartInfo(PyHost.PythonExe) { RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = System.IO.Path.GetDirectoryName(path), StandardOutputEncoding = System.Text.Encoding.UTF8, StandardErrorEncoding = System.Text.Encoding.UTF8 };
-        psi.ArgumentList.Add("-u"); psi.ArgumentList.Add(path);
+        psi.ArgumentList.Add("-u"); if (host != null) psi.ArgumentList.Add(host); psi.ArgumentList.Add(path);
         psi.Environment["PYTHONIOENCODING"] = "utf-8";
         _p = Process.Start(psi) ?? throw new InvalidOperationException("python did not start");
-        try { _p.StandardInput.Close(); } catch { }
+        if (host == null) try { _p.StandardInput.Close(); } catch { }   // a host is asked things through it
         lock (_all) _all.Add(this);
         Thread Read(StreamReader r, bool err)
         {
@@ -41,6 +41,8 @@ public sealed class ScriptRun
             ended?.Invoke(this);
         }) { IsBackground = true, Name = "script-wait" }.Start();
     }
+
+    public void Write(string line) { var b = System.Text.Encoding.UTF8.GetBytes(line + "\n"); _p.StandardInput.BaseStream.Write(b); _p.StandardInput.BaseStream.Flush(); }
 
     public int Code { get; private set; }
     volatile bool _done;

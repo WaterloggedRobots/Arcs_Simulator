@@ -45,7 +45,19 @@ public sealed partial class Sim
     public bool StartPreview(string pid)
     {
         if (!IsSimPlayable) { _previewJobs[pid] = ("failed", "the path isn't baked"); return false; }
-        var s = ExecSamples().Select(x => (x.t, x.q)).ToList();
+        return StartPreview(pid, ExecSamples().Select(x => (x.t, x.q)).ToList());
+    }
+
+    /// <summary>A saved path that has no preview yet (it came with an opened file): bake it on its own and record it.</summary>
+    public bool MakePreview(string pid)
+    {
+        if (EditsLocked || SavedPath(pid) is not JsonObject rec) return false;
+        try { return StartPreview(pid, BakeSavedPath(rec).S); }
+        catch (Exception e) { _previewJobs[pid] = ("failed", e.Message); return false; }
+    }
+
+    bool StartPreview(string pid, List<(double t, double[] q)> s)
+    {
         if (s.Count < 2) { _previewJobs[pid] = ("failed", "the path isn't baked"); return false; }
         double tEnd = s[^1].t;
         int n = (int)Math.Min(PreviewMaxFrames, Math.Max(PreviewMinFrames, Math.Round(tEnd * PreviewFramesPerS)));

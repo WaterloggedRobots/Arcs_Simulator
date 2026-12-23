@@ -117,7 +117,14 @@ public sealed partial class MainWindow
         async Task Load()
         {
             var st = await Locked(s => s.PreviewStatus(_pid));
-            if (!B(st["has"])) { _msg.Text = Str(st["state"]) == "recording" ? "Recording the preview…" : "No preview available"; return; }
+            if (!B(st["has"]) && Str(st["state"]) == "none") { await Locked(s => s.MakePreview(_pid)); st = await Locked(s => s.PreviewStatus(_pid)); }   // came with a file
+            while (Str(st["state"]) == "recording")
+            {
+                _msg.Text = "Recording the preview…"; await Task.Delay(300);
+                if (Avalonia.VisualTree.VisualExtensions.GetVisualParent(this) == null) return;
+                st = await Locked(s => s.PreviewStatus(_pid));
+            }
+            if (!B(st["has"])) { _msg.Text = "No preview available"; return; }
             var (frames, ms) = await Task.Run(() => Decode(Sim.PreviewFile(_pid)));
             if (frames == null || frames.Count == 0) { _msg.Text = "No preview available"; return; }
             _frames = frames; _k = 0;

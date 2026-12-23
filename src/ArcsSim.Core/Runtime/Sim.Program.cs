@@ -111,17 +111,22 @@ public sealed partial class Sim
         _progStaticKey = key;
         _progStatic = new(); _progVals = new();
         var q0 = _progHiKeep ?? SimQ;
-        foreach (var st in ProgBlocks.Stacks(ProgDoc))
+        // a column that carries on another is walked from there; one nothing leads to comes last
+        var cols = ProgBlocks.Stacks(ProgDoc).Where(s => ProgBlocks.Type(ProgBlocks.List(s["blocks"]).FirstOrDefault()) == "ext").ToDictionary(s => ProgBlocks.List(s["blocks"]).First()["pair"]?.ToString() ?? "", s => s);
+        foreach (var st in ProgBlocks.Stacks(ProgDoc).Where(s => !cols.ContainsValue(s)).ToList()) Walk(st);
+        while (cols.Count > 0) { var (k, st) = cols.First(); cols.Remove(k); Walk(st); }
+        void Walk(JsonObject st)
         {
             var ev = new ProgEval(this, q0); double? time = null;
-            StaticList(ProgBlocks.List(st["blocks"]), ev, ref time);
+            StaticList(ProgBlocks.List(st["blocks"]), ev, ref time, cols);
         }
     }
 
-    void StaticList(IEnumerable<JsonObject> blocks, ProgEval ev, ref double? time)
+    void StaticList(IEnumerable<JsonObject> blocks, ProgEval ev, ref double? time, Dictionary<string, JsonObject> cols)
     {
         foreach (var b in blocks)
         {
+            if (ProgBlocks.Type(b) == "extend" && cols.Remove(b["pair"]?.ToString() ?? "", out var next)) StaticList(ProgBlocks.List(next["blocks"]), ev, ref time, cols);
             StaticValues(b, ev);
             var type = ProgBlocks.Type(b);
             if (type == "set_speed") time = null;
@@ -138,7 +143,7 @@ public sealed partial class Sim
                 _progStatic[ProgBlocks.Id(b)] = rec == null ? ("this saved path is gone", true) : ($"takes {PathTime(rec):0.0#} s", false);
                 if (rec != null && PathEndQ(rec) is double[] end) ev.SetQ(end);
             }
-            foreach (var k in ProgBlocks.Get(type).Bodies) StaticList(ProgBlocks.List(b[k]), ev, ref time);
+            foreach (var k in ProgBlocks.Get(type).Bodies) StaticList(ProgBlocks.List(b[k]), ev, ref time, cols);
         }
     }
 
@@ -155,7 +160,7 @@ public sealed partial class Sim
     /// <summary>Every value block inside b, innermost first.</summary>
     void StaticValues(JsonObject b, ProgEval ev)
     {
-        foreach (var s in ProgBlocks.Get(ProgBlocks.Type(b)).Slots)
+        foreach (var s in ProgBlocks.SlotsOf(b))
             if (ProgBlocks.Plugged(b, s.Key) is JsonObject p) StaticValues(p, ev);
         var spec = ProgBlocks.Get(ProgBlocks.Type(b)); var id = ProgBlocks.Id(b);
         if (spec.Out is "hat" or "stmt") return;
@@ -230,7 +235,7 @@ public sealed partial class Sim
             ["mode"] = "program", ["log_seq"] = ProgLogSeq, ["scripts"] = Python.ScriptRun.Running, ["version"] = ProgVersion, ["empty"] = ProgBlocks.IsEmpty(ProgDoc), ["results"] = res,
             ["run"] = new JsonObject
             {
-                ["active"] = _run.Active, ["real"] = _run.Real, ["paused"] = _run.Paused, ["stepping"] = _run.Stepping, ["steps"] = _run.Steps, ["block"] = _run.Active ? _run.Block : null, ["seq"] = _run.Seq,
+                ["active"] = _run.Active, ["real"] = _run.Real, ["paused"] = _run.Paused, ["stepping"] = _run.Stepping, ["steps"] = _run.Steps, ["block"] = _run.Active ? _run.Block : null, ["also"] = new JsonArray((_run.Active ? _run.Also.Values : Array.Empty<string>()).Select(x => (JsonNode)x).ToArray()), ["seq"] = _run.Seq,
                 ["error"] = _run.Error, ["error_block"] = _run.ErrorBlock, ["t"] = _run.T, ["note"] = _run.Finish,
             },
         };

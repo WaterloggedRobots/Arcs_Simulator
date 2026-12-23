@@ -74,7 +74,7 @@ public sealed partial class Sim
         /// <summary>Every saved path the program plays, baked before anything moves: a path that can't run stops it here.</summary>
         void BakePaths(List<JsonObject> main)
         {
-            foreach (var b in main.Concat(_defs.Values.SelectMany(l => l)).SelectMany(ProgBlocks.Walk).Where(b => ProgBlocks.Type(b) == "move_path"))
+            foreach (var b in main.Concat(_defs.Values.Concat(_heads.Values).SelectMany(l => l)).SelectMany(ProgBlocks.Walk).Where(b => ProgBlocks.Type(b) == "move_path"))
             {
                 var pid = RefOf(b, "p"); var id = ProgBlocks.Id(b);
                 if (pid == null || _paths.ContainsKey(pid)) continue;
@@ -94,13 +94,14 @@ public sealed partial class Sim
         /// <summary>move_path: to the path's start at the set speed, then the path at its own times.</summary>
         void PlayPath(string id, string pid)
         {
-            if (!_paths.TryGetValue(pid, out var path)) throw new ProgError(id, "this saved path is gone");
+            if (!_m._paths.TryGetValue(pid, out var path)) throw new ProgError(id, "this saved path is gone");
             // the path has the tool's direction in it: Look At waits until it is through
             var aim = Looking ? _aim : null; var aimBlock = _aimBlock;
             if (Looking) LookAt(null, 0, null);
             Way(id, true, Value(() => { path = Near(path, _ev.Q); return path.S[0].q; }), _time);
             var rest = path;
-            while (rest != null) rest = Play(id, rest);
+            try { while (rest != null) rest = Play(id, rest); }
+            catch (ProgCut) when (aim != null) { LookAt(aim, 0, aimBlock); throw; }
             if (aim != null) LookAt(aim, 0, aimBlock);   // back to it as fast as the turn limits allow
         }
 
@@ -132,16 +133,16 @@ public sealed partial class Sim
             void Say(string t) => Locked(() => { _r.Results[id] = t; _s.Version++; });
             if (_r.Real)
             {
-                if (!ReferenceEquals(_uploaded, p))
+                if (!ReferenceEquals(_m._uploaded, p))
                 {
                     Say("uploading");
-                    while (_upload is { IsCompleted: false }) Tick();   // one a step back left on its way
-                    _uploaded = null;
+                    while (_m._upload is { IsCompleted: false }) Tick();   // one a step back left on its way
+                    _m._uploaded = null;
                     var bot = _r.Bot; var lim = Locked(() => (_s.VmaxRad, _s.AmaxRad));
-                    _upload = Task.Run(() => bot.PreparePathBuffer(p.S.Select(x => x.q).ToList(), p.S.Select(x => x.t).ToList(), Buffer, lim.VmaxRad, lim.AmaxRad));
-                    while (!_upload.IsCompleted) Tick();
-                    if (_upload.Exception?.GetBaseException() is Exception e) { Check(); throw new ProgError(id, "the path wasn't uploaded: " + e.Message); }
-                    _uploaded = p;
+                    _m._upload = Task.Run(() => bot.PreparePathBuffer(p.S.Select(x => x.q).ToList(), p.S.Select(x => x.t).ToList(), Buffer, lim.VmaxRad, lim.AmaxRad));
+                    while (!_m._upload.IsCompleted) Tick();
+                    if (_m._upload.Exception?.GetBaseException() is Exception e) { Check(); throw new ProgError(id, "the path wasn't uploaded: " + e.Message); }
+                    _m._uploaded = p;
                 }
             }
             Wait(UploadWait);
@@ -190,7 +191,7 @@ public sealed partial class Sim
                     }
                 }
                 try { at += Tick(hold: !_r.Real); }
-                catch (ProgBack) when (_r.Real) { Halt(); throw; }
+                catch (Exception e) when (_r.Real && e is ProgBack or ProgCut) { if (_r.Real) Halt(); throw; }
             }
         }
 

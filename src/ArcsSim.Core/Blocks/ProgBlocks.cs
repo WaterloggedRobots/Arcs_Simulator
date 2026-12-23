@@ -10,11 +10,13 @@ public sealed class ProgItem
     public string Kind;
     public string Text;          // text: the word; name: what an empty field shows
     public string Key;           // slot / menu / name: the block's field
-    public string Accepts;       // slot: num | bool | any | text | speed | pose | joints, or an object: cam (with a camera) | look (with Look At) | aimat (one to look at, or a pose)
+    public string Accepts;       // slot: num | bool | any | text | speed | pose | joints | arg (of a Python function), or an object: cam (with a camera) | look (with Look At) | aimat (one to look at, or a pose)
     public double Def;           // slot: the typed value it starts with
     public string[] Options;     // menu
     /// <summary>Inputs you can type a number into (pose, joints and condition inputs only take blocks).</summary>
-    public bool Literal => Kind == "slot" && Accepts is "num" or "any" or "text" or "speed";
+    public bool Literal => Kind == "slot" && Accepts is "num" or "any" or "text" or "speed" or "arg";
+    /// <summary>What is typed in stays a text.</summary>
+    public bool Texty => Accepts is "text" or "arg";
     /// <summary>Takes an object dragged in from the Objects list.</summary>
     public bool TakesObject => Accepts is "cam" or "look" or "aimat";
 }
@@ -23,25 +25,27 @@ public sealed class ProgItem
 public sealed class ProgSpec
 {
     public string Type, Group, Color;
-    /// <summary>hat | stmt (stack blocks), or the value the block gives: num | bool | text | pose | joints | obj | path (a saved path).</summary>
+    /// <summary>hat | stmt (stack blocks), or the value the block gives: num | bool | text | pose | joints | py (whatever a Python function returns) | obj | path (a saved path).</summary>
     public string Out;
     public List<List<ProgItem>> Rows;
-    /// <summary>Mouths that hold other blocks: "body", and "else" for if / else.</summary>
+    /// <summary>Mouths that hold other blocks: "body", "elif" and "else". The last rows stand between the mouths.</summary>
     public string[] Bodies = Array.Empty<string>();
+    /// <summary>A Python function's block: an input for every argument (see <see cref="ProgBlocks.RowsOf"/>).</summary>
+    public bool Py => Type is "py_func" or "py_call";
     /// <summary>A conversion block: always shows its result.</summary>
     public bool Result;
     /// <summary>Not in the block list (made another way, like a saved point).</summary>
     public bool Hidden;
     public string Tip;
     public IEnumerable<ProgItem> Items => Rows.SelectMany(r => r);
-    public IEnumerable<ProgItem> Slots => Items.Where(i => i.Kind == "slot");
 }
 
 /// <summary>
 /// The blocks of program mode. A program is JSON:
 ///   { "stacks": [ { "x", "y", "blocks": [ block, ... ] } ] }
-///   block = { "id", "type", "in": { slot: { "v": typed number, "b": block } }, "body": [..], "else": [..], menus and names as fields }
+///   block = { "id", "type", "in": { slot: { "v": typed number, "b": block } }, "body": [..], "elif": [..], "else": [..], menus and names as fields }
 /// A stack is a run of stack blocks, or one loose value block. Only the stack under "start" runs; "define" stacks run when called.
+/// "split" and "extend" blocks share a "pair" with the head ("thread" / "ext") of the stack they lead to; <see cref="Pair"/> keeps them together.
 /// </summary>
 public static class ProgBlocks
 {
@@ -90,10 +94,12 @@ public static class ProgBlocks
         const string j6 = "\nJ1 {j1:num} J2 {j2:num} J3 {j3:num=90}\nJ4 {j4:num} J5 {j5:num=90} J6 {j6:num}";
         Add("control", "start", "hat", "#2f9e58", "▶ start", "The program runs the blocks under Start; loose blocks are ignored").Hidden = true;
 
-        Add("motion", "move", "stmt", "#3d6ebd", "move to {pose:pose}", "Move the tool in a straight line (moveLine) to a pose, at the set speed");
-        Add("motion", "movej", "stmt", "#5a55c8", "move joints to {q:joints}", "Turn the joints to these angles (moveJoint) at the set speed: no straight line, so singularities don't matter");
-        Add("motion", "move_path", "stmt", "#2d8fc9", "move path {p:path}", "Plays a saved path at its own speed; the arm goes to the path's start first, at the set speed. On the robot the path is uploaded when the program gets here");
+        Add("motion", "move", "stmt", "#3d6ebd", "move to {pose:pose} [wait:and wait|and go on]", "Move the tool in a straight line (moveLine) to a pose, at the set speed. With \"and go on\" the next block runs while the arm is on its way");
+        Add("motion", "movej", "stmt", "#5a55c8", "move joints to {q:joints} [wait:and wait|and go on]", "Turn the joints to these angles (moveJoint) at the set speed: no straight line, so singularities don't matter");
+        Add("motion", "move_path", "stmt", "#2d8fc9", "move path {p:path} [wait:and wait|and go on]", "Plays a saved path at its own speed; the arm goes to the path's start first, at the set speed. On the robot the path is uploaded when the program gets here");
         Add("motion", "path", "path", "#2a6f9c", "★ <label:saved path>", "A saved path from Bookmarks").Hidden = true;
+        Add("motion", "interrupt", "stmt", "#c0483c", "interrupt motion", "Stops the move that is going on; the program goes on once the arm stands");
+        Add("motion", "is_moving", "bool", "#3f7fb5", "isMoving", "True while a move is still on its way");
         Add("motion", "delay", "stmt", "#b98a1e", "delay {t:num=1} s", "Hold the arm still for this many seconds");
 
         Add("speed", "set_speed", "stmt", "#16858f", "set speed to {v:speed=50} %", "Speed of every move after this block, 1 to 100 %");
@@ -106,9 +112,13 @@ public static class ProgBlocks
         Add("pose", "target", "pose", "#c43f6e", "primary target", "The primary tracking target's position when the program reaches this block; the tool keeps its orientation. With no target: where the arm is, with a warning");
         Add("pose", "saved", "pose", "#c2589c", "★ <label:saved point>", "A saved point from Bookmarks").Hidden = true;
 
+        Add("pose", "pose_part", "num", "#9a5bb0", "[part:x|y|z|rx|ry|rz] of {p:pose}", "One value of a pose: x, y, z in m, rx, ry, rz in degrees");
+
         Add("joints", "joints", "joints", "#c05a32", "joints %units" + j6, "Six joint angles");
         Add("joints", "pose_joints", "joints", "#b5652a", "pose to joints\n{p:pose}", "Joint angles that reach a pose (the solution nearest where the arm is)").Result = true;
         Add("joints", "offset_joints", "joints", "#a8553f", "offset joints\n{a:joints} + {b:joints}", "Two sets of joint angles added together").Result = true;
+
+        Add("joints", "joint_part", "num", "#b0603a", "[part:J1|J2|J3|J4|J5|J6] of {q:joints}", "One joint's angle in degrees");
 
         Add("ee", "ee", "stmt", "#c2477f", "end effector 1: {s1:any} 2: {s2:any} 3: {s3:any} 4: {s4:any}", "Set the four end effector outputs: 0 is off, 1 is on");
         Add("ee", "ee_read", "bool", "#a93a6b", "end effector {n:num=1} is on", "True while this end effector output (1 to 4) is on");
@@ -119,6 +129,7 @@ public static class ProgBlocks
 
         Add("cam", "rec_start", "stmt", "#c23b4a", "start recording {cam:cam}", "A Sony camera records on its own card; a webcam or OpenCV camera to user_files/recordings");
         Add("cam", "rec_stop", "stmt", "#a33341", "stop recording {cam:cam}", "Recording also stops when the program ends");
+        Add("cam", "photo", "stmt", "#a8456a", "take a photo with {cam:cam}", "Saves the camera's picture at this moment to user_files/photos");
         Add("cam", "cam_on", "stmt", "#4b6fa8", "enable camera {cam:cam}", "Starts a camera that is off. After the program every camera goes back to how it was set up");
         Add("cam", "cam_off", "stmt", "#4b6fa8", "disable camera {cam:cam}", "Stops the camera and its script");
         Add("cam", "cam_script", "stmt", "#5a62a0", "switch {cam:cam} to script %file", "Runs another OpenCV script on this camera until the program ends");
@@ -128,12 +139,18 @@ public static class ProgBlocks
         Add("control", "while", "stmt", "#c98a1c", "while {c:bool}", "Repeats while the condition is true", "body");
         Add("control", "repeat", "stmt", "#bf6a14", "repeat {n:num=3} times", "Repeats a number of times", "body");
         Add("control", "if", "stmt", "#b8860b", "if {c:bool}", "Runs its blocks when the condition is true", "body");
-        Add("control", "ifelse", "stmt", "#b8860b", "if {c:bool}", "Runs the first blocks when the condition is true, the ones under else when it isn't", "body", "else");
+        Add("control", "ifelse", "stmt", "#b8860b", "if {c:bool}\nelse", "Runs the first blocks when the condition is true, the ones under else when it isn't", "body", "else");
+        Add("control", "ifelif", "stmt", "#b8860b", "if {c:bool}\nelse if {c2:bool}\nelse", "Runs the blocks under the first condition that is true, or the ones under else", "body", "elif", "else");
         Add("control", "wait_until", "stmt", "#a3761a", "wait until {c:bool} timeout {t:num=10} s", "Waits for the condition. When the timeout passes first the program stops here (0 = wait for ever)");
         Add("control", "break", "stmt", "#c0483c", "break", "Leave the loop");
         Add("control", "continue", "stmt", "#c0483c", "continue", "Go on with the loop's next round");
         Add("control", "pass", "stmt", "#c0483c", "pass", "Does nothing");
+        Add("control", "wait_go", "stmt", "#8f6a2a", "wait for continue", "Pauses the program here until you press Resume");
         Add("control", "stop", "stmt", "#a8322a", "stop program", "Ends the program");
+        Add("control", "split", "stmt", "#7d5a3a", "split into a new thread ⤳", "Starts a second program beside this one: the blocks under the thread start the arrow points to. Move blocks only work in the main program");
+        Add("control", "thread", "hat", "#7d5a3a", "⤳ thread start", "").Hidden = true;
+        Add("control", "extend", "stmt", "#596273", "continues in the next column", "The program goes on in another column: only for looks, it is the same program");
+        Add("control", "ext", "hat", "#596273", "continued", "").Hidden = true;
 
         Add("cond", "cmp", "bool", "#3f8f3a", "{a:any} [op:=|≠|<|>|≤|≥] {b:any}", "Compares two values");
         Add("cond", "logic", "bool", "#4f8a2c", "{a:bool} [op:and|or] {b:bool}", "Both, or at least one");
@@ -143,6 +160,13 @@ public static class ProgBlocks
         Add("cond", "target_seen", "bool", "#4a8f5e", "primary target seen", "True while a camera script reports a primary target");
 
         Add("math", "arith", "num", "#5c7f1f", "{a:num} [op:+|-|×|÷] {b:num}", "Arithmetic on two numbers");
+
+        Add("math", "mod", "num", "#6b8f1f", "remainder of {a:num} ÷ {b:num=2}", "What is left over when a is divided by b");
+        Add("math", "fn", "num", "#4f7f2f", "[op:round|round down|round up|absolute|square root|sin|cos|tan] {a:num}", "Works on one number; sin, cos and tan take degrees");
+        Add("math", "minmax", "num", "#6a7a1a", "[op:min|max] of {a:num} and {b:num}", "The smaller or the larger of two numbers");
+        Add("math", "random", "num", "#7a7f2a", "random from {a:num=0} to {b:num=1}", "A random number between the two; a whole one when both are whole numbers and more than 1 apart");
+        Add("math", "timer", "num", "#547a3a", "timer", "Seconds since the program started or the timer was reset, without pauses");
+        Add("math", "timer_reset", "stmt", "#547a3a", "reset timer", "The timer starts again from 0");
 
         Add("var", "var", "num", "#c9562b", "<name:variable>", "A variable's value");
         Add("var", "number", "num", "#a8763e", "{v:num}", "A value on its own: a typed value moves into one when a block takes its place");
@@ -157,6 +181,9 @@ public static class ProgBlocks
 
         Add("script", "run_py", "stmt", "#3572a5", "run: %file\n[wait:wait until program finishes|run independently]", "Runs a Python script with the app's own Python. Waiting, the program goes on when the script ends and stops if it fails");
 
+        Add("script", "py_func", "py", "#3b6f96", "%file . <fn:function> (", "Calls a function of a Python script and gives what it returns. Every filled input gets a blank one after it. Numbers stay numbers, [ ], { }, ( ) and quotes stay as they are, other text gets quotes");
+        Add("script", "py_call", "stmt", "#3b6f96", "call %file . <fn:function> (", "Calls a function of a Python script without using what it returns");
+
         Add("custom", "define", "hat", "#6b6f9c", "define <name:my block>", "The blocks under it run wherever \"run\" has the same name");
         Add("custom", "call", "stmt", "#6b6f9c", "run <name:my block>", "Runs your block of this name");
         Add("custom", "comment", "stmt", "#8a8250", "# <text:comment>", "A note; does nothing");
@@ -165,17 +192,17 @@ public static class ProgBlocks
     /// <summary>A block of type `give` fits an input that takes `accepts`.</summary>
     public static bool Fits(string give, string accepts) => accepts switch
     {
-        "num" => give == "num",
-        "speed" => give == "num",
-        "any" => give is "num" or "bool",
-        "text" => give is "text" or "num" or "bool" or "pose" or "joints",
+        "path" => give == "path",
         "cam" or "look" => give == "obj",
-        "aimat" => give is "obj" or "pose",
-        _ => give == accepts,
+        "aimat" => give is "obj" or "pose" or "py",
+        "any" => give is "num" or "bool" or "py",
+        "text" or "arg" => give is "text" or "num" or "bool" or "pose" or "joints" or "py",
+        "speed" => give is "num" or "py",
+        _ => give == accepts || give == "py",
     };
 
     /// <summary>A pose block nothing has been put in yet: every value 0, no blocks.</summary>
-    public static bool EmptyPose(JsonObject b) => Type(b) == "pose" && Get("pose").Slots.All(s => Plugged(b, s.Key) == null && (Runtime.Sim.Num(SlotOf(b, s.Key)?["v"]) ?? 0) == 0);
+    public static bool EmptyPose(JsonObject b) => Type(b) == "pose" && SlotsOf(b).All(s => Plugged(b, s.Key) == null && (Runtime.Sim.Num(SlotOf(b, s.Key)?["v"]) ?? 0) == 0);
 
     static long _seq;
     public static string NewId() => "b" + DateTimeOffset.UtcNow.ToUnixTimeMilliseconds().ToString("x") + Interlocked.Increment(ref _seq).ToString("x");
@@ -189,12 +216,13 @@ public static class ProgBlocks
         foreach (var i in s.Items)
             switch (i.Kind)
             {
-                case "slot": inp[i.Key] = i.Literal ? new JsonObject { ["v"] = i.Accepts == "text" ? "" : i.Def } : new JsonObject(); break;
+                case "slot": inp[i.Key] = i.Literal ? new JsonObject { ["v"] = i.Texty ? "" : i.Def } : new JsonObject(); break;
                 case "file": b[i.Key] = ""; break;
                 case "menu": b[i.Key] = i.Options[0]; break;
                 case "units": b["units"] = "deg"; break;
                 case "name": b[i.Key] = type is "for" or "var" or "set_var" or "change_var" ? "i" : type is "define" or "call" ? "my block" : ""; break;
             }
+        if (s.Py) inp["a0"] = new JsonObject { ["v"] = "" };
         b["in"] = inp;
         foreach (var k in s.Bodies) b[k] = new JsonArray();
         if (type == "for")
@@ -217,20 +245,22 @@ public static class ProgBlocks
     public static JsonObject SlotOf(JsonObject b, string key) => (b["in"] as JsonObject)?[key] as JsonObject;
     public static JsonObject Plugged(JsonObject b, string key) => SlotOf(b, key)?["b"] as JsonObject;
 
+    static readonly string[] Mouths = { "body", "elif", "else" };
+
     /// <summary>The block and everything in it.</summary>
     public static IEnumerable<JsonObject> Walk(JsonObject b)
     {
         yield return b;
         foreach (var (_, v) in (b["in"] as JsonObject ?? new()))
             if ((v as JsonObject)?["b"] is JsonObject c) foreach (var x in Walk(c)) yield return x;
-        foreach (var k in new[] { "body", "else" })
+        foreach (var k in Mouths)
             foreach (var c in List(b[k])) foreach (var x in Walk(c)) yield return x;
     }
     public static IEnumerable<JsonObject> WalkAll(JsonObject prog) => Stacks(prog).SelectMany(s => List(s["blocks"])).SelectMany(Walk);
 
     public static void FreshIds(JsonNode n)
     {
-        foreach (var b in (n is JsonArray a ? List(a) : n is JsonObject o ? new[] { o } : Enumerable.Empty<JsonObject>()).SelectMany(Walk).ToList()) b["id"] = NewId();
+        foreach (var b in (n is JsonArray a ? List(a) : n is JsonObject o ? new[] { o } : Enumerable.Empty<JsonObject>()).SelectMany(Walk).ToList()) { b["id"] = NewId(); b.Remove("pair"); }
     }
 
     /// <summary>A clean copy of a program from a file or the window: unknown blocks and misplaced values are dropped,
@@ -255,7 +285,9 @@ public static class ProgBlocks
             if (list.Count > 0) outp.Add(new JsonObject { ["x"] = Runtime.Sim.Num(st["x"]) ?? 24, ["y"] = Runtime.Sim.Num(st["y"]) ?? 20, ["blocks"] = list });
         }
         if (!start) outp.Insert(0, new JsonObject { ["x"] = 24.0, ["y"] = 20.0, ["blocks"] = new JsonArray(New("start")) });
-        return new JsonObject { ["stacks"] = outp };
+        var clean = new JsonObject { ["stacks"] = outp };
+        Pair(clean);
+        return clean;
     }
 
     static JsonObject CleanBlock(JsonObject b, HashSet<string> ids, int depth)
@@ -269,12 +301,12 @@ public static class ProgBlocks
         if (string.IsNullOrEmpty(id) || !ids.Add(id)) { id = NewId(); ids.Add(id); }
         var o = new JsonObject { ["id"] = id, ["type"] = s.Type };
         var inp = new JsonObject();
-        foreach (var i in s.Items)
+        foreach (var i in s.Py ? RowsOf(b).SelectMany(r => r) : s.Items)
             switch (i.Kind)
             {
                 case "slot":
                     var src = SlotOf(b, i.Key); var slot = new JsonObject();
-                    if (i.Accepts == "text") slot["v"] = Text(src?["v"]);
+                    if (i.Accepts == "arg") slot["v"] = PyArg(Text(src?["v"])); else if (i.Accepts == "text") slot["v"] = Text(src?["v"]);
                     else if (i.Literal) slot["v"] = ClampInput(s.Type, i.Key, Runtime.Sim.Num(src?["v"]) ?? i.Def);
                     if (src?["b"] is JsonObject pb && Get(Type(pb)) is ProgSpec ps && Fits(ps.Out, i.Accepts) && CleanBlock(pb, ids, depth + 1) is JsonObject pc) slot["b"] = pc;
                     inp[i.Key] = slot; break;
@@ -283,11 +315,108 @@ public static class ProgBlocks
                 case "name" or "file": o[i.Key] = b[i.Key]?.ToString() ?? ""; break;
             }
         o["in"] = inp;
+        if (s.Py) FixArgs(o);
+        if (Joins(s.Type) || s.Type is "thread" or "ext") o["pair"] = b["pair"]?.ToString();
         if (s.Type == "saved") { o["ref"] = b["ref"]?.ToString(); o["q"] = b["q"] is JsonArray q ? q.DeepClone() : null; }
         if (s.Type is "obj" or "path") o["ref"] = b["ref"]?.ToString();
         foreach (var k in s.Bodies)
             o[k] = new JsonArray(List(b[k]).Where(c => Get(Type(c))?.Out == "stmt").Select(c => (JsonNode)CleanBlock(c, ids, depth + 1)).Where(c => c != null).ToArray());
         return o;
+    }
+
+    // ------------------------------------------------------------ Python functions
+    static readonly List<ProgItem> _args = new();
+    static readonly ProgItem Comma = new() { Kind = "text", Text = "," }, Close = new() { Kind = "text", Text = ")" };
+    static ProgItem Arg(int i) { lock (_args) { while (_args.Count <= i) _args.Add(new ProgItem { Kind = "slot", Key = "a" + _args.Count, Accepts = "arg" }); return _args[i]; } }
+    static int ArgCount(JsonObject b) { int n = 0; while (SlotOf(b, "a" + n) != null) n++; return Math.Max(1, n); }
+
+    /// <summary>The block's rows: its type's, and for a Python function an input for every argument.</summary>
+    public static List<List<ProgItem>> RowsOf(JsonObject b)
+    {
+        var s = Get(Type(b));
+        if (!s.Py) return s.Rows;
+        var o = s.Rows[0].ToList();
+        for (int i = 0, n = ArgCount(b); i < n; i++) { if (i > 0) o.Add(Comma); o.Add(Arg(i)); }
+        o.Add(Close);
+        return new() { o };
+    }
+    public static IEnumerable<ProgItem> SlotsOf(JsonObject b) => RowsOf(b).SelectMany(r => r).Where(i => i.Kind == "slot");
+
+    /// <summary>Filled arguments move together and one blank input follows them.</summary>
+    public static void FixArgs(JsonObject b)
+    {
+        if (b["in"] is not JsonObject inp) return;
+        var full = Enumerable.Range(0, ArgCount(b)).Select(i => SlotOf(b, "a" + i)).Where(s => s != null && (s["b"] is JsonObject || Text(s["v"]).Trim() != "")).Select(s => s.DeepClone()).ToList();
+        foreach (var k in inp.Select(k => k.Key).Where(k => k[0] == 'a').ToList()) inp.Remove(k);
+        full.Add(new JsonObject { ["v"] = "" });
+        for (int i = 0; i < full.Count; i++) inp["a" + i] = full[i];
+    }
+
+    static readonly Regex PyNumber = new(@"^[+-]?((\d[\d_]*)(\.\d*)?|\.\d+)([eE][+-]?\d+)?$|^0[xXbBoO][\da-fA-F_]+$");
+    /// <summary>A typed argument as Python reads it: numbers, True / False / None and anything in [ ], { }, ( ) or quotes stay; the rest becomes a text in quotes.</summary>
+    public static string PyArg(string t)
+    {
+        t = (t ?? "").Trim();
+        if (t == "" || t is "True" or "False" or "None") return t;
+        if (PyNumber.IsMatch(t))
+        {
+            // Python doesn't take 007
+            var m = Regex.Match(t, @"^([+-]?)0+(\d+)$");
+            return m.Success ? m.Groups[1].Value + m.Groups[2].Value : t;
+        }
+        if (t.Length > 1 && (t[0], t[^1]) is ('[', ']') or ('{', '}') or ('(', ')') or ('\'', '\'') or ('"', '"')) return t;
+        return PyText(t);
+    }
+    public static string PyText(string t) => "'" + t.Replace("\\", "\\\\").Replace("'", "\\'").Replace("\n", "\\n").Replace("\r", "\\r").Replace("\t", "\\t") + "'";
+
+    /// <summary>The functions at the top level of a script: name and arguments, private ones left out.</summary>
+    public static List<(string name, string args)> PyDefs(string path)
+    {
+        try { return Regex.Matches(File.ReadAllText(AbsPath(path)), @"^(?:async\s+)?def\s+([A-Za-z]\w*)\s*\(([^)]*)\)", RegexOptions.Multiline).Select(m => (m.Groups[1].Value, Regex.Replace(m.Groups[2].Value, @"\s+", " ").Trim())).ToList(); }
+        catch { return new(); }
+    }
+
+    // ------------------------------------------------------------ threads and columns
+    /// <summary>A block that leads to a stack with a head of its own.</summary>
+    public static bool Joins(string type) => type is "split" or "extend";
+    static string HeadOf(string type) => type == "split" ? "thread" : "ext";
+
+    /// <summary>Every list of stack blocks: the stacks and what is in mouths.</summary>
+    static IEnumerable<JsonArray> Lists(JsonObject prog) =>
+        Stacks(prog).Select(s => s["blocks"] as JsonArray).Concat(WalkAll(prog).SelectMany(b => Mouths.Select(k => b[k] as JsonArray))).Where(l => l != null);
+
+    /// <summary>Keep split / extend blocks and the heads they lead to together: a new one gets its head (place: where), a head
+    /// without its block goes and leaves its blocks loose, and what stands under an extend block moves to the end of its column.</summary>
+    public static void Pair(JsonObject prog, Func<JsonObject, (double x, double y)> place = null)
+    {
+        if (prog["stacks"] is not JsonArray stacks) return;
+        var from = new Dictionary<string, JsonObject>(); var heads = new Dictionary<string, JsonArray>();
+        foreach (var b in WalkAll(prog).Where(b => Joins(Type(b))).ToList())
+            if (b["pair"]?.ToString() is not { Length: > 0 } p || !from.TryAdd(p, b)) { p = NewId(); b["pair"] = p; from[p] = b; }
+        foreach (var st in Stacks(prog).ToList())
+        {
+            if (st["blocks"] is not JsonArray { Count: > 0 } l || Type(l[0] as JsonObject) is not ("thread" or "ext")) continue;
+            var h = (JsonObject)l[0]; var p = h["pair"]?.ToString() ?? "";
+            if (from.TryGetValue(p, out var b) && HeadOf(Type(b)) == Type(h) && heads.TryAdd(p, l)) continue;
+            l.RemoveAt(0);
+            if (l.Count == 0) stacks.Remove(st); else st["y"] = (Runtime.Sim.Num(st["y"]) ?? 0) + 30;
+        }
+        int k = 0;
+        foreach (var (p, b) in from)
+        {
+            if (heads.ContainsKey(p)) continue;
+            var h = New(HeadOf(Type(b))); h["pair"] = p; var l = new JsonArray(h);
+            var (x, y) = place?.Invoke(b) ?? (420 + 300 * k++, 20);
+            stacks.Add(new JsonObject { ["x"] = x, ["y"] = y, ["blocks"] = l }); heads[p] = l;
+        }
+        foreach (var l in Lists(prog).ToList())
+        {
+            int i = 0; while (i < l.Count && Type(l[i] as JsonObject) != "extend") i++;
+            if (i >= l.Count - 1) continue;
+            var seen = new HashSet<JsonArray> { l }; var to = l;
+            while (Type(to[^1] as JsonObject) == "extend" || to == l) { to = heads[(to == l ? l[i] : to[^1])["pair"].ToString()]; if (!seen.Add(to)) { to = null; break; } }
+            while (to != null && l.Count > i + 1) { var b = l[i + 1]; l.RemoveAt(i + 1); to.Add(b); }
+        }
     }
 
     /// <summary>A typed text; numbers from older print blocks read as text.</summary>

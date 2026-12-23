@@ -43,6 +43,7 @@ public sealed partial class MainWindow
         c.AskObject += id => _ = AskObject(id);
         c.ObjectRefused += why => _ = RefuseObject(why);
         c.PickFile += (id, key, now) => _ = PickScript(id, key, now);
+        c.PathTip = (pid, name) => new PathPreviewView(pid, name);
         c.AltWheel += () => _altWheel = true;
         return _modeBtn;
     }
@@ -105,13 +106,13 @@ public sealed partial class MainWindow
         var res = (p["results"] as JsonObject ?? new()).ToDictionary(kv => kv.Key, kv => (Str(kv.Value["text"]) ?? "", B(kv.Value["err"])));
         var names = (_status["sim_poses"] as JsonArray ?? new()).OfType<JsonObject>().ToDictionary(x => Str(x["id"]) ?? "", x => Str(x["name"]));
         foreach (var x in (_status["saved_paths"] as JsonArray ?? new()).OfType<JsonObject>()) names[Str(x["id"]) ?? ""] = Str(x["name"]);
-        string rb = Str(run["block"]), eb = Str(run["error_block"]);
+        var rb = (run["also"] as JsonArray ?? new()).Select(x => Str(x)).Append(Str(run["block"])).Where(x => x != null).ToHashSet(); string eb = Str(run["error_block"]);
         var objs = (_status["scene_objects"] as JsonArray ?? new()).OfType<JsonObject>().ToDictionary(x => Str(x["id"]) ?? "", x => Str(x["name"]));
         SyncRunButtons(run, B(p["empty"]), (int)D(p["scripts"]));
         SyncLog((long)D(p["log_seq"]));
-        bool same = cv.Lang == I18n.Lang && cv.RunBlock == rb && cv.ErrBlock == eb && Same(cv.Results, res) && cv.SavedNames.Count == names.Count && names.All(kv => cv.SavedNames.GetValueOrDefault(kv.Key) == kv.Value)
+        bool same = cv.Lang == I18n.Lang && cv.RunBlocks.SetEquals(rb) && cv.ErrBlock == eb && Same(cv.Results, res) && cv.SavedNames.Count == names.Count && names.All(kv => cv.SavedNames.GetValueOrDefault(kv.Key) == kv.Value)
             && cv.ObjectNames.Count == objs.Count && objs.All(kv => cv.ObjectNames.GetValueOrDefault(kv.Key) == kv.Value);
-        if (!same) { cv.Results = res; cv.SavedNames = names; cv.ObjectNames = objs; cv.RunBlock = rb; cv.ErrBlock = eb; cv.Rebuild(); }
+        if (!same) { cv.Results = res; cv.SavedNames = names; cv.ObjectNames = objs; cv.RunBlocks = rb; cv.ErrBlock = eb; cv.Rebuild(); }
     }
     static bool Same(Dictionary<string, (string, bool)> a, Dictionary<string, (string, bool)> b) => a.Count == b.Count && b.All(kv => a.TryGetValue(kv.Key, out var v) && v == kv.Value);
 

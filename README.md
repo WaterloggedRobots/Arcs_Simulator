@@ -213,7 +213,7 @@ CineRobo files open the same way, as the Python app:
 The blue `</>` button at the right of the timeline's header swaps the timeline for a workspace of
 blocks (Scratch style) that drives the arm; the orange clock button swaps back.
 Each keeps what is on it, and one `.arcspath` holds both; Simulate and Run play
-the one that is shown. "Pop out" beside it moves
+the one that is shown. The window-and-arrow button beside it moves
 the panel, in either mode, into its own window (`MainWindow.PanelWindow.cs`);
 a note stands in its place, and "Put back" or closing that window returns it. That window stays above the main
 one, so saved points and paths still drag over, and shortcuts work in both. Code: `Core/Blocks` (block list, values),
@@ -231,7 +231,12 @@ one, so saved points and paths still drag over, and shortcuts work in both. Code
   conditions, arrows speeds, cut-corner boxes poses, slanted boxes joints;
   square inputs take a number or a condition. Only the stack under Start runs.
 - **Moves**: *move to* is `moveLine`, *move joints to* is `moveJoint`, one at a
-  time with a stop at each. *Set speed* holds until the next one; before the
+  time with a stop at each. The program waits for a move to arrive, unless the
+  block says *and go on*: then the next blocks run while the arm is on its way.
+  *isMoving* tells whether it still is, and *interrupt motion* stops it and lets
+  the program go on. A second move after one the program didn't wait for needs an
+  *isMoving* (or an *interrupt motion*) somewhere in between, or the program
+  doesn't start. Moves aren't blended. *Set speed* holds until the next one; before the
   first, the pendant's % is used. 100 % is 0.25 m/s (`program_max_mps` in
   settings.json) and 60 °/s, AUBO's own defaults. A run puts the controller's
   speed fraction at 100 % so the block's % is the real one, and restores it
@@ -245,7 +250,8 @@ one, so saved points and paths still drag over, and shortcuts work in both. Code
   anything moves. On the robot the block uploads the path to the controller's
   buffer, waits 0.5 s, runs it, and the next block starts 0.5 s after the path's
   time (and not before the arm has arrived). A pause stops the arm; going on
-  uploads the rest of the path. Look At waits while a path plays
+  uploads the rest of the path. Resting the pointer on the block shows the path's
+  preview, as in Bookmarks. Look At waits while a path plays
   (`Sim.ProgramPath.cs`).
 - **Poses** are the flange in the arm's base frame (m, and deg or rad by the
   switch on the block). The `+` on an empty one (all 0) fills in the sim arm's
@@ -255,6 +261,18 @@ one, so saved points and paths still drag over, and shortcuts work in both. Code
   orientation. With no primary target it is the arm's own pose, with a warning. *Read pose* is meant for *Offset*: dropped straight into any
   other input, the window asks whether you meant the sim cursor's pose (Cancel
   undoes the drop). Saved points drag in from Bookmarks and follow the bookmark.
+- **Conditions, maths**: *if*, *if / else* and *if / else if / else*; remainder,
+  rounding, sin / cos / tan (degrees), min / max, random, one value of a pose or
+  of joints, and a timer that doesn't count pauses. *Wait for continue* pauses the program until Resume.
+- **Threads**: *split into a new thread* makes a *thread start* an arrow points
+  to; its blocks run beside the main program and share its variables. Blocks that
+  move the arm only work in the main program (checked before the start). An error
+  or a *stop program* in a thread ends everything, and the program ends when its
+  threads have. Paused, a step forward runs one block of every thread; stepping
+  back undoes the main program's blocks only (`Sim.ProgramThreads.cs`).
+- **Columns**: *continues in the next column* carries the same program on in
+  another column, only for looks. Blocks under it move there. Deleting either end
+  of an arrow deletes the other; the blocks stay.
 - **While editing**, conversion blocks show their result (the program is walked
   from Start with the arm where it is now), and picking a pose or joints block
   shows the sim arm there; picking something else puts it back.
@@ -291,10 +309,19 @@ one, so saved points and paths still drag over, and shortcuts work in both. Code
 - **Python scripts**: *run* opens a file browser on click. *Wait until program
   finishes* (default) stops the program if the script fails; *run independently*
   goes on, and stopping the program ends the script too. What a script prints is
-  in the log. "Python libraries…" at the panel's top right installs a
+  in the log. The book button at the panel's top right installs a
   requirements.txt one library at a time and lists the result of each. They go
   into the app's own Python (`build/python`, or `.venv-py`, which is made if
   there is only a system Python).
+- **Python functions**: *script . function ( inputs )* calls a function of a script
+  and gives what it returns, *call* does so without using it. Click the script to
+  choose the file and the function's name to pick another one. Filling an input adds a blank one
+  after it. Numbers, True / False / None and anything in `[ ]`, `{ }`, `( )` or quotes
+  go in as typed; other text gets quotes. A pose is a list of 6 numbers (m and
+  rad), joints a list of 6 (rad), both ways. The scripts are loaded before
+  anything moves and stay loaded for the run (`backend/python/func_host.py`).
+- **Photos**: *take a photo* saves a webcam, OpenCV or Sony live view picture to
+  `user_files/photos`.
 - **End effector** blocks set and read the tool flange's four digital IOs
   (`setToolDigitalOutput` 0 to 3, switched to outputs first).
 - **Files**: the workspace is saved in the `.arcspath` (`program`), next to the timeline. File ›
@@ -303,6 +330,12 @@ one, so saved points and paths still drag over, and shortcuts work in both. Code
   mode; each refuses the other's.
 
 The web page (`--web`) has no block workspace.
+
+To do:
+
+- sensors and the control cabinet's IO as blocks (can't be tested yet);
+- inputs for My Blocks;
+- a grid / pallet block.
 
 ## Several arms
 
