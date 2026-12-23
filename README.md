@@ -231,8 +231,8 @@ one, so saved points and paths still drag over, and shortcuts work in both. Code
   conditions, arrows speeds, cut-corner boxes poses, slanted boxes joints;
   square inputs take a number or a condition. Only the stack under *start at* runs.
 - **Start at** a pose: the first block holds where the arm stands when the program
-  starts. Its + fills in the sim arm's pose, or drag in a saved point (a point
-  also fixes the joints). It must be a fixed pose; without one the program
+  starts. It starts as an empty *Sim pose*: press its ↻, or put another pose or a saved
+  point there (all of these but a typed pose also fix the joints). It must be a fixed pose; without one the program
   doesn't run. The sim arm is put there at each start, the real arm has to be
   moved there first (`Sim.ProgramStart.cs`).
 - **Moves**: *move to* is `moveLine`, *move joints to* is `moveJoint`, one at a
@@ -259,14 +259,17 @@ one, so saved points and paths still drag over, and shortcuts work in both. Code
   preview, as in Bookmarks. Look At doesn't change a path
   (`Sim.ProgramPath.cs`).
 - **Poses** are the flange in the arm's base frame (m, and deg or rad by the
-  switch on the block). The `+` on an empty one (all 0) fills in the sim arm's
-  pose, the `↻` on a filled one takes it again; nothing updates it by itself. *Offset* adds along the base's axes or the first pose's
+  switch on the block). *Sim pose* and *Real pose* (blue and orange
+  `↻`) store an arm's pose when they are added: from the list, with the `+` buttons of
+  the waypoints list (E / R; in program mode they add these blocks, not
+  waypoints), or, for the real arm, by dragging Real pose in from Bookmarks. The
+  block shows what it holds and keeps it, joints included, when the arm moves;
+  its `↻` stores the arm's pose again. *Offset* adds along the base's axes or the first pose's
   own (tool) axes. *Read pose* and *primary target* are read when the program
   reaches the block; the target gives the position, the tool keeps its
   orientation. With no primary target it is the arm's own pose, with a warning. *Read pose* is meant for *Offset*: dropped straight into any
   other input, the window asks whether you meant the sim cursor's pose (Cancel
-  undoes the drop). Saved points drag in from Bookmarks and follow the bookmark,
-  except Real pose: it keeps the real arm's joints from the drop until its `↻` is pressed.
+  undoes the drop). Saved points drag in from Bookmarks and follow the bookmark.
 - **Variables**: *name → value*, so `i → i + 1` counts up. A click on the name lists
   the ones the program has, with "Add new +" at the bottom.
 - **Conditions, maths**: *if*, *if / else* and *if / else if / else*; remainder,

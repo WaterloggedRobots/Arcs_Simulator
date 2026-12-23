@@ -244,7 +244,7 @@ public sealed partial class Sim
                 case "offset_joints": return $"robot.offset_joints({In(b, "a")}, {In(b, "b")})";
                 case "cur": return "robot.read_pose()";
                 case "target": _primary = true; return "primary_target()";
-                case "saved": return Point(b);
+                case "saved" or "sim_pose" or "real_pose": return Point(b);
                 case "py_func" or "py_call": return Function(b);
             }
             throw new ProgError(ProgBlocks.Id(b), "this block can't be exported");
@@ -253,11 +253,11 @@ public sealed partial class Sim
         string Point(JsonObject b)
         {
             var rid = b["ref"]?.ToString();
-            bool real = ProgBlocks.RealPose(b);
+            bool arm = ProgBlocks.ArmPose(b);
             var rec = _s.ListSimPoses().OfType<JsonObject>().FirstOrDefault(p => p["id"]?.ToString() == rid);
-            var q = (real ? null : Arr(rec?["q"])) ?? Arr(b["q"]);
-            if (q == null || q.Length < _s.Kin.Dof) throw new ProgError(ProgBlocks.Id(b), real ? "no pose kept yet: connect the robot and press ↻" : "this saved point is gone");
-            var n = Label("point", real || rid == null ? ProgBlocks.Id(b) : rid, (rec?["name"] ?? b["label"])?.ToString() is { Length: > 0 } l ? l : "point");
+            var q = Arr(rec?["q"]) ?? Arr(b["q"]);
+            if (q == null || q.Length < _s.Kin.Dof) throw new ProgError(ProgBlocks.Id(b), arm ? ProgBlocks.NoArmPose(b) : "this saved point is gone");
+            var n = Label("point", rid ?? ProgBlocks.Id(b), arm ? ProgBlocks.Type(b) == "sim_pose" ? "Sim pose" : "Real pose" : (rec?["name"] ?? b["label"])?.ToString() is { Length: > 0 } l ? l : "point");
             _points[n] = new JsonObject { ["q"] = Nums(q.Take(_s.Kin.Dof)) };
             return $"point({Q(n)})";
         }

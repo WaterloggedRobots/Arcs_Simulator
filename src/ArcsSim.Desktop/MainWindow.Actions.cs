@@ -577,6 +577,7 @@ public sealed partial class MainWindow
     // =================================================================== waypoints / objects
     async Task AddWaypoint(string src)
     {
+        if (_progMode) { _prog.Canvas.AddArmPose(src == "real"); return; }   // no waypoints there: a block with the pose
         var path = src == "real" ? "/api/add_waypoint_real" : "/api/add_waypoint_sim";
         var body = new JsonObject { ["t"] = _tl.Playhead, ["replace"] = false };
         if ((_status["keyframes"] as JsonArray)?.Count == 0) body["t"] = 0.0;

@@ -18,6 +18,7 @@ public sealed partial class Sim
     public int ProgVersion = 1;
     /// <summary>What blocks show under themselves: static results while editing, then what a run worked out.</summary>
     Dictionary<string, (string text, bool err)> _progStatic = new();
+    Dictionary<string, double[]> _progKept = new();   // what the Sim pose and Real pose blocks hold (m, rad), to show on them
     Dictionary<string, ProgVal> _progVals = new();
     string _progStaticKey;
     string _progHi; double[] _progHiKeep, _progHiShown; string _progHiNote;
@@ -109,7 +110,7 @@ public sealed partial class Sim
         var key = $"{ProgVersion}|{_loadedArm}|{ModelId}|{string.Join(",", (_progHiKeep ?? SimQ).Select(v => v.ToString("F4")))}|{ArmBase.P}{ArmBase.Q.W:F4}{ArmBase.Q.Z:F4}|{(target is Vec3 t ? $"{t.X:F3},{t.Y:F3},{t.Z:F3}" : "")}|{(RealQ == null ? "" : string.Join(",", RealQ.Select(v => v.ToString("F3"))))}|{string.Join(",", SimPoses.Select(p => p["id"]))}|{string.Join(",", SavedPaths.Select(p => p["id"]))}";
         if (key == _progStaticKey) return;
         _progStaticKey = key;
-        _progStatic = new(); _progVals = new();
+        _progStatic = new(); _progVals = new(); _progKept = new();
         var q0 = _progHiKeep ?? SimQ;
         // a column that carries on another is walked from there; one nothing leads to comes last
         var cols = ProgBlocks.Stacks(ProgDoc).Where(s => ProgBlocks.Type(ProgBlocks.List(s["blocks"]).FirstOrDefault()) == "ext").ToDictionary(s => ProgBlocks.List(s["blocks"]).First()["pair"]?.ToString() ?? "", s => s);
@@ -129,7 +130,7 @@ public sealed partial class Sim
             if (ProgBlocks.Type(b) == "extend" && cols.Remove(b["pair"]?.ToString() ?? "", out var next)) StaticList(ProgBlocks.List(next["blocks"]), ev, ref time, cols);
             StaticValues(b, ev);
             var type = ProgBlocks.Type(b);
-            if (type == "start" && ProgBlocks.Plugged(b, "pose") is JsonObject sp && !ProgBlocks.EmptyPose(sp) && _progVals.TryGetValue(ProgBlocks.Id(sp), out var at0) && at0.V?.Length == 6)
+            if (type == "start" && ProgBlocks.Plugged(b, "pose") is JsonObject sp && !ProgBlocks.Unset(sp) && _progVals.TryGetValue(ProgBlocks.Id(sp), out var at0) && at0.V?.Length == 6)
             {
                 if ((at0.Q ?? ev.Ik(at0.V, SimQ)) is double[] q0) ev.SetQ(q0); else _progStatic[ProgBlocks.Id(b)] = ("the arm can't reach this pose", true);
             }
@@ -172,11 +173,13 @@ public sealed partial class Sim
         {
             var v = ev.Eval(b);
             _progVals[id] = v;
-            if (spec.Result || ProgBlocks.RealPose(b)) _progStatic[id] = (v.ToString(), false);
+            if (ProgBlocks.ArmPose(b)) _progKept[id] = v.V;
+            if (spec.Result) _progStatic[id] = (v.ToString(), false);
         }
         catch (ProgUnknown) { if (spec.Result) _progStatic[id] = ("worked out when the program runs", false); }
         catch (ProgError e)
         {
+            if (ProgBlocks.ArmPose(b) && ProgBlocks.Unset(b)) return;   // its dashes say so
             // an input missing further in is shown there; "needs a block" is no mistake while still building
             bool mine = e.Block == id;
             if (mine && !e.Message.StartsWith("needs")) _progStatic[id] = (e.Message, true);
@@ -195,7 +198,7 @@ public sealed partial class Sim
         if (b != null)
         {
             _progHi = id;
-            if (ProgBlocks.Get(ProgBlocks.Type(b)).Out is "pose" or "joints" && !ProgBlocks.EmptyPose(b))
+            if (ProgBlocks.Get(ProgBlocks.Type(b)).Out is "pose" or "joints" && !ProgBlocks.Unset(b))
             {
                 ProgStatic();
                 if (_progVals.TryGetValue(id, out var v))
@@ -217,11 +220,12 @@ public sealed partial class Sim
         return new JsonObject { ["ok"] = true, ["shown"] = q != null, ["note"] = _progHiNote };
     }
 
-    /// <summary>The sim arm's own pose (m, rad), not the one a picked block shows, for the + on an empty pose block.</summary>
-    JsonObject ProgSimPose()
+    /// <summary>The joints a Sim pose or Real pose block stores now: the sim arm's own ones, not those a picked block shows;
+    /// null without a robot.</summary>
+    public double[] ProgArmQ(bool real)
     {
-        var q = _progHiKeep != null && MathX.MaxAbsDiff(SimQ, _progHiShown) <= 1e-6 ? _progHiKeep : SimQ;
-        return new JsonObject { ["ok"] = true, ["pose"] = new JsonArray(AuboPose(Kin.Fk(q)).Select(v => (JsonNode)v).ToArray()) };
+        if (real) return RobotConnected ? MathX.Copy(RealQ) : null;
+        return MathX.Copy(_progHiKeep != null && MathX.MaxAbsDiff(SimQ, _progHiShown) <= 1e-6 ? _progHiKeep : SimQ);
     }
 
     // ------------------------------------------------------------ status
@@ -236,7 +240,7 @@ public sealed partial class Sim
         if (_run.Error != null && _run.ErrorBlock != null) res[_run.ErrorBlock] = new JsonObject { ["text"] = _run.Error, ["err"] = true };
         return new JsonObject
         {
-            ["mode"] = "program", ["log_seq"] = ProgLogSeq, ["scripts"] = Python.ScriptRun.Running, ["version"] = ProgVersion, ["empty"] = ProgBlocks.IsEmpty(ProgDoc), ["at_start"] = !_run.Active && ProgAtStartNow(), ["results"] = res,
+            ["mode"] = "program", ["log_seq"] = ProgLogSeq, ["scripts"] = Python.ScriptRun.Running, ["version"] = ProgVersion, ["empty"] = ProgBlocks.IsEmpty(ProgDoc), ["at_start"] = !_run.Active && ProgAtStartNow(), ["results"] = res, ["kept"] = new JsonObject(_progKept.Select(k => KeyValuePair.Create(k.Key, (JsonNode)new JsonArray(k.Value.Select(x => (JsonNode)x).ToArray())))),
             ["run"] = new JsonObject
             {
                 ["active"] = _run.Active, ["real"] = _run.Real, ["paused"] = _run.Paused, ["stepping"] = _run.Stepping, ["steps"] = _run.Steps, ["block"] = _run.Active ? _run.Block : null, ["also"] = new JsonArray((_run.Active ? _run.Also.Values : Array.Empty<string>()).Select(x => (JsonNode)x).ToArray()), ["seq"] = _run.Seq,
@@ -245,7 +249,7 @@ public sealed partial class Sim
         };
     }
 
-    /// <summary>/api/program: get, set {program}, mode {mode}, highlight {id}, sim_pose, run {real, step}, to_start (the real arm to the start pose, until
+    /// <summary>/api/program: get, set {program}, mode {mode}, highlight {id}, run {real, step}, to_start (the real arm to the start pose, until
     /// /api/move_release), pause, step {dir, real}, stop,
     /// export_py {path} (Sim.ProgramExport.cs; export_state: how far it is), log, log_clear, note {kind, text} (a line from the window), check_obj {ref, accepts, other}. The red button is /api/estop.</summary>
     public JsonObject ProgramAct(JsonObject b)
@@ -255,7 +259,6 @@ public sealed partial class Sim
             case "set": return SetProgram(b["program"] as JsonObject);
             case "mode": return SetProgramMode(b["mode"]?.ToString() == "program");
             case "highlight": return ProgHighlight(b["id"]?.ToString());
-            case "sim_pose": return ProgSimPose();
             case "to_start": return GoToProgStart();
             case "run": return RunProgram(Truthy(b["real"]), Truthy(b["step"]));
             case "step": return StepProgram(Num(b["dir"]) < 0 ? -1 : 1, Truthy(b["real"]));

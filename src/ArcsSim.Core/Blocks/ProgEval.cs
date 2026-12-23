@@ -264,13 +264,20 @@ public sealed class ProgEval
                 var l = S.ArmBase.Inverse().Apply(t);
                 return ProgVal.Pose(new[] { l.X, l.Y, l.Z, Pose[3], Pose[4], Pose[5] });
             }
+            case "sim_pose" or "real_pose":
+            {
+                var q = Sim.Arr(b["q"]);
+                if (q == null || q.Length < S.Kin.Dof) throw new ProgError(id, ProgBlocks.NoArmPose(b));
+                q = q.Take(S.Kin.Dof).ToArray();
+                return ProgVal.Pose(S.AuboPose(S.Kin.Fk(q)), q);
+            }
             case "saved":
             {
                 var rid = b["ref"]?.ToString();
                 var rec = S.ListSimPoses().OfType<JsonObject>().FirstOrDefault(p => p["id"]?.ToString() == rid);
-                // a point since deleted keeps the joints it was dragged in with; the Real pose always does, it doesn't follow the arm
-                var q = (rid == "real" ? null : Sim.Arr(rec?["q"])) ?? Sim.Arr(b["q"]);
-                if (q == null || q.Length < S.Kin.Dof) throw new ProgError(id, rid == "real" ? "no pose kept yet: connect the robot and press ↻" : "this saved point is gone");
+                // a point since deleted keeps the joints it was dragged in with
+                var q = Sim.Arr(rec?["q"]) ?? Sim.Arr(b["q"]);
+                if (q == null || q.Length < S.Kin.Dof) throw new ProgError(id, "this saved point is gone");
                 q = q.Take(S.Kin.Dof).ToArray();
                 return ProgVal.Pose(S.AuboPose(S.Kin.Fk(q)), q);
             }

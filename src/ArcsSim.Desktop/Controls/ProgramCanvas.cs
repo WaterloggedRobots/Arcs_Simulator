@@ -18,6 +18,8 @@ public sealed partial class ProgramCanvas : Control
     public JsonObject Doc { get; private set; } = ProgBlocks.Empty();
     /// <summary>Shown under blocks: conversion results, values from the last run, errors.</summary>
     public Dictionary<string, (string text, bool err)> Results = new();
+    /// <summary>What the Sim pose and Real pose blocks hold (m, rad).</summary>
+    public Dictionary<string, double[]> Kept = new();
     public Dictionary<string, string> SavedNames = new(), ObjectNames = new();
     public HashSet<string> RunBlocks = new(); public string ErrBlock;
     public string Selected { get; private set; }
@@ -208,7 +210,7 @@ public sealed partial class ProgramCanvas : Control
         return null;
     }
     Node Hit(Point world) { for (int i = _stacks.Count - 1; i >= 0; i--) if (HitIn(_stacks[i].nodes, world) is Node n) return n; return null; }
-    static Piece HitPiece(Node n, Point p) => n.Pieces.FirstOrDefault(q => q.Child == null && q.It.Kind != "text" && new Rect(q.X, q.Y, q.W, q.H).Inflate(1).Contains(p));
+    static Piece HitPiece(Node n, Point p) => n.Pieces.FirstOrDefault(q => q.Child == null && q.It.Kind is not ("text" or "show") && new Rect(q.X, q.Y, q.W, q.H).Inflate(1).Contains(p));
 
     // ------------------------------------------------------------------ pointer
     sealed class SnapTo { public double X, Y, LineY; public JsonArray List; public int Index; public JsonObject Slot, Stack; public Piece Piece; public Node Owner; }
@@ -338,7 +340,7 @@ public sealed partial class ProgramCanvas : Control
             if (tip != _tip) show = PathTip?.Invoke(pid, SavedNames.GetValueOrDefault(pid) ?? path["label"]?.ToString() ?? "");
         }
         else if (p.X >= PaletteW && Hit(ToWorld(p)) is Node hn && HitPiece(hn, ToWorld(p)) is Piece { It.Kind: "here" })
-            show = tip = ProgBlocks.RealPose(hn.B) ? "Update to the real arm's current pose" : ProgBlocks.EmptyPose(hn.B) ? "Fill in the sim arm's current pose" : "Update to the sim arm's current pose";
+            show = tip = hn.Sp.Type == "real_pose" ? "Update to the real arm's current pose" : "Update to the sim arm's current pose";
         if (tip == _tip) return;
         _tip = tip; ToolTip.SetIsOpen(this, false); ToolTip.SetTip(this, show);
     }
@@ -448,6 +450,8 @@ public sealed partial class ProgramCanvas : Control
     {
         if (d.Trash) { if (d.New) { Rebuild(); return; } DropLeads(ProgBlocks.List(d.Blocks)); if (ProgBlocks.List(d.Blocks).SelectMany(ProgBlocks.Walk).Any(b => ProgBlocks.Id(b) == Selected)) Select(null); Edited(); return; }
         if (d.New && d.At.X < PaletteW) { Rebuild(); return; }
+        // from the list or Bookmarks: it stores the pose the arm has as it is dropped (none without a robot: ↻ later)
+        if (d.New && d.Blocks[0] is JsonObject ap && ProgBlocks.ArmPose(ap) && ProgBlocks.Unset(ap)) ReadArm(ap);
         string firstId = ProgBlocks.Id((JsonObject)d.Blocks[0]);
         bool isObj = ProgBlocks.Type((JsonObject)d.Blocks[0]) == "obj";
         if (isObj && d.Snap == null && ToWorld(d.At) is var on && Hit(on) is Node hn && HitPiece(hn, on) is Piece { It.Kind: "slot" } hp)
@@ -533,16 +537,12 @@ public sealed partial class ProgramCanvas : Control
     /// <summary>A read pose block was dropped into an input that isn't an offset's. Answer with KeepRead, or load the program again to undo the drop.</summary>
     public event Action<string> AskRead;
 
-    /// <summary>Keep the read pose block just dropped, or with a pose (m, rad) put a pose block holding it in its place.</summary>
-    public void KeepRead(string id, double[] pose = null)
+    /// <summary>Keep the read pose block just dropped, or put a Sim pose block with the arm's pose now in its place.</summary>
+    public void KeepRead(string id, bool sim = false)
     {
         if (Find(id) is not Node { Slot: not null } n) return;
-        if (pose != null)
-        {
-            var b = ProgBlocks.New("pose"); ProgBlocks.SlotOf(n.Parent.B, n.Slot)["b"] = b; id = ProgBlocks.Id(b);
-            Rebuild(); SetPose(id, pose);
-        }
-        else Edited();
+        if (sim) { var b = ProgBlocks.New("sim_pose"); ReadArm(b); ProgBlocks.SlotOf(n.Parent.B, n.Slot)["b"] = b; id = ProgBlocks.Id(b); }
+        Edited();
         Select(id);
     }
 
@@ -584,7 +584,7 @@ public sealed partial class ProgramCanvas : Control
         switch (p.It.Kind)
         {
             case "file": PickFile?.Invoke(n.Id, p.It.Key, n.B[p.It.Key]?.ToString() ?? ""); break;
-            case "here": if (ProgBlocks.RealPose(n.B)) FillReal?.Invoke(n.Id); else FillPose?.Invoke(n.Id); break;
+            case "here": if (ReadArm(n.B)) { Edited(); Refreshed?.Invoke(n.Id); } break;
             case "units":
             {
                 // the same angles in the other unit
@@ -638,23 +638,37 @@ public sealed partial class ProgramCanvas : Control
         }
     }
 
-    /// <summary>The + or ↻ on a pose block (FillPose) or the ↻ on a Real pose (FillReal) was clicked.</summary>
-    public event Action<string> FillPose, FillReal;
+    /// <summary>Set by the window: the joints of the sim arm (false) or the real arm (true) now, or null without a robot.</summary>
+    public Func<bool, double[]> ArmQ;
+    /// <summary>There is no robot to read a real pose from.</summary>
+    public event Action NoRobot;
+    /// <summary>A Sim pose or Real pose block has a new pose.</summary>
+    public event Action<string> Refreshed;
 
-    /// <summary>The Real pose block's kept joints.</summary>
-    public void SetReal(string id, double[] q)
+    bool ReadArm(JsonObject b)
     {
-        if (Locked || Find(id) is not Node n || !ProgBlocks.RealPose(n.B)) return;
-        n.B["q"] = new JsonArray(q.Select(v => (JsonNode)v).ToArray()); Edited();
+        if (ArmQ?.Invoke(ProgBlocks.Type(b) == "real_pose") is not double[] q) { NoRobot?.Invoke(); return false; }
+        b["q"] = new JsonArray(q.Select(v => (JsonNode)v).ToArray()); return true;
     }
 
-    /// <summary>Put a pose (m, rad) into a pose block, in the block's own unit.</summary>
-    public void SetPose(string id, double[] p)
+    /// <summary>A new Sim pose or Real pose block with the arm's pose now, at a free place in view.</summary>
+    public void AddArmPose(bool real)
     {
-        if (Locked || Find(id) is not Node n || p?.Length != 6) return;
-        double k = n.B["units"]?.ToString() == "rad" ? 1 : 180 / Math.PI; int i = 0;
-        foreach (var key in new[] { "x", "y", "z", "rx", "ry", "rz" }) { ProgBlocks.SlotOf(n.B, key)["v"] = Math.Round(p[i] * (i < 3 ? 1 : k), 5) + 0.0; i++; }
+        var b = ProgBlocks.New(real ? "real_pose" : "sim_pose");
+        if (Locked || Doc == null || !ReadArm(b)) return;
+        CloseEditor?.Invoke(); Rebuild();
+        var m = Measure(b); var a = ToWorld(new Point(PaletteW, 0)); var z = ToWorld(new Point(Bounds.Width, Bounds.Height));
+        double w = m.W + 90, h = m.H;   // its numbers come with the next status
+        var taken = AllNodes.Where(n => n.Slot == null).Select(n => n.Rect.Inflate(12)).ToList();
+        double right = taken.Where(r => r.Right < z.X && r.Bottom > a.Y && r.Y < z.Y).Select(r => r.Right).DefaultIfEmpty(a.X + 20).Max();
+        // right of the blocks in view first, then any gap in view
+        var xs = new[] { Math.Max(right + 10, a.X + 20) }.Concat(Enumerable.Range(0, 200).Select(i => a.X + 20 + i * 20)).Where(x => x + w <= z.X);
+        var spots = xs.SelectMany(x => Enumerable.Range(0, 200).Select(i => new Rect(x, a.Y + 20 + i * 10, w, h))).Where(r => r.Bottom <= z.Y - 10);
+        var free = spots.FirstOrDefault(r => !taken.Any(t => t.Intersects(r)));
+        bool inView = free.Width > 0;
+        if (inView) AddStack(new JsonArray(b), Math.Round(free.X), Math.Round(free.Y)); else PutBeside(b, a.X + 20, a.Y + 20);
         Edited();
+        if (!inView) Reveal(ProgBlocks.Id(b));
     }
 
     void Edit(Node n, Piece p, string text = null) => EditField?.Invoke(n.Id, p.It, ToScreen(new Rect(p.X, p.Y, p.W, p.H)), text ?? (p.It.Texty ? ProgBlocks.Text(ProgBlocks.SlotOf(n.B, p.It.Key)?["v"]) : p.Text));

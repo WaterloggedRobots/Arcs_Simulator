@@ -1455,18 +1455,22 @@
     "Run the program on the real robot": "실제 로봇에서 프로그램 실행",
     "Hold to move the real arm to the start pose": "길게 눌러 실제 암을 시작 자세로 이동",
     "the robot isn't at the start pose: hold M until it is there": "로봇이 시작 자세에 있지 않습니다: 도착할 때까지 M을 길게 누르세요",
-    "set the start pose: press + to use the sim arm's pose, or drag in a saved point": "시작 자세를 정하세요: +를 눌러 시뮬레이션 암의 자세를 쓰거나 저장한 점을 끌어오세요",
     "the start pose has to be a fixed one: a pose, joints or a saved point": "시작 자세는 고정된 것이어야 합니다: 자세, 관절 또는 저장한 점",
     "the arm can't reach the start pose": "암이 시작 자세에 닿을 수 없습니다",
     "the robot can't move: {s}": "로봇이 움직일 수 없습니다: {s}",
     "moving to the start pose (hold)": "시작 자세로 이동 중 (길게 누름)",
     "Move to start": "시작 위치로 이동",
-    "Flange position (m) and orientation in the arm's base frame; + fills an empty one with the sim arm's pose, ↻ takes the sim arm's pose again": "로봇 팔 베이스 좌표계에서 플랜지의 위치(m)와 자세. 빈 블록의 +를 누르면 시뮬레이션 로봇 팔의 포즈가 입력됩니다. ↻로 다시 읽어 옵니다",
     "Update to the sim arm's current pose": "시뮬레이션 암의 현재 자세로 업데이트",
-    "Fill in the sim arm's current pose": "시뮬레이션 암의 현재 자세 넣기",
     "Update to the real arm's current pose": "실제 암의 현재 자세로 업데이트",
-    "no pose kept yet: connect the robot and press ↻": "아직 저장된 자세가 없습니다: 로봇을 연결하고 ↻를 누르세요",
-    "A saved point from Bookmarks. The Real pose stays as it was when dragged in; ↻ reads the real arm again": "북마크의 저장된 점. 실제 자세는 끌어온 때의 값으로 남고 ↻로 실제 암을 다시 읽습니다"
+    "The sim arm's pose when the block was added. It stays as it is when the arm moves; ↻ stores the pose the arm has now": "블록을 추가했을 때 시뮬레이션 암의 자세입니다. 암이 움직여도 그대로이며 ↻로 지금 자세를 저장합니다",
+    "The real arm's pose when the block was added. It stays as it is when the arm moves; ↻ stores the pose the arm has now": "블록을 추가했을 때 실제 암의 자세입니다. 암이 움직여도 그대로이며 ↻로 지금 자세를 저장합니다",
+    "Flange position (m) and orientation in the arm's base frame": "암 베이스 좌표계에서 플랜지의 위치(m)와 방향",
+    "A saved point from Bookmarks": "북마크의 저장된 점",
+    "set the start pose: press ↻ on a Sim pose or Real pose block, drag in a saved point, or type one in": "시작 자세를 정하세요: 시뮬레이션 자세나 실제 자세 블록의 ↻를 누르거나, 저장한 점을 끌어오거나, 직접 입력하세요",
+    "no pose stored yet: connect the robot and press ↻": "아직 저장된 자세가 없습니다: 로봇을 연결하고 ↻를 누르세요",
+    "no pose stored yet: press ↻": "아직 저장된 자세가 없습니다: ↻를 누르세요",
+    "Add a Real pose block with the arm's pose now (E)": "암의 지금 자세로 실제 자세 블록 추가 (E)",
+    "Add a Sim pose block with the arm's pose now (R)": "암의 지금 자세로 시뮬레이션 자세 블록 추가 (R)"
   },
   "skip": []
 }

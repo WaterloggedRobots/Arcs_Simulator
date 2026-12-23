@@ -62,8 +62,8 @@ public static class ProgBlocks
     public static IReadOnlyList<ProgSpec> All => _all;
     public static ProgSpec Get(string type) => type != null && _by.TryGetValue(type, out var s) ? s : null;
 
-    // rows: words, {slot:accepts=default}, [menu:a|b], <name:empty text>, %units, %here, %file
-    static readonly Regex Token = new(@"\{(\w+):(\w+)(?:=(-?[\d.]+))?\}|\[(\w+):([^\]]+)\]|<(\w+):([^>]*)>|(%units)|(%here)|(%file)");
+    // rows: words, {slot:accepts=default}, [menu:a|b], <name:empty text>, %units, %here (an arm pose's ↻), %file, %=x (a stored value, only shown)
+    static readonly Regex Token = new(@"\{(\w+):(\w+)(?:=(-?[\d.]+))?\}|\[(\w+):([^\]]+)\]|<(\w+):([^>]*)>|(%units)|(%here)|(%file)|%=(\w+)");
 
     static ProgSpec Add(string group, string type, string result, string color, string rows, string tip, params string[] bodies)
     {
@@ -85,6 +85,7 @@ public static class ProgBlocks
             else if (m.Groups[6].Success) o.Add(new ProgItem { Kind = "name", Key = m.Groups[6].Value, Text = m.Groups[7].Value, Variable = m.Groups[7].Value == "variable" });
             else if (m.Groups[9].Success) o.Add(new ProgItem { Kind = "here", Key = "here" });
             else if (m.Groups[10].Success) o.Add(new ProgItem { Kind = "file", Key = "path", Text = "choose a script" });
+            else if (m.Groups[11].Success) o.Add(new ProgItem { Kind = "show", Key = m.Groups[11].Value });
             else o.Add(new ProgItem { Kind = "units", Key = "units" });
         }
         Word(row[at..]);
@@ -107,12 +108,15 @@ public static class ProgBlocks
         Add("speed", "set_speed", "stmt", "#16858f", "set speed to {v:speed=50} %", "Speed of every move after this block, 1 to 100 %");
         Add("speed", "set_time", "stmt", "#2a8f8a", "set move time to {t:num=2} s", "Every move after this block takes this long, until a set speed block. The speed is worked out as each move starts and never passes 100 %");
 
-        Add("pose", "pose", "pose", "#8a4fc4", "pose %here %units\nx {x:num} y {y:num} z {z:num} m\nrx {rx:num} ry {ry:num} rz {rz:num}", "Flange position (m) and orientation in the arm's base frame; + fills an empty one with the sim arm's pose, ↻ takes the sim arm's pose again");
+        Add("pose", "pose", "pose", "#8a4fc4", "pose %units\nx {x:num} y {y:num} z {z:num} m\nrx {rx:num} ry {ry:num} rz {rz:num}", "Flange position (m) and orientation in the arm's base frame");
         Add("pose", "joint_pose", "pose", "#a24fb4", "joints to pose %units" + j6, "The pose the flange has at these joint angles").Result = true;
+        const string kept = " %here %units\nx %=x y %=y z %=z m\nrx %=rx ry %=ry rz %=rz";
+        Add("pose", "sim_pose", "pose", "#7a55cc", "Sim pose" + kept, "The sim arm's pose when the block was added. It stays as it is when the arm moves; ↻ stores the pose the arm has now");
+        Add("pose", "real_pose", "pose", "#964fbe", "Real pose" + kept, "The real arm's pose when the block was added. It stays as it is when the arm moves; ↻ stores the pose the arm has now");
         Add("pose", "offset", "pose", "#7a5fd0", "offset in [frame:base|tool] frame\n{a:pose} + {b:pose}", "The second pose added to the first, along the base's axes or the first pose's own (tool) axes").Result = true;
         Add("pose", "cur", "pose", "#b0489a", "read pose", "Where the arm is when the program reaches this block");
         Add("pose", "target", "pose", "#c43f6e", "primary target", "The primary tracking target's position when the program reaches this block; the tool keeps its orientation. With no target: where the arm is, with a warning");
-        Add("pose", "saved", "pose", "#c2589c", "★ <label:saved point> %here", "A saved point from Bookmarks. The Real pose stays as it was when dragged in; ↻ reads the real arm again").Hidden = true;
+        Add("pose", "saved", "pose", "#c2589c", "★ <label:saved point>", "A saved point from Bookmarks").Hidden = true;
 
         Add("pose", "pose_part", "num", "#9a5bb0", "[part:x|y|z|rx|ry|rz] of {p:pose}", "One value of a pose: x, y, z in m, rx, ry, rz in degrees");
 
@@ -203,12 +207,11 @@ public static class ProgBlocks
         _ => give == accepts || give == "py",
     };
 
-    /// <summary>The Real pose from Bookmarks: it keeps the real arm's joints from when it was dragged in or last refreshed.</summary>
-    public static bool RealPose(JsonObject b) => Type(b) == "saved" && b["ref"]?.ToString() == "real";
-    /// <summary>The button on a pose: "fill" (+, an empty one), "refresh" (typed or filled values, or the Real pose) or none.
-    /// amount: it is what an offset adds, where an arm's pose makes no sense.</summary>
-    public static string HereButton(JsonObject b, bool amount = false) =>
-        EmptyPose(b) ? "fill" : RealPose(b) || Type(b) == "pose" && !amount && SlotsOf(b).All(s => Plugged(b, s.Key) == null) ? "refresh" : null;
+    /// <summary>Sim pose and Real pose: an arm's joints as they were when the block was added or last refreshed ("q").</summary>
+    public static bool ArmPose(JsonObject b) => Type(b) is "sim_pose" or "real_pose";
+    public static string NoArmPose(JsonObject b) => Type(b) == "real_pose" ? "no pose stored yet: connect the robot and press ↻" : "no pose stored yet: press ↻";
+    /// <summary>A pose block nothing is in yet, or an arm pose that hasn't been read.</summary>
+    public static bool Unset(JsonObject b) => ArmPose(b) ? b["q"] is not JsonArray : EmptyPose(b);
     /// <summary>A pose block nothing has been put in yet: every value 0, no blocks.</summary>
     public static bool EmptyPose(JsonObject b) => Type(b) == "pose" && SlotsOf(b).All(s => Plugged(b, s.Key) == null && (Runtime.Sim.Num(SlotOf(b, s.Key)?["v"]) ?? 0) == 0);
 
@@ -233,7 +236,7 @@ public static class ProgBlocks
         if (s.Py) inp["a0"] = new JsonObject { ["v"] = "" };
         b["in"] = inp;
         foreach (var k in s.Bodies) b[k] = new JsonArray();
-        if (type == "start") inp["pose"]["b"] = New("pose");   // an empty one: its + fills in the sim arm's pose
+        if (type == "start") inp["pose"]["b"] = New("sim_pose");
         if (type == "for")
         {
             var c = New("cmp"); c["op"] = "<"; ((JsonObject)c["in"])["a"] = new JsonObject { ["v"] = 0.0, ["b"] = New("var") }; ((JsonObject)c["in"])["b"] = new JsonObject { ["v"] = 5.0 };
@@ -245,7 +248,7 @@ public static class ProgBlocks
     public static JsonObject Empty() => new() { ["stacks"] = new JsonArray(new JsonObject { ["x"] = 24.0, ["y"] = 20.0, ["blocks"] = new JsonArray(New("start")) }) };
 
     /// <summary>Only the Start block is there, without a pose of its own.</summary>
-    public static bool IsEmpty(JsonObject prog) => !Stacks(prog).SelectMany(s => List(s["blocks"])).Any(b => Type(b) != "start" || Plugged(b, "pose") is JsonObject p && !EmptyPose(p));
+    public static bool IsEmpty(JsonObject prog) => !Stacks(prog).SelectMany(s => List(s["blocks"])).Any(b => Type(b) != "start" || Plugged(b, "pose") is JsonObject p && !Unset(p));
 
     public static IEnumerable<JsonObject> Stacks(JsonObject prog) => (prog?["stacks"] as JsonArray ?? new()).OfType<JsonObject>();
     public static IEnumerable<JsonObject> List(JsonNode list) => (list as JsonArray ?? new()).OfType<JsonObject>();
@@ -313,6 +316,8 @@ public static class ProgBlocks
             var sum = New("arith"); sum["in"]["a"]["b"] = New("var"); sum["in"]["a"]["b"]["name"] = b["name"]?.ToString(); sum["in"]["b"] = SlotOf(b, "v")?.DeepClone() ?? new JsonObject { ["v"] = 1.0 };
             var set = New("set_var"); set["id"] = Id(b); set["name"] = b["name"]?.ToString(); set["in"]["v"]["b"] = sum; b = set;
         }
+        // the real pose was a saved point until 23 Dec 2026
+        if (Type(b) == "saved" && b["ref"]?.ToString() == "real") { b = (JsonObject)b.DeepClone(); b["type"] = "real_pose"; }
         // start had no pose until 23 Dec 2026
         if (Type(b) == "start" && SlotOf(b, "pose") == null) { var id0 = Id(b); b = New("start"); b["id"] = id0; }
         var s = Get(Type(b));
@@ -337,7 +342,8 @@ public static class ProgBlocks
         o["in"] = inp;
         if (s.Py) FixArgs(o);
         if (Joins(s.Type) || s.Type is "thread" or "ext") o["pair"] = b["pair"]?.ToString();
-        if (s.Type == "saved") { o["ref"] = b["ref"]?.ToString(); o["q"] = b["q"] is JsonArray q ? q.DeepClone() : null; }
+        if (s.Type == "saved") o["ref"] = b["ref"]?.ToString();
+        if (s.Type == "saved" || ArmPose(o)) o["q"] = b["q"] is JsonArray q ? q.DeepClone() : null;
         if (s.Type is "obj" or "path") o["ref"] = b["ref"]?.ToString();
         foreach (var k in s.Bodies)
             o[k] = new JsonArray(List(b[k]).Where(c => Get(Now(Type(c)))?.Out == "stmt").Select(c => (JsonNode)CleanBlock(c, ids, depth + 1)).Where(c => c != null).ToArray());

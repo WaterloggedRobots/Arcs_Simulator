@@ -38,13 +38,9 @@ public sealed partial class MainWindow
         var c = _prog.Canvas;
         c.Changed += () => _ = SendProgram();
         c.SelectionChanged += id => _ = HighlightBlock(id);
-        c.FillPose += async id => { if (await SimPose() is double[] p) { c.SetPose(id, p); if (c.Selected == id) await HighlightBlock(id); } };
-        c.FillReal += async id =>
-        {
-            double[] q = null; await Locked(s => q = s.RobotConnected ? s.RealQ?.ToArray() : null);
-            if (q == null) { ToastError(I18n.T("Robot not connected")); return; }
-            c.SetReal(id, q); if (c.Selected == id) await HighlightBlock(id);
-        };
+        c.ArmQ = real => { lock (S.Lock) return S.ProgArmQ(real); };
+        c.NoRobot += () => ToastError(I18n.T("Robot not connected"));
+        c.Refreshed += id => { if (c.Selected == id) _ = HighlightBlock(id); };
         c.AskRead += id => Avalonia.Threading.Dispatcher.UIThread.Post(() => _ = AskReadPose(id));
         c.AskObject += id => _ = AskObject(id);
         c.ObjectRefused += why => _ = RefuseObject(why);
@@ -54,9 +50,6 @@ public sealed partial class MainWindow
         return _modeBtn;
     }
 
-    async Task<double[]> SimPose() =>
-        (await Call("/api/program", new JsonObject { ["act"] = "sim_pose" }))["pose"] is JsonArray p ? p.Select(v => D(v)).ToArray() : null;
-
     /// <summary>Read pose went straight into an input: meant, or the sim cursor's pose instead? Cancel undoes the drop.</summary>
     async Task AskReadPose(string id)
     {
@@ -64,7 +57,7 @@ public sealed partial class MainWindow
             "Read pose is only read when this block runs in the program: it gives the pose the arm has at that moment.\n\nDid you mean the sim cursor's pose?",
             ("Cancel", "cancel"), ("Keep read pose", "keep"), ("Use sim cursor pose", "sim"));
         if (pick == "keep") _prog.Canvas.KeepRead(id);
-        else if (pick == "sim" && await SimPose() is double[] p) _prog.Canvas.KeepRead(id, p);
+        else if (pick == "sim") _prog.Canvas.KeepRead(id, true);
         else { await _progSending; await ReloadProgram(_progVer); }   // the drop was never sent
     }
 
@@ -99,6 +92,7 @@ public sealed partial class MainWindow
             _logShown = -1;   // only what is said from now on gets a bubble
             SyncModeButton();
             SyncPopNote();
+            SyncAddTips();
             _exportMenu.Header = on ? "Export workspace (.json)" : "Export path (.json)";
             _importMenu.Header = on ? "Import workspace (.json)…" : "Import path (.json)…";
             _repeat.IsEnabled = _infBtn.IsEnabled = _delay.IsEnabled = _previewChk.IsEnabled = !on;
@@ -114,13 +108,14 @@ public sealed partial class MainWindow
         var names = (_status["sim_poses"] as JsonArray ?? new()).OfType<JsonObject>().ToDictionary(x => Str(x["id"]) ?? "", x => Str(x["name"]));
         foreach (var x in (_status["saved_paths"] as JsonArray ?? new()).OfType<JsonObject>()) names[Str(x["id"]) ?? ""] = Str(x["name"]);
         var rb = (run["also"] as JsonArray ?? new()).Select(x => Str(x)).Append(Str(run["block"])).Where(x => x != null).ToHashSet(); string eb = Str(run["error_block"]);
+        var kept = (p["kept"] as JsonObject ?? new()).ToDictionary(kv => kv.Key, kv => ((JsonArray)kv.Value).Select(v => D(v)).ToArray());
         var objs = (_status["scene_objects"] as JsonArray ?? new()).OfType<JsonObject>().ToDictionary(x => Str(x["id"]) ?? "", x => Str(x["name"]));
         _progAtStart = B(p["at_start"]);
         SyncRunButtons(run, B(p["empty"]), (int)D(p["scripts"]));
         SyncLog((long)D(p["log_seq"]));
-        bool same = cv.Lang == I18n.Lang && cv.RunBlocks.SetEquals(rb) && cv.ErrBlock == eb && Same(cv.Results, res) && cv.SavedNames.Count == names.Count && names.All(kv => cv.SavedNames.GetValueOrDefault(kv.Key) == kv.Value)
+        bool same = cv.Lang == I18n.Lang && cv.RunBlocks.SetEquals(rb) && cv.ErrBlock == eb && Same(cv.Results, res) && cv.Kept.Count == kept.Count && kept.All(k => cv.Kept.TryGetValue(k.Key, out var o) && o.SequenceEqual(k.Value)) && cv.SavedNames.Count == names.Count && names.All(kv => cv.SavedNames.GetValueOrDefault(kv.Key) == kv.Value)
             && cv.ObjectNames.Count == objs.Count && objs.All(kv => cv.ObjectNames.GetValueOrDefault(kv.Key) == kv.Value);
-        if (!same) { cv.Results = res; cv.SavedNames = names; cv.ObjectNames = objs; cv.RunBlocks = rb; cv.ErrBlock = eb; cv.Rebuild(); }
+        if (!same) { cv.Results = res; cv.Kept = kept; cv.SavedNames = names; cv.ObjectNames = objs; cv.RunBlocks = rb; cv.ErrBlock = eb; cv.Rebuild(); }
     }
     static bool Same(Dictionary<string, (string, bool)> a, Dictionary<string, (string, bool)> b) => a.Count == b.Count && b.All(kv => a.TryGetValue(kv.Key, out var v) && v == kv.Value);
 
@@ -189,6 +184,7 @@ public sealed partial class MainWindow
     JsonObject SavedBlock(string id)
     {
         if ((_status["sim_poses"] as JsonArray ?? new()).OfType<JsonObject>().FirstOrDefault(p => Str(p["id"]) == id) is not JsonObject p) return null;
+        if (id == "real") return ProgBlocks.New("real_pose");   // reads the arm as it is dropped
         var b = ProgBlocks.New("saved");
         b["ref"] = id; b["label"] = Str(p["name"]) ?? id; b["q"] = p["q"]?.DeepClone();
         return b;

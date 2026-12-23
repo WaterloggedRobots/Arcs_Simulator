@@ -75,9 +75,9 @@ public sealed partial class MainWindow
 
         // Waypoints
         _wpCount = T("(0)", 12, MutedB);
-        _addRealBtn = Btn("+", "tiny real"); ToolTip.SetTip(_addRealBtn, "Add waypoint on real robot (E)");
+        _addRealBtn = Btn("+", "tiny real");
         _addRealBtn.Click += async (_, _) => await AddWaypoint("real");
-        _addSimBtn = Btn("+", "tiny sim"); ToolTip.SetTip(_addSimBtn, "Add waypoint from the Sim Arm Cursor (R)");
+        _addSimBtn = Btn("+", "tiny sim"); SyncAddTips();
         _addSimBtn.Click += async (_, _) => await AddWaypoint("sim");
         var wpSec = Section("waypoints", Head("Waypoints", _wpCount, EyeBtn("wp"), _addRealBtn, _addSimBtn), List(out _wpList));
 
@@ -792,6 +792,13 @@ public sealed partial class MainWindow
         for (int i = 0; i < buttons.Length; i++) { Grid.SetColumn(buttons[i], i * 2); _playRow.Children.Add(buttons[i]); }
     }
 
+    /// <summary>The + buttons of the waypoints list add pose blocks in program mode.</summary>
+    void SyncAddTips()
+    {
+        ToolTip.SetTip(_addRealBtn, _progMode ? "Add a Real pose block with the arm's pose now (E)" : "Add waypoint on real robot (E)");
+        ToolTip.SetTip(_addSimBtn, _progMode ? "Add a Sim pose block with the arm's pose now (R)" : "Add waypoint from the Sim Arm Cursor (R)");
+    }
+
     void SyncPlayButtons(JsonObject st)
     {
         var sim = st["sim"] as JsonObject ?? new(); var real = st["real"] as JsonObject ?? new();
@@ -819,12 +826,12 @@ public sealed partial class MainWindow
         SyncSpeedSlider(real, connected);
         _levelBtn.IsEnabled = connected && !playing;
         _addRealBtn.IsEnabled = connected && !playing;
-        _addSimBtn.IsEnabled = !playing && !_progMode;
+        _addSimBtn.IsEnabled = !playing;
         ToolTip.SetTip(_uploadBtn, !_progMode ? null : _progAtStart ? "Run the program on the real robot" : "Hold to move the real arm to the start pose");
         if (!_progMode) return;
         // program mode: Simulate runs the blocks on the sim arm, the orange button on the real one (held until that is at the start pose); nothing to bake or upload
         bool any = !B((st["program"] as JsonObject)?["empty"]);
-        _addRealBtn.IsEnabled = _bakeBtn.IsEnabled = _clearBakeBtn.IsEnabled = false;
+        _bakeBtn.IsEnabled = _clearBakeBtn.IsEnabled = false;
         _simBtn.IsEnabled = any && !playing;
         _uploadBtn.Content = _progAtStart ? "Run on robot" : "Move to start"; _uploadBtn.IsEnabled = any && !playing && connected;
     }

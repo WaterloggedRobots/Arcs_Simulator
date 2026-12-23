@@ -1455,18 +1455,22 @@
     "Run the program on the real robot": "在真实机器人上运行程序",
     "Hold to move the real arm to the start pose": "按住将真实机械臂移动到起始姿态",
     "the robot isn't at the start pose: hold M until it is there": "机器人不在起始姿态：按住 M 直到到位",
-    "set the start pose: press + to use the sim arm's pose, or drag in a saved point": "请设置起始姿态：按 + 使用仿真机械臂的位姿，或拖入保存的点",
     "the start pose has to be a fixed one: a pose, joints or a saved point": "起始姿态必须是固定的：位姿、关节或保存的点",
     "the arm can't reach the start pose": "机械臂无法到达起始姿态",
     "the robot can't move: {s}": "机器人无法运动：{s}",
     "moving to the start pose (hold)": "正在移动到起始姿态（按住）",
     "Move to start": "移到起点",
-    "Flange position (m) and orientation in the arm's base frame; + fills an empty one with the sim arm's pose, ↻ takes the sim arm's pose again": "法兰在机械臂基座坐标系中的位置（米）和姿态；空积木上的 + 会填入仿真机械臂的位姿，↻ 重新读取仿真机械臂的位姿",
     "Update to the sim arm's current pose": "更新为仿真机械臂的当前位姿",
-    "Fill in the sim arm's current pose": "填入仿真机械臂的当前位姿",
     "Update to the real arm's current pose": "更新为真实机械臂的当前位姿",
-    "no pose kept yet: connect the robot and press ↻": "尚未保存位姿：请连接机器人并按 ↻",
-    "A saved point from Bookmarks. The Real pose stays as it was when dragged in; ↻ reads the real arm again": "书签中的已保存点。真实姿态保持拖入时的值；↻ 重新读取真实机械臂"
+    "The sim arm's pose when the block was added. It stays as it is when the arm moves; ↻ stores the pose the arm has now": "添加积木时仿真机械臂的位姿。机械臂移动时它保持不变；↻ 存入当前位姿",
+    "The real arm's pose when the block was added. It stays as it is when the arm moves; ↻ stores the pose the arm has now": "添加积木时真实机械臂的位姿。机械臂移动时它保持不变；↻ 存入当前位姿",
+    "Flange position (m) and orientation in the arm's base frame": "法兰在机械臂基坐标系中的位置（m）和姿态",
+    "A saved point from Bookmarks": "书签中的已保存点",
+    "set the start pose: press ↻ on a Sim pose or Real pose block, drag in a saved point, or type one in": "请设置起始位姿：在仿真姿态或真实姿态积木上按 ↻，拖入保存的点，或直接输入",
+    "no pose stored yet: connect the robot and press ↻": "尚未保存位姿：请连接机器人并按 ↻",
+    "no pose stored yet: press ↻": "尚未保存位姿：请按 ↻",
+    "Add a Real pose block with the arm's pose now (E)": "添加真实姿态积木，存入机械臂当前位姿 (E)",
+    "Add a Sim pose block with the arm's pose now (R)": "添加仿真姿态积木，存入机械臂当前位姿 (R)"
   },
   "skip": []
 }
