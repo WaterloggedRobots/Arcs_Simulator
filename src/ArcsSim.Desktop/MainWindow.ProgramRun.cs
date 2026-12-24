@@ -120,7 +120,7 @@ public sealed partial class MainWindow
 
     static Button RunButton(string glyph, string tip, Func<Task> act, bool large)
     {
-        var b = Btn("", "tiny"); b.Width = 34; if (glyph != null) b.Content = Zoomed(Glyph(glyph), large ? LargeRun : 1);
+        var b = Btn("", "tiny run"); b.Width = 34; if (glyph != null) b.Content = Zoomed(Glyph(glyph), large ? LargeRun : 1);
         if (large) { b.Width = double.NaN; b.Height = 44; b.CornerRadius = new CornerRadius(6); b.HorizontalAlignment = HorizontalAlignment.Stretch; }
         ToolTip.SetTip(b, tip); ToolTip.SetShowOnDisabled(b, true); b.Focusable = false;
         b.Click += async (_, _) => await act();

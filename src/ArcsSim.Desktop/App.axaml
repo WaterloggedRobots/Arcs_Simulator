@@ -101,6 +101,7 @@
     <Style Selector="Button.tiny.sim /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="#3d6ebd" /></Style>
     <Style Selector="Button.tiny.real /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="#e39a3c" /></Style>
     <Style Selector="Button.tiny.resume /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="#6b6d78" /></Style>
+    <Style Selector="Button.tiny.run:disabled"><Setter Property="Opacity" Value="0.35" /></Style>
     <Style Selector="Button.tiny.alarm /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="#d02222" /></Style>
     <Style Selector="Button.tiny.alarm:pointerover /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="#ee3030" /></Style>
     <Style Selector="ListBox.log ListBoxItem"><Setter Property="Padding" Value="0,1" /><Setter Property="MinHeight" Value="0" /></Style>

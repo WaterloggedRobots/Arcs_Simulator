@@ -458,13 +458,14 @@ one, so saved points and paths still drag over, and shortcuts work in both. Code
 - **While editing**, conversion blocks show their result (the program is walked
   from its start pose), and picking a pose or joints block
   shows the sim arm there; picking something else puts it back.
-- **Running**: the buttons in the panel's header are step back, play / pause /
-  resume (grey), step forward and stop, with a small emergency stop beside them; the control panel has the same four in program mode, in place of the timeline's. A step runs one block and
+- **Running**: the control panel's buttons are step back, play / pause /
+  resume (grey), step forward and stop in program mode, in place of the timeline's. Popped out, the program window has the same four in
+  its header, with the Sim / Real switch and a small emergency stop. A button that can't do anything now is dark, like step back before the first step. A step runs one block and
   pauses; stepping back undoes the last block (variables, IOs, and the arm
   drives back to where it was), but not a script, a recording or a log line.
   Stop ends the program and puts the sim arm back where it started; the real arm
   stays where it stopped.
-- **Sim / Real** beside them picks the arm they work on, blue on Sim and orange on Real. It is the same choice as the
+- **Sim / Real** picks the arm they work on, blue on Sim and orange on Real. It is the same choice as the
   control panel's Sim / Real tabs (see "Sim / Real tabs"), and separate from Jog Mode. On Real the play button shows **M** until the
   arm is at the start pose: hold it to move there (letting go stops, the pendant's
   speed % applies). It then turns into the play triangle, and a new press runs the
@@ -473,7 +474,7 @@ one, so saved points and paths still drag over, and shortcuts work in both. Code
   limit on the straight line, a *wait until* that times out, a refused move or a
   lost connection stops the program and shows why on the block, in red.
 - **Emergency stop** (the big red button beside Move in the control
-  panel, in both modes, and the small one in the program panel's header, `/api/estop`): ends the program, sends every connected
+  panel, in both modes, and the small one in the popped-out program window's header, `/api/estop`): ends the program, sends every connected
   arm a quick stop whatever moves it (program, path, hold to move, jogging) and powers it off; power it on again from the teach pendant.
   It goes over the network, because AUBO's SDK has no call for the safety
   circuit, so it doesn't replace the pendant's red button.
@@ -958,8 +959,8 @@ next keyframe and pauses there (from the start when nothing plays); step back
 plays it backwards to the keyframe before, and is dark at the first one
 (`/api/sim/step`, `dir` 1 / -1). A step on from the last keyframe begins the next
 repeat, if one is left; play starts over there. Without an arm path the
-animations' and gimbals' keyframes count. On Real it is Upload, Move to start (hold), Run on robot, then
-Stop; Clear drops the uploaded path. In program mode the row holds the program's step back, play, step forward and stop. The tabs can't be changed during a run,
+animations' and gimbals' keyframes count. On Real it is Upload, Move
+to start (hold), Run on robot, then Stop; Clear drops the uploaded path. In program mode the row holds the program's step back, play, step forward and stop. The tabs can't be changed during a run,
 follow a run started by a key, the controller or voice, and go back to Sim when
 the robot disconnects or after an emergency stop. The controller's run button (Y)
 runs on the arm the tabs are on. While a path or program runs on the real arm,

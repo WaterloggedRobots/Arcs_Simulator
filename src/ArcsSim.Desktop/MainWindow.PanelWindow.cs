@@ -124,9 +124,11 @@ public sealed partial class MainWindow
         return _floatBtn;
     }
 
+    /// <summary>What only the popped-out program window has: the run buttons in its header and the floating sim view.</summary>
     void SyncFloat()
     {
         bool can = _progMode && _panelWin != null;
+        _runBtns.IsVisible = can;   // in the main window the control panel has these buttons
         _floatBtn.IsVisible = can; _floatBtn.Classes.Set("on", _floatOn);
         if (can && _floatOn && _prog.Float == null)
         {
