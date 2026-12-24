@@ -34,6 +34,14 @@ public sealed partial class Sim
         return File.Exists(alt) ? alt : null;
     }
 
+    /// <summary>Cameras that failed (a library their script needs was missing...) are opened again at the next tick.</summary>
+    public void RetryCameras()
+    {
+        foreach (var (id, h) in _camHosts.Where(k => !string.IsNullOrEmpty(k.Value.Error)).ToList()) { h.Dispose(); _camHosts.Remove(id); }
+        foreach (var (i, w) in _webcams.Where(k => k.Value.LastJpeg == null && !string.IsNullOrEmpty(k.Value.Error)).ToList()) { w.Dispose(); _webcams.Remove(i); }
+        foreach (var (id, s) in _sonys.Where(k => k.Value.LastJpeg == null && !string.IsNullOrEmpty(k.Value.Error)).ToList()) { s.Dispose(); _sonys.Remove(id); }
+    }
+
     void TickCameras()
     {
         double now = Environment.TickCount64 / 1000.0;

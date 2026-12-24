@@ -1658,7 +1658,9 @@
     "Minimise blocks list": "最小化积木列表",
     "Show blocks list": "显示积木列表",
     "Changes all languages in the app": "更改应用内的所有语言",
-    "Robot Arm": "机械臂"
+    "Robot Arm": "机械臂",
+    "Search blocks": "搜索积木",
+    "No blocks found": "未找到积木"
   },
   "skip": []
 }

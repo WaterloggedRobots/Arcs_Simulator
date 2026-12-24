@@ -121,6 +121,7 @@ public sealed partial class MainWindow
             else if (kind != null) BuildPoseProps(obj, true, false);
         }
         FillProps(obj, kind);
+        if (camera) ShowCamError(Str(obj["id"]), (JsonObject)obj["camera"]);
         if (kind == "gimbal" && obj["gimbal"] is JsonObject gst) FillGimbal(gst, Str(obj["gimbal_part"]));
     }
 
@@ -238,11 +239,22 @@ public sealed partial class MainWindow
         pick.Click += async (_, _) => await PickCamScript(oid);
         _propsBody.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(10, 4), Children = { T("Index", 12, MutedB), idx } });
         if (Str(cam["type"]) is "webcam" or "opencv") AddWebcamDevice(cam, oid, isScript);
-        _propsBody.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(10, 4), Children = { T("Script", 12, MutedB), script, pick } });
+        _camLibsBtn = MakeLibsButton();
+        _propsBody.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(10, 4), Children = { T("Script", 12, MutedB), script, pick, _camLibsBtn } });
         if (B(cam["rec_on"]))
             _propsBody.Children.Add(new TextBlock { Text = "● Recording in the camera", FontSize = 11, Foreground = Br("#e05555"), Margin = new Thickness(10, 2) });
-        if (Str(cam["error"]) is { Length: > 0 } err)
-            _propsBody.Children.Add(new TextBlock { Text = err, FontSize = 11, Foreground = Br("#e05555"), Margin = new Thickness(10, 4), TextWrapping = TextWrapping.Wrap });
+        _camErr = (oid, new TextBlock { Classes = { "noi18n" }, FontSize = 11, Foreground = Br("#e05555"), Margin = new Thickness(10, 4), TextWrapping = TextWrapping.Wrap });
+        ShowCamError(oid, cam); _propsBody.Children.Add(_camErr.text);
+    }
+
+    /// <summary>The camera's error under its script: gone once it works.</summary>
+    (string id, TextBlock text) _camErr;
+    void ShowCamError(string id, JsonObject cam)
+    {
+        if (_camErr.id != id || cam == null) return;
+        var e = I18n.T(Str(cam["error"]) ?? "");
+        if (_camErr.text.Text != e) _camErr.text.Text = e;
+        _camErr.text.IsVisible = e != "";
     }
 
     /// <summary>Marker: framing marks drawn over this camera's view in the camera pane (any camera type).</summary>

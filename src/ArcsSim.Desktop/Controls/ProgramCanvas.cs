@@ -26,7 +26,7 @@ public sealed partial class ProgramCanvas : Control
     /// <summary>The program runs: look, don't touch.</summary>
     public bool Locked;
     /// <summary>Said over the darkened block list while the program runs (null = not running).</summary>
-    public string ListNote { get => _listNote; set { if (_listNote != value) { _listNote = value; InvalidateVisual(); } } }
+    public string ListNote { get => _listNote; set { if (_listNote != value) { _listNote = value; PaletteChanged?.Invoke(); InvalidateVisual(); } } }
     string _listNote;
 
     public event Action Changed;
@@ -35,11 +35,28 @@ public sealed partial class ProgramCanvas : Control
     public event Action<string, ProgItem, Rect, string> EditField;
 
     const double PalZ = 0.92, SnapPx = 30, HeadH = 34;   // HeadH: a category's heading above its blocks
-    const double ListMin = 130, MiniW = 28;
+    const double ListMin = 130, MiniW = 28, ListTop = 38;   // ListTop: the search box over the list
     double _listW = 320, _listMax = 320, _listOwn;   // as wide as the widest block in the list, or as the user dragged it (0 = not)
     bool _mini;
     double CatW => _mini ? 0 : 98;
     public double PaletteW => _mini ? MiniW : CatW + _listW;
+    /// <summary>Where the search box goes: over the list, left of its button (null: folded away, or a program plays).</summary>
+    public Rect? SearchBox => _mini || _listNote != null ? null : new Rect(CatW + 8, 6, Math.Max(40, _listW - 45), 26);
+    /// <summary>Only the blocks with these words are listed.</summary>
+    public string Search { get => _search; set { value = (value ?? "").Trim(); if (value == _search) return; _search = value; _palette = null; _palScroll = 0; InvalidateVisual(); } }
+    string _search = "";
+    public event Action SearchCleared;
+
+    /// <summary>Every word is in the block's text, its choices, its hint or its category, in English or the language shown.</summary>
+    static bool Found(ProgSpec s, string words)
+    {
+        if (words == "") return true;
+        var texts = s.Rows.SelectMany(r => r).SelectMany(i => i.Kind == "menu" ? i.Key == "wait" ? Array.Empty<string>() : i.Options ?? Array.Empty<string>() : new[] { i.Text })
+            .Append(s.Tip).Append(s.Type.Replace('_', ' ')).Append(ProgBlocks.Groups.First(g => g.id == s.Group).name).Where(t => !string.IsNullOrEmpty(t)).ToList();
+        var all = string.Join(" ", texts) + "\n" + string.Join(" ", texts.Select(t => I18n.T(t)));
+        return words.Split(' ', StringSplitOptions.RemoveEmptyEntries).All(w => all.Contains(w, StringComparison.OrdinalIgnoreCase));
+    }
+
     /// <summary>The list's width as dragged (0 = as wide as its blocks), and the list folded away to a strip.</summary>
     public double ListWidth { get => _listOwn; set { _listOwn = value; FitList(); InvalidateVisual(); } }
     public bool ListMini { get => _mini; set { if (_mini == value) return; double was = PaletteW; _mini = value; Widened(was); InvalidateVisual(); } }
@@ -49,7 +66,7 @@ public sealed partial class ProgramCanvas : Control
     /// <summary>The user has dragged the list's edge, folded it away or brought it back.</summary>
     public event Action PaletteEdited;
     List<(JsonObject stack, List<Node> nodes)> _stacks = new();
-    List<(string group, double y, Node n)> _palette; double _palScroll, _palH; string _palLang; double _palFor;
+    List<(string group, double y, Node n)> _palette; double _palScroll, _palH; string _palLang; HashSet<string> _palGroups = new(); double _palFor;
 
     public ProgramCanvas() { ClipToBounds = true; Focusable = true; }
 
@@ -120,24 +137,31 @@ public sealed partial class ProgramCanvas : Control
     void BuildPalette()
     {
         if (_palette != null && _palLang == I18n.Lang && _palFor == Bounds.Height) return;
-        _palFor = Bounds.Height; _palLang = I18n.Lang; _palette = new(); double y = 8;
+        _palFor = Bounds.Height; _palLang = I18n.Lang; _palette = new(); _palGroups.Clear(); double y = 0, wide = 0;
         foreach (var (id, _) in ProgBlocks.Groups)
         {
-            y += HeadH; bool first = true;
+            bool first = true;
             foreach (var s in ProgBlocks.All.Where(s => s.Group == id && !s.Hidden))
             {
                 var b = ProgBlocks.New(s.Type); b["id"] = "";
-                var n = Measure(b); Place(n, 8, y);
+                var n = Measure(b); wide = Math.Max(wide, n.W);   // of all of them: a search doesn't change the list's width
+                if (!Found(s, _search)) continue;
+                if (first) { y += HeadH; _palGroups.Add(id); }
+                Place(n, 8, y);
                 _palette.Add((first ? id : null, y, n)); first = false;
                 y += n.H + 9;
             }
-            if (Note(id) != null) y += 20;
+            if (first) continue;
+            if (_search == "" && Note(id) != null) y += 20;
             y += 8;
         }
-        _listMax = Math.Max(300, Math.Ceiling((_palette.Max(p => p.n.W) + 16) * PalZ));
+        _listMax = Math.Max(300, Math.Ceiling((wide + 16) * PalZ));
         FitList();
-        _palH = Math.Max(y, _palette.Last(p => p.group != null).y - HeadH + Bounds.Height / PalZ);   // the last category can reach the top too
+        _palH = _search != "" ? y : Math.Max(y, _palette.Last(p => p.group != null).y - HeadH + ListH / PalZ);   // the last category can reach the top too
     }
+
+    double ListH => Math.Max(0, Bounds.Height - ListTop);
+    Point ToList(Point p) => new((p.X - CatW) / PalZ, (p.Y - ListTop + _palScroll) / PalZ);
 
     void FitList()
     {
@@ -221,20 +245,22 @@ public sealed partial class ProgramCanvas : Control
     void DrawList(DrawingContext g, Rect all)
     {
         g.FillRectangle(PalB, new Rect(CatW, 0, _listW, all.Height));
-        using (g.PushClip(new Rect(CatW, 0, _listW, all.Height)))
-        using (g.PushTransform(Matrix.CreateScale(PalZ, PalZ) * Matrix.CreateTranslation(CatW, -_palScroll)))
+        using (g.PushClip(new Rect(CatW, ListTop, _listW, ListH)))
+        using (g.PushTransform(Matrix.CreateScale(PalZ, PalZ) * Matrix.CreateTranslation(CatW, ListTop - _palScroll)))
             foreach (var (grp, y, n) in _palette)
             {
                 double sy = y * PalZ - _palScroll;
                 if (grp != null && sy > -40 && sy < all.Height + 30) g.DrawText(Txt(I18n.T(ProgBlocks.Groups.First(x => x.id == grp).name), HeadLit, 17), new Point(8, y - 27));
                 if (sy < all.Height && sy + n.H * PalZ > 0) DrawNode(g, n, true);
-                if (Note(n.Sp.Group) is string note && ProgBlocks.All.Last(s => s.Group == n.Sp.Group && !s.Hidden) == n.Sp) g.DrawText(Txt(I18n.T(note), HeadT, 10.5), new Point(8, y + n.H + 9));
+                if (_search == "" && Note(n.Sp.Group) is string note && ProgBlocks.All.Last(s => s.Group == n.Sp.Group && !s.Hidden) == n.Sp) g.DrawText(Txt(I18n.T(note), HeadT, 10.5), new Point(8, y + n.H + 9));
             }
+        if (_palette.Count == 0) g.DrawText(Txt(I18n.T("No blocks found"), HeadT, 13), new Point(CatW + 12, ListTop + 10));
         g.FillRectangle(CatB, new Rect(0, 0, CatW, all.Height));
         string cur = CurrentGroup(); double cy = 4, ch = CatH;
         foreach (var (id, name) in ProgBlocks.Groups)
         {
             if (id == cur) g.FillRectangle(CatOn, new Rect(0, cy, CatW, ch));
+            using var dim = g.PushOpacity(_palGroups.Contains(id) ? 1 : 0.35);
             g.DrawEllipse(Col(ProgBlocks.All.First(s => s.Group == id && !s.Hidden).Color).fill, null, new Point(13, cy + ch / 2), 5, 5);
             double fs = 12; FormattedText t; do t = Txt(I18n.T(name), id == cur ? Brushes.White : CatT, fs); while (t.Width > CatW - 26 && (fs -= 0.5) >= 8);
             g.DrawText(t, new Point(23, cy + (ch - t.Height) / 2));
@@ -245,7 +271,7 @@ public sealed partial class ProgramCanvas : Control
     double CatH => Math.Clamp((Bounds.Height - 8) / ProgBlocks.Groups.Length, 14, 24);
     string CurrentGroup()
     {
-        string cur = ProgBlocks.Groups[0].id;
+        string cur = _palette.FirstOrDefault().group;
         foreach (var (grp, y, _) in _palette) if (grp != null && (y - HeadH - 2) * PalZ <= _palScroll + 1) cur = grp;
         return cur;
     }
@@ -292,13 +318,15 @@ public sealed partial class ProgramCanvas : Control
         if (p.X < CatW)
         {
             int i = (int)((p.Y - 4) / CatH);
+            if (i >= 0 && i < ProgBlocks.Groups.Length && !_palGroups.Contains(ProgBlocks.Groups[i].id)) { SearchCleared?.Invoke(); BuildPalette(); }
             if (i >= 0 && i < ProgBlocks.Groups.Length) { ScrollPalette(_palette.First(x => x.group == ProgBlocks.Groups[i].id).y * PalZ - HeadH * PalZ - _palScroll); }
             return;
         }
         if (p.X < PaletteW)
         {
             if (Locked) return;
-            var q = new Point((p.X - CatW) / PalZ, (p.Y + _palScroll) / PalZ);
+            if (p.Y < ListTop) return;
+            var q = ToList(p);
             if (HitIn(_palette.Select(x => x.n), q) is not Node hit) return;
             while (hit.Parent != null) hit = hit.Parent;
             _drag = new Drag { New = true, Press = p, At = p, Grab = new Vector(q.X - hit.X, q.Y - hit.Y), Blocks = new JsonArray(ProgBlocks.New(hit.Sp.Type)) };
@@ -386,16 +414,16 @@ public sealed partial class ProgramCanvas : Control
     /// <summary>Set by the panel: finish typing before the blocks move under the text box.</summary>
     public Action CloseEditor;
 
-    void ScrollPalette(double by) { _palScroll = Math.Clamp(_palScroll + by, 0, Math.Max(0, _palH * PalZ - Bounds.Height)); InvalidateVisual(); }
+    void ScrollPalette(double by) { _palScroll = Math.Clamp(_palScroll + by, 0, Math.Max(0, _palH * PalZ - ListH)); InvalidateVisual(); }
 
     string _tip;
     void ShowTip(Point p)
     {
         string tip = null;
         if (MiniBtn.Contains(p)) tip = _mini ? "Show blocks list" : "Minimise blocks list";
-        else if (!_mini && p.X >= CatW && p.X < PaletteW && _listNote == null && _palette != null)
+        else if (!_mini && p.X >= CatW && p.X < PaletteW && p.Y >= ListTop && _listNote == null && _palette != null)
         {
-            var h = HitIn(_palette.Select(x => x.n), new Point((p.X - CatW) / PalZ, (p.Y + _palScroll) / PalZ));
+            var h = HitIn(_palette.Select(x => x.n), ToList(p));
             while (h?.Parent != null) h = h.Parent;
             tip = h?.Sp.Tip;
         }
@@ -828,13 +856,18 @@ public sealed class ProgramPanel : Panel
 {
     public readonly ProgramCanvas Canvas = new();
     readonly TextBox _box = new() { IsVisible = false, Padding = new Thickness(4, 0), MinHeight = 0, FontSize = 12, HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Left, VerticalAlignment = Avalonia.Layout.VerticalAlignment.Top, VerticalContentAlignment = Avalonia.Layout.VerticalAlignment.Center, BorderBrush = Brushes.White };
+    readonly TextBox _find = new() { Watermark = "Search blocks", FontSize = 12, MinHeight = 0, Height = 26, Padding = new Thickness(8, 4, 4, 4), HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Left, VerticalAlignment = Avalonia.Layout.VerticalAlignment.Top, VerticalContentAlignment = Avalonia.Layout.VerticalAlignment.Center, Classes = { "clearButton" } };
     (string id, ProgItem it)? _edit;
 
     public ProgramPanel()
     {
-        Children.Add(Canvas); Children.Add(_box);
-        SizeChanged += (_, _) => PlaceFloat();
-        Canvas.PaletteChanged += () => Avalonia.Threading.Dispatcher.UIThread.Post(PlaceFloat);
+        Children.Add(Canvas); Children.Add(_find); Children.Add(_box);
+        _find.TextChanged += (_, _) => Canvas.Search = _find.Text;
+        _find.KeyDown += (_, e) => { if (e.Key == Key.Escape) { _find.Text = ""; Canvas.Focus(); e.Handled = true; } };
+        Canvas.SearchCleared += () => { _find.Text = ""; Canvas.Search = ""; };
+        SizeChanged += (_, _) => PlaceOver();
+        Canvas.PaletteChanged += () => Avalonia.Threading.Dispatcher.UIThread.Post(PlaceOver);
+        PlaceOver();
         Canvas.CloseEditor = () => Commit();
         Canvas.EditField += (id, it, r, text) =>
         {
@@ -856,8 +889,15 @@ public sealed class ProgramPanel : Panel
 
     /// <summary>The floating sim view, kept on the workspace, off the block list.</summary>
     public FloatView Float { get; private set; }
-    public void AddFloat(FloatView f) { Float = f; Children.Add(f); PlaceFloat(); }
-    void PlaceFloat() { if (Float != null) Float.Area = new Rect(Canvas.PaletteW, 0, Math.Max(0, Bounds.Width - Canvas.PaletteW), Bounds.Height); }
+    public void AddFloat(FloatView f) { Float = f; Children.Add(f); PlaceOver(); }
+
+    /// <summary>What lies over the canvas goes along with the block list's edge.</summary>
+    void PlaceOver()
+    {
+        _find.IsVisible = Canvas.SearchBox != null;
+        if (Canvas.SearchBox is Rect r) { _find.Margin = new Thickness(r.X, r.Y, 0, 0); _find.Width = r.Width; }
+        if (Float != null) Float.Area = new Rect(Canvas.PaletteW, 0, Math.Max(0, Bounds.Width - Canvas.PaletteW), Bounds.Height);
+    }
 
     /// <summary>Take what was typed; text that isn't a number leaves the value as it was.</summary>
     public void Commit()

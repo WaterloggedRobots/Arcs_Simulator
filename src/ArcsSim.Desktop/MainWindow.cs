@@ -350,16 +350,16 @@ public sealed partial class MainWindow : Window
     Control BuildTimeline()
     {
         _tlReadout = T("", 12, MutedB);
-        _snapBtn = Btn("⊓", "tiny on");
+        _snapBtn = Btn("⊓", "tiny on"); _snapBtn.Width = 32; _snapBtn.FontSize = 16;
         ToolTip.SetTip(_snapBtn, "Snap to grid");
         _snapBtn.Click += (_, _) => { _tl.Snap = !_tl.Snap; _snapBtn.Classes.Set("on", _tl.Snap); UpdateReadout(); };
-        var mirrorBtn = Btn("⇋", "tiny");
+        var mirrorBtn = Btn("⇋", "tiny"); mirrorBtn.Width = 32; mirrorBtn.FontSize = 16;
         ToolTip.SetTip(mirrorBtn, "Mirror path");
         mirrorBtn.Click += async (_, _) => await TlAction("mirror", _tl.Playhead);
         _tlTitle = T("Timeline", 13);
         var head = new Border
         {
-            Background = PanelB, BorderBrush = LineB, BorderThickness = new Thickness(0, 0, 0, 1), Padding = new Thickness(10, 6),
+            Background = PanelB, BorderBrush = LineB, BorderThickness = new Thickness(0, 0, 0, 1), Padding = new Thickness(10, 6), Height = 45,   // the same in both modes
             Child = new DockPanel { Children = { DockRight(BuildModeButton()), DockRight(BuildPopButton(), new Thickness(0, 0, 8, 0)), DockRight(BuildFloatButton(), new Thickness(0, 0, 8, 0)), DockRight(BuildLibsButton(), new Thickness(0, 0, 8, 0)), DockRight(BuildPyExportButton(), new Thickness(0, 0, 8, 0)), DockRight(_snapBtn, new Thickness(0, 0, 10, 0)), DockRight(mirrorBtn, new Thickness(0, 0, 6, 0)), DockRight(_tlReadout, new Thickness(0, 0, 12, 0)),
                 BuildRunButtons(), _tlTitle } },
         };

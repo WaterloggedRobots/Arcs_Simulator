@@ -365,7 +365,7 @@ public sealed partial class MainWindow
         if (files.FirstOrDefault()?.TryGetLocalPath() is string path) _prog.Canvas.SetFile(id, key, ProgBlocks.RelPath(path));
     }
 
-    Button _libsBtn; bool _installing;
+    Button _libsBtn, _camLibsBtn; bool _installing;   // in the program panel's header and in a camera's properties
 
     /// <summary>A book with the Python logo on its cover (the logo's outline is Simple Icons', CC0).</summary>
     static Control PyBookIcon()
@@ -383,11 +383,26 @@ public sealed partial class MainWindow
 
     Control BuildLibsButton()
     {
-        _libsBtn = Btn("", "tiny"); _libsBtn.Width = 32; _libsBtn.Padding = new Thickness(0); _libsBtn.Content = PyBookIcon(); _libsBtn.IsVisible = false; _libsBtn.FontSize = 12;
-        ToolTip.SetTip(_libsBtn, "Install script libraries");
-        _libsBtn.Click += async (_, _) => await InstallLibs();
+        _libsBtn = MakeLibsButton(); _libsBtn.IsVisible = false;
         return _libsBtn;
     }
+
+    Button MakeLibsButton()
+    {
+        var b = Btn("", "tiny"); b.FontSize = 12; ToolTip.SetShowOnDisabled(b, true);
+        b.Click += async (_, _) => await InstallLibs();
+        ShowLibsBusy(b, null);
+        return b;
+    }
+
+    string _installText = "";
+    void ShowLibsBusy(Button b, string text)
+    {
+        b.IsEnabled = !_installing; b.Width = _installing ? double.NaN : 32; b.Padding = new Thickness(_installing ? 8 : 0, 0);
+        b.Content = _installing ? I18n.T("Installing…") : PyBookIcon();
+        ToolTip.SetTip(b, _installing ? text ?? _installText : "Install script libraries");
+    }
+    void SyncLibs() { ShowLibsBusy(_libsBtn, _installText); if (_camLibsBtn != null) ShowLibsBusy(_camLibsBtn, _installText); }
 
     // ------------------------------------------------------------ export as a Python program
     Button _pyExportBtn; MenuItem _pyExportMenu; bool _exporting;
@@ -455,16 +470,16 @@ public sealed partial class MainWindow
     async Task InstallLibsFrom(string path)
     {
         if (!B((await Call("/api/py_libs", new JsonObject { ["path"] = path }))["ok"])) { Toast(I18n.T("Libraries are being installed already"), true); return; }
-        _installing = true; _libsBtn.IsEnabled = false; JsonObject st;
+        _installing = true; _installText = ""; SyncLibs(); JsonObject st;
         while (true)
         {
             st = await Get("/api/py_libs");
             if (!B(st["busy"])) break;
-            _libsBtn.Width = double.NaN; _libsBtn.Padding = new Thickness(8, 0); _libsBtn.Content = I18n.T("Installing…"); ToolTip.SetTip(_libsBtn, Str(st["text"])); ToolTip.SetShowOnDisabled(_libsBtn, true);
+            if (Str(st["text"]) is string t && t != _installText) { _installText = t; SyncLibs(); }
             await Task.Delay(300);
         }
-        _installing = false; _libsBtn.IsEnabled = true; _libsBtn.Width = 32; _libsBtn.Padding = new Thickness(0); _libsBtn.Content = PyBookIcon();
-        ToolTip.SetTip(_libsBtn, "Install script libraries");
+        _installing = false; SyncLibs();
+        await Locked(s => s.RetryCameras());   // a camera script that lacked a library starts again
         await ShowLibs(st["result"] as JsonObject ?? new());
     }
 

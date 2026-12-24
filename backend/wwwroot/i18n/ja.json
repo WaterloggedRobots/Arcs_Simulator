@@ -1658,7 +1658,9 @@
     "Minimise blocks list": "ブロック一覧を最小化",
     "Show blocks list": "ブロック一覧を表示",
     "Changes all languages in the app": "アプリ内のすべての言語を変更します",
-    "Robot Arm": "ロボットアーム"
+    "Robot Arm": "ロボットアーム",
+    "Search blocks": "ブロックを検索",
+    "No blocks found": "ブロックが見つかりません"
   },
   "skip": []
 }

@@ -99,9 +99,10 @@ public sealed partial class MainWindow
             await PollStatus();
         };
         var poses = List(out _poseList); var paths = List(out _pathList);
-        var bm = new Grid { RowDefinitions = new RowDefinitions("Auto,*,Auto,*") };
+        var bm = new Grid { RowDefinitions = new RowDefinitions("Auto,*,Auto,*") }; bm.RowDefinitions[1].MinHeight = bm.RowDefinitions[3].MinHeight = 34;
         var ph = Head("Saved Points", _poseCount, EyeBtn("pose"), pReal, pSim); var pth = Head("Saved Paths", _pathCount, pathAdd);
         Grid.SetRow(poses, 1); Grid.SetRow(pth, 2); Grid.SetRow(paths, 3);
+        SplitByBar(bm, pth);
         bm.Children.Add(ph); bm.Children.Add(poses); bm.Children.Add(pth); bm.Children.Add(paths);
         _hsecs["saved"] = bm;
 
@@ -115,6 +116,29 @@ public sealed partial class MainWindow
         d.Children.Add(titleBar); d.Children.Add(tabBar); d.Children.Add(body);
         ShowTab("objects");
         return d;
+    }
+
+    /// <summary>The Saved Paths bar is the handle between the two lists of Bookmarks: drag it up or down.</summary>
+    static void SplitByBar(Grid g, Control bar)
+    {
+        RowDefinition above = g.RowDefinitions[1], below = g.RowDefinitions[3];
+        void Share(double part) { part = Math.Clamp(part, 0.02, 0.98); above.Height = new GridLength(part, GridUnitType.Star); below.Height = new GridLength(1 - part, GridUnitType.Star); }
+        Share(Settings.Num(Settings.Load(), "bookmarks_split", 0.5));
+        bar.Cursor = new Cursor(StandardCursorType.SizeNorthSouth);
+        (double y, double h)? from = null;
+        void End() { if (from == null) return; from = null; Settings.Save(new JsonObject { ["bookmarks_split"] = Math.Round(above.Height.Value, 3) }); }
+        bar.PointerPressed += (_, e) =>
+        {
+            if (!e.GetCurrentPoint(bar).Properties.IsLeftButtonPressed) return;   // its + button keeps its own press
+            from = (e.GetPosition(g).Y, above.ActualHeight); e.Pointer.Capture(bar); e.Handled = true;
+        };
+        bar.PointerMoved += (_, e) =>
+        {
+            double all = above.ActualHeight + below.ActualHeight;
+            if (from is var (y, h) && all > 0) Share(Math.Clamp(h + e.GetPosition(g).Y - y, above.MinHeight, Math.Max(above.MinHeight, all - below.MinHeight)) / all);
+        };
+        bar.PointerReleased += (_, e) => { End(); e.Pointer.Capture(null); };
+        bar.PointerCaptureLost += (_, _) => End();
     }
 
     Control Head(string title, TextBlock count, params Control[] buttons)

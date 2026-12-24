@@ -361,6 +361,8 @@ one, so saved points and paths still drag over, and shortcuts work in both. Code
 - **Block list**: drag its right edge to make it narrower or wider (up to its widest block); the `«` button folds
   it to a strip, `»` brings it back. While a program plays, on either arm, the list is dark and says "Program is Playing"
   (or Paused). Width and state are kept in `settings.json` (`prog_list_w`, `prog_list_min`).
+  *Search blocks* over the list shows only the blocks whose text, choices or category have the typed words, in English or
+  the app's language; Esc or a click on a greyed-out category ends the search.
 - **Floating sim view** (`Controls/FloatView.cs`, only in the popped-out window): the 3D view, from the same side as the
   main one, in a small window over the workspace. In the picture, left drag turns, right drag pans and the wheel zooms, as in the
   main view, which turns with it. Drag its title ("Robot Arm") to move it anywhere on the workspace (never over the block list, the log or out of
@@ -626,7 +628,8 @@ OpenCV camera has the same list with "Auto" first (Index -1): its script gets
 the Index as `camera_index` (and `ARCS_CAM_INDEX` while it loads), and a new
 Device or Index restarts the script.
 
-Camera types in the Camera component: Sim, USB, OpenCV. USB (stored as
+The book button beside a camera's *Script…* installs a requirements.txt for its script, like the one in program mode;
+cameras that failed are then opened again (`RetryCameras`). Camera types in the Camera component: Sim, USB, OpenCV. USB (stored as
 `webcam`) is any DirectShow video device: webcams, HDMI-to-USB dongles and
 capture cards (Elgato, Magewell, and Blackmagic with Desktop Video, which ship
 DirectShow drivers), so there is no separate Capture Card type. `webcam_proc.py`
@@ -882,7 +885,8 @@ Primary target from an Empty at the cursor (local 0, 0, 0), Repeat ∞, Delay
 0, and the Orbbec as a free Camera object right of the arm base (move it to
 where the real camera stands).
 
-Bookmarks › Saved Points always starts with two built-in points that can't be
+The bar of Saved Paths is the handle between the two lists of Bookmarks: drag it up or down to share the height
+(`bookmarks_split`). Bookmarks › Saved Points always starts with two built-in points that can't be
 removed: **Real pose** (orange; Go (→) moves the sim arm to the real arm's current
 reading, greyed out while offline) and **Home**.
 
