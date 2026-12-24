@@ -12,15 +12,16 @@ using static ArcsSim.Desktop.Backend;
 namespace ArcsSim.Desktop;
 
 /// <summary>
-/// The control panel's voice row: a record button and a command box. What was said is shown in the box and done a second
-/// later (Server/VoiceCommands.cs counts it down), unless the text is touched first; Enter does what the box says at once.
-/// Before the real arm moves, a bar runs round the box for two seconds and the record button is an X that takes it back.
+/// The control panel's voice rows: the phone's QR button above; under it a record button, a command box and an Enter button.
+/// What was said is shown in the box and done a second later (Server/VoiceCommands.cs counts it down), unless the text is
+/// touched first; Enter does what the box says at once. While something is recorded or about to be done the Enter button is an
+/// X that takes it back. Before the real arm moves, a bar runs round the box for two seconds.
 /// A row with "ask first" waits for a yes in a card under the row.
 /// The table and the settings are in Dialogs/VoiceWindow.cs.
 /// </summary>
 public partial class MainWindow
 {
-    Button _voiceRec; Control _voiceDot, _voiceSquare, _voiceX; Avalonia.Controls.Shapes.Path _voiceBar; long? _voiceReal; DateTime _voiceDue; double _voiceWait; DispatcherTimer _voiceRun; TextBox _voiceBox; TextBlock _voiceInfo, _voiceAskText; Popup _voiceAsk; Button _voiceYes, _voiceNo; Border _voiceCard;
+    Button _voiceRec, _voiceGo; Control _voiceDot, _voiceSquare, _voiceX, _voiceArrow; bool _voiceCancels, _voiceDropped; DateTime _voiceCancelled; long? _voiceWaits; Avalonia.Controls.Shapes.Path _voiceBar; long? _voiceReal; DateTime _voiceDue; double _voiceWait; DispatcherTimer _voiceRun; TextBox _voiceBox; TextBlock _voiceInfo, _voiceAskText; Popup _voiceAsk; Button _voiceYes, _voiceNo; Border _voiceCard;
     DispatcherTimer _voiceTimer; bool _voicePolling, _voiceFilling, _voiceOn; long _voiceSeen; readonly HashSet<long> _voiceTold = new(); long? _voiceAuto, _voiceAsking; DateTime _voiceSince;
     Task _voiceLast = Task.CompletedTask;
 
@@ -28,16 +29,17 @@ public partial class MainWindow
     {
         _voiceDot = new Ellipse { Width = 16, Height = 16, Fill = Br("#e5443b") };
         _voiceSquare = new Border { Width = 14, Height = 14, CornerRadius = new CornerRadius(2), Background = Brushes.White, IsVisible = false };
-        _voiceX = new Avalonia.Controls.Shapes.Path { Data = Geometry.Parse("M1,1 L13,13 M13,1 L1,13"), Stroke = Br("#ff5a4d"), StrokeThickness = 3, StrokeLineCap = PenLineCap.Round, Width = 14, Height = 14, IsVisible = false };
+        _voiceX = new Avalonia.Controls.Shapes.Path { Data = Geometry.Parse("M1,1 L13,13 M13,1 L1,13"), Stroke = Br("#ff5a4d"), StrokeThickness = 3, StrokeLineCap = PenLineCap.Round, Width = 14, Height = 14};
+        _voiceArrow = new Avalonia.Controls.Shapes.Path { Data = Geometry.Parse("M14,1 V7 H2 M6,3 L2,7 L6,11"), Stroke = Br("#f0f0f3"), StrokeThickness = 2, StrokeLineCap = PenLineCap.Round, StrokeJoin = PenLineJoin.Round, Width = 15, Height = 12 };
         _voiceRec = Btn("", "act outline"); _voiceRec.Focusable = false;   // the keyboard keeps jogging
         _voiceRec.Width = 36; _voiceRec.Padding = new Thickness(0);
-        _voiceRec.Content = new Panel { Children = { _voiceDot, _voiceSquare, _voiceX } };
+        _voiceRec.Content = new Panel { Children = { _voiceDot, _voiceSquare } };
+        ToolTip.SetTip(_voiceRec, "Record voice command");
         // a click records until the next click; held down, it records until it is let go
         bool finger = false; DateTime down = default;
         _voiceRec.AddHandler(PointerPressedEvent, (_, e) =>
         {
             if (!e.GetCurrentPoint(_voiceRec).Properties.IsLeftButtonPressed) return;
-            if (_voiceReal is long going) { finger = false; _ = VoiceTakeBack(going); return; }
             if (_voiceOn) { finger = false; _ = VoiceTalk(false); return; }
             finger = true; down = DateTime.UtcNow; _ = VoiceTalk(true);
         }, Avalonia.Interactivity.RoutingStrategies.Tunnel);
@@ -49,15 +51,19 @@ public partial class MainWindow
             if (e.Key == Key.Escape) { e.Handled = true; if (_voiceOn) await VoiceTalk(false, drop: true); else await VoiceHold(); return; }
             if (e.Key != Key.Enter || string.IsNullOrWhiteSpace(_voiceBox.Text)) return;
             e.Handled = true;
-            // still counting down: the same command now, not a second one
-            bool now = _voiceAuto != null; var body = now ? new JsonObject { ["act"] = "confirm", ["id"] = _voiceAuto.Value } : new JsonObject { ["act"] = "say", ["text"] = _voiceBox.Text.Trim() };
-            _voiceAuto = null; _voiceBox.SelectAll();
-            var r = await Call("/api/voice", body);
-            if (!B(r["ok"])) ToastError(I18n.T(Str(r["error"]) ?? ""));
-            VoiceShow(r["command"] as JsonObject); VoiceTell(r["command"] as JsonObject);
+            await VoiceEnter();
+        };
+        _voiceGo = Btn("", "act outline"); _voiceGo.Width = 36; _voiceGo.Padding = new Thickness(0); _voiceGo.Focusable = false;
+        _voiceGo.Content = new Panel { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Children = { _voiceArrow, _voiceX } };
+        _voiceGo.Click += async (_, _) =>
+        {
+            if (_voiceCancels) await VoiceTakeBack();
+            // a click meant for the X that comes just too late must not do the command again
+            else if ((DateTime.UtcNow - _voiceCancelled).TotalSeconds > 0.7 && !string.IsNullOrWhiteSpace(_voiceBox.Text)) await VoiceEnter();
         };
         // touching the text means it isn't right yet: nothing is done until Enter
         _voiceBox.TextChanging += (_, _) => { if (!_voiceFilling) _ = VoiceHold(); };
+        _voiceBox.TextChanged += (_, _) => VoiceGoDraw();
         _voiceBox.AddHandler(PointerPressedEvent, (_, _) => _ = VoiceHold(), Avalonia.Interactivity.RoutingStrategies.Tunnel);
 
         _voiceInfo = new TextBlock { FontSize = 11, Foreground = Br("#7fa6ec"), TextTrimming = TextTrimming.CharacterEllipsis, TextAlignment = TextAlignment.Right, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0), Classes = { "noi18n" } };
@@ -82,7 +88,7 @@ public partial class MainWindow
         // over the box's own edge, from the top centre clockwise
         _voiceBar = new Avalonia.Controls.Shapes.Path { Stroke = Br("#ffb867"), StrokeThickness = 3, IsHitTestVisible = false, IsVisible = false };
         _voiceRun = new DispatcherTimer(TimeSpan.FromMilliseconds(25), DispatcherPriority.Render, (_, _) => VoiceBarDraw()); _voiceRun.Stop();
-        var row = new DockPanel { Children = { _voiceRec, DockRight(phone, new Thickness(8, 0, 0, 0)), new Panel { Children = { _voiceBox, _voiceBar } } } };
+        var row = new DockPanel { Children = { _voiceRec, DockRight(_voiceGo, new Thickness(8, 0, 0, 0)), new Panel { Children = { _voiceBox, _voiceBar } } } };
         // over what is above, so nothing jumps and it stays in the window
         _voiceAsk = new Popup { PlacementTarget = row, Placement = PlacementMode.Top, VerticalOffset = -6, IsLightDismissEnabled = false, Child = _voiceCard };
         row.SizeChanged += (_, e) => _voiceCard.Width = e.NewSize.Width;
@@ -95,14 +101,15 @@ public partial class MainWindow
         };
         Closed += (_, _) => _voiceTimer.Stop();
         VoiceDraw("");
-        return new StackPanel { Children = { new DockPanel { Children = { label, _voiceInfo } }, row, _voiceAsk } };
+        label.VerticalAlignment = VerticalAlignment.Center; label.Margin = new Thickness(0);
+        return new StackPanel { Children = { new DockPanel { Margin = new Thickness(0, 0, 0, 8), Children = { label, DockRight(phone, new Thickness(8, 0, 0, 0)), _voiceInfo } }, row, _voiceAsk } };
     }
 
     /// <summary>Start / finish recording (the button, or the key or controller button for "Voice control: talk").</summary>
     async Task VoiceTalk(bool on, bool drop = false)
     {
         if (on == _voiceOn) return;
-        _voiceOn = on; _voiceSince = DateTime.UtcNow;
+        _voiceOn = on; _voiceSince = DateTime.UtcNow; if (on) _voiceDropped = false;
         if (on) { await VoiceHold(); VoiceFill(""); }
         VoiceDraw(on ? "opening" : "recognising");
         // one after the other: a quick release must not overtake the microphone's opening
@@ -121,11 +128,32 @@ public partial class MainWindow
         await Call("/api/voice", new JsonObject { ["act"] = "cancel_command", ["id"] = id });
     }
 
-    /// <summary>The X: the real arm stays where it is.</summary>
-    async Task VoiceTakeBack(long id)
+    /// <summary>Do what the box says.</summary>
+    async Task VoiceEnter()
     {
-        _voiceReal = _voiceAuto = null; VoiceDraw("");
+        // still counting down: the same command now, not a second one
+        bool now = _voiceAuto != null; var body = now ? new JsonObject { ["act"] = "confirm", ["id"] = _voiceAuto.Value } : new JsonObject { ["act"] = "say", ["text"] = _voiceBox.Text.Trim() };
+        _voiceAuto = null; _voiceBox.SelectAll();
+        var r = await Call("/api/voice", body);
+        if (!B(r["ok"])) ToastError(I18n.T(Str(r["error"]) ?? ""));
+        VoiceShow(r["command"] as JsonObject); VoiceTell(r["command"] as JsonObject); VoiceDraw("");
+    }
+
+    /// <summary>The X: the recording is dropped, or what was heard isn't done.</summary>
+    async Task VoiceTakeBack()
+    {
+        if (_voiceOn) { await VoiceTalk(false, drop: true); return; }
+        if (_voiceWaits is not long id) { _voiceDropped = true; return; }   // not recognised yet: when it is
+        _voiceReal = _voiceAuto = _voiceWaits = null; VoiceDraw("");
         VoiceShow((await Call("/api/voice", new JsonObject { ["act"] = "cancel_command", ["id"] = id }))["command"] as JsonObject);
+    }
+
+    /// <summary>The button right of the box: Enter, or the X.</summary>
+    void VoiceGoDraw()
+    {
+        _voiceX.IsVisible = _voiceCancels; _voiceArrow.IsVisible = !_voiceCancels;
+        _voiceGo.IsEnabled = _voiceCancels || !string.IsNullOrWhiteSpace(_voiceBox.Text);
+        ToolTip.SetTip(_voiceGo, _voiceCancels ? "Cancel" : "Enter");
     }
 
     /// <summary>As much of the box's edge as of the two seconds has gone.</summary>
@@ -172,6 +200,11 @@ public partial class MainWindow
                 if (Str(x["source"]) != "pc") continue;   // a phone shows its own
                 var h = x["command"] as JsonObject;
                 if (!_voiceOn) VoiceFill(Str(x["text"]) ?? "");
+                if (_voiceDropped)
+                {
+                    _voiceDropped = false;
+                    if (Str(h?["state"]) is "auto" or "ask") { c = (await Call("/api/voice", new JsonObject { ["act"] = "cancel_command", ["id"] = (long)D(h["id"]) }))["command"] as JsonObject; continue; }
+                }
                 _voiceAuto = Str(h?["state"]) == "auto" ? (long)D(h["id"]) : null;
                 VoiceTell(h);
             }
@@ -187,8 +220,10 @@ public partial class MainWindow
 
     void VoiceDraw(string state, double level = 0)
     {
-        bool take = _voiceReal != null && !_voiceOn; _voiceX.IsVisible = take; ToolTip.SetTip(_voiceRec, take ? "Cancel" : "Record voice command");
-        _voiceDot.IsVisible = !_voiceOn && !take; _voiceSquare.IsVisible = _voiceOn;
+        bool cancels = _voiceOn || _voiceWaits != null || state == "recognising" && !_voiceDropped;
+        if (_voiceCancels && !cancels) _voiceCancelled = DateTime.UtcNow;
+        _voiceCancels = cancels; VoiceGoDraw();
+        _voiceDot.IsVisible = !_voiceOn; _voiceSquare.IsVisible = _voiceOn;
         _voiceRec.Classes.Set("outline", !_voiceOn); _voiceRec.Classes.Set("stop", _voiceOn);
         _voiceSquare.Opacity = _voiceOn ? 0.55 + 0.45 * Math.Clamp(Math.Sqrt(level) * 1.6, 0, 1) : 1;
         _voiceBox.Watermark = I18n.T(state switch { "opening" => "Getting the microphone ready…", "listening" => "Listening…", "recognising" => "Recognising…", "loading" => "Getting the speech model ready…", _ => "Say or type a command" });
@@ -207,6 +242,7 @@ public partial class MainWindow
         _voiceInfo.Text = !_voiceOn && state != "recognising" && (st is "auto" or "running") ? VoiceName(c) + "…" : "";
         ToolTip.SetTip(_voiceInfo, _voiceInfo.Text == "" ? null : _voiceInfo.Text);
         _voiceAsking = ask ? (long)D(c["id"]) : null;
+        _voiceWaits = st is "auto" or "ask" ? (long)D(c["id"]) : null;
         long? going = st == "auto" && real ? (long)D(c["id"]) : null;
         if (going != null && going != _voiceReal) { _voiceWait = D(c["wait_s"]); _voiceDue = DateTime.UtcNow.AddSeconds(D(c["left_s"])); _voiceRun.Start(); }
         if (going != _voiceReal) { _voiceReal = going; VoiceDraw(state); VoiceBarDraw(); }

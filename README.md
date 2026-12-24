@@ -107,8 +107,9 @@ existing API (`get_frame`, `set_target`, `set_box`, `primary_target`,
 
 ## Voice control
 
-The control panel has a Voice control row at its bottom, under Move Robot to Pose
-(`MainWindow.Voice.cs`). Click the red dot, speak, click again; or
+The control panel has Voice control at its bottom, under Move Robot to Pose
+(`MainWindow.Voice.cs`): the QR button for a phone, and under it the record button,
+the command box and an Enter button. Click the red dot, speak, click again; or
 hold it while you speak. The key or controller button for "Voice control: talk"
 (Preferences > Keymapping, none by default) works as holding does. English,
 Mandarin and Cantonese all work without switching.
@@ -116,11 +117,13 @@ Mandarin and Cantonese all work without switching.
 - What was said appears in the box and is done 1 second later, what it was taken
   for beside the label. Enter does it at once. Editing the text, clicking into it
   or Esc holds it back; Enter then does what the box says.
-- A command can also be typed; Enter does it at once.
+- A command can also be typed; Enter, the key or the button, does it at once.
+- From the start of a recording until its command is done, the Enter button is a
+  red X: it drops the recording or cancels the command.
 - A bubble at the top tells when it is done. What isn't understood shows an error bubble and stays in the box to be put right.
 - **Real arm**: a command that moves it, spoken or typed, starts by itself after
-  2 seconds. Meanwhile a light orange bar runs round the box and the record button
-  is a red X that cancels it. Enter does it at once.
+  2 seconds. Meanwhile a light orange bar runs round the box, and the red X
+  cancels it. The Enter key does it at once.
 - A command whose row has "Ask first" ticked waits up to 15 s for Confirm or
   Cancel in a card above the row, or by saying so ("confirm", "确认", "確認"),
   on either arm.
@@ -174,7 +177,7 @@ at once, also in the middle of a sentence. **It is not a safety stop**: it takes
 moment to be recognised and may be misheard. Keep the emergency stop within
 reach.
 
-**Phone as the microphone**: click the QR button in the voice control row and scan
+**Phone as the microphone**: click the QR button beside "Voice control" and scan
 the code with a phone on the same network. The window closes once the phone is
 connected; closed before that, the phone microphone is off again. Panel > Voice
 control > Phone has its on / off switch, Copy link and New code. The phone gets a page with hold to talk,
