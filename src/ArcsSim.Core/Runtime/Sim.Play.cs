@@ -16,6 +16,16 @@ public sealed class PlayState
     public double[] SavedQ;
     public long WallTicks; public double OriginT;
     public double LinMps;
+    /// <summary>The keyframes' times on this run's clock, for the step buttons. While a step is on its way: the time it
+    /// stops (pauses) at, and whether it plays backwards.</summary>
+    public List<double> Stops = new(); public double? StopAt; public bool Back;
+    const double StopTol = 1e-3;
+    public double? NextStop => Stops.Where(s => s > T + StopTol).Select(s => (double?)s).FirstOrDefault();
+    public double? PrevStop => Stops.Where(s => s < T - StopTol).Select(s => (double?)s).LastOrDefault();
+    public bool AtEnd => T >= TEnd - StopTol;
+    /// <summary>The clock goes on (or holds) from T, as normal play or as a step to a time.</summary>
+    public void From(double t, bool paused, double? stopAt = null, bool back = false)
+    { T = OriginT = t; WallTicks = Stopwatch.GetTimestamp(); Paused = paused; StopAt = stopAt; Back = back; }
 }
 
 public sealed class RealRunState
@@ -60,14 +70,16 @@ public sealed partial class Sim
             if (ts.Count < 2) return false;
         }
         else if (!SoloPlayable) { Log.Info("simulate: bake first (an animation span or the gimbal frames changed since the bake)"); return false; }
-        if (preview) ts = PreviewSamples(ts);
+        var clock = new List<(double from, double to)>();
+        if (preview) ts = PreviewSamples(ts, clock);
         _playSamples = ts;
         Pb.SavedQ = MathX.Copy(SimQ);
         Pb.PlayheadRestore = Playhead;
         Pb.Preview = preview;
-        Pb.T = 0; Pb.TEnd = preview ? ts[^1].t : Math.Max(Math.Max(ts.Count > 0 ? ts[^1].t : 0, AnimTEnd() ?? 0), Gimbals.TEnd() ?? 0); Pb.Active = true; Pb.Paused = false;
+        Pb.TEnd = preview ? ts[^1].t : Math.Max(Math.Max(ts.Count > 0 ? ts[^1].t : 0, AnimTEnd() ?? 0), Gimbals.TEnd() ?? 0); Pb.Active = true;
         Pb.LoopsLeft = loops; Pb.LoopDelay = Math.Max(0, delay);
-        Pb.WallTicks = Stopwatch.GetTimestamp(); Pb.OriginT = 0;
+        Pb.Stops = SimStops(clock);
+        Pb.From(0, false);
         SimGizmo = false;
         if (!preview) LiveSimStart();
         ApplySimQAt(0);
@@ -82,7 +94,7 @@ public sealed partial class Sim
     public void ExitSimulation(bool restore = true)
     {
         if (!Pb.Active) return;
-        Pb.Active = false; Pb.Paused = false; _simAimer = null;
+        Pb.Active = false; Pb.Paused = false; Pb.StopAt = null; Pb.Back = false; _simAimer = null;
         if (restore && Pb.SavedQ != null) { SimQ = Pb.SavedQ; SnapCursorToEe(); }
         Playhead = Pb.PlayheadRestore;
         Version++;
@@ -91,16 +103,62 @@ public sealed partial class Sim
     public bool ToggleSimPause()
     {
         if (!Pb.Active) return false;
-        Pb.Paused = !Pb.Paused;
-        Pb.OriginT = Pb.T; Pb.WallTicks = Stopwatch.GetTimestamp();
+        Pb.From(Pb.T, !Pb.Paused);
         return Pb.Paused;
+    }
+
+    /// <summary>Pause / resume on every arm that plays; at the end of the last round (a step got there) it plays from the start again.</summary>
+    public bool? ToggleSimPlay()
+    {
+        bool over = EachArm(() => !Pb.Active || Pb.Paused && Pb.AtEnd && Pb.LoopsLeft == 0).All(r => r.r);
+        return EachArm(() =>
+        {
+            if (!Pb.Active) return (bool?)null;
+            if (over) Pb.T = 0;
+            return ToggleSimPause();
+        }).Select(r => r.r).FirstOrDefault(r => r != null);
+    }
+
+    /// <summary>The times a step stops at: the arm's keyframes (without a path, the animations' and gimbals') and the end.</summary>
+    List<double> SimStops(List<(double from, double to)> clock)
+    {
+        var at = Waypoints.Count >= 2 ? Waypoints.Where(w => w.T != null).Select(w => w.T.Value)
+            : AnimatedObjects().SelectMany(o => AKeys(AnimOf(o)).Select(k => KT(k))).Concat(Gimbals.KeyTimes());
+        if (Pb.Preview) at = at.Select(t => clock.LastOrDefault(c => c.from <= t + 1e-6).to);
+        var o = new List<double>();
+        foreach (var t in at.Append(Pb.TEnd).Select(t => Math.Clamp(t, 0, Pb.TEnd)).OrderBy(t => t))
+            if (o.Count == 0 || t - o[^1] > 0.005) o.Add(t);
+        return o;
+    }
+
+    /// <summary>Step forward (dir 1): play to the next keyframe and pause there, from the start when nothing plays. Step back: play
+    /// back to the one before. The active arm's keyframes count; the other playing arms go to the same time.</summary>
+    public bool StepSimulation(int dir, int loops, double delay, bool preview)
+    {
+        if (!EachArm(() => Pb.Active).Any(r => r.r) && (dir < 0 || !StartSimulation(loops, delay, preview))) return false;
+        var playing = EachArm(() => Pb.Active ? Pb : null).Where(r => r.r != null).ToList();
+        var lead = playing.FirstOrDefault(r => r.aid == ActiveArm).r ?? playing[0].r;
+        bool round = dir > 0 && lead.NextStop == null;   // at the last keyframe: the first step of the next repeat
+        if (round && lead.LoopsLeft == 0) return false;
+        if (round) foreach (var (_, p) in playing) { p.T = 0; if (p.LoopsLeft > 0) p.LoopsLeft--; }
+        if ((dir > 0 ? lead.NextStop : lead.PrevStop) is not double to) return false;
+        foreach (var (_, p) in playing) p.From(p.T, false, Math.Min(to, p.TEnd), dir < 0);
+        Version++;
+        return true;
+    }
+
+    /// <summary>Simulate: every arm with a path plays; the active one also plays animations / gimbals alone.</summary>
+    public bool StartSimulation(int loops, double delay, bool preview)
+    {
+        PlayLoops = loops; PlayDelay = Math.Max(0, delay);
+        return EachArm(() => (_loadedArm == _activeArm || Waypoints.Count >= 2) && EnterSimulation(loops, delay, preview)).Any(r => r.r);
     }
 
     void ApplySimQAt(double t)
     {
         var q = QAt(t, _playSamples);
         if (q == null) return;
-        if (!Pb.Preview) q = LiveSimQ(t, q);
+        if (!Pb.Preview && !Pb.Back) q = LiveSimQ(t, q);   // the Live aim only follows forwards
         var prevEe = SimEe.P;
         SimQ = q;
         var c = CursorFromEe(SimEe); SimCursorPos = c.P; SimCursorWxyz = c.Q;
@@ -116,7 +174,15 @@ public sealed partial class Sim
     void TickSimulation()
     {
         if (!Pb.Active || Pb.Paused) return;
-        double t = Pb.OriginT + (Stopwatch.GetTimestamp() - Pb.WallTicks) / (double)Stopwatch.Frequency;
+        double t = Pb.OriginT + (Pb.Back ? -1 : 1) * (Stopwatch.GetTimestamp() - Pb.WallTicks) / (double)Stopwatch.Frequency;
+        if (Pb.StopAt is double stop && (Pb.Back ? t <= stop : t >= stop))
+        {
+            t = Pb.T = stop;
+            if (!Pb.Preview) Playhead = stop;
+            ApplySimQAt(stop);
+            Pb.From(stop, true);
+            return;
+        }
         if (t >= Pb.TEnd + Pb.LoopDelay)
         {
             if (Pb.LoopsLeft != 0)
@@ -137,7 +203,7 @@ public sealed partial class Sim
     public void SeekPlayhead(double t)
     {
         Playhead = Math.Max(0, t);
-        if (Pb.Active) { Pb.OriginT = Playhead; Pb.T = Playhead; Pb.WallTicks = Stopwatch.GetTimestamp(); ApplySimQAt(Playhead); return; }
+        if (Pb.Active) { Pb.From(Playhead, Pb.Paused || Pb.StopAt != null); ApplySimQAt(Playhead); return; }   // a step under way ends here
         if (IsSimPlayable && !Rp.Active)
         {
             var q = QAt(Playhead);
@@ -294,8 +360,9 @@ public sealed partial class Sim
     }
 
     /// <summary>Preview runs: the baked tool path at a slow, even speed.</summary>
-    List<(double t, double[] q, Vec3 pos, Quat wxyz)> PreviewSamples(List<(double t, double[] q, Vec3 pos, Quat wxyz)> s)
+    List<(double t, double[] q, Vec3 pos, Quat wxyz)> PreviewSamples(List<(double t, double[] q, Vec3 pos, Quat wxyz)> s, List<(double from, double to)> clock = null)
     {
+        clock?.Add((s[0].t, 0));
         var o = new List<(double, double[], Vec3, Quat)> { s[0] };
         var vmax = VmaxRad; double t = 0;
         for (int i = 1; i < s.Count; i++)
@@ -304,6 +371,7 @@ public sealed partial class Sim
             double jd = Enumerable.Range(0, Kin.Dof).Max(j => Math.Abs(s[i].q[j] - o[^1].Item2[j]) / (0.3 * vmax[j]));
             if (d < 0.0005 && jd < 0.05 * MathX.Deg) continue;
             t += Math.Max(d / Math.Max(0.01, PreviewMps), jd);
+            clock?.Add((s[i].t, t));
             o.Add((t, s[i].q, s[i].pos, s[i].wxyz));
         }
         return o;

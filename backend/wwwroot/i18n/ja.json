@@ -1303,6 +1303,7 @@
     "Python requirements (.txt)": "Python 要件 (.txt)",
     "Run the program on the sim arm": "シミュレーションアームで実行",
     "Resume the program": "プログラムを再開",
+    "Resume": "再開",
     "Pause the program": "プログラムを一時停止",
     "program started": "プログラムを開始しました",
     "program started on the robot": "ロボットでプログラムを開始しました",

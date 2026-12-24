@@ -1303,6 +1303,7 @@
     "Python requirements (.txt)": "Python 요구 사항 (.txt)",
     "Run the program on the sim arm": "시뮬레이션 로봇팔에서 실행",
     "Resume the program": "프로그램 재개",
+    "Resume": "계속",
     "Pause the program": "프로그램 일시정지",
     "program started": "프로그램이 시작되었습니다",
     "program started on the robot": "로봇에서 프로그램이 시작되었습니다",

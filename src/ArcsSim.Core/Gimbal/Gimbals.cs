@@ -591,6 +591,8 @@ public static class Gimbals
     }
 
     /// <summary>Last frame of the gimbal tracks with 2 frames or more (null when there is nothing to play).</summary>
+    public static IEnumerable<double> KeyTimes() => _sim == null ? Array.Empty<double>() : GimbalObjects().SelectMany(o => KeysFor(o["id"].ToString()).Select(k => k.T));
+
     public static double? TEnd()
     {
         if (_sim == null) return null;

@@ -17,7 +17,7 @@ public sealed partial class MainWindow
     readonly Dictionary<string, Control> _hsecs = new();
     StackPanel _objList, _wpList, _poseList, _pathList, _trackList;
     TextBlock _objCount, _wpCount, _poseCount, _pathCount, _trackCount;
-    Button _moveBtn, _bakeBtn, _clearBakeBtn, _simBtn, _uploadBtn, _runBtn, _clearUpBtn, _simToggle, _simStop, _realStop, _addSimBtn, _addRealBtn;
+    Button _moveBtn, _bakeBtn, _clearBakeBtn, _uploadBtn, _runBtn, _clearUpBtn, _realStop, _addSimBtn, _addRealBtn;
     TextBlock _bakeHint; StatusSink _statusLine;
     TextBox _repeat, _delay;
     Button _infBtn;
@@ -699,7 +699,7 @@ public sealed partial class MainWindow
         _statusLine = new StatusSink(this);   // messages drop down as bubbles at the top (MainWindow.Toasts)
         sp.Children.Add(_bakeHint); sp.Children.Add(new Border { Height = 10 }); sp.Children.Add(Line());
 
-        _simBtn = Btn("Simulate", "act play big"); _simBtn.Click += async (_, _) => await Simulate();
+        _simRun = MakeSimSet();
         _uploadBtn = Btn("Upload", "act real big"); _uploadBtn.Click += async (_, _) => await Upload(Preview);
         _runBtn = Btn("Move to start", "act real big");
         _runBtn.AddHandler(PointerPressedEvent, async (_, e) =>
@@ -712,8 +712,6 @@ public sealed partial class MainWindow
         _runBtn.AddHandler(PointerReleasedEvent, async (_, _) => { if (_holdingRun) { _holdingRun = false; await Call("/api/move_release"); } }, Avalonia.Interactivity.RoutingStrategies.Tunnel);
         _clearUpBtn = Btn("Clear", "act outline big"); ToolTip.SetTip(_clearUpBtn, "Clear the uploaded path");
         _clearUpBtn.Click += async (_, _) => { await Call("/api/real/stop"); await PollStatus(); };
-        _simToggle = Btn("❚❚ Pause", "act play big"); _simToggle.Click += async (_, _) => { await Call("/api/sim/pause"); await PollStatus(); };
-        _simStop = Btn("Stop", "act stop big"); _simStop.Click += async (_, _) => { await Call("/api/halt"); await PollStatus(); };
         _realStop = Btn("Stop", "act stop big"); _realStop.Click += async (_, _) => { await Call("/api/halt"); await PollStatus(); };
         // Preview: Simulate / Upload play the path at the Preview speed (Robot Settings), without its pauses
         _previewChk = new CheckBox { Content = "Preview" };
@@ -838,13 +836,11 @@ public sealed partial class MainWindow
         bool runnable = B(st["runnable"]), simRunnable = B(st["sim_runnable"]);
         bool baking = B((st["bake"] as JsonObject)?["baking"]) || _bakeWaiting;
         if (_progMode) SetPlayRow(_panelRun.All);
-        else if (simRun && !realRun) SetPlayRow(_simToggle, _simStop);
         else if (realRun) SetPlayRow(_realStop);
-        else if (!_playReal) SetPlayRow(_simBtn);
+        else if (simRun || !_playReal) SetPlayRow(_simRun.All);
         else if (uploaded) SetPlayRow(_runBtn, _clearUpBtn);
         else SetPlayRow(_uploadBtn);
-        _simToggle.Content = B(sim["paused"]) ? "▶ Resume" : "❚❚ Pause";
-        _simBtn.IsEnabled = simRunnable && !playing && !baking;
+        SyncSimButtons(sim, simRunnable && !playing && !baking);
         _uploadBtn.Content = uploading ? "Uploading…" : "Upload";
         _uploadBtn.IsEnabled = !uploading && !playing && runnable && !baking && connected;
         _runIsRun = atStart;

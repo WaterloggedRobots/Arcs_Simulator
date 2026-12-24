@@ -114,24 +114,57 @@ public sealed partial class MainWindow
     /// <summary>An icon made larger for the control panel's buttons.</summary>
     static Control Zoomed(Control icon, double zoom) => zoom == 1 ? icon : new Viewbox { Width = 14 * zoom, Height = 14 * zoom, Child = icon };
 
+    const string BackGlyph = "M3,2 L5,2 L5,12 L3,12 Z M12,2 L12,12 L6,7 Z", StepGlyph = "M9,2 L11,2 L11,12 L9,12 Z M2,2 L8,7 L2,12 Z", StopGlyph = "M3,3 L11,3 L11,11 L3,11 Z",
+        PauseGlyph = "M3,2 L6,2 L6,12 L3,12 Z M8.5,2 L11.5,2 L11.5,12 L8.5,12 Z", PlayGlyph = "M3.5,1.5 L12,7 L3.5,12.5 Z";
+    const double LargeRun = 1.5;
+
+    static Button RunButton(string glyph, string tip, Func<Task> act, bool large)
+    {
+        var b = Btn("", "tiny"); b.Width = 34; if (glyph != null) b.Content = Zoomed(Glyph(glyph), large ? LargeRun : 1);
+        if (large) { b.Width = double.NaN; b.Height = 44; b.CornerRadius = new CornerRadius(6); b.HorizontalAlignment = HorizontalAlignment.Stretch; }
+        ToolTip.SetTip(b, tip); ToolTip.SetShowOnDisabled(b, true); b.Focusable = false;
+        b.Click += async (_, _) => await act();
+        return b;
+    }
+
+    // the same four for the timeline's Simulate, stepping from keyframe to keyframe
+    RunSet _simRun; string _simSig;
+    RunSet MakeSimSet()
+    {
+        async Task Act(string path, JsonObject body = null) { await Call(path, body); await PollStatus(); }
+        JsonObject Step(int dir) => new() { ["dir"] = dir, ["loops"] = Loops(), ["delay"] = Delay(), ["preview"] = Preview };
+        return new RunSet(RunButton(BackGlyph, "Step back", () => Act("/api/sim/step", Step(-1)), true),
+            RunButton(null, "", () => B((_status?["sim"] as JsonObject)?["active"]) ? Act("/api/sim/pause") : Simulate(), true),
+            RunButton(StepGlyph, "Step forward", () => Act("/api/sim/step", Step(1)), true),
+            RunButton(StopGlyph, "Stop", () => Act("/api/halt"), true), LargeRun);
+    }
+
+    void SyncSimButtons(JsonObject sim, bool canStart)
+    {
+        bool active = B(sim["active"]), paused = B(sim["paused"]);
+        var sig = !active ? "play" : paused ? "resume" : "pause";
+        if (sig != _simSig)
+        {
+            _simSig = sig;
+            _simRun.Play.Content = Zoomed(Glyph(sig == "pause" ? PauseGlyph : PlayGlyph), LargeRun);
+            ToolTip.SetTip(_simRun.Play, sig switch { "play" => "Simulate", "resume" => "Resume", _ => "Pause" });
+            _simRun.Play.Classes.Set("resume", sig == "resume"); _simRun.Play.Classes.Set("sim", sig == "play");
+        }
+        _simRun.Play.IsEnabled = active || canStart;
+        _simRun.Step.IsEnabled = active ? B(sim["can_step"]) : canStart;
+        _simRun.Back.IsEnabled = active && B(sim["can_back"]);
+        _simRun.Stop.IsEnabled = active;
+    }
+
     RunSet MakeRunSet(bool large)
     {
-        double zoom = large ? 1.5 : 1;
-        Button Make(Control icon, string tip, Func<Task> act)
-        {
-            var b = Btn("", "tiny"); b.Width = 34; if (icon != null) b.Content = Zoomed(icon, zoom);
-            if (large) { b.Width = double.NaN; b.Height = 44; b.CornerRadius = new CornerRadius(6); b.HorizontalAlignment = HorizontalAlignment.Stretch; }
-            ToolTip.SetTip(b, tip); ToolTip.SetShowOnDisabled(b, true); b.Focusable = false;
-            b.Click += async (_, _) => await act();
-            return b;
-        }
         async Task Act(JsonObject body) { _prog.Commit(); await _progSending; var r = await Call("/api/program", body); if (Str(r["error"]) is string e && Str(body["act"]) == "step" && D(body["dir"]) < 0) SetNote(e); await PollStatus(); }
-        var back = Make(Glyph("M3,2 L5,2 L5,12 L3,12 Z M12,2 L12,12 L6,7 Z"), "Step back", () => Act(new() { ["act"] = "step", ["dir"] = -1 }));
-        var play = Make(null, "", () => _progRunning ? Act(new() { ["act"] = "pause" }) : _startPress ? Task.CompletedTask : RunProgram(_playReal));
+        var back = RunButton(BackGlyph, "Step back", () => Act(new() { ["act"] = "step", ["dir"] = -1 }), large);
+        var play = RunButton(null, "", () => _progRunning ? Act(new() { ["act"] = "pause" }) : _startPress ? Task.CompletedTask : RunProgram(_playReal), large);
         HoldToStart(play, () => _playReal);
-        var step = Make(Glyph("M9,2 L11,2 L11,12 L9,12 Z M2,2 L8,7 L2,12 Z"), "Step forward", () => Act(new() { ["act"] = "step", ["dir"] = 1, ["real"] = _playReal }));
-        var stop = Make(Glyph("M3,3 L11,3 L11,11 L3,11 Z"), "Stop the program", () => Act(new() { ["act"] = "stop" }));
-        return new RunSet(back, play, step, stop, zoom);
+        var step = RunButton(StepGlyph, "Step forward", () => Act(new() { ["act"] = "step", ["dir"] = 1, ["real"] = _playReal }), large);
+        var stop = RunButton(StopGlyph, "Stop the program", () => Act(new() { ["act"] = "stop" }), large);
+        return new RunSet(back, play, step, stop, large ? LargeRun : 1);
     }
 
     Control BuildRunButtons()
@@ -174,7 +207,7 @@ public sealed partial class MainWindow
             foreach (var s in RunSets)
             {
                 var m = new TextBlock { Text = "M", FontSize = 14, FontWeight = FontWeight.Bold, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center }; m.Classes.Add("noi18n");
-                s.Play.Content = Zoomed(sig == "move" ? m : Glyph(sig == "pause" ? "M3,2 L6,2 L6,12 L3,12 Z M8.5,2 L11.5,2 L11.5,12 L8.5,12 Z" : "M3.5,1.5 L12,7 L3.5,12.5 Z"), s.Zoom);
+                s.Play.Content = Zoomed(sig == "move" ? m : Glyph(sig == "pause" ? PauseGlyph : PlayGlyph), s.Zoom);
                 ToolTip.SetTip(s.Play, sig switch { "play" => "Run the program on the sim arm", "real" => "Run the program on the real robot", "move" => "Move to start pose (Hold)", "resume" => "Resume the program", _ => "Pause the program" });
             }
         }

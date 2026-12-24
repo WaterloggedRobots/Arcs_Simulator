@@ -952,8 +952,13 @@ mirrored frames).
 **Sim / Real tabs** (control panel, over the run button): the arm that plays,
 for the timeline and for programs; the Program panel's switch shows the same
 choice. Jog Mode is separate: jogging can stay on the sim arm while the path runs
-on the real one, and the other way round. On Sim the button is Simulate, then
-Pause and Stop. On Real it is Upload, Move to start (hold), Run on robot, then
+on the real one, and the other way round. On Sim there are four: step back, play /
+pause / resume (grey), step forward and stop. Step forward plays the path to the
+next keyframe and pauses there (from the start when nothing plays); step back
+plays it backwards to the keyframe before, and is dark at the first one
+(`/api/sim/step`, `dir` 1 / -1). A step on from the last keyframe begins the next
+repeat, if one is left; play starts over there. Without an arm path the
+animations' and gimbals' keyframes count. On Real it is Upload, Move to start (hold), Run on robot, then
 Stop; Clear drops the uploaded path. In program mode the row holds the program's step back, play, step forward and stop. The tabs can't be changed during a run,
 follow a run started by a key, the controller or voice, and go back to Sim when
 the robot disconnects or after an emergency stop. The controller's run button (Y)

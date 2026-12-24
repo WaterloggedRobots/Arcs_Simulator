@@ -40,7 +40,7 @@ public static partial class Routes
     static readonly HashSet<string> NoUndoCheck = new()
     {
         "/api/playhead", "/api/select_mods", "/api/controller", "/api/move_hold", "/api/move_release", "/api/camera", "/api/speed_fraction",
-        "/api/arm_state", "/api/arm_manage", "/api/halt", "/api/simulate", "/api/sim/pause", "/api/real/upload", "/api/real/start",
+        "/api/arm_state", "/api/arm_manage", "/api/halt", "/api/simulate", "/api/sim/pause", "/api/sim/step", "/api/real/upload", "/api/real/start",
         "/api/py_libs", "/api/real/pause", "/api/real/stop", "/api/cam_click", "/api/view_samples", "/api/gizmo_space", "/api/bake",
     };
 
@@ -588,15 +588,18 @@ public static partial class Routes
         Post(app, "/api/simulate", b =>
         {
             int loops = I(b["loops"] ?? b["repeat"]) ?? 0; double delay = D(b["delay"]) ?? 0; bool preview = B(b["preview"]);
-            S.PlayLoops = loops; S.PlayDelay = Math.Max(0, delay);
-            var res = S.EachArm(() => S.LoadedArm == S.ActiveArm || S.Waypoints.Count >= 2 ? S.EnterSimulation(loops, delay, preview) : false);
-            return new JsonObject { ["ok"] = res.Any(r => r.r), ["sim"] = S.SimStatus() };
+            return new JsonObject { ["ok"] = S.StartSimulation(loops, delay, preview), ["sim"] = S.SimStatus() };
+        });
+        // {dir}: to the next (1) or the previous (-1) keyframe; loops, delay and preview count when it starts the simulation
+        Post(app, "/api/sim/step", b =>
+        {
+            if (S.ProgramRunning || S.Rp.Active) return new JsonObject { ["ok"] = false, ["error"] = "already running" };
+            return new JsonObject { ["ok"] = S.StepSimulation(I(b["dir"]) ?? 1, I(b["loops"]) ?? 0, D(b["delay"]) ?? 0, B(b["preview"])), ["sim"] = S.SimStatus() };
         });
         Post(app, "/api/sim/pause", b =>
         {
             if (S.ProgramRunning) return new JsonObject { ["ok"] = true, ["paused"] = S.ToggleProgramPause(), ["sim"] = S.SimStatus() };
-            var res = S.EachArm(() => S.Pb.Active ? (bool?)S.ToggleSimPause() : null);
-            return new JsonObject { ["ok"] = true, ["paused"] = res.Select(r => r.r).FirstOrDefault(r => r != null) ?? false, ["sim"] = S.SimStatus() };
+            return new JsonObject { ["ok"] = true, ["paused"] = S.ToggleSimPlay() ?? false, ["sim"] = S.SimStatus() };
         });
         Post(app, "/api/halt", b => { S.EachArm(() => { S.Halt(); return true; }); return new JsonObject { ["ok"] = true, ["sim"] = S.SimStatus(), ["real"] = S.RealStatus() }; });
 

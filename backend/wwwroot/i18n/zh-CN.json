@@ -1303,6 +1303,7 @@
     "Python requirements (.txt)": "Python 依赖 (.txt)",
     "Run the program on the sim arm": "在仿真机械臂上运行程序",
     "Resume the program": "继续程序",
+    "Resume": "继续",
     "Pause the program": "暂停程序",
     "program started": "程序已开始",
     "program started on the robot": "程序已在机器人上开始",
