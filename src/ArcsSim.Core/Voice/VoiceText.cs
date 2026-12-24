@@ -31,6 +31,9 @@ public static class VoiceText
         return d;
     }
 
+    /// <summary>How a character is read in Mandarin, without the tone ("烘" -> "hong"), or null.</summary>
+    public static string Pinyin(char c) => _read.TryGetValue(c, out var r) && r.py.Length > 0 ? r.py[0] : null;
+
     public static bool IsHan(char c) => c is >= '\u3400' and <= '\u9fff' || c == '〇';
 
     public static List<VoiceToken> Tokens(string text)

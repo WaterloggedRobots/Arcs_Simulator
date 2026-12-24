@@ -27,16 +27,21 @@
   #ask { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
   #ask.idle { visibility: hidden; }   /* keeps its place: Confirm must not appear under a finger going for the talk button */
   #ask button { height: 64px; font-size: 19px; } #yes { background: #3d6ebd; } #yes.real { background: #c97f22; } #no { background: #3a3b44; }
-  #talk { flex: 1 1 0; min-height: 150px; font-size: 24px; background: #3d6ebd; touch-action: none; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; border-radius: 18px; }
-  #talk.on { background: #e0684c; } #talk:disabled { background: #34353e; color: #9a9aa3; }
-  #level { height: 6px; border-radius: 3px; background: #fff; width: 0; }
+  #round { flex: 1 1 0; min-height: 190px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; }
+  #dial { position: relative; width: min(46vw, 30vh, 210px); aspect-ratio: 1; min-width: 132px; }
+  #talk { position: absolute; inset: 12px; padding: 0; border-radius: 50%; background: #3d6ebd; touch-action: none; display: flex; align-items: center; justify-content: center; }
+  #talk svg { width: 44%; height: 44%; pointer-events: none; } #talk .x, #talk.cancel .mic { display: none; } #talk.cancel .x { display: block; }
+  #talk.on, #talk.cancel { background: #d8443a; } #talk:disabled { background: #34353e; }
+  #level { position: absolute; inset: 12px; border-radius: 50%; border: 3px solid #e0684c; opacity: 0; pointer-events: none; }
+  #ring { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); pointer-events: none; } #ring circle { fill: none; stroke: #ffb867; stroke-width: 4; stroke-dasharray: 100; stroke-dashoffset: 100; }
+  #talkText { font-size: 17px; color: #c8c8cf; text-align: center; }
   form { display: flex; gap: 10px; margin: 0; }
   input { flex: 1; min-width: 0; font: inherit; color: #e8e8ea; background: #16171b; border: 1px solid #45464e; border-radius: 10px; padding: 12px 14px; -webkit-user-select: text; user-select: text; }
   #send { background: #3a3b44; padding: 0 18px; }
   #foot { font-size: 12px; color: #9a9aa3; }
   @media (orientation: landscape) and (max-height: 500px) {
     body { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: auto 1fr auto auto; }
-    #talk { grid-column: 2; grid-row: 1 / 4; min-height: 0; } #foot { grid-column: 1 / 3; } #card { min-height: 0; }
+    #round { grid-column: 2; grid-row: 1 / 4; min-height: 0; } #foot { grid-column: 1 / 3; } #card { min-height: 0; }
   }
 </style>
 </head>
@@ -44,7 +49,11 @@
 <div id="top"><div id="link" role="status"><i></i><span></span></div><button id="stop" type="button"></button></div>
 <div id="card" aria-live="polite"><div id="note"></div><div id="what"></div><div id="heard"></div></div>
 <div id="ask" class="idle"><button id="no" type="button"></button><button id="yes" type="button"></button></div>
-<button id="talk" type="button"><span id="talkText"></span><span id="level"></span></button>
+<div id="round"><div id="dial"><span id="level"></span>
+<button id="talk" type="button" aria-labelledby="talkText">
+<svg class="mic" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round"><rect x="8.5" y="2" width="7" height="12.5" rx="3.5" fill="#fff" stroke="none"/><path d="M5 11.5a7 7 0 0 0 14 0M12 18.5V22M8.5 22h7"/></svg>
+<svg class="x" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round"><path d="M5 5l14 14M19 5L5 19"/></svg></button>
+<svg id="ring" viewBox="0 0 100 100"><circle cx="50" cy="50" r="47" pathLength="100"/></svg></div><span id="talkText"></span></div>
 <form id="say"><input id="text" autocomplete="off" autocapitalize="off" enterkeyhint="send" maxlength="300"><button id="send"></button></form>
 <div id="foot"></div>
 <script>
@@ -86,7 +95,7 @@ function link() {
 }
 function draw() {
   const st = cmd && cmd.state, ask = st === 'ask' && online, auto = st === 'auto' && online;
-  $('ask').className = ask || auto ? '' : 'idle'; $('yes').style.visibility = auto ? 'hidden' : ''; $('yes').className = ask && cmd.bot === 'real' ? 'real' : '';
+  $('ask').className = ask ? '' : 'idle'; $('yes').className = ask && cmd.bot === 'real' ? 'real' : '';
   $('yes').textContent = T('Confirm') + (ask ? ` (${Math.ceil(cmd.left_s)})` : '');
   const bot = cmd && cmd.bot ? '  ·  ' + T(cmd.bot === 'real' ? 'real arm' : 'sim arm') : '', name = cmd && cmd.title ? (T(cmd.title) + ' ' + (cmd.detail || '')).trim() + bot : '';
   const say = (t, c) => { $('what').textContent = t; $('what').style.color = c; };
@@ -102,8 +111,16 @@ function draw() {
   $('heard').textContent = paired && !busy && cmd && cmd.heard ? `“${cmd.heard}”` : '';
   $('note').textContent = T(note || (state === 'no_model' ? 'The speech model is not installed: run build.bat while online' : ''));
   $('talk').disabled = !paired;
-  $('talk').classList.toggle('on', taking);
-  $('talkText').textContent = T(taking ? 'Listening…' : mic ? 'Hold to talk' : 'Tap to turn on the microphone');
+  $('talk').classList.toggle('on', taking); $('talk').classList.toggle('cancel', auto && !taking); ring(auto && !taking ? cmd : null);
+  $('talkText').textContent = T(taking ? 'Listening…' : auto ? 'Cancel' : mic ? 'Hold to talk' : 'Tap to turn on the microphone');
+}
+/** The countdown to a command, round the button. */
+let going = null;
+function ring(c) {
+  const id = c ? c.id : null, r = $('ring').firstElementChild;
+  if (id === going) return;
+  going = id; r.getAnimations().forEach(a => a.cancel());
+  if (c) r.animate([{ strokeDashoffset: 100 * c.left_s / c.wait_s }, { strokeDashoffset: 0 }], { duration: c.left_s * 1000, fill: 'forwards' });
 }
 let turn = 0;
 /** Newest answer wins: a slow status must not put an older command back. */
@@ -115,7 +132,7 @@ async function poll() {
 
 // ------------------------------------------------------------------ the microphone
 /* 16-bit WAV at the phone's own rate; a little sound from before the press is kept, as people speak while pressing */
-const MAX = 20, LEAD = 0.25, tail = 180, SHORT = 250;
+const MAX = 20, LEAD = 0.25, tail = 280, SHORT = 250;
 let mic = null, taking = false, chunks = [], lead = [], finger = false, opening = null, since = 0;
 const worklet = `registerProcessor('take', class extends AudioWorkletProcessor { process(i) { const x = i[0][0]; if (x) this.port.postMessage(x.slice(0)); return true; } });`;
 async function openMic() {
@@ -142,11 +159,12 @@ function sound(x, rate) {
   chunks.push(x); for (const v of x) peak = Math.max(peak, Math.abs(v));
   if (chunks.length * x.length > MAX * rate) { drop(); finger = false; note = 'too long: 20 s at most'; draw(); }
 }
-setInterval(() => { $('level').style.width = taking ? Math.max(6, Math.min(1, Math.sqrt(peak)) * 180) + 'px' : 0; peak *= .6; }, 60);
+setInterval(() => { const l = taking ? Math.min(1, Math.sqrt(peak)) : 0; $('level').style.opacity = l; $('level').style.transform = `scale(${1 + l * .13})`; peak *= .6; }, 60);
 function drop() { taking = false; chunks = []; }
 
 async function press() {
   if (finger || !paired) return;
+  if (cmd && cmd.state === 'auto') { const id = cmd.id; cmd.state = 'cancelled'; draw(); ask('/cancel', { id }).catch(failed); return; }
   finger = true; note = '';
   if (!mic) {   // the first press only asks for the microphone: the browser's question takes the finger away
     try { await (opening = opening || openMic()); } catch (e) { note = e.message; } finally { opening = null; }

@@ -83,8 +83,8 @@ public static class VoiceTable
         new("save_point", "", "save [this|the] (point|position|pose)", "保存[这个|当前](点位|点|位置)", "(儲存|記低)[呢個|而家嘅](點位|點|位置|位)", false),
         new("undo", "", "undo", "撤销; 撤回", "撤銷; 還原", false),
         new("redo", "", "redo", "重做", "重做", false),
-        new("use_sim", "", "(use|control) (sim|simulated|simulation) [arm|robot]", "(控制|使用|切换到)仿真[机械臂|机器人]", "(控制|用|轉用)模擬[機械臂|機械人]", false),
-        new("use_real", "", "(use|control) real [arm|robot]", "(控制|使用|切换到)(真机|真实机器人|真实机械臂)", "(控制|用|轉用)(真機|真實機械人|真實機械臂)", false),
+        new("use_sim", "", "(use|control|switch to) (sim|simulated|simulation) [arm|robot]", "(控制|使用|切换到)(仿真|模拟)[机械臂|机器人]", "(控制|用|轉用)(模擬|仿真)[機械臂|機械人]", false),
+        new("use_real", "", "(use|control|switch to) real [arm|robot]", "(控制|使用|切换到)(真机|真实|真实机器人|真实机械臂)", "(控制|用|轉用)(真機|真實機械人|真實機械臂)", false),
     };
 
     static readonly object _lock = new();

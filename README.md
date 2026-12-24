@@ -118,9 +118,13 @@ Mandarin and Cantonese all work without switching.
   or Esc holds it back; Enter then does what the box says.
 - A command can also be typed; Enter does it at once.
 - A bubble at the top tells when it is done. What isn't understood shows an error bubble and stays in the box to be put right.
-- Anything that moves the real arm waits up to 15 s for Confirm or Cancel in a card
-  under the row, or by saying so ("confirm", "确认", "確認"). So does a sim arm
-  command whose row has "Ask first" ticked.
+- **Real arm**: a command that moves it, spoken or typed, starts by itself after
+  2 seconds. Meanwhile a light orange bar runs round the box and the record button
+  is a red X that cancels it. Enter does it at once.
+- A command whose row has "Ask first" ticked waits up to 15 s for Confirm or
+  Cancel in a card under the row, or by saying so ("confirm", "确认", "確認"),
+  on either arm.
+- Speak once the box says "Listening…": some microphones take a moment to open.
 - Moves go to the arm the Jog Mode switch is on. "Use real arm" / "use sim arm"
   flips that same switch, from the PC or a phone.
 - In program mode "simulate" and "run robot" run the program, and "go to start"
@@ -130,11 +134,14 @@ Mandarin and Cantonese all work without switching.
 Panel > Voice control has the settings: language, microphone, limits, the phone
 and the command table.
 
-Speech to text runs on the PC, without internet or an LLM: SenseVoice through
-sherpa-onnx (`src/ArcsSim.Core/Voice`). On Automatic, what isn't a command is
-listened to a second time as Cantonese, because a short word on its own ("停")
-is easily taken for another language; that second copy of the model loads the
-first time it is needed (about 1.5 s and 230 MB of memory).
+Speech to text runs on the PC, without internet or an LLM: the SenseVoice model
+on ONNX Runtime (`src/ArcsSim.Core/Voice`). The sound is held against the command
+table first (`VoiceGrammar.cs`): of everything the table's phrases, numbers and the
+names of your points and paths can make up, the likeliest is taken, if it is close
+enough to what was heard. So "control sim" isn't written down as "control s", and
+a phrase added to the table is listened for from then on. Only when nothing in the
+table is close is the box filled by free dictation. The log line of each command
+says which it was, and what dictation would have written.
 
 **The command table** has a row per command: what it does, its phrases in the
 three languages, and whether it asks first. It is kept in
@@ -171,8 +178,9 @@ reach.
 the code with a phone on the same network. The window closes once the phone is
 connected; closed before that, the phone microphone is off again. Panel > Voice
 control > Phone has its on / off switch, Copy link and New code. The phone gets a page with hold to talk,
-Confirm / Cancel, Stop and a text box. A spoken sim arm command has the same second
-to be cancelled in. Commands go through the same table and
+Stop, a text box, and Confirm / Cancel when a row asks first. While a command counts
+down (1 second, 2 for the real arm) a ring fills round the talk button, which is an X
+that cancels it. Commands go through the same table and
 limits as on the PC. It is off until switched on, and then stays on at the next
 start.
 
@@ -209,10 +217,10 @@ On the PC itself: `/api/voice` (POST JSON, with `--web`; in the window `Routes.C
 
 | act | What it does |
 |---|---|
-| `status` | state (`no_model`, `idle`, `loading`, `ready`, `listening`, `recognising`, `error`), input level, and `results` newer than the id in `after` |
+| `status` | state (`no_model`, `idle`, `loading`, `ready`, `opening` (the microphone), `listening`, `recognising`, `error`), input level, and `results` newer than the id in `after` |
 | `start` / `stop` / `cancel` | record on the PC's microphone: `stop` recognises, `cancel` drops it. The text comes as a result |
 | `warm` | loads the model ahead of the first word (1 to 2 s) |
-| `say` | `text`: a typed command. Done at once, where a spoken one is `auto` for a second first (`cancel_command` takes it back, `confirm` does it now); `ask` waits for `confirm` |
+| `say` | `text`: a typed command. Done at once, where a spoken one, or any for the real arm, is `auto` for `wait_s` first (`cancel_command` takes it back, `confirm` does it now); `ask` waits for `confirm` |
 | `confirm` / `cancel_command` | yes / no to the command waiting, by its `id` |
 | `table` / `table_set` / `table_reset` | the command table: read it, replace it (`commands`), back to the defaults |
 | `phone` / `phone_set` / `phone_new_key` | the phone server: its state and addresses, `on`, a new key |
@@ -220,7 +228,7 @@ On the PC itself: `/api/voice` (POST JSON, with `--web`; in the window `Routes.C
 | `set` | `language` (`auto`, `zh`, `en`, `ja`, `ko`, `yue`), `mic` (a name from `devices`, empty = the system's default), `unit` (`mm`, `cm`, `m`), `max_move_mm`, `max_turn_deg`; kept in settings.json |
 
 `POST /api/voice/audio` takes a WAV as its body (16-bit or float, any rate) and
-answers with the text and the `command` it was (`state`: `ask`, `running`,
+answers with the text and the `command` it was (`state`: `ask`, `auto`, `running`,
 `done`, `failed`, `cancelled`, `expired`, `none`); `status` has the latest one.
 A recording is 0.2 to 20 s; a
 longer one is refused rather than cut, as half a command could read as another.

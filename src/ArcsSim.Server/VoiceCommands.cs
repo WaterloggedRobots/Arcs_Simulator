@@ -8,14 +8,14 @@ namespace ArcsSim.Server;
 
 /// <summary>
 /// What was said (or typed), matched with the command table and done through the same routes as the buttons.
-/// A spoken command is shown for <see cref="AutoSeconds"/> and then done; a typed one is done at once. A row with "ask first",
-/// and anything that moves the real arm whatever its row says, waits for a yes by button or by voice instead, and lapses
-/// after <see cref="AskSeconds"/>. One command at a time: a new one takes the place of one still waiting.
+/// A spoken command is shown for <see cref="AutoSeconds"/> and then done; a typed one is done at once. What moves the real arm,
+/// spoken or typed, can be taken back for <see cref="RealSeconds"/> first. A row with "ask first" waits for a yes by button or
+/// by voice instead, and lapses after <see cref="AskSeconds"/>. One command at a time: a new one takes the place of one still waiting.
 /// Voice is no safety stop: it takes a moment to recognise, and may mishear. The emergency stop button is the safety stop.
 /// </summary>
 public static class VoiceCommands
 {
-    public const double AskSeconds = 15, AutoSeconds = 1;
+    public const double AskSeconds = 15, AutoSeconds = 1, RealSeconds = 2;
 
     sealed class Cmd
     {
@@ -44,7 +44,7 @@ public static class VoiceCommands
         return cx;
     }
 
-    public static bool Understood(string text) => VoiceTable.Matcher.Match(text, Context()).match != null;
+    public static (VoiceMatcher, VoiceContext) Table() => (VoiceTable.Matcher, Context());
 
     // ------------------------------------------------------------------ in
     /// <summary>Do what `text` says, or ask first. `spoken`: it can still be taken back for a second. Returns <see cref="State"/>.</summary>
@@ -70,12 +70,13 @@ public static class VoiceCommands
         if (bad != null) return Refuse(text, m, bad);
         bool real; string arm; lock (S.Lock) { real = m.Action.Id == "run" || m.Action.Real && S.PadTarget == "real"; arm = S.ActiveArm; }
         var c = new Cmd { M = m, Real = real, Arm = arm, Text = text };
-        if (m.Row.Ask || real) { c.State = "ask"; c.Until = DateTime.UtcNow.AddSeconds(AskSeconds); return Put(c); }
-        if (spoken)
+        if (m.Row.Ask) { c.State = "ask"; c.Until = DateTime.UtcNow.AddSeconds(AskSeconds); return Put(c); }
+        if (spoken || real)
         {
-            c.State = "auto"; c.Until = DateTime.UtcNow.AddSeconds(AutoSeconds);
+            double wait = real ? RealSeconds : AutoSeconds;
+            c.State = "auto"; c.Until = DateTime.UtcNow.AddSeconds(wait);
             var j = Put(c);
-            _ = Task.Delay(TimeSpan.FromSeconds(AutoSeconds)).ContinueWith(_ =>
+            _ = Task.Delay(TimeSpan.FromSeconds(wait)).ContinueWith(_ =>
             {
                 lock (_lock) { if (_cmd != c || c.State != "auto") return; c.State = "running"; }
                 Do(c);
@@ -135,7 +136,8 @@ public static class VoiceCommands
     {
         ["id"] = c.Id, ["state"] = c.State, ["heard"] = c.Text, ["action"] = c.M?.Action.Id, ["title"] = c.M?.Action.Title, ["detail"] = Detail(c.M),
         ["bot"] = c.M == null ? null : c.Real ? "real" : c.M.Action.Real ? "sim" : null, ["error"] = c.Error,
-        ["left_s"] = c.State is "ask" or "auto" ? Math.Round(Math.Max(0, (c.Until - DateTime.UtcNow).TotalSeconds), 1) : null,
+        ["left_s"] = c.State is "ask" or "auto" ? Math.Round(Math.Max(0, (c.Until - DateTime.UtcNow).TotalSeconds), 2) : null,
+        ["wait_s"] = c.State == "auto" ? c.Real ? RealSeconds : AutoSeconds : null,
     };
 
     static string Detail(VoiceMatch m)

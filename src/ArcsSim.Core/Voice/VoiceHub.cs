@@ -24,7 +24,7 @@ public static class VoiceHub
     /// <summary>Longest utterance kept: the model is made for short ones (up to 30 s).</summary>
     public const double MaxSeconds = 20;
     const double MinSeconds = 0.2;
-    const int KeepResults = 20;
+    const int KeepResults = 20, TailMs = 250;
 
     sealed record Job(float[] Samples, int Rate, string Source, TaskCompletionSource<JsonObject> Done);
 
@@ -33,7 +33,7 @@ public static class VoiceHub
     static readonly BlockingCollection<Job> _jobs = new(16);
     static readonly List<JsonObject> _results = new();
     static Thread _thread;
-    static bool _loading, _ready, _listening, _full;
+    static bool _loading, _ready, _listening, _full, _hearing;
     static int _pending;
     static long _nextId = 1;
     static string _error = "", _language = "auto";
@@ -43,9 +43,8 @@ public static class VoiceHub
     public static IMicrophone Mic;
     /// <summary>Does what was said and tells what came of it (kept with the result as "command"). On the "voice" thread.</summary>
     public static Func<string, JsonObject> Command;
-    /// <summary>Whether a text is a command. In "auto", what isn't is listened to again as Cantonese: a short word on its
-    /// own ("停") is easily taken for another language.</summary>
-    public static Func<string, bool> Understood;
+    /// <summary>The command table and the names it can use now: what a recording is held against.</summary>
+    public static Func<(VoiceMatcher table, VoiceContext names)> Table;
     /// <summary>What <see cref="Status"/> adds: the command waiting to be confirmed or under way.</summary>
     public static Func<JsonObject> CommandState;
 
@@ -64,36 +63,57 @@ public static class VoiceHub
 
     static void Loop()
     {
-        SpeechModel model = null, second = null;
+        SpeechModel model = null; VoiceGrammar grammar = null; string about = null; VoiceMatcher from = null;
+        // built again when the table, a point or a path has changed
+        void Prepare(VoiceMatcher table, VoiceContext names)
+        {
+            var now = string.Join('\n', names.Points.Concat(names.Paths).Select(i => i.Id + '\t' + i.Name));
+            if (grammar != null && from == table && about == now) return;
+            grammar = new VoiceGrammar(model, table.Rows, names); from = table; about = now;
+        }
+        (string text, string raw, string how) Recognise(Job job, string want)
+        {
+            var x = SpeechModel.Prepare(job.Samples, job.Rate);
+            VoiceGuess best = null;
+            // what the table has no line for, or a sentence round a command: free dictation
+            var raw = model.Text(model.Listen(x, want, true)); var free = SpeechModel.Clean(raw);
+            if (Table != null)
+            {
+                var (table, names) = Table(); Prepare(table, names);
+                VoiceGuess Try(string l, double most) => grammar.Best(model.Listen(x, l, false)) is { } g && g.Loss <= most && table.Match(g.Text, names).match != null ? g : null;
+                best = Try(want, VoiceGrammar.MaxLoss);
+                // a short Chinese word is easily taken for another; told the language, though, it hears words in plain noise too
+                if (best == null && want == "auto" && free.Any(VoiceText.IsHan)) best = new[] { "zh", "yue" }.Select(l => Try(l, VoiceGrammar.MaxLossOther)).Where(g => g != null).MinBy(g => g.Loss);
+            }
+            if (best != null) return (best.Text, raw, $"from the table, {best.Language}, {best.Loss:0.00}, heard \"{free}\"");
+            return (free, raw, "dictated");
+        }
         foreach (var job in _jobs.GetConsumingEnumerable())
         {
             JsonObject res;
             try
             {
                 string want; lock (_lock) want = _language;
-                if (model == null || model.Language != want)
+                if (model == null)
                 {
                     lock (_lock) { _ready = false; _loading = SpeechModel.Installed; }
-                    model?.Dispose(); model = null; second?.Dispose(); second = null;
                     var t = System.Diagnostics.Stopwatch.StartNew();
-                    model = new SpeechModel(want);
-                    Log.Info($"voice: speech model ready in {t.Elapsed.TotalSeconds:0.0} s (language {want})");
+                    model = new SpeechModel();
+                    if (Table != null) { var (table, names) = Table(); Prepare(table, names); }
+                    model.Listen(new float[SpeechModel.SampleRate], "auto", false);   // the first time is slow
+                    Log.Info($"voice: speech model ready in {t.Elapsed.TotalSeconds:0.0} s");
                 }
                 lock (_lock) { _ready = true; _loading = false; _error = ""; }
                 if (job == null) continue;
-                var r = model.Transcribe(job.Samples, job.Rate);
-                if (want == "auto" && Understood != null && !Understood(r.Text))
-                {
-                    var again = (second ??= new SpeechModel("yue")).Transcribe(job.Samples, job.Rate);
-                    if (Understood(again.Text)) r = again with { TookS = r.TookS + again.TookS };
-                }
+                var took = System.Diagnostics.Stopwatch.StartNew();
+                var (text, raw, how) = Recognise(job, want);
                 res = new JsonObject
                 {
-                    ["ok"] = true, ["text"] = r.Text, ["raw"] = r.Raw, ["source"] = job.Source,
-                    ["audio_s"] = Math.Round(r.AudioS, 2), ["took_s"] = Math.Round(r.TookS, 3),
+                    ["ok"] = true, ["text"] = text, ["raw"] = raw, ["source"] = job.Source,
+                    ["audio_s"] = Math.Round(job.Samples.Length / (double)job.Rate, 2), ["took_s"] = Math.Round(took.Elapsed.TotalSeconds, 3),
                 };
-                Log.Info($"voice ({job.Source}): \"{r.Text}\" ({r.TookS * 1000:0} ms)");
-                try { res["command"] = Command?.Invoke(r.Text); }
+                Log.Info($"voice ({job.Source}): \"{text}\" ({how}, {took.ElapsedMilliseconds} ms)");
+                try { res["command"] = Command?.Invoke(text); }
                 catch (Exception e) { Log.Error("voice command", e); res["command"] = new JsonObject { ["state"] = "failed", ["error"] = e.Message }; }
                 lock (_lock)
                 {
@@ -141,7 +161,7 @@ public static class VoiceHub
             lock (_lock)
             {
                 if (_listening) return Status();
-                _take = new List<float>(SpeechModel.SampleRate * 5); _full = false; _level = 0; _error = ""; _listening = true;
+                _take = new List<float>(SpeechModel.SampleRate * 5); _full = _hearing = false; _level = 0; _error = ""; _listening = true;
             }
             Warm();
             try { Mic.Start(Settings.Str(Settings.Load(), "voice_mic", ""), OnSamples); }
@@ -160,6 +180,7 @@ public static class VoiceHub
         lock (_lock)
         {
             if (_take == null) return;
+            _hearing = true;
             float peak = 0; foreach (var v in x) peak = Math.Max(peak, Math.Abs(v));
             _level = peak;
             int room = (int)(MaxSeconds * SpeechModel.SampleRate) - _take.Count;
@@ -175,6 +196,7 @@ public static class VoiceHub
         lock (_micLock)
         {
             lock (_lock) if (!_listening) return Task.FromResult(Fail("not listening"));
+            if (!drop) Thread.Sleep(TailMs);   // people let go on the last word
             try { Mic?.Stop(); } catch (Exception e) { Log.Error("microphone", e); }
             lock (_lock) { take = _take.ToArray(); full = _full; _take = null; _listening = false; _level = 0; }
         }
@@ -184,17 +206,13 @@ public static class VoiceHub
         return Submit(take, SpeechModel.SampleRate, "pc");
     }
 
-    /// <summary>Change the language; the model reloads with it.</summary>
+    /// <summary>The language to expect, from the next recording on.</summary>
     public static void SetLanguage(string lang)
     {
         lock (_lock)
         {
-            lang = Array.IndexOf(SpeechModel.Languages, lang) >= 0 ? lang : "auto";
-            if (lang == _language) return;
-            _language = lang;
-            if (_thread == null) return;
+            _language = Array.IndexOf(SpeechModel.Languages, lang) >= 0 ? lang : "auto";
         }
-        _jobs.TryAdd(null);
     }
 
     /// <summary>For the window and /api/voice: state, input level and the results after `afterId`.</summary>
@@ -208,7 +226,7 @@ public static class VoiceHub
             return new JsonObject
             {
                 ["ok"] = true,
-                ["state"] = !SpeechModel.Installed ? "no_model" : _listening ? "listening" : _loading ? "loading" : _pending > 0 ? "recognising" : _ready ? "ready" : _error != "" ? "error" : "idle",
+                ["state"] = !SpeechModel.Installed ? "no_model" : _listening ? _hearing ? "listening" : "opening" : _loading ? "loading" : _pending > 0 ? "recognising" : _ready ? "ready" : _error != "" ? "error" : "idle",
                 ["error"] = _error, ["level"] = Math.Round(_level, 3), ["language"] = _language, ["mic"] = Mic != null, ["results"] = rs, ["command"] = cmd,
             };
         }

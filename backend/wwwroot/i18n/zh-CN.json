@@ -1163,6 +1163,7 @@
     "Listening…": "正在聆听…",
     "Voice control: talk (hold)": "语音控制：说话（按住）",
     "Voice": "语音",
+    "Getting the microphone ready…": "正在准备麦克风…",
     "Getting the speech model ready…": "正在准备语音模型…",
     "Recognising…": "正在识别…",
     "The speech model is not installed: run build.bat while online": "未安装语音模型：请联网运行 build.bat",
