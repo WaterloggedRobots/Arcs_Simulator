@@ -38,7 +38,7 @@ public sealed partial class MainWindow
     /// <summary>Beside Move, there in both modes.</summary>
     Button BuildEmergencyButton()
     {
-        var b = Btn("", "estop"); b.Focusable = false;
+        var b = Btn("", "estop"); b.Focusable = false; b.VerticalAlignment = VerticalAlignment.Top;   // level with Move
         b.Content = new StackPanel
         {
             Spacing = 7, VerticalAlignment = VerticalAlignment.Center,
