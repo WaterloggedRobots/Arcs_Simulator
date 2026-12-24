@@ -48,10 +48,10 @@ public sealed partial class MainWindow
     // ------------------------------------------------------------------ the arm that plays
     // One Sim / Real choice for the timeline and for programs: the control panel's tabs and the Program panel's switch both
     // show it. Jog Mode is a switch of its own (MainWindow.Pad).
-    bool _playReal, _playedReal, _playedSim; Button _simTab, _realTab; Border _playFrame;
+    bool _playReal, _playedReal, _playedSim; Button _simTab, _realTab; Border _playLine;
     bool RealConnected => B((_status?["real"] as JsonObject)?["connected"]);
 
-    /// <summary>The two tabs (Preview at their right) and the frame around the run buttons, in the arm's colour.</summary>
+    /// <summary>The two tabs (Preview at their right) and a line under them in the arm's colour, over the run buttons.</summary>
     Control BuildPlayTabs(Control preview, Control buttons)
     {
         Button Tab(string text, string cls, bool real)
@@ -62,12 +62,12 @@ public sealed partial class MainWindow
             return b;
         }
         _simTab = Tab("Sim", "sim", false); _realTab = Tab("Real", "real", true);
-        _playFrame = new Border { BorderThickness = new Thickness(2), CornerRadius = new CornerRadius(0, 8, 8, 8), Padding = new Thickness(10), Child = buttons };
+        _playLine = new Border { Height = 3, Margin = new Thickness(0, 0, 0, 12) };
         var tabs = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, Children = { _simTab, _realTab } };
         DockPanel.SetDock(tabs, Dock.Left);
         preview.HorizontalAlignment = HorizontalAlignment.Right; preview.VerticalAlignment = VerticalAlignment.Center;
         ShowPlayArm(false);
-        return new StackPanel { Children = { new DockPanel { Children = { tabs, preview } }, _playFrame } };
+        return new StackPanel { Children = { new DockPanel { Children = { tabs, preview } }, _playLine, buttons } };
     }
 
     /// <summary>The user's choice, on the tabs or the Program panel's switch.</summary>
@@ -88,7 +88,7 @@ public sealed partial class MainWindow
     {
         _playReal = real;
         _simTab.Classes.Set("on", !real); _realTab.Classes.Set("on", real);
-        _playFrame.BorderBrush = Br(real ? "#e39a3c" : "#3d6ebd"); _playFrame.Background = Br(real ? "#383028" : "#262c39");
+        _playLine.Background = Br(real ? "#e39a3c" : "#3d6ebd");
         if (_progSwitch == null) return;
         if ((_progSwitch.IsChecked == true) != real) _progSwitch.IsChecked = real;
         if (!_progRunning) SyncPlayButton();
