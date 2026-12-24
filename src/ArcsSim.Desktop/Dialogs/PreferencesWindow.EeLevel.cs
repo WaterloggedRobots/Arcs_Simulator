@@ -37,7 +37,7 @@ public sealed partial class PreferencesWindow
 
         var cx = LvW / 2; var cy = LvH / 2;
         var canvas = new Canvas { Width = LvW, Height = LvH, Background = bg, ClipToBounds = true, Cursor = new Cursor(StandardCursorType.Hand) };
-        ToolTip.SetTip(canvas, "Drag to turn the end effector (Shift: 0.1° steps)");
+        ToolTip.SetTip(canvas, "End effector angle");
         var frame = new Border { Child = canvas, CornerRadius = new CornerRadius(6), BorderBrush = edge, BorderThickness = new Thickness(1), ClipToBounds = true, HorizontalAlignment = HorizontalAlignment.Left };
 
         canvas.Children.Add(new Line { StartPoint = new Point(0, cy), EndPoint = new Point(LvW, cy), Stroke = guide, StrokeThickness = 1 });
@@ -81,7 +81,7 @@ public sealed partial class PreferencesWindow
         // the value box at the end of the tool's line, with its degree sign (stays upright)
         var box = new TextBox { Width = 66, Height = 30, MinHeight = 30, FontSize = 13, Padding = new Thickness(4, 0), Background = Br("#16171b"), BorderBrush = edge, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(4), TextAlignment = TextAlignment.Center, HorizontalContentAlignment = HorizontalAlignment.Center, VerticalContentAlignment = VerticalAlignment.Center, Cursor = new Cursor(StandardCursorType.Ibeam) };
         box.Classes.Add("noi18n");
-        ToolTip.SetTip(box, "J4 for Auto level: 0 = line forwards, 90 = up. Enter to apply");
+        ToolTip.SetTip(box, "J4 angle for Auto level");
         var deg = new TextBlock { Text = "°", FontSize = 20, Foreground = Br("#c8c8cf"), Margin = new Thickness(2, -5, 0, 0), VerticalAlignment = VerticalAlignment.Top };
         var field = new StackPanel { Orientation = Orientation.Horizontal, Children = { box, deg } };
         canvas.Children.Add(field);

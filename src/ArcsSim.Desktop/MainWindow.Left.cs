@@ -301,7 +301,7 @@ public sealed partial class MainWindow
         foreach (var p in paths)
         {
             var id = Str(p["id"]);
-            var place = Btn("↓", "tiny sim"); place.Width = 30; place.FontSize = 14; ToolTip.SetTip(place, "Place this path on the timeline at the playhead");
+            var place = Btn("↓", "tiny sim"); place.Width = 30; place.FontSize = 14; ToolTip.SetTip(place, "Place on timeline");
             place.Click += async (_, _) => await PlacePath(id);
             var prow = Row((Str(p["name"]) ?? id) + (Str(p["store"]) == "global" ? "  · global" : ""), Str(st["selected_path_id"]) == id,
                 m => { _ = Call("/api/saved_paths", new JsonObject { ["act"] = "select", ["id"] = id }); }, right: place, rightClick: () => PathMenu(p));
@@ -642,7 +642,7 @@ public sealed partial class MainWindow
 
         sp.Children.Add(new TextBlock { Text = "Move Robot to Pose:", Classes = { "field" } });
         _moveBtn = Btn("Move", "act stop"); _moveBtn.IsEnabled = false;
-        ToolTip.SetTip(_moveBtn, "Hold to move the real arm to the Sim Arm Cursor's pose");
+        ToolTip.SetTip(_moveBtn, "Move to pose (Hold)");
         HoldButton(_moveBtn, () => Call("/api/move_hold", new JsonObject { ["mode"] = "fk" }));
         // Auto level (hold): the real arm's tool straight down with J4 / J5 only (/api/level_ee, released like Move)
         var levelIcon = new Image { Source = new Avalonia.Media.Imaging.Bitmap(Avalonia.Platform.AssetLoader.Open(new Uri("avares://ArcsSimulator/Assets/auto_level_icon.png"))), Width = 20, Height = 16, Stretch = Stretch.Uniform, Opacity = 0.35 };
@@ -681,7 +681,7 @@ public sealed partial class MainWindow
             await Call("/api/move_hold", new JsonObject { ["path_start"] = true, ["mode"] = "fk" });
         }, Avalonia.Interactivity.RoutingStrategies.Tunnel);
         _runBtn.AddHandler(PointerReleasedEvent, async (_, _) => { if (_holdingRun) { _holdingRun = false; await Call("/api/move_release"); } }, Avalonia.Interactivity.RoutingStrategies.Tunnel);
-        _clearUpBtn = Btn("Clear", "act stop"); ToolTip.SetTip(_clearUpBtn, "Clear the uploaded path: empties the robot's path buffer and cancels the upload");
+        _clearUpBtn = Btn("Clear", "act stop"); ToolTip.SetTip(_clearUpBtn, "Clear the uploaded path");
         _clearUpBtn.Click += async (_, _) => { await Call("/api/real/stop"); await PollStatus(); };
         _simToggle = Btn("❚❚ Pause", "act play"); _simToggle.Click += async (_, _) => { await Call("/api/sim/pause"); await PollStatus(); };
         _simStop = Btn("Stop", "act stop"); _simStop.Click += async (_, _) => { await Call("/api/halt"); await PollStatus(); };
@@ -689,7 +689,7 @@ public sealed partial class MainWindow
         // Preview: Simulate / Upload play the path at the Preview speed (Robot Settings), without its pauses
         _previewChk = new CheckBox { Content = "Preview", Margin = new Thickness(0, -9, 0, 4) };
         // a TextBlock of its own: one line, as the CheckBox cut a wrapped tooltip to its first line
-        ToolTip.SetTip(_previewChk, new TextBlock { Text = "Runs path at constant speed with no pauses", TextWrapping = TextWrapping.NoWrap });
+        ToolTip.SetTip(_previewChk, new TextBlock { Text = "Constant speed, no pauses", TextWrapping = TextWrapping.NoWrap });
         sp.Children.Add(_previewChk);
         _playRow = new Grid { ColumnDefinitions = new ColumnDefinitions("*,8,*") };
         sp.Children.Add(_playRow);
@@ -751,7 +751,7 @@ public sealed partial class MainWindow
         _speedSlider = new Slider { Minimum = 1, Maximum = 100, Value = 100, IsEnabled = false, Margin = new Thickness(0, -4, 0, 0) };
         foreach (var k in new[] { "SliderTrackValueFill", "SliderTrackValueFillPointerOver", "SliderTrackValueFillPressed", "SliderThumbBackground", "SliderThumbBackgroundPointerOver", "SliderThumbBackgroundPressed" })
             _speedSlider.Resources[k] = blue;
-        ToolTip.SetTip(_speedSlider, "Speed %: the same value as the AUBO teach pendant's speed slider. Scales Move to Pose; path runs play at 100% and then put this value back.");
+        ToolTip.SetTip(_speedSlider, "Robot speed %");
         _speedPct = new TextBlock { Text = "–", Width = 44, FontSize = 12, Foreground = blue, VerticalAlignment = VerticalAlignment.Center, TextAlignment = TextAlignment.Right };
         _speedSend = new Avalonia.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(150) };
         _speedSend.Tick += async (_, _) =>
@@ -795,8 +795,8 @@ public sealed partial class MainWindow
     /// <summary>The + buttons of the waypoints list add pose blocks in program mode.</summary>
     void SyncAddTips()
     {
-        ToolTip.SetTip(_addRealBtn, _progMode ? "Add a Real pose block with the arm's pose now (E)" : "Add waypoint on real robot (E)");
-        ToolTip.SetTip(_addSimBtn, _progMode ? "Add a Sim pose block with the arm's pose now (R)" : "Add waypoint from the Sim Arm Cursor (R)");
+        ToolTip.SetTip(_addRealBtn, _progMode ? "Add Real pose block (E)" : "Add waypoint on real robot (E)");
+        ToolTip.SetTip(_addSimBtn, _progMode ? "Add Sim pose block (R)" : "Add waypoint from the Sim Arm Cursor (R)");
     }
 
     void SyncPlayButtons(JsonObject st)
@@ -818,7 +818,7 @@ public sealed partial class MainWindow
         _runIsRun = atStart;
         _runBtn.Content = atStart ? "Run" : "Move";
         _runBtn.IsEnabled = !baking && connected && (!atStart || runnable);
-        ToolTip.SetTip(_runBtn, atStart ? "Run the uploaded path" : "Hold to move the real arm to the path's start");
+        ToolTip.SetTip(_runBtn, atStart ? "Run the uploaded path" : "Move to path start (Hold)");
         _bakeBtn.IsEnabled = !baking && !playing && !B(real["locked"]); _clearBakeBtn.IsEnabled = true;
         _bakeBtn.Content = baking ? "Baking…" : BakeLabel;
         _moveConnected = connected && !playing;
@@ -827,7 +827,7 @@ public sealed partial class MainWindow
         _levelBtn.IsEnabled = connected && !playing;
         _addRealBtn.IsEnabled = connected && !playing;
         _addSimBtn.IsEnabled = !playing;
-        ToolTip.SetTip(_uploadBtn, !_progMode ? null : _progAtStart ? "Run the program on the real robot" : "Hold to move the real arm to the start pose");
+        ToolTip.SetTip(_uploadBtn, !_progMode ? null : _progAtStart ? "Run the program on the real robot" : "Move to start pose (Hold)");
         if (!_progMode) return;
         // program mode: Simulate runs the blocks on the sim arm, the orange button on the real one (held until that is at the start pose); nothing to bake or upload
         bool any = !B((st["program"] as JsonObject)?["empty"]);

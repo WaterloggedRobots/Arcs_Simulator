@@ -59,7 +59,7 @@ public sealed partial class MainWindow
         _tlSampMenu = Item("Timeline samples ✓", async () => { var r = await Call("/api/view_samples", new JsonObject { ["timeline"] = !_tl.ShowSamples }); _tl.ShowSamples = B(r["timeline"]); _tlSampMenu.Header = _tl.ShowSamples ? "Timeline samples ✓" : "Timeline samples"; _tl.InvalidateVisual(); });
         _viewSampMenu = Item("Viewer samples ✓", async () => { var r = await Call("/api/view_samples", new JsonObject { ["viewer"] = !_viewSamples }); _viewSamples = B(r["viewer"]); _viewSampMenu.Header = _viewSamples ? "Viewer samples ✓" : "Viewer samples"; });
         _collMenu = Item("All collision boxes", async () => { var r = await Call("/api/show_colliders", new JsonObject { ["on"] = !_allColl }); _allColl = B(r["on"]); _collMenu.Header = _allColl ? "All collision boxes ✓" : "All collision boxes"; });
-        ToolTip.SetTip(_collMenu, "Outline every enabled collider; off: only the one whose Collider panel is open");
+        ToolTip.SetTip(_collMenu, "Show colliders");
         _fullMenu = Item("Fullscreen", ToggleFullscreen, "F11");
         view.Items.Add(_realRobotMenu); view.Items.Add(_poseMarkMenu); view.Items.Add(_tlSampMenu); view.Items.Add(_viewSampMenu); view.Items.Add(_collMenu);
         view.Items.Add(_fullMenu);

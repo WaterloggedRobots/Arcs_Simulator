@@ -190,7 +190,7 @@ public sealed partial class MainWindow : Window
             await Call("/api/gizmo_space", new JsonObject { ["space"] = _axesSwitch.IsChecked == true ? "world" : "local" });
         };
         var pathWin = new ToggleSwitch { Margin = new Thickness(4, 0), IsChecked = Settings.Bool(Settings.Load(), "path_window_on", false) };
-        ToolTip.SetTip(pathWin, "Hide the path within the playhead window (radius in Preferences > Simulator)");
+        ToolTip.SetTip(pathWin, "Path window");
         pathWin.IsCheckedChanged += async (_, _) => await Call("/api/path_window", new JsonObject { ["on"] = pathWin.IsChecked == true });
         Control HudRow(string label, string off, ToggleSwitch sw, string on) => new StackPanel
         {
@@ -354,7 +354,7 @@ public sealed partial class MainWindow : Window
         ToolTip.SetTip(_snapBtn, "Snap to grid");
         _snapBtn.Click += (_, _) => { _tl.Snap = !_tl.Snap; _snapBtn.Classes.Set("on", _tl.Snap); UpdateReadout(); };
         var mirrorBtn = Btn("⇋", "tiny");
-        ToolTip.SetTip(mirrorBtn, "Mirror: append the path (or the selected keyframes) played back from the playhead");
+        ToolTip.SetTip(mirrorBtn, "Mirror path");
         mirrorBtn.Click += async (_, _) => await TlAction("mirror", _tl.Playhead);
         _tlTitle = T("Timeline", 13);
         var head = new Border

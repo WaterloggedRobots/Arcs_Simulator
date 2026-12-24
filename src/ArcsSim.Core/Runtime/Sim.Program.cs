@@ -146,7 +146,7 @@ public sealed partial class Sim
             {
                 ProgMove mv; double[] goal = null, q = null;
                 if (type == "move_arc") { goal = ev.In(b, "to").V; mv = ArcMove(ArcThrough(ev.Pose, ev.In(b, "via").V, goal) ?? throw new ProgError(ProgBlocks.Id(b), NoArc)); }
-                else { var pts = SplinePoints(ev, b); q = pts[^1]; mv = ProgMove.Spline(SplineWay(ProgBlocks.Id(b), ev.Q ?? ev.Ik(ev.Pose, SimQ) ?? SimQ, pts, out _).turn, 100); }
+                else { var pts = SplinePoints(ev, b); q = pts[^1]; mv = ProgMove.Spline(SplineWay(ProgBlocks.Id(b), ev.Q ?? ev.Ik(ev.Pose, SimQ) ?? SimQ, pts).turn, 100); }
                 if (time is double t && t > 0) _progStatic[ProgBlocks.Id(b)] = (TimeText(mv, t, out _, out _), false);
                 if (q != null) ev.SetQ(q); else ev.SetPose(goal);
             }

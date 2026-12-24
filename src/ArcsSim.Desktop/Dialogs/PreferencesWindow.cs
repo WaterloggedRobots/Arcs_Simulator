@@ -178,7 +178,7 @@ public sealed partial class PreferencesWindow : Window
         sp.Children.Add(Label("Offline IK")); sp.Children.Add(ik);
         sp.Children.Add(Note("Always use Aubo IK: sim cursor drag and bake IK need a connected arm. Use Backup IK: local solver only while disconnected. Reconnect clears the bake."));
         sp.Children.Add(Head("Ghost Models"));
-        sp.Children.Add(Label("Ghosts on the real side")); sp.Children.Add(Toggle("real_ghosts", true, "Show see-through copies of what rides on the Sim Arm Cursor on the Real Arm Cursor (Real Gimbal Cursors always show)"));
+        sp.Children.Add(Label("Ghosts on the real side")); sp.Children.Add(Toggle("real_ghosts", true, "See-through copies on the real arm"));
         sp.Children.Add(Note("Objects on the Sim Arm Cursor are mirrored onto the Real Arm Cursor (or onto \"Robot Not Connected\" while the robot is offline). Ghosts are the mirrored objects that have no real cursor of their own."));
         return sp;
     }
@@ -190,11 +190,11 @@ public sealed partial class PreferencesWindow : Window
         sp.Children.Add(Label("Bake spacing (m)")); sp.Children.Add(Num("spacing", 0.05));
         sp.Children.Add(Label("Auto Sample")); sp.Children.Add(Toggle("auto_sample", false, "Run Auto Sample when baking"));
         sp.Children.Add(Head("Smoothen Speed"));
-        sp.Children.Add(Label("Smooth path upload")); sp.Children.Add(Toggle("smooth_buffer", true, "Join the baked samples with a smooth curve (continuous speed and acceleration, pauses kept still) for the arm's path buffer. Off: straight lines between samples, as before"));
-        sp.Children.Add(Label("Carry speed through keyframes")); sp.Children.Add(Toggle("flow_timing", true, "Auto transition spans only: the speed at each keyframe is the mean of the two spans either side (no sudden speed change at keyframes); each span still takes exactly its time. Off: each Auto span runs at one constant speed between its ramps"));
-        sp.Children.Add(Label("Speed up / slow down at the path's ends and pauses (s)")); sp.Children.Add(Num("end_decel_s", 0.5, null, "Auto transition spans only: the tool speeds up from rest over this many seconds at the path's start and after each pause (two keyframes in a row at one pose), and slows to a stop over this many seconds before each pause and the path's end, instead of starting and stopping at full speed. 0: no ramps"));
-        sp.Children.Add(Label("Smooth blocks")); sp.Children.Add(Toggle("smooth_blocks", true, "The purple Smooth blocks on the speed track's inner keyframes, and the keyframe Smooth they set. Off: blocks hidden and no keyframe is smoothed (each keyframe keeps its Smooth for when this is on again)"));
-        sp.Children.Add(Label("IK every 10 ms at bake")); sp.Children.Add(Toggle("dense_ik", true, "After the bake, solve the arm's joints every 10 ms along the path (aimed like the samples) for Simulate and the upload. A point that won't solve is skipped. Off: only the baked samples"));
+        sp.Children.Add(Label("Smooth path upload")); sp.Children.Add(Toggle("smooth_buffer", true, "Smooth upload curve"));
+        sp.Children.Add(Label("Carry speed through keyframes")); sp.Children.Add(Toggle("flow_timing", true, "No speed jumps at keyframes"));
+        sp.Children.Add(Label("Speed up / slow down at the path's ends and pauses (s)")); sp.Children.Add(Num("end_decel_s", 0.5, null, "Speed ramp time"));
+        sp.Children.Add(Label("Smooth blocks")); sp.Children.Add(Toggle("smooth_blocks", true, "Smooth blocks on the speed track"));
+        sp.Children.Add(Label("IK every 10 ms at bake")); sp.Children.Add(Toggle("dense_ik", true, "IK every 10 ms"));
         sp.Children.Add(Head("Timeline"));
         sp.Children.Add(Label("Grid spacing (s)")); sp.Children.Add(Num("grid_spacing", 0.01, v => new JsonObject { ["grid_spacing"] = Math.Max(0.001, v) }));
         sp.Children.Add(Note("Snapping uses the grid the timeline draws at its zoom; this step is the fallback before it is drawn."));
@@ -205,25 +205,25 @@ public sealed partial class PreferencesWindow : Window
     static readonly (string group, (string k, string label, string tip, string[] opts)[] rows)[] RtmRows =
     {
         ("Target", new[] {
-            ("smooth_s", "Target smoothing (s)", "Low-pass time constant on the followed target (0 = none). Higher hides jitter, adds lag.", (string[])null),
-            ("deadband_mm", "Target deadband (mm)", "The target is held while it moves less than this (0 = none).", null),
-            ("predict_s", "Target prediction (s)", "Between the target's updates (a camera target changes at the camera's frame rate) it is carried on at its speed this long, so the aim moves smoothly instead of in steps (0 = none).", null) }),
+            ("smooth_s", "Target smoothing (s)", "Target smoothing time", (string[])null),
+            ("deadband_mm", "Target deadband (mm)", "Ignored target movement", null),
+            ("predict_s", "Target prediction (s)", "Target prediction time", null) }),
         ("Aim", new[] {
-            ("aim_deadband_deg", "Aim deadband (°)", "Aim changes smaller than this are ignored; past it the aim follows at that distance (0 = none).", (string[])null),
-            ("aim_response_s", "Aim response time (s)", "The turn is at most what is left per this time: higher eases in, lower reacts sooner (0 = only the limits below).", null),
+            ("aim_deadband_deg", "Aim deadband (°)", "Ignored aim change", (string[])null),
+            ("aim_response_s", "Aim response time (s)", "Aim response time", null),
             ("turn_dps", "Aim turn speed (°/s)", "Fastest turn of the aim.", null),
-            ("turn_acc", "Aim turn acceleration (°/s²)", "How fast the turn speeds up and slows down.", null),
-            ("aim_solver", "Aim solver", "Wrist first: points the lens with the wrist (J4-J6) before the base, shoulder and elbow, lets the tool drift a little and corrects the horizon gently, so small aim changes don't move all six joints. Exact pose: holds the baked position and a level horizon exactly (every correction spreads over all six joints).", new[] { "Exact pose", "Wrist first" }),
-            ("aim_hold_mm", "Position give (mm)", "Wrist first: how far the tool may drift from the baked path to keep the aim with the wrist (mm). More gives J2 / J3 less to do.", null),
-            ("horizon_s", "Horizon correction (s)", "Wrist first: how gently the camera's horizon is brought back level (time constant, s). Holding it exactly level turned J6 a lot for small aim changes, so target jitter became J6 swings; longer is smoother but the image may tilt a little more for a moment (0 = exact).", null),
-            ("horizon_dead_deg", "Horizon deadband (°)", "Wrist first: horizon tilts smaller than this are left alone (deg).", null) }),
+            ("turn_acc", "Aim turn acceleration (°/s²)", "Aim turn acceleration", null),
+            ("aim_solver", "Aim solver", "How the joints aim", new[] { "Exact pose", "Wrist first" }),
+            ("aim_hold_mm", "Position give (mm)", "Allowed tool drift (Wrist first)", null),
+            ("horizon_s", "Horizon correction (s)", "Horizon levelling time (Wrist first)", null),
+            ("horizon_dead_deg", "Horizon deadband (°)", "Ignored horizon tilt (Wrist first)", null) }),
         ("Joints", new[] {
-            ("joint_smooth_s", "Joint smoothing (s)", "Time constant of the joints' filter after the IK (0 = none).", (string[])null),
-            ("joint_dps", "Joint speed cap (°/s)", "Fastest joint change the aim may add on top of the baked path (a streamed Run also checks each point against it).", null),
-            ("joint_acc", "Joint acceleration cap (°/s²)", "Acceleration of that change.", null) }),
+            ("joint_smooth_s", "Joint smoothing (s)", "Joint smoothing time", (string[])null),
+            ("joint_dps", "Joint speed cap (°/s)", "Joint speed limit", null),
+            ("joint_acc", "Joint acceleration cap (°/s²)", "Joint acceleration limit", null) }),
         ("Streamed Run (trackJoint)", new[] {
-            ("aim_hz", "Aim answers per second", "How many times per second of path the aim is solved, at evenly spaced times; the joints follow a smooth curve through the answers. Higher reacts sooner but computes more (which can slow the points going out).", (string[])null),
-            ("stream_process", "Sender", "Send the points over a connection of their own to the controller (a second TCP session over the same cable), so the app's joint reads and moves never queue behind them. Falls back to the app's connection if it can't connect. Takes effect at the next Upload.", new[] { "In the app", "Own connection" }),
+            ("aim_hz", "Aim answers per second", "Aim updates per second", (string[])null),
+            ("stream_process", "Sender", "Connection for the stream", new[] { "In the app", "Own connection" }),
             ("track_smooth", "trackJoint smooth scale", "trackJoint's smooth_scale (0 to 1).", null),
             ("track_delay", "trackJoint delay scale", "trackJoint's delay_scale (lower = less controller lag).", null) }),
     };
@@ -381,26 +381,26 @@ public sealed partial class PreferencesWindow : Window
 
         sp.Children.Add(Head("Rendering"));
         sp.Children.Add(Label("3D view frame rate cap (fps)"));
-        sp.Children.Add(N("app_fps", 60, 5, 120, "Most frames a second the 3D view and the sim camera panes draw (5-120). They only draw when something changes."));
+        sp.Children.Add(N("app_fps", 60, 5, 120, "3D view frame rate"));
         sp.Children.Add(Label("In the background (fps)"));
-        sp.Children.Add(N("app_bg_fps", 10, 1, 120, "Frame rate cap while the window isn't the active one; nothing is drawn while it's minimised"));
+        sp.Children.Add(N("app_bg_fps", 10, 1, 120, "Background frame rate"));
         sp.Children.Add(Label("Live camera frame rate cap (fps)"));
-        sp.Children.Add(N("app_cam_fps", 30, 1, 120, "USB / OpenCV camera readers deliver at most this many frames a second (applies when a camera opens)"));
+        sp.Children.Add(N("app_cam_fps", 30, 1, 120, "Camera frame rate"));
 
         sp.Children.Add(Head("CPU"));
         sp.Children.Add(Label($"CPU cores the app may use (0 = all {Environment.ProcessorCount})"));
-        sp.Children.Add(N("app_cpu_cores", 0, 0, Environment.ProcessorCount, "Pins the app (and the camera processes it starts after this) to this many cores"));
+        sp.Children.Add(N("app_cpu_cores", 0, 0, Environment.ProcessorCount, "CPU cores"));
         sp.Children.Add(Label("Priority"));
         sp.Children.Add(Pick("app_priority", new[] { ("above_normal", "Above normal"), ("normal", "Normal"), ("below_normal", "Below normal"), ("low", "Low") }, "normal",
-            "Windows process priority. Below normal / Low leave room for other programs; real runs stream from this process, so keep Normal while driving the arm"));
+            "Process priority"));
         sp.Children.Add(Label("Worker threads (0 = automatic)"));
-        sp.Children.Add(N("app_max_threads", 0, 0, 512, "Most thread-pool threads (bakes, previews, camera and robot commands); at least 8 are always allowed"));
+        sp.Children.Add(N("app_max_threads", 0, 0, 512, "Worker threads"));
 
         sp.Children.Add(Head("Memory"));
         sp.Children.Add(Label("Memory cap (MB, 0 = none; applies at the next start)"));
-        sp.Children.Add(N("app_mem_mb", 0, 0, 65536, "Hard cap on the app's managed memory (.NET heap, at least 256 MB). Graphics drivers and the Python camera processes are not counted. If the app needs more it reports out-of-memory errors, so leave headroom"));
+        sp.Children.Add(N("app_mem_mb", 0, 0, 65536, "Memory limit"));
         sp.Children.Add(Label("Low-memory mode (applies at the next start)"));
-        sp.Children.Add(Toggle("app_low_memory", false, "The .NET garbage collector compacts harder to keep memory low, at some CPU cost"));
+        sp.Children.Add(Toggle("app_low_memory", false, "Less memory, more CPU"));
         sp.Children.Add(Note("Typical use: about 300-600 MB and a few % CPU when idle; Simulate with camera panes costs the most (drawing). Frame rate caps save the most CPU."));
         return sp;
     }

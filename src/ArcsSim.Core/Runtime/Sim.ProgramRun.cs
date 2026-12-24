@@ -791,13 +791,29 @@ public sealed partial class Sim
                         // nothing is moving any more: it must be there
                         if (Arrived(joint, target)) return true;
                         Check();
-                        if (started ? idle >= 8 : at > 3) throw new ProgError(id, WhyStopped() is string why ? "the robot stopped: " + why : started ? "the robot stopped before it got there" : "the robot didn't start moving");
+                        if (started ? idle >= 8 : at > 3) { NotThere(id, started, joint, target); return true; }
                     }
                 }
                 try { at += Tick(hold: !_r.Real); }
                 catch (Exception e) when (_r.Real && e is ProgBack or ProgCut) { if (_r.Real) Halt(); throw; }
             }
         }
+        /// <summary>The arm stands away from its target: an error that says why, or how far away. Returns when it got there after all.</summary>
+        void NotThere(string id, bool started, bool joint, double[] target)
+        {
+            if (WhyStopped() is string why) throw new ProgError(id, "the robot stopped: " + why);
+            if (Arrived(joint, target)) return;
+            if (!started) throw new ProgError(id, "the robot didn't start moving");
+            if (_r.Bot.GetJoints() is not { } q) throw new ProgError(id, "the robot stopped before it got there");
+            var (mm, deg) = Locked(() =>
+            {
+                Pose At(double[] j) => _s.ArmBase.Inverse() * _s.Kin.Fk(j.Take(_s.Kin.Dof).ToArray());
+                var a = At(q); var t = joint ? At(target) : ProgEval.Of(target);
+                return ((a.P - t.P).Length * 1000, a.Q.AngleTo(t.Q) / MathX.Deg);
+            });
+            throw new ProgError(id, $"the robot stopped {mm:0.0} mm and {deg:0.0}° before it got there");
+        }
+
         /// <summary>The arm stands though it shouldn't: its state is read twice a second, so give the reason time to come in.</summary>
         string WhyStopped()
         {

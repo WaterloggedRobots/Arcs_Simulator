@@ -97,69 +97,69 @@ public static class ProgBlocks
     static ProgBlocks()
     {
         const string j6 = "\nJ1 {j1:num} J2 {j2:num} J3 {j3:num=90}\nJ4 {j4:num} J5 {j5:num=90} J6 {j6:num}";
-        Add("control", "start", "hat", "#2f9e58", "▶ start at {pose:pose}", "Where the arm stands when the program starts: the sim arm is put there, the real arm is moved there first (hold M). The program runs the blocks under it; loose blocks are ignored").Hidden = true;
+        Add("control", "start", "hat", "#2f9e58", "▶ start at {pose:pose}", "Start pose").Hidden = true;
 
-        Add("motion", "move", "stmt", "#3d6ebd", "move to {pose:pose} [wait:and wait|and go on]", "Move the tool in a straight line (moveLine) to a pose, at the set speed. With \"and go on\" the next block runs while the arm is on its way");
-        Add("motion", "movej", "stmt", "#5a55c8", "move joints to {q:joints} [wait:and wait|and go on]", "Turn the joints to these angles (moveJoint) at the set speed: no straight line, so singularities don't matter");
-        Add("motion", "move_arc", "stmt", "#4a7bd8", "move arc via {via:pose}\nto {to:pose} [wait:and wait|and go on]", "Move the tool along a circle's arc (moveCircle), at the set speed: from where it is, through the first pose's place, to the second pose. The tool turns evenly to the second pose's rx, ry, rz; the first one's aren't used");
-        Add("motion", "move_spline", "stmt", "#3c5da6", "move spline through [wait:and wait|and go on]", "One smooth curve through every pose in the list without stopping (moveSpline), at the set speed. Every filled input gets a blank one after it; put in poses or joints, at least two. The joints follow the curve, so the tool's way between two poses isn't a straight line");
-        Add("motion", "move_path", "stmt", "#2d8fc9", "move path {p:path} [wait:and wait|and go on]", "Plays a saved path at its own speed; the arm goes to the path's start first, at the set speed. On the robot the path is uploaded when the program gets here");
+        Add("motion", "move", "stmt", "#3d6ebd", "move to {pose:pose} [wait:and wait|and go on]", "Straight-line move");
+        Add("motion", "movej", "stmt", "#5a55c8", "move joints to {q:joints} [wait:and wait|and go on]", "Joint move");
+        Add("motion", "move_arc", "stmt", "#4a7bd8", "move arc via {via:pose}\nto {to:pose} [wait:and wait|and go on]", "Arc move");
+        Add("motion", "move_spline", "stmt", "#3c5da6", "move spline through [wait:and wait|and go on]", "Smooth curve move");
+        Add("motion", "move_path", "stmt", "#2d8fc9", "move path {p:path} [wait:and wait|and go on]", "Play a saved path");
         Add("motion", "path", "path", "#2a6f9c", "★ <label:saved path>", "A saved path from Bookmarks").Hidden = true;
-        Add("motion", "interrupt", "stmt", "#c0483c", "interrupt motion", "Stops the move that is going on; the program goes on once the arm stands");
-        Add("motion", "is_moving", "bool", "#3f7fb5", "isMoving", "True while a move is still on its way");
-        Add("motion", "delay", "stmt", "#b98a1e", "delay {t:num=1} s", "Hold the arm still for this many seconds");
+        Add("motion", "interrupt", "stmt", "#c0483c", "interrupt motion", "Stop the current move");
+        Add("motion", "is_moving", "bool", "#3f7fb5", "isMoving", "Arm is moving");
+        Add("motion", "delay", "stmt", "#b98a1e", "delay {t:num=1} s", "Wait");
 
-        Add("speed", "set_speed", "stmt", "#16858f", "set speed to {v:speed=50} %", "Speed of every move after this block, 1 to 100 %");
-        Add("speed", "set_time", "stmt", "#2a8f8a", "set move time to {t:num=2} s", "Every move after this block takes this long, until a set speed block. The speed is worked out as each move starts and never passes 100 %");
+        Add("speed", "set_speed", "stmt", "#16858f", "set speed to {v:speed=50} %", "Move speed");
+        Add("speed", "set_time", "stmt", "#2a8f8a", "set move time to {t:num=2} s", "Move time");
 
-        Add("pose", "pose", "pose", "#8a4fc4", "pose %units\nx {x:num} y {y:num} z {z:num} m\nrx {rx:num} ry {ry:num} rz {rz:num}", "Flange position (m) and orientation in the arm's base frame");
-        Add("pose", "joint_pose", "pose", "#a24fb4", "joints to pose %units" + j6, "The pose the flange has at these joint angles").Result = true;
+        Add("pose", "pose", "pose", "#8a4fc4", "pose %units\nx {x:num} y {y:num} z {z:num} m\nrx {rx:num} ry {ry:num} rz {rz:num}", "Typed pose");
+        Add("pose", "joint_pose", "pose", "#a24fb4", "joints to pose %units" + j6, "Pose from joint angles").Result = true;
         const string kept = " %here %units\nx %=x y %=y z %=z m\nrx %=rx ry %=ry rz %=rz";
-        Add("pose", "sim_pose", "pose", "#7a55cc", "Sim pose" + kept, "The sim arm's pose when the block was added. It stays as it is when the arm moves; ↻ stores the pose the arm has now");
-        Add("pose", "real_pose", "pose", "#964fbe", "Real pose" + kept, "The real arm's pose when the block was added. It stays as it is when the arm moves; ↻ stores the pose the arm has now");
-        Add("pose", "offset", "pose", "#7a5fd0", "offset in [frame:base|tool] frame\n{a:pose} + {b:pose}", "The second pose added to the first, along the base's axes or the first pose's own (tool) axes").Result = true;
-        Add("pose", "cur", "pose", "#b0489a", "read pose", "Where the arm is when the program reaches this block");
-        Add("pose", "target", "pose", "#c43f6e", "primary target", "The primary tracking target's position when the program reaches this block; the tool keeps its orientation. With no target: where the arm is, with a warning");
+        Add("pose", "sim_pose", "pose", "#7a55cc", "Sim pose" + kept, "Stored sim arm pose");
+        Add("pose", "real_pose", "pose", "#964fbe", "Real pose" + kept, "Stored real arm pose");
+        Add("pose", "offset", "pose", "#7a5fd0", "offset in [frame:base|tool] frame\n{a:pose} + {b:pose}", "Offset pose").Result = true;
+        Add("pose", "cur", "pose", "#b0489a", "read pose", "Current arm pose");
+        Add("pose", "target", "pose", "#c43f6e", "primary target", "Tracking target's position");
         Add("pose", "saved", "pose", "#c2589c", "★ <label:saved point>", "A saved point from Bookmarks").Hidden = true;
 
-        Add("pose", "pose_part", "num", "#9a5bb0", "[part:x|y|z|rx|ry|rz] of {p:pose}", "One value of a pose: x, y, z in m, rx, ry, rz in degrees");
+        Add("pose", "pose_part", "num", "#9a5bb0", "[part:x|y|z|rx|ry|rz] of {p:pose}", "One value of a pose");
 
         Add("joints", "joints", "joints", "#c05a32", "joints %units" + j6, "Six joint angles");
-        Add("joints", "pose_joints", "joints", "#b5652a", "pose to joints\n{p:pose}", "Joint angles that reach a pose (the solution nearest where the arm is)").Result = true;
-        Add("joints", "offset_joints", "joints", "#a8553f", "offset joints\n{a:joints} + {b:joints}", "Two sets of joint angles added together").Result = true;
+        Add("joints", "pose_joints", "joints", "#b5652a", "pose to joints\n{p:pose}", "Joint angles from a pose").Result = true;
+        Add("joints", "offset_joints", "joints", "#a8553f", "offset joints\n{a:joints} + {b:joints}", "Offset joint angles").Result = true;
 
-        Add("joints", "joint_part", "num", "#b0603a", "[part:J1|J2|J3|J4|J5|J6] of {q:joints}", "One joint's angle in degrees");
+        Add("joints", "joint_part", "num", "#b0603a", "[part:J1|J2|J3|J4|J5|J6] of {q:joints}", "One joint's angle");
 
-        Add("ee", "ee", "stmt", "#c2477f", "end effector 1: {s1:any} 2: {s2:any} 3: {s3:any} 4: {s4:any}", "Set the four end effector outputs: 0 is off, 1 is on");
-        Add("ee", "ee_read", "bool", "#a93a6b", "end effector {n:num=1} is on", "True while this end effector output (1 to 4) is on");
+        Add("ee", "ee", "stmt", "#c2477f", "end effector 1: {s1:any} 2: {s2:any} 3: {s3:any} 4: {s4:any}", "End effector outputs");
+        Add("ee", "ee_read", "bool", "#a93a6b", "end effector {n:num=1} is on", "End effector output state");
 
-        Add("look", "look_at", "stmt", "#3f86a8", "{who:look} looks at {at:aimat}\nat speed {v:speed=50} %", "Turns to the target at this speed (100 % is 60°/s); the next block runs once it is there. After it every move to block arrives facing the target: its rx, ry, rz are worked out when it runs, the typed ones stay as they are. Drag in the Sim Arm Cursor or a gimbal with Look At, and an object, primary target or a pose to look at");
-        Add("look", "look_off", "stmt", "#35718e", "stop {who:look} looking", "Switches Look At off: the tool stays turned as it is");
+        Add("look", "look_at", "stmt", "#3f86a8", "{who:look} looks at {at:aimat}\nat speed {v:speed=50} %", "Look At: on");
+        Add("look", "look_off", "stmt", "#35718e", "stop {who:look} looking", "Look At: off");
         Add("look", "obj", "obj", "#4d6472", "<label:object>", "An object from the Objects list").Hidden = true;
 
-        Add("cam", "rec_start", "stmt", "#c23b4a", "start recording {cam:cam}", "A Sony camera records on its own card; a webcam or OpenCV camera to user_files/recordings");
-        Add("cam", "rec_stop", "stmt", "#a33341", "stop recording {cam:cam}", "Recording also stops when the program ends");
-        Add("cam", "photo", "stmt", "#a8456a", "take a photo with {cam:cam}", "Saves the camera's picture at this moment to user_files/photos");
-        Add("cam", "cam_on", "stmt", "#4b6fa8", "enable camera {cam:cam}", "Starts a camera that is off. After the program every camera goes back to how it was set up");
-        Add("cam", "cam_off", "stmt", "#4b6fa8", "disable camera {cam:cam}", "Stops the camera and its script");
-        Add("cam", "cam_script", "stmt", "#5a62a0", "switch {cam:cam} to script %file", "Runs another OpenCV script on this camera until the program ends");
-        Add("cam", "cam_setup", "stmt", "#46799a", "set up {cam:cam} as [kind:webcam|OpenCV script|Sony]\ndevice {n:num}", "The camera's type and device number until the program ends (-1: the script or the first Sony camera picks)");
+        Add("cam", "rec_start", "stmt", "#c23b4a", "start recording {cam:cam}", "Start recording");
+        Add("cam", "rec_stop", "stmt", "#a33341", "stop recording {cam:cam}", "Stop recording");
+        Add("cam", "photo", "stmt", "#a8456a", "take a photo with {cam:cam}", "Take a photo");
+        Add("cam", "cam_on", "stmt", "#4b6fa8", "enable camera {cam:cam}", "Turn a camera on");
+        Add("cam", "cam_off", "stmt", "#4b6fa8", "disable camera {cam:cam}", "Turn a camera off");
+        Add("cam", "cam_script", "stmt", "#5a62a0", "switch {cam:cam} to script %file", "Change the camera's script");
+        Add("cam", "cam_setup", "stmt", "#46799a", "set up {cam:cam} as [kind:webcam|OpenCV script|Sony]\ndevice {n:num}", "Camera type and device");
 
-        Add("control", "for", "stmt", "#cf7a22", "for <var:variable> = {a:num} while {c:bool} step {s:num=1}", "Sets the variable, then repeats while the condition is true, adding the step after each round", "body");
-        Add("control", "while", "stmt", "#c98a1c", "while {c:bool}", "Repeats while the condition is true", "body");
-        Add("control", "repeat", "stmt", "#bf6a14", "repeat {n:num=3} times", "Repeats a number of times", "body");
-        Add("control", "if", "stmt", "#b8860b", "if {c:bool}", "Runs its blocks when the condition is true", "body");
-        Add("control", "ifelse", "stmt", "#b8860b", "if {c:bool}\nelse", "Runs the first blocks when the condition is true, the ones under else when it isn't", "body", "else");
-        Add("control", "ifelif", "stmt", "#b8860b", "if {c:bool}\nelse if {c2:bool}\nelse", "Runs the blocks under the first condition that is true, or the ones under else", "body", "elif", "else");
-        Add("control", "wait_until", "stmt", "#a3761a", "wait until {c:bool} timeout {t:num=10} s", "Waits for the condition. When the timeout passes first the program stops here (0 = wait for ever)");
+        Add("control", "for", "stmt", "#cf7a22", "for <var:variable> = {a:num} while {c:bool} step {s:num=1}", "Counting loop", "body");
+        Add("control", "while", "stmt", "#c98a1c", "while {c:bool}", "Conditional loop", "body");
+        Add("control", "repeat", "stmt", "#bf6a14", "repeat {n:num=3} times", "Fixed number of rounds", "body");
+        Add("control", "if", "stmt", "#b8860b", "if {c:bool}", "Condition", "body");
+        Add("control", "ifelse", "stmt", "#b8860b", "if {c:bool}\nelse", "Condition with else", "body", "else");
+        Add("control", "ifelif", "stmt", "#b8860b", "if {c:bool}\nelse if {c2:bool}\nelse", "Two conditions with else", "body", "elif", "else");
+        Add("control", "wait_until", "stmt", "#a3761a", "wait until {c:bool} timeout {t:num=10} s", "Wait for a condition");
         Add("control", "break", "stmt", "#c0483c", "break", "Leave the loop");
-        Add("control", "continue", "stmt", "#c0483c", "continue", "Go on with the loop's next round");
+        Add("control", "continue", "stmt", "#c0483c", "continue", "Next round of the loop");
         Add("control", "pass", "stmt", "#c0483c", "pass", "Does nothing");
-        Add("control", "wait_go", "stmt", "#8f6a2a", "wait for continue", "Pauses the program here until you press Resume");
-        Add("control", "stop", "stmt", "#dc2626", "stop", "Ends the thread it is in: the main program, or the thread it stands under. The others go on");
-        Add("control", "split", "stmt", "#7d5a3a", "split into a new thread ⤳", "Starts a second program beside this one: the blocks under the thread start the arrow points to. Move blocks only work in the main program");
+        Add("control", "wait_go", "stmt", "#8f6a2a", "wait for continue", "Wait for Resume");
+        Add("control", "stop", "stmt", "#dc2626", "stop", "End this thread");
+        Add("control", "split", "stmt", "#7d5a3a", "split into a new thread ⤳", "Start a second thread");
         Add("control", "thread", "hat", "#7d5a3a", "⤳ thread start", "").Hidden = true;
-        Add("control", "extend", "stmt", "#c026d3", "continue to...", "The program goes on in another column: only for looks, it is the same program");
+        Add("control", "extend", "stmt", "#c026d3", "continue to...", "Continue in another column");
         Add("control", "ext", "hat", "#c026d3", "continued", "").Hidden = true;
 
         Add("cond", "cmp", "bool", "#3f8f3a", "{a:any} [op:=|≠|<|>|≤|≥] {b:any}", "Compares two values");
@@ -167,36 +167,36 @@ public static class ProgBlocks
         Add("cond", "not", "bool", "#5b8f2e", "not {a:bool}", "The opposite");
         Add("cond", "true", "bool", "#3a9a52", "True", "Always true");
         Add("cond", "false", "bool", "#3a9a52", "False", "Always false");
-        Add("cond", "cam_is", "bool", "#3f8a7a", "{cam:cam} is [state:on|sending pictures|recording]", "The state of a camera: switched on, its pictures are coming in, or it is recording");
-        Add("cond", "target_seen", "bool", "#4a8f5e", "primary target seen", "True while a camera script reports a primary target");
+        Add("cond", "cam_is", "bool", "#3f8a7a", "{cam:cam} is [state:on|sending pictures|recording]", "Camera state");
+        Add("cond", "target_seen", "bool", "#4a8f5e", "primary target seen", "Target is seen");
 
         Add("math", "arith", "num", "#5c7f1f", "{a:num} [op:+|-|×|÷] {b:num}", "Arithmetic on two numbers");
 
-        Add("math", "mod", "num", "#6b8f1f", "remainder of {a:num} ÷ {b:num=2}", "What is left over when a is divided by b");
-        Add("math", "fn", "num", "#4f7f2f", "[op:round|round down|round up|absolute|square root|sin|cos|tan] {a:num}", "Works on one number; sin, cos and tan take degrees");
-        Add("math", "minmax", "num", "#6a7a1a", "[op:min|max] of {a:num} and {b:num}", "The smaller or the larger of two numbers");
-        Add("math", "random", "num", "#7a7f2a", "random from {a:num=0} to {b:num=1}", "A random number between the two; a whole one when both are whole numbers and more than 1 apart");
-        Add("math", "timer", "num", "#547a3a", "timer", "Seconds since the program started or the timer was reset, without pauses");
-        Add("math", "timer_reset", "stmt", "#547a3a", "reset timer", "The timer starts again from 0");
+        Add("math", "mod", "num", "#6b8f1f", "remainder of {a:num} ÷ {b:num=2}", "Division remainder");
+        Add("math", "fn", "num", "#4f7f2f", "[op:round|round down|round up|absolute|square root|sin|cos|tan] {a:num}", "Function of one number");
+        Add("math", "minmax", "num", "#6a7a1a", "[op:min|max] of {a:num} and {b:num}", "Smaller or larger number");
+        Add("math", "random", "num", "#7a7f2a", "random from {a:num=0} to {b:num=1}", "Random number");
+        Add("math", "timer", "num", "#547a3a", "timer", "Timer in seconds");
+        Add("math", "timer_reset", "stmt", "#547a3a", "reset timer", "Timer reset");
 
         Add("var", "var", "num", "#c9562b", "<name:variable>", "A variable's value");
-        Add("var", "number", "num", "#a8763e", "{v:num}", "A value on its own: a typed value moves into one when a block takes its place");
+        Add("var", "number", "num", "#a8763e", "{v:num}", "Number");
         Add("var", "text", "text", "#8d7a55", "{v:text}", "A text on its own");
-        Add("var", "join", "text", "#7d6d4c", "join {a:text} {b:text}", "Two texts or values, one after the other");
-        Add("var", "set_var", "stmt", "#c9562b", "<name:variable> → {v:any}", "Gives a variable a value: i → i + 1 counts up");
+        Add("var", "join", "text", "#7d6d4c", "join {a:text} {b:text}", "Joined text");
+        Add("var", "set_var", "stmt", "#c9562b", "<name:variable> → {v:any}", "Set a variable");
 
-        Add("log", "print", "stmt", "#5f7480", "print {v:text}", "Writes a line in the log panel: type a text or plug in any value");
-        Add("log", "warn", "stmt", "#b7791f", "warning {v:text}", "A warning in the log panel, and a bubble at the top of the window");
-        Add("log", "error", "stmt", "#b23a3a", "error {v:text}", "An error in the log panel, and a bubble at the top of the window; the program stops here");
+        Add("log", "print", "stmt", "#5f7480", "print {v:text}", "Log message");
+        Add("log", "warn", "stmt", "#b7791f", "warning {v:text}", "Log warning");
+        Add("log", "error", "stmt", "#b23a3a", "error {v:text}", "Log error, stops the program");
 
-        Add("script", "run_py", "stmt", "#3572a5", "run: %file\n[wait:wait until program finishes|run independently]", "Runs a Python script with the app's own Python. Waiting, the program goes on when the script ends and stops if it fails");
+        Add("script", "run_py", "stmt", "#3572a5", "run: %file\n[wait:wait until program finishes|run independently]", "Run a Python script");
 
-        Add("script", "py_func", "py", "#3b6f96", "%file . <fn:function> (", "Calls a function of a Python script and gives what it returns. Every filled input gets a blank one after it. Numbers stay numbers, [ ], { }, ( ) and quotes stay as they are, other text gets quotes");
-        Add("script", "py_call", "stmt", "#3b6f96", "call %file . <fn:function> (", "Calls a function of a Python script without using what it returns");
+        Add("script", "py_func", "py", "#3b6f96", "%file . <fn:function> (", "Python function's result");
+        Add("script", "py_call", "stmt", "#3b6f96", "call %file . <fn:function> (", "Call a Python function");
 
-        Add("custom", "define", "hat", "#6b6f9c", "define <name:my block>", "The blocks under it run wherever \"run\" has the same name");
-        Add("custom", "call", "stmt", "#6b6f9c", "run <name:my block>", "Runs your block of this name");
-        Add("note", "comment", "stmt", "#8a8250", "# <text:comment>", "A note for whoever reads the program; it does nothing when it runs");
+        Add("custom", "define", "hat", "#6b6f9c", "define <name:my block>", "Your own block");
+        Add("custom", "call", "stmt", "#6b6f9c", "run <name:my block>", "Run your own block");
+        Add("note", "comment", "stmt", "#8a8250", "# <text:comment>", "Note");
     }
 
     /// <summary>A block of type `give` fits an input that takes `accepts`.</summary>

@@ -66,7 +66,7 @@ public sealed partial class MainWindow
     {
         _modeBtn.Content = _progMode ? ClockIcon() : CodeIcon();
         _modeBtn.Classes.Set("sim", !_progMode); _modeBtn.Classes.Set("real", _progMode);
-        ToolTip.SetTip(_modeBtn, _progMode ? "Back to the timeline" : "Program mode: control the robot with blocks");
+        ToolTip.SetTip(_modeBtn, _progMode ? "Back to the timeline" : "Program mode");
     }
 
     async Task SwapMode()

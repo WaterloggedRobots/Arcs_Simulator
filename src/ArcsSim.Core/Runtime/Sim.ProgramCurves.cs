@@ -4,7 +4,8 @@ using ArcsSim.MathUtil;
 
 namespace ArcsSim.Runtime;
 
-/// <summary>The program's curved moves: move arc (moveCircle) and move spline (moveSpline).</summary>
+/// <summary>The program's curved moves: move arc and move spline. The real arm gets both as timed joints through the path buffer,
+/// like a saved path: the controller's own moveCircle took longer than planned and ended away from its target.</summary>
 public sealed partial class Sim
 {
     const string NoArc = "no arc goes through these places: they are on one line or two of them are the same (use move to)";
@@ -14,13 +15,6 @@ public sealed partial class Sim
     {
         public double Length => Radius * Sweep;
         public Pose At(double u) => new(Centre + Quat.AxisAngle(Axis, Sweep * u).Rotate(Out) * Radius, Quat.Slerp(From, To, u));
-        /// <summary>The part of the arc (0 to 1) nearest to a place on or by it.</summary>
-        public double Part(Vec3 p)
-        {
-            var d = p - Centre; double a = Math.Atan2(Out.Cross(d).Dot(Axis), Out.Dot(d));
-            if (a < 0) a += 2 * Math.PI;
-            return a <= Sweep ? a / Sweep : a - Sweep < 2 * Math.PI - a ? 1 : 0;
-        }
     }
 
     /// <summary>The arc from a pose, through another's place, to a third; null when there is none (a line, or two in one place).</summary>
@@ -53,17 +47,16 @@ public sealed partial class Sim
     }
 
     /// <summary>The curve through the points from q0: a natural cubic spline of the joints, as a list of joints an equal turn of the
-    /// busiest joint apart. turn: that joint's whole turn; at: the part of the way (0 to 1) each point lies at.</summary>
-    (List<double[]> way, double turn) SplineWay(string id, double[] q0, List<double[]> pts, out double[] at)
+    /// busiest joint apart. turn: that joint's whole turn.</summary>
+    (List<double[]> way, double turn) SplineWay(string id, double[] q0, List<double[]> pts)
     {
-        int dof = q0.Length; var p = new List<double[]> { q0 }; var knot = new List<double> { 0 }; var which = new int[pts.Count];
+        int dof = q0.Length; var p = new List<double[]> { q0 }; var knot = new List<double> { 0 };
         for (int i = 0; i < pts.Count; i++)
         {
             double d = Math.Sqrt(pts[i].Zip(p[^1], (x, y) => (x - y) * (x - y)).Sum());
             if (d > 1e-4) { p.Add(pts[i]); knot.Add(knot[^1] + d); }   // the same place twice is one point
-            which[i] = p.Count - 1;
         }
-        at = new double[pts.Count]; int n = p.Count - 1;
+        int n = p.Count - 1;
         if (n == 0) return (new() { q0, q0 }, 0);
         // second derivatives at the points, joint by joint (0 at both ends)
         var m = new double[n + 1][]; for (int i = 0; i <= n; i++) m[i] = new double[dof];
@@ -78,7 +71,7 @@ public sealed partial class Sim
             }
             for (int i = n - 1; i > 0; i--) m[i][j] = r[i] - c[i] * m[i + 1][j];
         }
-        var fine = new List<double[]> { q0 }; var turn = new List<double> { 0 }; var end = new double[n + 1];
+        var fine = new List<double[]> { q0 }; var turn = new List<double> { 0 };
         for (int i = 0; i < n; i++)
         {
             double h = H(i); int k = (int)Math.Clamp(Math.Ceiling(h / (0.5 * MathX.Deg)), 4, 1000);
@@ -89,7 +82,6 @@ public sealed partial class Sim
                 if (!Kin.WithinLimits(q)) throw new ProgError(id, "the curve goes past a joint limit (put another point in between)");
                 turn.Add(turn[^1] + MathX.MaxAbsDiff(q, fine[^1])); fine.Add(q);
             }
-            end[i + 1] = turn[^1];
         }
         double all = turn[^1]; int count = Math.Clamp((int)Math.Ceiling(all / (0.5 * MathX.Deg)), 2, 20000), f = 0; var way = new List<double[]>(count + 1);
         for (int i = 0; i <= count; i++)
@@ -98,7 +90,6 @@ public sealed partial class Sim
             double u = Math.Clamp((t - turn[f]) / Math.Max(1e-12, turn[f + 1] - turn[f]), 0, 1);
             way.Add(fine[f].Zip(fine[f + 1], (x, y) => x + (y - x) * u).ToArray());
         }
-        for (int i = 0; i < pts.Count; i++) at[i] = end[which[i]] / all;
         return (way, all);
     }
 
@@ -112,46 +103,68 @@ public sealed partial class Sim
             mv.At(pct);
         }
 
-        /// <summary>move arc. After a pause the rest of the same arc is sent.</summary>
-        void Arc(string id, double[] via, double[] to, double? time)
+        /// <summary>The joints a part of the way (0 to 1) along evenly spaced ones, smooth through them (Catmull-Rom).</summary>
+        static double[] Along(List<double[]> way, double u)
         {
-            ArcPath arc = null;
-            while (true)
+            double x = Math.Clamp(u, 0, 1) * (way.Count - 1); int i = Math.Min((int)x, way.Count - 2); double t = x - i, t2 = t * t, t3 = t2 * t;
+            double[] a = way[i], b = way[i + 1], p = i > 0 ? way[i - 1] : null, n = i + 2 < way.Count ? way[i + 2] : null; var q = new double[a.Length];
+            for (int j = 0; j < q.Length; j++)
             {
-                ProgMove mv = null; List<double[]> way = null; double pct = 0; bool slow = false; var mid = via;
-                bool there = Value(() =>
-                {
-                    if (arc != null) mid = ProgEval.To(arc.At((arc.Part(ProgEval.Of(_ev.Pose).P) + 1) / 2));
-                    var now = ArcThrough(_ev.Pose, mid, to);
-                    if (now == null) return arc != null ? true : throw new ProgError(id, NoArc);
-                    arc = now; Pace(id, mv = ArcMove(arc), time, out pct, out slow);
-                    way = ToolWay(_ev.Q, mv, arc.At, () => new ProgError(id, "the arm can't reach along this arc"), () => new ProgError(id, "this arc passes a singularity or a joint limit"));
-                    return false;
-                });
-                if (there) { Way(id, false, to, null); return; }   // a pause just before its end: next to nothing is left
-                if (Ride(id, mv, way, pct, slow, false, to, () => _r.Bot.MoveCircleCode(mid, to, mv.A, mv.V))) return;
-                time = null;
+                double d = b[j] - a[j], ma = p == null ? d : (b[j] - p[j]) / 2, mb = n == null ? d : (n[j] - a[j]) / 2;
+                q[j] = a[j] + (3 * t2 - 2 * t3) * d + (t3 - 2 * t2 + t) * ma + (t3 - t2) * mb;
             }
+            return q;
         }
 
-        /// <summary>move spline. After a pause the curve goes on through the points that are left.</summary>
+        /// <summary>A curve's joints over time, a point every 10 ms.</summary>
+        PathRun Timed(string id, ProgMove mv, List<double[]> way)
+        {
+            int n = (int)Math.Clamp(Math.Ceiling(mv.T / 0.01), 2, 20000);
+            var s = Enumerable.Range(0, n + 1).Select(i => mv.T * i / n).Select(t => (t, q: Along(way, mv.U(t)))).ToList();
+            var vmax = Locked(() => _s.VmaxRad); double dt = mv.T / n;
+            for (int j = 0; j < Math.Min(vmax.Length, way[0].Length); j++)
+            {
+                double v = s.Zip(s.Skip(1), (a, b) => Math.Abs(b.q[j] - a.q[j])).Max() / dt;
+                if (v > vmax[j]) throw new ProgError(id, $"this curve is too fast for J{j + 1} ({v / MathX.Deg:0}°/s, it can do {vmax[j] / MathX.Deg:0}): set a lower speed");
+            }
+            return new PathRun("the curve", s, null);
+        }
+
+        /// <summary>Play a curve at the sim's own times on either arm; after a pause the rest of the same curve follows.</summary>
+        void Curve(string id, ProgMove mv, List<double[]> way, double pct, bool slow)
+        {
+            if (mv.Nothing) return;
+            var rest = Timed(id, mv, way);
+            if (!_r.Real) { Ride(id, mv, way, pct, slow, true, way[^1], null); return; }
+            if (slow) Warn(id, _r.Results[id].Replace("⚠ ", ""));
+            while (rest != null) rest = Play(id, rest, curve: true);
+        }
+
+        /// <summary>move arc.</summary>
+        void Arc(string id, double[] via, double[] to, double? time)
+        {
+            ProgMove mv = null; List<double[]> way = null; double pct = 0; bool slow = false;
+            Value(() =>
+            {
+                var arc = ArcThrough(_ev.Pose, via, to) ?? throw new ProgError(id, NoArc);
+                Pace(id, mv = ArcMove(arc), time, out pct, out slow);
+                way = ToolWay(_ev.Q, mv, arc.At, () => new ProgError(id, "the arm can't reach along this arc"), () => new ProgError(id, "this arc passes a singularity or a joint limit"));
+                return true;
+            });
+            Curve(id, mv, way, pct, slow);
+        }
+
+        /// <summary>move spline.</summary>
         void Spline(string id, List<double[]> pts, double? time)
         {
-            while (true)
+            ProgMove mv = null; List<double[]> way = null; double pct = 0; bool slow = false;
+            Value(() =>
             {
-                ProgMove mv = null; List<double[]> way = null; double[] at = null; double pct = 0; bool slow = false;
-                Value(() =>
-                {
-                    (way, var turn) = _s.SplineWay(id, _ev.Q, pts, out at);
-                    Pace(id, mv = ProgMove.Spline(turn, 100), time, out pct, out slow);
-                    return true;
-                });
-                var send = pts.Where((_, i) => at[i] > (i == 0 ? 0 : at[i - 1])).ToList();
-                if (Ride(id, mv, way, pct, slow, true, pts[^1], () => send.Count == 1 ? _r.Bot.MoveJointCode(send[0], mv.A, mv.V) : _r.Bot.MoveSplineCode(send, mv.A, mv.V))) return;
-                var q = Value(() => _ev.Q); int near = Enumerable.Range(0, way.Count).MinBy(i => MathX.MaxAbsDiff(way[i], q));
-                double done = (double)near / (way.Count - 1); int skip = 0; while (skip < pts.Count - 1 && at[skip] <= done + 1e-6) skip++;
-                pts = pts.Skip(skip).ToList(); time = null;
-            }
+                (way, var turn) = _s.SplineWay(id, _ev.Q, pts);
+                Pace(id, mv = ProgMove.Spline(turn, 100), time, out pct, out slow);
+                return true;
+            });
+            Curve(id, mv, way, pct, slow);
         }
     }
 }

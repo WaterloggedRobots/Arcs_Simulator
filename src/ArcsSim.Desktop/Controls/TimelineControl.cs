@@ -827,7 +827,7 @@ public sealed partial class TimelineControl : Control
         if (gimbal)
         {
             var live = Item("Insert real-pose frame", "insert_live", true);
-            ToolTip.SetTip(live, "A frame that takes the real gimbal's pose when the run starts (Simulate: camera along +x)");
+            ToolTip.SetTip(live, "Real gimbal start frame");
             menu.Items.Add(live);
         }
         menu.PlacementTarget = this; menu.Placement = PlacementMode.Pointer;
@@ -877,7 +877,7 @@ public sealed partial class TimelineControl : Control
         if (MenuClip != null) menu.Items.Add(Item("Unwrap path", "unwrap", true));
         menu.Items.Add(Item("Merge", "merge", kj != null && next != null && PosesClose(kj, next)));
         var reset = Item("Reset Path Curve", "reset_curve", hasSel && n >= 2);
-        ToolTip.SetTip(reset, "The path either side of this keyframe (or its pause) goes straight again: bend handles back at thirds of the lines to the keyframes before and after");
+        ToolTip.SetTip(reset, "Straighten the path here");
         menu.Items.Add(reset);
         menu.Items.Add(Item("Force FK", "force_fk", span, Backend.B(kj?["force_fk"])));
         // the span's transition and Smooth are on the speed track under the keyframes now

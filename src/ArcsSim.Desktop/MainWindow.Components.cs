@@ -179,7 +179,7 @@ public sealed partial class MainWindow
         var toolNames = new List<string> { "(cursor)" }; toolNames.AddRange(tools.Select(t => t.name));
         var curTool = Str(rec["tool"]) ?? "";
         var toolCombo = new ComboBox { ItemsSource = toolNames, SelectedIndex = tools.FindIndex(t => t.id == curTool || t.name == curTool) + 1, HorizontalAlignment = HorizontalAlignment.Stretch, IsEnabled = tools.Count > 0 };
-        ToolTip.SetTip(toolCombo, "Aim from an object on the Sim Arm Cursor (a camera aims along its view): its transform fills the offsets below and they follow it when it moves.");
+        ToolTip.SetTip(toolCombo, "Aiming tool");
         toolCombo.SelectionChanged += (_, _) =>
         {
             if (_syncing) return;
@@ -188,7 +188,7 @@ public sealed partial class MainWindow
         };
         // ○: pick the tool by clicking it in the 3D view or the object list (index.html #trackToolPick)
         var pickBtn = Btn("○", _toolPick != null ? "tiny sim" : "tiny"); pickBtn.Width = 28; pickBtn.IsEnabled = tools.Count > 0;
-        ToolTip.SetTip(pickBtn, "Select the tool from the 3D view or the object list");
+        ToolTip.SetTip(pickBtn, "Pick the tool");
         var toolIds = tools.Select(t => t.id).ToHashSet();
         pickBtn.Click += (_, _) =>
         {

@@ -122,11 +122,11 @@ public sealed partial class Sim
             return p.S[lo].q.Zip(p.S[hi].q, (a, b) => a + (b - a) * u).ToArray();
         }
 
-        /// <summary>Null when the path is through; else what is left of it after a pause stopped the real arm on the way.</summary>
-        PathRun Play(string id, PathRun p)
+        /// <summary>Play a saved path, or an arc or spline (`curve`). Null when it is through; else what is left of it after a pause stopped the real arm on the way.</summary>
+        PathRun Play(string id, PathRun p, bool curve = false)
         {
             double end = p.S[^1].t;
-            void Say(string t) => Locked(() => { _r.Results[id] = t; _s.Version++; });
+            void Say(string t) { if (!curve) Locked(() => { _r.Results[id] = t; _s.Version++; }); }
             if (_r.Real)
             {
                 if (!ReferenceEquals(_m._uploaded, p))
@@ -152,7 +152,7 @@ public sealed partial class Sim
                     int code; try { code = _r.Bot.RunPathBuffer(Buffer); } catch (Exception e) { throw new ProgError(id, "the robot refused the path: " + e.Message); }
                     if (code != 0) throw new ProgError(id, $"the robot refused the path (code {code})");
                 }
-            double at = 0, nextPoll = 0; bool started = false; int idle = 0;
+            double at = 0, nextPoll = 0, after = curve ? 0 : AfterPath; bool started = false; int idle = 0;
             while (true)
             {
                 if (_r.Real && Held)
@@ -170,20 +170,17 @@ public sealed partial class Sim
                     _s.SimQ = MathX.Copy(QOf(p, at)); _s.SnapCursorToEe(); _s.MoveCursorChildren();
                     _s.NoteMotion("sim", prev, _s.SimEe.P, _r.T);
                 });
-                if (!_r.Real && at >= end + AfterPath) return null;
+                if (!_r.Real && at >= end + after) return null;
                 if (_r.Real && at >= nextPoll)
                 {
                     nextPoll = at + 0.04;
                     if (_r.Bot.GetExecId() != -1) { started = true; idle = 0; } else idle++;
                     bool there = idle >= 2 && at >= end && Arrived(true, p.S[^1].q);
-                    if (there && at >= end + AfterPath) return null;
+                    if (there && at >= end + after) return null;
                     if (!there && idle >= 2)
                     {
                         Check();
-                        if (started ? idle >= 8 : at > 3)
-                        {
-                            throw new ProgError(id, WhyStopped() is string why ? "the robot stopped: " + why : started ? "the robot stopped before it got there" : "the robot didn't start moving");
-                        }
+                        if (started ? idle >= 8 : at > 3) { if (Arrived(true, p.S[^1].q)) idle = 2; else NotThere(id, started, true, p.S[^1].q); }
                     }
                 }
                 try { at += Tick(hold: !_r.Real); }

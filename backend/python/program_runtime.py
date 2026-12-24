@@ -632,12 +632,12 @@ class Robot:
         self._start(self._move, wait, True, as_joints(target), self._percent, self._seconds)
 
     def move_arc(self, via, target, wait=True):
-        """An arc (moveCircle) from where the tool is, through via's place, to a pose. The tool turns evenly to the
+        """An arc from where the tool is, through via's place, to a pose. The tool turns evenly to the
         target's rx, ry, rz; via's own aren't used."""
         self._start(self._arc, wait, as_pose(via), self._faced(as_pose(target)), self._percent, self._seconds)
 
     def move_spline(self, *points, wait=True):
-        """One smooth curve (moveSpline) through poses and joints, without stopping at them."""
+        """One smooth curve through poses and joints, without stopping at them."""
         if len(points) < 2:
             raise ProgramError("a spline needs at least two points")
         self._start(self._spline, wait, points, self._percent, self._seconds)
@@ -751,11 +751,7 @@ class Robot:
         speed = Speed(float(np.linalg.norm(c)) * sweep, turn, percent, self.setup["max_mps"])
         self._fit(speed, seconds)
         way = self._tool_way(q0, speed, at, "the arm can't reach along this arc", "this arc passes a singularity or a joint limit")
-        if not SIMULATE:
-            self._ready()
-            self._call(self._motion.setCirclePathMode, 1)
-            self._send("the arc", self._motion.moveCircle, [float(x) for x in via], [float(x) for x in target], speed.a, speed.v, 0.0, 0.0)
-        self._follow(speed.time, lambda t: self._along(way, speed.part(t)), lambda q: self._there(False, target, q))
+        self._play(way, speed)
 
     def _spline(self, points, percent, seconds):
         q0 = np.array(self.read_joints())
@@ -772,18 +768,35 @@ class Robot:
                 way.append(np.array(q, float))
         if len(way) < 2:
             return
-        points, (curve, turn) = way[1:], self._curve(way)
+        curve, turn = self._curve(way)
         speed = Speed(0, turn, percent, self.setup["max_mps"], True)
         self._fit(speed, seconds)
+        self._play(curve, speed)
+
+    def _play(self, way, speed):
+        """Move along evenly spaced joints in the speed's time. The arm gets them as a timed path, a point every 10 ms:
+        the controller's own moveCircle took longer than planned and ended away from its target."""
+        n = max(2, min(20000, int(math.ceil(speed.time / 0.01))))
+        dt = speed.time / n
+        x = np.array([speed.part(i * dt) for i in range(n + 1)]) * (len(way) - 1)
+        w = np.array(way)
+        i = np.minimum(x.astype(int), len(w) - 2)
+        t = (x - i)[:, None]
+        slope = np.concatenate([[w[1] - w[0]], (w[2:] - w[:-2]) / 2, [w[-1] - w[-2]]])
+        pts = w[i] + (3 * t ** 2 - 2 * t ** 3) * (w[i + 1] - w[i]) + (t ** 3 - 2 * t ** 2 + t) * slope[i] + (t ** 3 - t ** 2) * slope[i + 1]
+        fast = np.max(np.abs(np.diff(pts, axis=0)), axis=0) / dt
+        for j in range(6):
+            if fast[j] > self.setup["vmax"][j]:
+                raise ProgramError("this curve is too fast for J%d (%.0f deg/s, it can do %.0f): set a lower speed" % (j + 1, math.degrees(fast[j]), math.degrees(self.setup["vmax"][j])))
         if not SIMULATE:
             self._ready()
-            if len(points) == 1:
-                self._send("the move", self._motion.moveJoint, points[0].tolist(), speed.a, speed.v, 0.0, 0.0)
-            else:
-                for q in points:
-                    self._send("the spline", self._motion.moveSpline, q.tolist(), speed.a, speed.v, 0.0)
-                self._send("the spline", self._motion.moveSpline, [], speed.a, speed.v, 0.0)     # no joints: the list ends here
-        self._follow(speed.time, lambda t: self._along(curve, speed.part(t)), lambda q: self._there(True, points[-1], q))
+            self._upload("the curve", pts, dt)
+            for _ in range(25):
+                self._tick(0.02)             # half a second for the controller to settle after the upload
+            self._ready()
+            self._call(self._motion.startMove)
+            self._send("the curve", self._motion.movePathBuffer, self.PATH_BUFFER)
+        self._follow(speed.time, lambda t: self._along(pts, min(1.0, t / speed.time)), lambda q: self._there(True, pts[-1], q))
 
     def _curve(self, p):
         """A natural cubic spline through joints: points an equal turn of the busiest joint apart, and its whole turn."""
@@ -883,7 +896,7 @@ class Robot:
         if not SIMULATE:
             key = (name, tuple(pts[0]))
             if self._uploaded != key:
-                self._upload(name, pts, dt)
+                self._upload("path " + name, pts, dt)
                 self._uploaded = key
         for _ in range(25):
             self._tick(0.02)                 # half a second for the controller to settle after the upload
@@ -897,7 +910,7 @@ class Robot:
 
     def _upload(self, name, pts, dt):
         """Load the path's points into the controller's buffer; nothing moves yet."""
-        log("uploading path %s" % name, kind="Info")
+        log("uploading %s" % name, kind="Info")
         m, buf = self._motion, self.PATH_BUFFER
         self._uploaded = None
         self._call(m.pathBufferFree, buf)
@@ -905,7 +918,7 @@ class Robot:
         for i in range(0, len(pts), 40):
             self._tick(0.001)
             self._call(m.pathBufferAppend, buf, pts[i:i + 40].tolist())
-        self._send("path " + name, m.pathBufferEval, buf, self.setup["amax"], self.setup["vmax"], dt)
+        self._send(name, m.pathBufferEval, buf, self.setup["amax"], self.setup["vmax"], dt)
         t0 = time.perf_counter()
         while not self._call(m.pathBufferValid, buf):
             if time.perf_counter() - t0 > 30 + len(pts) * 0.008:

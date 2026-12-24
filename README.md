@@ -248,18 +248,20 @@ one, so saved points and paths still drag over, and shortcuts work in both. Code
   instead: the distance is measured as each move starts, and the last *set
   speed* or *set move time* wins. A time the arm can't make runs at 100 % with a
   warning.
-- **Move arc** (`moveCircle`) goes along a circle: from where the tool is, through
-  the first pose's place, to the second pose. The rx, ry, rz of the first pose
-  aren't used: the tool turns evenly to the second's (`setCirclePathMode` 1; with
-  Look At on, to the ones that face the target from there). Three places on a line, or two
-  in one place, are an error. **Move spline** (`moveSpline`) is one smooth curve through
-  two or more poses or joints without a stop; a filled input gets a blank one after
-  it. It runs in the joints, so between two poses the tool isn't on a straight
-  line, and Look At doesn't change it. The sim arm's curve is the app's own natural
-  cubic spline: the controller's can differ a little between the points. Both take their speed or
-  time from the speed blocks and have no other settings (blend radius and
-  duration are sent as 0). After a pause the rest of the arc or of the points is
-  sent (`Sim.ProgramCurves.cs`).
+- **Move arc** goes along a circle: from where the tool is, through the first
+  pose's place, to the second pose. The rx, ry, rz of the first pose aren't used:
+  the tool turns evenly to the second's (with Look At on, to the ones that face the
+  target from there). Three places on a line, or two in one place, are an error.
+  **Move spline** is one smooth curve (a natural cubic spline) through two or more
+  poses or joints without a stop; a filled input gets a blank one after it. It runs
+  in the joints, so between two poses the tool isn't on a straight line, and Look At
+  doesn't change it. Both take their speed or time from the speed blocks and have no
+  other settings. The robot gets them like a saved path: the sim arm's own joints, a
+  point every 10 ms, through the path buffer, so both arms take the same way in the
+  same time. The upload adds about a second before the curve starts. AUBO's
+  `moveCircle` and `moveSpline` aren't used: on a real arm `moveCircle` took about twice as long
+  and ended away from its target. After a pause the rest of the curve is sent
+  (`Sim.ProgramCurves.cs`).
 - **Move path** plays a saved path: drag one in from Bookmarks. The arm first goes
   to the path's start at the set speed, then the path runs at its own times. Every
   path is baked when the program starts, so one that can't run stops it before

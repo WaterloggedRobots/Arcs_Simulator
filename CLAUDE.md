@@ -28,4 +28,5 @@ Branch `c-sharp-avalonia`: the C# (.NET 8) edition of the AUBO ARCS Simulator, a
 ## Conventions
 
 - Commit titles: short, sentence-style, describing the behaviour change. British spelling in UI text and docs ("colour", "centre").
+- Hover hints say what the item is in a few words ("Emergency stop"), never how it works or what it does in detail; that goes in the README.
 - Do not commit `bin/`, `obj/`, `dist/`, `build/`, `backend/state/`, `user_files/exports/`.

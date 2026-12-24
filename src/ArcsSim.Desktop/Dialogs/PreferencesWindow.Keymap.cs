@@ -58,7 +58,7 @@ public sealed partial class PreferencesWindow
         _apply.Classes.Add("act");
         _apply.Click += async (_, _) => await ApplyKeymap();
         var defaults = new Button { Content = "Defaults", Height = 32, VerticalContentAlignment = VerticalAlignment.Center };
-        ToolTip.SetTip(defaults, "Put every key and button back to its default (Apply to keep it)");
+        ToolTip.SetTip(defaults, "Reset all keys");
         defaults.Click += (_, _) =>
         {
             foreach (var a in Keymap.Actions) { if (a.Keys) _pk[a.Id] = Keymap.Norm(a.Key ?? ""); if (a.PadOk) _pp[a.Id] = a.Pad ?? ""; }

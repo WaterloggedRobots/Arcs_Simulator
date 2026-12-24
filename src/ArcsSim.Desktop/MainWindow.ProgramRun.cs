@@ -36,7 +36,7 @@ public sealed partial class MainWindow
     Button BuildEmergencyButton()
     {
         var b = Btn("", "tiny estop"); b.Width = 40; b.Focusable = false; b.Content = AlarmIcon();
-        ToolTip.SetTip(b, "Emergency stop: stops the arm at once and powers it off, whatever is moving it, and ends the program. It works over the network, so it doesn't replace the red button on the teach pendant");
+        ToolTip.SetTip(b, "Emergency stop");
         b.Click += async (_, _) => await EmergencyStop();
         return b;
     }
@@ -50,13 +50,13 @@ public sealed partial class MainWindow
             return b;
         }
         async Task Act(JsonObject body) { _prog.Commit(); await _progSending; var r = await Call("/api/program", body); if (Str(r["error"]) is string e && Str(body["act"]) == "step" && D(body["dir"]) < 0) SetNote(e); await PollStatus(); }
-        _backBtn = Make(Glyph("M3,2 L5,2 L5,12 L3,12 Z M12,2 L12,12 L6,7 Z"), "Step back: undo the last block, the arm goes back to where it was", () => Act(new() { ["act"] = "step", ["dir"] = -1 }));
+        _backBtn = Make(Glyph("M3,2 L5,2 L5,12 L3,12 Z M12,2 L12,12 L6,7 Z"), "Step back", () => Act(new() { ["act"] = "step", ["dir"] = -1 }));
         _playBtn = Make(null, "", () => _progRunning ? Act(new() { ["act"] = "pause" }) : _startPress ? Task.CompletedTask : RunProgram(_progReal));
         HoldToStart(_playBtn, () => _progReal);
-        _stepBtn = Make(Glyph("M9,2 L11,2 L11,12 L9,12 Z M2,2 L8,7 L2,12 Z"), "Step forward: run one block, then pause", () => Act(new() { ["act"] = "step", ["dir"] = 1, ["real"] = _progReal }));
-        _progStop = Make(Glyph("M3,3 L11,3 L11,11 L3,11 Z"), "Stop the program and go back to its beginning", () => Act(new() { ["act"] = "stop" }));
+        _stepBtn = Make(Glyph("M9,2 L11,2 L11,12 L9,12 Z M2,2 L8,7 L2,12 Z"), "Step forward", () => Act(new() { ["act"] = "step", ["dir"] = 1, ["real"] = _progReal }));
+        _progStop = Make(Glyph("M3,3 L11,3 L11,11 L3,11 Z"), "Stop the program", () => Act(new() { ["act"] = "stop" }));
         _progSwitch = new ToggleSwitch { Margin = new Thickness(4, 0), Focusable = false, Classes = { "simreal" } };
-        ToolTip.SetTip(_progSwitch, "Which arm the run buttons work on. The jog keys keep their own switch");
+        ToolTip.SetTip(_progSwitch, "Sim / Real arm");
         _progSwitch.IsCheckedChanged += (_, _) =>
         {
             bool real = _progSwitch.IsChecked == true;
@@ -101,7 +101,7 @@ public sealed partial class MainWindow
             _playSig = sig;
             var m = new TextBlock { Text = "M", FontSize = 14, FontWeight = FontWeight.Bold, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center }; m.Classes.Add("noi18n");
             _playBtn.Content = sig == "move" ? m : Glyph(sig == "pause" ? "M3,2 L6,2 L6,12 L3,12 Z M8.5,2 L11.5,2 L11.5,12 L8.5,12 Z" : "M3.5,1.5 L12,7 L3.5,12.5 Z");
-            ToolTip.SetTip(_playBtn, sig switch { "play" => "Run the program on the sim arm", "real" => "Run the program on the real robot", "move" => "Hold to move the real arm to the start pose", "resume" => "Resume the program", _ => "Pause the program" });
+            ToolTip.SetTip(_playBtn, sig switch { "play" => "Run the program on the sim arm", "real" => "Run the program on the real robot", "move" => "Move to start pose (Hold)", "resume" => "Resume the program", _ => "Pause the program" });
         }
         _playBtn.Classes.Set("sim", sig != "pause" && !_progReal); _playBtn.Classes.Set("real", sig != "pause" && _progReal);
     }
@@ -152,7 +152,7 @@ public sealed partial class MainWindow
         };
         _logEach = B(Settings.Load()["log_new_line"]);
         var each = Btn("New line", "tiny"); each.Width = double.NaN; each.Padding = new Thickness(8, 0); each.Height = 22; each.FontSize = 11; each.Margin = new Thickness(0, 0, 4, 0);
-        void SyncEach() { each.Classes.Set("sim", _logEach); ToolTip.SetTip(each, _logEach ? "Every message has its own line. Click to count repeated ones on one line" : "Repeated messages are counted on one line. Click to give every message its own line"); }
+        void SyncEach() { each.Classes.Set("sim", _logEach); ToolTip.SetTip(each, _logEach ? "New line for repeats: on" : "New line for repeats: off"); }
         SyncEach();
         each.Click += (_, _) => { _logEach = !_logEach; SyncEach(); Settings.Save(new JsonObject { ["log_new_line"] = _logEach }); ShowLog(true); };
         var head = new Border { Background = PanelB, BorderBrush = LineB, BorderThickness = new Thickness(0, 0, 0, 1), Padding = new Thickness(10, 4, 6, 4), Child = new DockPanel { Children = { DockRight(clear), DockRight(time), DockRight(each), T("Log", 12) } } };
@@ -306,14 +306,14 @@ public sealed partial class MainWindow
     Control BuildLibsButton()
     {
         _libsBtn = Btn("", "tiny"); _libsBtn.Width = 32; _libsBtn.Padding = new Thickness(0); _libsBtn.Content = PyBookIcon(); _libsBtn.IsVisible = false; _libsBtn.FontSize = 12;
-        ToolTip.SetTip(_libsBtn, "Install the libraries your scripts need: choose a requirements.txt");
+        ToolTip.SetTip(_libsBtn, "Install script libraries");
         _libsBtn.Click += async (_, _) => await InstallLibs();
         return _libsBtn;
     }
 
     // ------------------------------------------------------------ export as a Python program
     Button _pyExportBtn; MenuItem _pyExportMenu; bool _exporting;
-    const string PyExportTip = "Export as a Python program: a .zip that runs on the robot without this app";
+    const string PyExportTip = "Export as Python";
     Control BuildPyExportButton()
     {
         _pyExportBtn = Btn("", "tiny"); _pyExportBtn.IsVisible = false; _pyExportBtn.FontSize = 12;
@@ -386,7 +386,7 @@ public sealed partial class MainWindow
             await Task.Delay(300);
         }
         _installing = false; _libsBtn.IsEnabled = true; _libsBtn.Width = 32; _libsBtn.Padding = new Thickness(0); _libsBtn.Content = PyBookIcon();
-        ToolTip.SetTip(_libsBtn, "Install the libraries your scripts need: choose a requirements.txt");
+        ToolTip.SetTip(_libsBtn, "Install script libraries");
         await ShowLibs(st["result"] as JsonObject ?? new());
     }
 

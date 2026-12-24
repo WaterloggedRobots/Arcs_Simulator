@@ -218,7 +218,7 @@ public sealed partial class MainWindow
         if (curType == "sony") typeIds.Add("sony");
         string TypeLabel(string t) => t switch { "sim" => "Sim", "webcam" => "USB", "opencv" => "OpenCV", "sony" => "Sony", _ => t };
         var type = new ComboBox { ItemsSource = typeIds.Select(TypeLabel).ToList(), SelectedIndex = Math.Max(0, typeIds.IndexOf(curType)), Width = 140 };
-        ToolTip.SetTip(type, "Sim: renders the scene from the camera. USB: any camera Windows lists (webcams, HDMI-to-USB dongles, capture cards). OpenCV: a camera script.");
+        ToolTip.SetTip(type, "Camera type");
         type.SelectionChanged += async (_, _) =>
         {
             if (_syncing || oid == "sim" || type.SelectedIndex < 0) return;
@@ -232,7 +232,7 @@ public sealed partial class MainWindow
         idx.Width = 60;
         bool isScript = Str(cam["type"]) == "opencv";
         SetFieldNow(idx, Str(cam["cv_index"]) ?? (isScript ? "-1" : "0"));
-        if (isScript) ToolTip.SetTip(idx, "The camera the script opens: its number in Windows' camera list (Device). -1 = the script picks.");
+        if (isScript) ToolTip.SetTip(idx, "Camera number (-1 = automatic)");
         var script = new TextBlock { Text = System.IO.Path.GetFileName(Str(cam["script"]) ?? "") is { Length: > 0 } s ? s : "no script", FontSize = 12, Foreground = MutedB, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 170 };
         var pick = Btn("Script…", "tiny"); pick.Width = 64;
         pick.Click += async (_, _) => await PickCamScript(oid);
@@ -251,7 +251,7 @@ public sealed partial class MainWindow
         var types = Controls.CameraMarkers.Types;
         int cur = Math.Max(0, Array.FindIndex(types, t => t.id == (Str(cam["marker"]) ?? "none")));
         var box = new ComboBox { ItemsSource = types.Select(t => t.label).ToList(), SelectedIndex = cur, Width = 170 };
-        ToolTip.SetTip(box, "Marks drawn over this camera's view: crosshair, thirds, safe areas…");
+        ToolTip.SetTip(box, "View guides");
         box.SelectionChanged += async (_, _) =>
         {
             if (_syncing || box.SelectedIndex < 0) return;
@@ -282,7 +282,7 @@ public sealed partial class MainWindow
             _propKey = null; await PollStatus();
         };
         var man = new CheckBox { Content = "Manual", IsChecked = manual, FontSize = 12 };
-        ToolTip.SetTip(man, "Record or stop by hand, whatever the timeline's record keys say");
+        ToolTip.SetTip(man, "Manual recording");
         man.IsCheckedChanged += async (_, _) => { if (_syncing) return; await Set(new JsonObject { ["manual"] = man.IsChecked == true, ["recording"] = false }); _propKey = null; await PollStatus(); };
         _propsBody.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Margin = new Thickness(10, 4), Children = { T("Rec", 12, MutedB), rec, man } });
     }
@@ -309,7 +309,7 @@ public sealed partial class MainWindow
         if (script) items.Insert(0, "Auto");
         if (names.Count == 0) items = new List<string> { _webcamListing ? "listing…" : "no cameras listed" };
         var box = new ComboBox { ItemsSource = items, SelectedIndex = names.Count == 0 ? 0 : Math.Clamp(cur, -1, names.Count - 1) + off, Width = 190, IsEnabled = names.Count > 0 };
-        ToolTip.SetTip(box, script ? "The camera the script opens, as Windows lists them; choosing one sets the Index and restarts the script" : "The cameras Windows lists; choosing one sets the Index");
+        ToolTip.SetTip(box, script ? "Camera list" : "Camera list");
         box.SelectionChanged += async (_, _) =>
         {
             if (_syncing || names.Count == 0 || box.SelectedIndex < 0) return;
@@ -363,12 +363,12 @@ public sealed partial class MainWindow
         var cur = Str((gim["model"] as JsonObject)?["file"]) ?? "dji_rs4.json";
         if (!models.Contains(cur)) models.Insert(0, cur);
         var model = new ComboBox { ItemsSource = models, SelectedItem = cur, HorizontalAlignment = HorizontalAlignment.Stretch };
-        ToolTip.SetTip(model, "Gimbal model file (user_files/gimbal_models): joint axes, offsets and shape");
+        ToolTip.SetTip(model, "Gimbal model file");
         model.SelectionChanged += (_, _) => { if (!_syncing && model.SelectedItem is string f && f != cur) _ = GimbalPost(oid, new JsonObject { ["cfg"] = new JsonObject { ["model"] = f } }); };
         _propsBody.Children.Add(Labelled("Model", model));
         if (Str((gim["model"] as JsonObject)?["error"]) is { Length: > 0 } merr) _propsBody.Children.Add(Note(merr, "#e05555"));
         var cal = Btn("Recalibrate (home pose)", "act outline"); cal.Height = 30; cal.Margin = new Thickness(10, 6); cal.HorizontalAlignment = HorizontalAlignment.Stretch;
-        ToolTip.SetTip(cal, "Put the gimbal in its home pose (handle vertical, hand end up, camera looking at the front, +x, level, no roll), then press: the joint readings there become the model's zero pose (written to the model file; copies kept).");
+        ToolTip.SetTip(cal, "Set gimbal zero pose");
         cal.Click += async (_, _) => await GimbalPost(oid, new JsonObject { ["action"] = "calibrate" });
         _propsBody.Children.Add(cal);
         _propsBody.Children.Add(GLabel("gcalib", MutedB));
@@ -384,7 +384,7 @@ public sealed partial class MainWindow
         var br = Field("gbit", true, () => Cfg("bitrate", (int)(Parse(_fields["gbit"].Text) ?? 1000000)));
         _propsBody.Children.Add(Labelled("Bitrate", br)); SetFieldNow(br, Str(cfg["bitrate"]) ?? "1000000");
         var mv = Field("gmoves", true, () => Cfg("move_s", Parse(_fields["gmoves"].Text) ?? 2.0));
-        ToolTip.SetTip(mv, "Time for Move real to sim and for the move to the initial pose before a run");
+        ToolTip.SetTip(mv, "Gimbal move time");
         _propsBody.Children.Add(Labelled("Move time (s)", mv)); SetFieldNow(mv, F2(D(cfg["move_s"])));
     }
 
@@ -398,7 +398,7 @@ public sealed partial class MainWindow
             _propsBody.Children.Add(GLabel("greal"));
             _propsBody.Children.Add(GLabel("grealw", MutedB));
             var use = Btn("Use as target", "act outline"); use.Height = 30; use.Margin = new Thickness(10, 6); use.HorizontalAlignment = HorizontalAlignment.Stretch;
-            ToolTip.SetTip(use, "Copy these angles into the Sim gimbal's target");
+            ToolTip.SetTip(use, "Copy to Sim gimbal");
             use.Click += async (_, _) => await GimbalPost(oid, new JsonObject { ["action"] = "use_read" });
             _propsBody.Children.Add(use);
             return;
@@ -417,7 +417,7 @@ public sealed partial class MainWindow
         move.Click += async (_, _) => await GimbalPost(oid, new JsonObject { ["action"] = "move", ["direction"] = new JsonArray(_gimDirs.Select(d => (JsonNode)d).ToArray()) });
         _propsBody.Children.Add(move);
         var dirs = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, Margin = new Thickness(10, 0, 10, 4) };
-        ToolTip.SetTip(dirs, "Which way each joint turns to the Sim gimbal's angles: Shortest, or CW / CCW round (any amount), each seen as the model says for that joint.");
+        ToolTip.SetTip(dirs, "Turn direction");
         for (int i = 0; i < 3; i++)
         {
             int k = i;
