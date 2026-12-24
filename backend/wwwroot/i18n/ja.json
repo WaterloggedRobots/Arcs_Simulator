@@ -1633,7 +1633,6 @@
     "end effector output {n} doesn't switch off": "エンドエフェクター出力 {n} がオフになりません",
     "end effector output {n} doesn't switch off: the robot has it set as an input": "エンドエフェクター出力 {n} がオフになりません: ロボット側で入力に設定されています",
     "end effector output {n} doesn't switch off: the robot uses it for {s}": "エンドエフェクター出力 {n} がオフになりません: ロボットが {s} に使っています",
-    "Sim view": "シムビュー",
     "Minimise": "最小化",
     "Restore": "元に戻す",
     "Floating sim view": "フローティングシムビュー",
@@ -1642,7 +1641,8 @@
     "Program is Paused": "プログラム一時停止中",
     "Minimise blocks list": "ブロック一覧を最小化",
     "Show blocks list": "ブロック一覧を表示",
-    "Changes all languages in the app": "アプリ内のすべての言語を変更します"
+    "Changes all languages in the app": "アプリ内のすべての言語を変更します",
+    "Robot Arm": "ロボットアーム"
   },
   "skip": []
 }

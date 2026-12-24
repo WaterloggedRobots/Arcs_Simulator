@@ -345,7 +345,8 @@ one, so saved points and paths still drag over, and shortcuts work in both. Code
   it to a strip, `»` brings it back. While a program plays, on either arm, the list is dark and says "Program is Playing"
   (or Paused). Width and state are kept in `settings.json` (`prog_list_w`, `prog_list_min`).
 - **Floating sim view** (`Controls/FloatView.cs`, only in the popped-out window): the 3D view, from the same side as the
-  main one, in a small window over the workspace. Drag it anywhere on the workspace (never over the block list, the log or out of
+  main one, in a small window over the workspace. In the picture, left drag turns, right drag pans and the wheel zooms, as in the
+  main view, which turns with it. Drag its title ("Robot Arm") to move it anywhere on the workspace (never over the block list, the log or out of
   the window); near an edge it is pulled to it. Its edges and corners stretch it (at least 200 × 150), the button in its
   corner minimises it to its title, a double-click in its middle brings the main window to the front. The picture-in-picture
   button in the header turns it on and off (`prog_float`, `prog_float_on`).
