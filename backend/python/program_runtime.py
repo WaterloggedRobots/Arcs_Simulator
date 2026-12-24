@@ -928,12 +928,34 @@ class Robot:
     # ------------------------------------------------------------ end effector
     def set_outputs(self, *on):
         """The tool flange's four digital outputs: 0 or 1 each."""
-        for i, v in enumerate(on):
-            if not SIMULATE:
-                if not self._outputs_ready:
-                    self._send("end effector output %d" % (i + 1), self._io.setToolIoInput, i, False)
-                self._send("end effector output %d" % (i + 1), self._io.setToolDigitalOutput, i, bool(v))
-            self._outputs[i] = bool(v)
+        want = [bool(v) for v in on]
+        if not SIMULATE:
+            io = self._io
+
+            def late(seconds, good):
+                """The outputs that still aren't right after so many seconds."""
+                t0 = time.perf_counter()
+                while True:
+                    left = [i for i in range(len(want)) if not good(i)]
+                    if not left or time.perf_counter() - t0 > seconds:
+                        return left
+                    wait(0.02)
+
+            def switched(i):
+                return bool(self._call(io.getToolDigitalOutput, i)) == want[i]
+
+            if not self._outputs_ready:
+                for i in range(len(want)):
+                    self._send("end effector output %d" % (i + 1), io.setToolIoInput, i, False)
+                late(1, lambda i: not self._call(io.isToolIoInput, i))       # changing a pin's direction takes a moment
+            for i, v in enumerate(want):
+                self._send("end effector output %d" % (i + 1), io.setToolDigitalOutput, i, v)
+            left = late(0.5, switched)
+            for i in left:                                                   # a second try
+                self._send("end effector output %d" % (i + 1), io.setToolDigitalOutput, i, want[i])
+            for i in late(1, switched) if left else []:
+                warn("end effector output %d doesn't switch %s" % (i + 1, "on" if want[i] else "off"))
+        self._outputs = want
         self._outputs_ready = True
 
     def output(self, number):

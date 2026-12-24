@@ -1514,7 +1514,13 @@
     "Worker threads": "ワーカースレッド数",
     "Memory limit": "メモリの上限",
     "Less memory, more CPU": "メモリを減らし CPU を多く使う",
-    "End effector angle": "エンドエフェクタの角度"
+    "End effector angle": "エンドエフェクタの角度",
+    "end effector output {n} doesn't switch on": "エンドエフェクター出力 {n} がオンになりません",
+    "end effector output {n} doesn't switch on: the robot has it set as an input": "エンドエフェクター出力 {n} がオンになりません: ロボット側で入力に設定されています",
+    "end effector output {n} doesn't switch on: the robot uses it for {s}": "エンドエフェクター出力 {n} がオンになりません: ロボットが {s} に使っています",
+    "end effector output {n} doesn't switch off": "エンドエフェクター出力 {n} がオフになりません",
+    "end effector output {n} doesn't switch off: the robot has it set as an input": "エンドエフェクター出力 {n} がオフになりません: ロボット側で入力に設定されています",
+    "end effector output {n} doesn't switch off: the robot uses it for {s}": "エンドエフェクター出力 {n} がオフになりません: ロボットが {s} に使っています"
   },
   "skip": []
 }

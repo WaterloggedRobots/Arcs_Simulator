@@ -35,6 +35,7 @@ public sealed partial class Sim
         /// <summary>What the run changed on cameras: object id to the camera fields on top of its own.</summary>
         public Dictionary<string, JsonObject> Cams = new();
         public readonly HashSet<string> SonyRec = new();
+        public bool OwnError;   // the error is an error block's own text
         public readonly System.Collections.Concurrent.ConcurrentDictionary<string, Media.CamRecorder> Recorders = new();
         public Dictionary<string, GimbalLook> Gimbals = new();
         public void ClearResults() { if (Active) return; Results.Clear(); Error = null; ErrorBlock = null; Finish = null; }
@@ -301,7 +302,7 @@ public sealed partial class Sim
                 if (!_r.Real) { _s.SimQ = _r.SavedQ; _s.SnapCursorToEe(); _s.MoveCursorChildren(); }
                 _s.Version++;
             }); } catch (ProgStop) { }
-            if (err != null) _s.ProgLog("error", err, block);
+            if (err != null) _s.ProgLog("error", err, block, own: _r.OwnError);
             _s.ProgLog("info", $"program {(finish == "done" ? "finished" : "stopped")} after {_r.T:0.0} s");
         }
 
@@ -372,7 +373,7 @@ public sealed partial class Sim
             _r.Stepping = true;   // the way back runs although the program is paused
             try
             {
-                for (int i = 0; i < 4; i++) if (s.Io != null && _ioReady && s.Io[i] != _io[i]) SetIo(id, i, s.Io[i]);
+                if (s.Io != null && _ioReady && !s.Io.SequenceEqual(_io)) SetIo(id, s.Io);
                 bool line = ProgBlocks.Type(s.Block) == "move";
                 double[] pose = null; Locked(() => pose = _s.AuboPose(_s.Kin.Fk(s.Q)));
                 try { Way(id, !line, line ? pose : s.Q, null); }
@@ -456,16 +457,44 @@ public sealed partial class Sim
 
         bool ReadEe(int i) => _r.Real ? _r.Bot.GetToolOutput(i) ?? throw new ProgError(Blk, "can't read the end effector's state") : _m._io[i];
 
-        void SetIo(string id, int i, bool on)
+        /// <summary>Set the four end effector outputs and wait until the arm reports them: it takes a moment to change a pin's
+        /// direction and to report its new state. A pin that doesn't follow gets a second try, then a warning that says why.</summary>
+        void SetIo(string id, bool[] on)
         {
             if (_r.Real)
-                lock (_r.Cmd)
+            {
+                var bot = _r.Bot;
+                void Send(int i, Func<int> f)
                 {
-                    Check();
-                    if (!_m._ioReady && _r.Bot.SetToolIoInput(i, false) is int c0 && c0 != 0) throw new ProgError(id, $"the robot refused end effector output {i + 1} (code {c0})");
-                    if (_r.Bot.SetToolOutput(i, on) is int c1 && c1 != 0) throw new ProgError(id, $"the robot refused end effector output {i + 1} (code {c1})");
+                    lock (_r.Cmd) { Check(); if (f() is int c && c != 0) throw new ProgError(id, $"the robot refused end effector output {i + 1} (code {c})"); }
                 }
-            _m._io[i] = on;
+                // up to `seconds` for every pin to pass; the pins that don't
+                List<int> Late(double seconds, Func<int, bool> good)
+                {
+                    var sw = System.Diagnostics.Stopwatch.StartNew(); var left = Enumerable.Range(0, 4).ToList();
+                    while (true)
+                    {
+                        left.RemoveAll(i => good(i));
+                        if (left.Count == 0 || sw.Elapsed.TotalSeconds > seconds) return left;
+                        Thread.Sleep(20); Check();
+                    }
+                }
+                if (!_m._ioReady)
+                {
+                    for (int i = 0; i < 4; i++) { int k = i; Send(k, () => bot.SetToolIoInput(k, false)); }
+                    Late(1, i => bot.IsToolIoInput(i) != true);
+                }
+                for (int i = 0; i < 4; i++) { int k = i; Send(k, () => bot.SetToolOutput(k, on[k])); }
+                var late = Late(0.5, i => bot.GetToolOutput(i) == on[i]);
+                if (late.Count > 0)
+                {
+                    foreach (int k in late) Send(k, () => bot.SetToolOutput(k, on[k]));
+                    late = Late(1, i => bot.GetToolOutput(i) == on[i]);
+                }
+                foreach (int i in late)
+                    Warn(id, $"end effector output {i + 1} doesn't switch {(on[i] ? "on" : "off")}" + (bot.IsToolIoInput(i) == true ? ": the robot has it set as an input" : bot.ToolOutputFunction(i) is string fn ? $": the robot uses it for {fn}" : ""));
+            }
+            on.CopyTo(_m._io, 0);
         }
 
         // ------------------------------------------------------------ blocks
@@ -549,7 +578,7 @@ public sealed partial class Sim
                 {
                     var on = Value(() => new[] { "s1", "s2", "s3", "s4" }.Select(k => _ev.N(b, k) != 0).ToArray());
                     if (!_m._ioReady && _m._past.Count > 0) _m._past[^1].Io = _r.Real ? Enumerable.Range(0, 4).Select(i => _r.Bot.GetToolOutput(i) ?? false).ToArray() : new bool[4];
-                    for (int i = 0; i < 4; i++) SetIo(id, i, on[i]);
+                    SetIo(id, on);
                     _m._ioReady = true;
                     Locked(() => { _r.Results[id] = string.Join("  ", on.Select((x, i) => $"{i + 1} {(x ? "on" : "off")}")); _s.Version++; });
                     break;
@@ -595,12 +624,12 @@ public sealed partial class Sim
                     });
                     break;
                 }
-                case "error": throw new ProgError(id, Value(() => _ev.In(b, "v").ToString()) is { Length: > 0 } why ? why : "stopped by an error block");
+                case "error": _r.OwnError = true; throw new ProgError(id, Value(() => _ev.In(b, "v").ToString()) is { Length: > 0 } why ? why : "stopped by an error block");
                 case "print":
                 case "warn":
                 {
                     var text = Value(() => _ev.In(b, "v").ToString());
-                    _s.ProgLog(ProgBlocks.Type(b) == "warn" ? "warning" : "print", text, id);
+                    _s.ProgLog(ProgBlocks.Type(b) == "warn" ? "warning" : "print", text, id, own: true);
                     if (ProgBlocks.Plugged(b, "v") != null) Locked(() => { _r.Results[id] = text; _s.Version++; });
                     break;
                 }

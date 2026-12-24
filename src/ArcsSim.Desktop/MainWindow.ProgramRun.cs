@@ -124,7 +124,7 @@ public sealed partial class MainWindow
     }
 
     // ------------------------------------------------------------------ the log
-    sealed record LogLine(string Kind, string Text, string Block, string At, int N, long Seq, string[] Before);
+    sealed record LogLine(string Kind, string Text, string Block, string At, int N, long Seq, string[] Before, bool Own);
     Grid _progBody; ListBox _log; long _logSeq = -1, _logShown = -1; bool _logBusy, _progKeys; static bool _logTime = true, _logEach; List<LogLine> _logLines = new();
 
     Control BuildProgramBody()
@@ -171,7 +171,7 @@ public sealed partial class MainWindow
     }
 
     static string LogHead(string kind) => kind switch { "warning" => "Warning:", "error" => "Error:", "print" => "Log:", "script" => "Script:", _ => "" };
-    static string LogText(LogLine l) => l.Kind is "print" or "script" ? l.Text : I18n.T(l.Text);
+    static string LogText(LogLine l) => l.Own || l.Kind is "print" or "script" ? l.Text : I18n.T(l.Text);
 
     static Control LogRow(LogLine l)
     {
@@ -209,7 +209,7 @@ public sealed partial class MainWindow
         try
         {
             var r = await Call("/api/program", new JsonObject { ["act"] = "log" });
-            var lines = (r["lines"] as JsonArray ?? new()).OfType<JsonObject>().Select(l => new LogLine(Str(l["kind"]), Str(l["text"]) ?? "", Str(l["block"]), Str(l["at"]), (int)D(l["n"]), (long)D(l["seq"]), (l["before"] as JsonArray ?? new()).Select(t => Str(t)).ToArray())).ToList();
+            var lines = (r["lines"] as JsonArray ?? new()).OfType<JsonObject>().Select(l => new LogLine(Str(l["kind"]), Str(l["text"]) ?? "", Str(l["block"]), Str(l["at"]), (int)D(l["n"]), (long)D(l["seq"]), (l["before"] as JsonArray ?? new()).Select(t => Str(t)).ToArray(), B(l["own"]))).ToList();
             _logSeq = (long)D(r["seq"]);
             _logLines = lines; ShowLog();
             if (_logShown >= 0)
@@ -217,7 +217,7 @@ public sealed partial class MainWindow
                 {
                     var text = I18n.T(LogHead(l.Kind)) + " " + LogText(l);
                     if (_toastItems.Any(t => !t.Leaving && t.Text == text.Trim())) continue;   // it is up already
-                    if (l.Kind == "error") ToastError(text); else Toast(text, true);
+                    Bubble(text, l.Kind == "error" ? ErrText : WarnText, translated: true);
                 }
             _logShown = _logSeq;
         }

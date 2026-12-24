@@ -238,6 +238,12 @@ public sealed class RobotArcs
     string Io(string fn) => _name + ".IoControl." + fn;
     public int SetToolIoInput(int index, bool input) => Code(Call(Io("setToolIoInput"), new JsonObject { ["index"] = index, ["input"] = input }));
     public int SetToolOutput(int index, bool on) => Code(Call(Io("setToolDigitalOutput"), new JsonObject { ["index"] = index, ["value"] = on }));
+    public bool? IsToolIoInput(int index) { try { return (bool)Call(Io("isToolIoInput"), new JsonObject { ["index"] = index }); } catch { return null; } }
+    /// <summary>The state the controller shows on this output by itself (then its value can't be set), or null when it is free.</summary>
+    public string ToolOutputFunction(int index)
+    {
+        try { return Call(Io("getToolDigitalOutputRunstate"), new JsonObject { ["index"] = index })?.ToString() is { Length: > 0 } s && s is not ("None" or "0") ? s : null; } catch { return null; }
+    }
     public bool? GetToolOutput(int index) { try { return (bool)Call(Io("getToolDigitalOutput"), new JsonObject { ["index"] = index }); } catch { return null; } }
 
     /// <summary>A gentle stop: decelerate the joints at `acc` (the move's own acceleration), wait until steady, drop the queue.</summary>

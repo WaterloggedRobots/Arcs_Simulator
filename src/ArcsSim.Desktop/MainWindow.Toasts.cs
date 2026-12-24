@@ -40,11 +40,13 @@ public partial class MainWindow
     public void Toast(string text, bool warn = false) => Bubble(text, warn ? WarnText : Brushes.White);
     public void ToastError(string text) => Bubble(text, ErrText);
 
-    void Bubble(string text, IBrush colour)
+    void Bubble(string text, IBrush colour, bool translated = false)
     {
         if (string.IsNullOrWhiteSpace(text) || _toasts == null) return;
         text = text.Trim();
-        var tb = new TextBlock { Text = text, Foreground = colour, FontSize = 12, TextWrapping = TextWrapping.Wrap, MaxWidth = 520, TextAlignment = TextAlignment.Center };
+        var tb = new TextBlock { Foreground = colour, FontSize = 12, TextWrapping = TextWrapping.Wrap, MaxWidth = 520, TextAlignment = TextAlignment.Center };
+        if (translated) tb.Classes.Add("noi18n");   // before the text: it is translated as soon as it is set
+        tb.Text = text;
         var shift = new TranslateTransform(0, -40);
         var box = new Border
         {

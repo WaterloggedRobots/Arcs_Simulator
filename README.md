@@ -371,7 +371,10 @@ one, so saved points and paths still drag over, and shortcuts work in both. Code
 - **Photos**: *take a photo* saves a webcam, OpenCV or Sony live view picture to
   `user_files/photos`.
 - **End effector** blocks set and read the tool flange's four digital IOs
-  (`setToolDigitalOutput` 0 to 3, switched to outputs first).
+  (`setToolDigitalOutput` 0 to 3, switched to outputs first). On the robot the set
+  block waits until the arm reports the new states (up to 1.5 s, with a second try);
+  an output that doesn't follow gives a warning with the reason when the arm knows one:
+  it is set as an input, or the controller uses it for a function of its own.
 - **Files**: the workspace is saved in the `.arcspath` (`program`), next to the timeline. File ›
   Import / Export handle a workspace `.json` (`"format": "arcs_workspace"`) in
   program mode (with the saved paths its blocks play) and a path `.json` in timeline

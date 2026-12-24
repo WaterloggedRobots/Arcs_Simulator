@@ -1514,7 +1514,13 @@
     "Worker threads": "작업 스레드 수",
     "Memory limit": "메모리 상한",
     "Less memory, more CPU": "메모리 절약, CPU 더 사용",
-    "End effector angle": "엔드 이펙터 각도"
+    "End effector angle": "엔드 이펙터 각도",
+    "end effector output {n} doesn't switch on": "엔드 이펙터 출력 {n}이(가) 켜지지 않습니다",
+    "end effector output {n} doesn't switch on: the robot has it set as an input": "엔드 이펙터 출력 {n}이(가) 켜지지 않습니다: 로봇에서 입력으로 설정되어 있습니다",
+    "end effector output {n} doesn't switch on: the robot uses it for {s}": "엔드 이펙터 출력 {n}이(가) 켜지지 않습니다: 로봇이 {s}에 사용 중입니다",
+    "end effector output {n} doesn't switch off": "엔드 이펙터 출력 {n}이(가) 꺼지지 않습니다",
+    "end effector output {n} doesn't switch off: the robot has it set as an input": "엔드 이펙터 출력 {n}이(가) 꺼지지 않습니다: 로봇에서 입력으로 설정되어 있습니다",
+    "end effector output {n} doesn't switch off: the robot uses it for {s}": "엔드 이펙터 출력 {n}이(가) 꺼지지 않습니다: 로봇이 {s}에 사용 중입니다"
   },
   "skip": []
 }

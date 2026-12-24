@@ -1514,7 +1514,13 @@
     "Worker threads": "工作线程数",
     "Memory limit": "内存上限",
     "Less memory, more CPU": "更少内存，更多 CPU",
-    "End effector angle": "末端执行器角度"
+    "End effector angle": "末端执行器角度",
+    "end effector output {n} doesn't switch on": "末端执行器输出 {n} 未能打开",
+    "end effector output {n} doesn't switch on: the robot has it set as an input": "末端执行器输出 {n} 未能打开：机器人将其设为输入",
+    "end effector output {n} doesn't switch on: the robot uses it for {s}": "末端执行器输出 {n} 未能打开：机器人将其用于 {s}",
+    "end effector output {n} doesn't switch off": "末端执行器输出 {n} 未能关闭",
+    "end effector output {n} doesn't switch off: the robot has it set as an input": "末端执行器输出 {n} 未能关闭：机器人将其设为输入",
+    "end effector output {n} doesn't switch off: the robot uses it for {s}": "末端执行器输出 {n} 未能关闭：机器人将其用于 {s}"
   },
   "skip": []
 }
