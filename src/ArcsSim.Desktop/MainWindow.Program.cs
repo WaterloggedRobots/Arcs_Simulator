@@ -91,19 +91,20 @@ public sealed partial class MainWindow
             _tlTitle.Text = on ? "Program" : "Timeline";
             _logShown = -1;   // only what is said from now on gets a bubble
             SyncModeButton();
-            SyncPopNote();
+            SyncPopNote(); SyncFloat();
             SyncAddTips();
             _exportMenu.Header = on ? "Export workspace (.json)" : "Export path (.json)";
             _importMenu.Header = on ? "Import workspace (.json)…" : "Import path (.json)…";
             _repeat.IsEnabled = _infBtn.IsEnabled = _delay.IsEnabled = _previewChk.IsEnabled = !on;
         }
         int ver = (int)D(p["version"]);
-        if (!on) { _progVer = ver; _progRunning = false; return; }
+        if (!on) { _progVer = ver; _progRunning = false; _prog.Canvas.ListNote = null; return; }
         var cv = _prog.Canvas;
         if (ver > _progVer && _progSends == 0) _ = ReloadProgram(ver);
         var run = p["run"] as JsonObject ?? new();
         _progRunning = B(run["active"]);
         cv.Locked = _progRunning;
+        cv.ListNote = !_progRunning || B(run["single"]) ? null : B(run["paused"]) ? "Program is Paused" : "Program is Playing";
         var res = (p["results"] as JsonObject ?? new()).ToDictionary(kv => kv.Key, kv => (Str(kv.Value["text"]) ?? "", B(kv.Value["err"])));
         var names = (_status["sim_poses"] as JsonArray ?? new()).OfType<JsonObject>().ToDictionary(x => Str(x["id"]) ?? "", x => Str(x["name"]));
         foreach (var x in (_status["saved_paths"] as JsonArray ?? new()).OfType<JsonObject>()) names[Str(x["id"]) ?? ""] = Str(x["name"]);

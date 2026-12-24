@@ -22,12 +22,15 @@ public sealed class Viewport3D : OpenGlControlBase, Avalonia.Rendering.ICustomHi
     public bool HitTest(Point p) => new Rect(Bounds.Size).Contains(p);
     public readonly OrbitCamera Camera = new();
     volatile RenderScene _scene;
-    public RenderScene Scene { get => _scene; set { _scene = value; if (Pov == null) SyncGizmo(); RequestNextFrameRendering(); } }
+    public RenderScene Scene { get => _scene; set { _scene = value; if (Pov == null && Follow == null) SyncGizmo(); RequestNextFrameRendering(); } }
 
     /// <summary>Camera view mode: render from this (eye, forward, up, vertical fov in degrees) instead of the orbit
     /// camera, with no gizmo, and leave out the things picked as <see cref="HidePick"/> (the camera's own body).</summary>
     public Func<(Vector3 eye, Vector3 fwd, Vector3 up, float vfov)?> Pov;
     public string HidePick;
+
+    /// <summary>A second picture of this view: the same side of the scene, no transform handles.</summary>
+    public Viewport3D Follow;
 
     /// <summary>Camera view mode leaves out the camera's own body and the path editing marks (waypoints, path
     /// curves, sample dots, Bezier handles): a sim camera sees only the scene.</summary>
@@ -257,6 +260,7 @@ void main() {
         double scale = VisualRoot?.RenderScaling ?? 1;
         int w = Math.Max(1, (int)(Bounds.Width * scale)), h = Math.Max(1, (int)(Bounds.Height * scale));
         Camera.Aspect = (float)w / h;
+        if (Follow != null) Camera.Copy(Follow.Camera);
         var vp = Camera.View() * Camera.Proj();
         var pov = Pov?.Invoke();
         if (pov is { } pv)
@@ -268,7 +272,7 @@ void main() {
             if (pv3.eye != _povEye) { _povEye = pv3.eye; _povUnder = pv3.eye.Z < 0; }
             under = _povUnder;
         }
-        RenderAll(_scene, w, h, vp, pov is { } pv2 ? pv2.eye : Camera.Eye, Pov != null, Pov == null, !under);
+        RenderAll(_scene, w, h, vp, pov is { } pv2 ? pv2.eye : Camera.Eye, Pov != null, Pov == null && Follow == null, !under);
     }
 
     Vector3 _povEye = new(float.NaN); bool _povUnder;

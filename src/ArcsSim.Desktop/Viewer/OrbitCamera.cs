@@ -29,6 +29,14 @@ public sealed class OrbitCamera
     public bool BelowFloor { get; private set; }
     void Moved() => BelowFloor = Eye.Z < 0;
 
+    /// <summary>Stand where another camera stands, further back in a picture too narrow for what it sees.</summary>
+    public void Copy(OrbitCamera o)
+    {
+        _easing = false;
+        (Target, Distance, Yaw, Pitch, FovDeg) = (o.Target, o.Distance * Math.Max(1, 1.25f / Math.Max(0.2f, Aspect)), o.Yaw, o.Pitch, o.FovDeg);
+        Moved();
+    }
+
     public Vector3 Eye
     {
         get

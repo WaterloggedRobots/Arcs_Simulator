@@ -1,7 +1,9 @@
+using System.Text.Json.Nodes;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Media;
+using static ArcsSim.Desktop.Backend;
 
 namespace ArcsSim.Desktop;
 
@@ -60,7 +62,7 @@ public sealed partial class MainWindow
         w.AddHandler(KeyUpEvent, OnKeymapUp, RoutingStrategies.Tunnel, handledEventsToo: true);
         w.KeyDown += OnKey;
         w.Deactivated += (_, _) => ReleaseAllKeys();
-        w.Activated += (_, _) => MoveToasts(host);
+        w.Activated += (_, _) => { MoveToasts(host); if (_panelBelow && WindowState != WindowState.Minimized) OwnPanel(true); };
         w.Closing += (_, _) =>
         {
             _prog.Commit();
@@ -68,7 +70,8 @@ public sealed partial class MainWindow
             _panelState = w.WindowState == WindowState.Maximized ? WindowState.Maximized : WindowState.Normal;
         };
         w.Closed += (_, _) => PutPanelBack(host);
-        SyncPopButton(); SyncPopNote();
+        _panelBelow = false;
+        SyncPopButton(); SyncPopNote(); SyncFloat();
         w.Show(this);   // stays above the main window, so saved points can be dragged over from Bookmarks
     }
 
@@ -76,9 +79,12 @@ public sealed partial class MainWindow
     Control BuildPopNote()
     {
         _popText = new TextBlock { FontSize = 14, Foreground = Br("#9a9ba6"), TextAlignment = TextAlignment.Center, TextWrapping = TextWrapping.Wrap };
-        var back = Btn("Put back", "tiny"); back.Width = double.NaN; back.Padding = new Thickness(12, 0); back.HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Center;
+        var back = Btn("Put back", "tiny"); back.Width = double.NaN; back.Padding = new Thickness(12, 0);
         back.Click += (_, _) => _panelWin?.Close();
-        var note = new Border { Background = Br("#1b1c21"), ClipToBounds = true, Child = new StackPanel { Spacing = 10, Margin = new Thickness(16, 6), VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center, Children = { _popText, back } } };
+        var show = Btn("Show window", "tiny"); show.Width = double.NaN; show.Padding = new Thickness(12, 0);
+        show.Click += (_, _) => { if (_panelWin is not Window w) return; if (w.WindowState == WindowState.Minimized) w.WindowState = WindowState.Normal; OwnPanel(true); w.Activate(); };
+        var row = new StackPanel { Orientation = Avalonia.Layout.Orientation.Horizontal, Spacing = 8, HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Center, Children = { show, back } };
+        var note = new Border { Background = Br("#1b1c21"), ClipToBounds = true, Child = new StackPanel { Spacing = 10, Margin = new Thickness(16, 6), VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center, Children = { _popText, row } } };
         Grid.SetRow(note, 3); Grid.SetColumn(note, 1);
         return note;
     }
@@ -98,8 +104,60 @@ public sealed partial class MainWindow
         _panelWin = null;
         _rootGrid.Children.Remove(_popNote);
         _rootGrid.Children.Add(_tlPanel);
-        SyncPopButton();
+        SyncPopButton(); SyncFloat();
         AlignTimeline();
+    }
+
+    // ------------------------------------------------------------------ floating sim view (popped-out program window only)
+    Button _floatBtn; bool _floatOn, _panelBelow;
+
+    Button BuildFloatButton()
+    {
+        _floatOn = Settings.Bool(Settings.Load(), "prog_float_on", true);
+        _floatBtn = Btn("", "tiny"); _floatBtn.Width = 32; _floatBtn.IsVisible = false; ToolTip.SetTip(_floatBtn, "Floating sim view");
+        _floatBtn.Content = new Avalonia.Controls.Shapes.Path
+        {
+            Data = Geometry.Parse("M6,11.5 L1.5,11.5 L1.5,2.5 L13.5,2.5 L13.5,6 M8,8 L14,8 L14,12.5 L8,12.5 Z"), Stroke = Br("#e8e8ea"), StrokeThickness = 1.3, StrokeJoin = PenLineJoin.Round,
+            Width = 15, Height = 14, Stretch = Stretch.None, HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Center, VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
+        };
+        _floatBtn.Click += (_, _) => { _floatOn = !_floatOn; SyncFloat(); Settings.Save(new JsonObject { ["prog_float_on"] = _floatOn }); };
+        return _floatBtn;
+    }
+
+    void SyncFloat()
+    {
+        bool can = _progMode && _panelWin != null;
+        _floatBtn.IsVisible = can; _floatBtn.Classes.Set("on", _floatOn);
+        if (can && _floatOn && _prog.Float == null)
+        {
+            var f = new Controls.FloatView(_view);
+            if (Settings.Load()["prog_float"] is JsonArray a) f.State = a.Select(x => D(x)).ToArray();
+            f.Edited += () => Settings.Save(new JsonObject { ["prog_float"] = new JsonArray(f.State.Select(v => (JsonNode)Math.Round(v, 1)).ToArray()) });
+            f.MainAsked += MainToFront;
+            _prog.AddFloat(f);
+        }
+        if (_prog.Float != null) _prog.Float.On = can && _floatOn;
+    }
+
+    /// <summary>The popped-out window normally stays above this one: let go of it, so that this one can come in front.
+    /// Going back to it ties them together again.</summary>
+    void MainToFront()
+    {
+        if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
+        OwnPanel(false);
+        Activate();
+    }
+
+    void OwnPanel(bool own)
+    {
+        if (_panelWin?.PlatformImpl is not { } impl) return;
+        // Avalonia only takes an owner when a window is first shown; the call under it can change it later
+        try
+        {
+            typeof(Window).Assembly.GetType("Avalonia.Platform.IWindowImpl")?.GetMethod("SetParent")?.Invoke(impl, new object[] { own ? PlatformImpl : null });
+            _panelBelow = !own;
+        }
+        catch (Exception e) { Console.Error.WriteLine("Panel window: " + e.Message); }
     }
 
     /// <summary>Message bubbles show in the window in front.</summary>

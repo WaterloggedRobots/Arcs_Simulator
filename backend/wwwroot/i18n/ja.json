@@ -671,7 +671,6 @@
     "Now using {s}": "現在 {s} を使用中",
     "aim turned {n}° from the bake, {n}° behind the target · held: {s}": "照準はベイクから {n}° 回転、ターゲットから {n}° 遅れ · 保持:{s}",
     "Real end effector already level ({s})": "実機のエンドエフェクターはすでに水平です ({s})",
-    "Choose a language for the whole app (menus, buttons, hints and messages; the console's log lines stay as written). Apply switches it at once and keeps it for the next start.": "アプリ全体の言語を選びます (メニュー、ボタン、ヒント、メッセージ。コンソールのログ行は原文のまま)。適用するとすぐに切り替わり、次回の起動でも維持されます。",
     "Language applied": "言語を適用しました",
     "The 3D view's own panels (inside the viewer) stay in English.": "3D ビュー自体のパネル (ビューアー内) は英語のままです。",
     "start": "開始",
@@ -1401,7 +1400,6 @@
     "the robot refused the path: {s}": "ロボットがパスを拒否しました: {s}",
     "Workspace popped out in a separate window": "ワークスペースは別ウィンドウで表示中です",
     "Timeline popped out in a separate window": "タイムラインは別ウィンドウで表示中です",
-    "Timestamp": "タイムスタンプ",
     "Show timestamps": "タイムスタンプを表示",
     "Hide timestamps": "タイムスタンプを隠す",
     "Drag the path into the blocks, or switch to the timeline": "パスをブロックにドラッグするか、タイムラインに切り替えてください",
@@ -1634,7 +1632,17 @@
     "end effector output {n} doesn't switch on: the robot uses it for {s}": "エンドエフェクター出力 {n} がオンになりません: ロボットが {s} に使っています",
     "end effector output {n} doesn't switch off": "エンドエフェクター出力 {n} がオフになりません",
     "end effector output {n} doesn't switch off: the robot has it set as an input": "エンドエフェクター出力 {n} がオフになりません: ロボット側で入力に設定されています",
-    "end effector output {n} doesn't switch off: the robot uses it for {s}": "エンドエフェクター出力 {n} がオフになりません: ロボットが {s} に使っています"
+    "end effector output {n} doesn't switch off: the robot uses it for {s}": "エンドエフェクター出力 {n} がオフになりません: ロボットが {s} に使っています",
+    "Sim view": "シムビュー",
+    "Minimise": "最小化",
+    "Restore": "元に戻す",
+    "Floating sim view": "フローティングシムビュー",
+    "Show window": "ウィンドウを表示",
+    "Program is Playing": "プログラム実行中",
+    "Program is Paused": "プログラム一時停止中",
+    "Minimise blocks list": "ブロック一覧を最小化",
+    "Show blocks list": "ブロック一覧を表示",
+    "Changes all languages in the app": "アプリ内のすべての言語を変更します"
   },
   "skip": []
 }

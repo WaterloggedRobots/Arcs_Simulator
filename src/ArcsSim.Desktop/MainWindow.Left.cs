@@ -677,8 +677,7 @@ public sealed partial class MainWindow
         sp.Children.Add(_bakeHint); sp.Children.Add(new Border { Height = 10 }); sp.Children.Add(Line());
 
         _simBtn = Btn("Simulate", "act play big"); _simBtn.Click += async (_, _) => await Simulate();
-        _uploadBtn = Btn("Upload", "act real big"); _uploadBtn.Click += async (_, _) => { if (!_progMode || !_startPress) await Upload(Preview); };
-        HoldToStart(_uploadBtn, () => true);
+        _uploadBtn = Btn("Upload", "act real big"); _uploadBtn.Click += async (_, _) => await Upload(Preview);
         _runBtn = Btn("Move to start", "act real big");
         _runBtn.AddHandler(PointerPressedEvent, async (_, e) =>
         {
@@ -813,7 +812,8 @@ public sealed partial class MainWindow
         bool atStart = B(real["at_start"]), connected = B(real["connected"]);
         bool runnable = B(st["runnable"]), simRunnable = B(st["sim_runnable"]);
         bool baking = B((st["bake"] as JsonObject)?["baking"]) || _bakeWaiting;
-        if (simRun && !realRun) SetPlayRow(_simToggle, _simStop);
+        if (_progMode) SetPlayRow(_panelRun.All);
+        else if (simRun && !realRun) SetPlayRow(_simToggle, _simStop);
         else if (realRun) SetPlayRow(_realStop);
         else if (!_playReal) SetPlayRow(_simBtn);
         else if (uploaded) SetPlayRow(_runBtn, _clearUpBtn);
@@ -834,13 +834,9 @@ public sealed partial class MainWindow
         _levelBtn.IsEnabled = connected && !playing;
         _addRealBtn.IsEnabled = connected && !playing;
         _addSimBtn.IsEnabled = !playing;
-        ToolTip.SetTip(_uploadBtn, !_progMode ? null : _progAtStart ? "Run the program on the real robot" : "Move to start pose (Hold)");
         if (!_progMode) return;
-        // program mode: Simulate runs the blocks on the sim arm, the orange button on the real one (held until that is at the start pose); nothing to bake or upload
-        bool any = !B((st["program"] as JsonObject)?["empty"]);
+        // program mode has the program's own run buttons (SyncRunButtons); nothing to bake or upload
         _bakeBtn.IsEnabled = _clearBakeBtn.IsEnabled = false;
-        _simBtn.IsEnabled = any && !playing;
-        _uploadBtn.Content = _progAtStart ? "Run on robot" : "Move to start"; _uploadBtn.IsEnabled = any && !playing && connected;
     }
 
     void UpdateBakeHint(JsonObject st)

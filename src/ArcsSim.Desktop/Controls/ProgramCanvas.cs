@@ -25,17 +25,29 @@ public sealed partial class ProgramCanvas : Control
     public string Selected { get; private set; }
     /// <summary>The program runs: look, don't touch.</summary>
     public bool Locked;
+    /// <summary>Said over the darkened block list while the program runs (null = not running).</summary>
+    public string ListNote { get => _listNote; set { if (_listNote != value) { _listNote = value; InvalidateVisual(); } } }
+    string _listNote;
 
     public event Action Changed;
     public event Action<string> SelectionChanged;
     /// <summary>A typed value or name was clicked: (block id, item, its place in this control, text now).</summary>
     public event Action<string, ProgItem, Rect, string> EditField;
 
-    const double CatW = 98, PalZ = 0.92, SnapPx = 30, HeadH = 34;   // HeadH: a category's heading above its blocks
-    double _listW = 320;   // as wide as the widest block in the list
-    public double PaletteW => CatW + _listW;
-    Vector _pan = new(428, 0); /// <summary>The block list has another width now.</summary>
-    public event Action PaletteChanged; double _zoom = 1;
+    const double PalZ = 0.92, SnapPx = 30, HeadH = 34;   // HeadH: a category's heading above its blocks
+    const double ListMin = 130, MiniW = 28;
+    double _listW = 320, _listMax = 320, _listOwn;   // as wide as the widest block in the list, or as the user dragged it (0 = not)
+    bool _mini;
+    double CatW => _mini ? 0 : 98;
+    public double PaletteW => _mini ? MiniW : CatW + _listW;
+    /// <summary>The list's width as dragged (0 = as wide as its blocks), and the list folded away to a strip.</summary>
+    public double ListWidth { get => _listOwn; set { _listOwn = value; FitList(); InvalidateVisual(); } }
+    public bool ListMini { get => _mini; set { if (_mini == value) return; double was = PaletteW; _mini = value; Widened(was); InvalidateVisual(); } }
+    Vector _pan = new(428, 0); double _zoom = 1;
+    /// <summary>The block list has another width now.</summary>
+    public event Action PaletteChanged;
+    /// <summary>The user has dragged the list's edge, folded it away or brought it back.</summary>
+    public event Action PaletteEdited;
     List<(JsonObject stack, List<Node> nodes)> _stacks = new();
     List<(string group, double y, Node n)> _palette; double _palScroll, _palH; string _palLang; double _palFor;
 
@@ -122,17 +134,29 @@ public sealed partial class ProgramCanvas : Control
             if (Note(id) != null) y += 20;
             y += 8;
         }
-        double wide = Math.Max(300, Math.Ceiling((_palette.Max(p => p.n.W) + 16) * PalZ));
-        if (wide != _listW) { _pan += new Vector(wide - _listW, 0); _listW = wide; PaletteChanged?.Invoke(); }
+        _listMax = Math.Max(300, Math.Ceiling((_palette.Max(p => p.n.W) + 16) * PalZ));
+        FitList();
         _palH = Math.Max(y, _palette.Last(p => p.group != null).y - HeadH + Bounds.Height / PalZ);   // the last category can reach the top too
     }
+
+    void FitList()
+    {
+        double was = PaletteW, w = _listOwn > 0 ? Math.Clamp(_listOwn, ListMin, _listMax) : _listMax;
+        if (w == _listW) return;
+        _listW = w; Widened(was);
+    }
+    /// <summary>The blocks keep their distance to the list's edge.</summary>
+    void Widened(double was) { if (PaletteW != was) { _pan += new Vector(PaletteW - was, 0); PaletteChanged?.Invoke(); } }
+
+    Rect MiniBtn => _mini ? new(3, 5, MiniW - 6, 22) : new(PaletteW - 29, 5, 22, 22);
+    bool OnListEdge(Point p) => !_mini && Math.Abs(p.X - PaletteW) <= 4;
 
     /// <summary>What can be dragged in from the side panel, under its category.</summary>
     static string Note(string group) => group switch { "motion" => "★ Drag saved paths in from Bookmarks", "pose" => "★ Drag saved points in from Bookmarks", "look" or "cam" => "Drag objects in from the Objects list", _ => null };
 
     // ------------------------------------------------------------------ render
     static readonly IBrush WorkB = B("#1a1b20"), PalB = B("#202127"), CatB = B("#26272e"), CatOn = B("#33353f"), HeadT = B("#b9bac4"), HeadLit = B("#ffffff"), CatT = B("#e4e5ec"), DotB = B("#30323b");
-    static readonly IPen LineP = new Pen(B("#111111"), 1);
+    static readonly IPen LineP = new Pen(B("#111111"), 1), EdgeP = new Pen(B("#5a86d4"), 3), ChevP = new Pen(B("#e8e8ea"), 1.5, lineCap: PenLineCap.Round);
 
     public override void Render(DrawingContext g)
     {
@@ -156,6 +180,46 @@ public sealed partial class ProgramCanvas : Control
         }
 
         // the block list
+        if (!_mini) DrawList(g, all);
+        else g.FillRectangle(CatB, new Rect(0, 0, MiniW, all.Height));
+        if (_listNote != null)
+        {
+            g.FillRectangle(B("#c8101014"), new Rect(0, 0, PaletteW, all.Height));
+            double fs = 19; FormattedText t; do t = Txt(I18n.T(_listNote), Brushes.White, fs); while (t.Width > PaletteW - 24 && !_mini && (fs -= 0.5) >= 11);
+            if (!_mini) g.DrawText(t, new Point((PaletteW - t.Width) / 2, (all.Height - t.Height) / 2));
+            else
+            {
+                t = Txt(I18n.T(_listNote), Brushes.White, 13);
+                using (g.PushTransform(Matrix.CreateRotation(-Math.PI / 2) * Matrix.CreateTranslation((MiniW - t.Height) / 2, (all.Height + t.Width) / 2))) g.DrawText(t, default);
+            }
+        }
+        var mb = MiniBtn; double mx = mb.Center.X, my = mb.Center.Y, k = _mini ? 1 : -1;
+        g.DrawRectangle(B(IsPointerOver && mb.Contains(_mouse) ? "#4a4c58" : "#34353e"), null, mb, 4, 4);
+        foreach (double o in new[] { -2.5, 2.5 }) { g.DrawLine(ChevP, new Point(mx + o - 2 * k, my - 4), new Point(mx + o + 2 * k, my)); g.DrawLine(ChevP, new Point(mx + o + 2 * k, my), new Point(mx + o - 2 * k, my + 4)); }
+        g.DrawLine(_sizing || IsPointerOver && OnListEdge(_mouse) && _drag == null && _panning == null ? EdgeP : LineP, new Point(PaletteW, 0), new Point(PaletteW, all.Height));
+
+        if (_drag is Drag d && d.Moving)
+        {
+            using (g.PushTransform(Matrix.CreateScale(_zoom, _zoom) * Matrix.CreateTranslation(_pan)))
+            {
+                if (d.Snap is SnapTo sn)
+                {
+                    if (sn.Piece != null) g.DrawGeometry(HoleB, SnapPen, ValueShape(sn.Piece.It.Accepts is "any" or "all" ? "" : sn.Piece.It.Accepts, new Rect(sn.Piece.X, sn.Piece.Y, sn.Piece.W, sn.Piece.H).Inflate(2)));
+                    else g.DrawLine(new Pen(Brushes.White, 4), new Point(sn.X, sn.LineY), new Point(sn.X + 90, sn.LineY));
+                }
+                using (g.PushOpacity(d.Trash ? 0.4 : 0.9)) foreach (var n in Enumerable.Reverse(d.Nodes)) DrawNode(g, n);
+            }
+            if (d.Trash)
+            {
+                g.FillRectangle(B("#b0402020"), new Rect(0, 0, PaletteW, all.Height));
+                var t = Txt(I18n.T("Drop here to delete"), Brushes.White, 13);
+                if (!_mini) g.DrawText(t, new Point((PaletteW - t.Width) / 2, all.Height / 2 - 8));
+            }
+        }
+    }
+
+    void DrawList(DrawingContext g, Rect all)
+    {
         g.FillRectangle(PalB, new Rect(CatW, 0, _listW, all.Height));
         using (g.PushClip(new Rect(CatW, 0, _listW, all.Height)))
         using (g.PushTransform(Matrix.CreateScale(PalZ, PalZ) * Matrix.CreateTranslation(CatW, -_palScroll)))
@@ -175,21 +239,6 @@ public sealed partial class ProgramCanvas : Control
             double fs = 12; FormattedText t; do t = Txt(I18n.T(name), id == cur ? Brushes.White : CatT, fs); while (t.Width > CatW - 26 && (fs -= 0.5) >= 8);
             g.DrawText(t, new Point(23, cy + (ch - t.Height) / 2));
             cy += ch;
-        }
-        g.DrawLine(LineP, new Point(PaletteW, 0), new Point(PaletteW, all.Height));
-
-        if (_drag is Drag d && d.Moving)
-        {
-            using (g.PushTransform(Matrix.CreateScale(_zoom, _zoom) * Matrix.CreateTranslation(_pan)))
-            {
-                if (d.Snap is SnapTo sn)
-                {
-                    if (sn.Piece != null) g.DrawGeometry(HoleB, SnapPen, ValueShape(sn.Piece.It.Accepts is "any" or "all" ? "" : sn.Piece.It.Accepts, new Rect(sn.Piece.X, sn.Piece.Y, sn.Piece.W, sn.Piece.H).Inflate(2)));
-                    else g.DrawLine(new Pen(Brushes.White, 4), new Point(sn.X, sn.LineY), new Point(sn.X + 90, sn.LineY));
-                }
-                using (g.PushOpacity(d.Trash ? 0.4 : 0.9)) foreach (var n in Enumerable.Reverse(d.Nodes)) DrawNode(g, n);
-            }
-            if (d.Trash) { var t = Txt(I18n.T("Drop here to delete"), Brushes.White, 13); g.FillRectangle(B("#b0402020"), new Rect(0, 0, PaletteW, all.Height)); g.DrawText(t, new Point((PaletteW - t.Width) / 2, all.Height / 2 - 8)); }
         }
     }
 
@@ -223,7 +272,7 @@ public sealed partial class ProgramCanvas : Control
         public JsonArray Blocks; public List<Node> Nodes = new(); public Vector Grab; public Point At, Press; public bool Moving, New, Trash; public SnapTo Snap;
         public Node From; public Piece Click;
     }
-    Drag _drag; (Point at, Vector pan, bool moved)? _panning; Point _mouse;
+    Drag _drag; (Point at, Vector pan, bool moved)? _panning; Point _mouse = new(-1, -1); bool _sizing;
 
     protected override void OnPointerPressed(PointerPressedEventArgs e)
     {
@@ -237,6 +286,9 @@ public sealed partial class ProgramCanvas : Control
         }
         if (!pt.Properties.IsLeftButtonPressed || _panning != null) return;
         e.Handled = true;
+        if (MiniBtn.Contains(p) || _mini && p.X < MiniW) { CloseEditor?.Invoke(); ListMini = !_mini; PaletteEdited?.Invoke(); return; }
+        if (OnListEdge(p)) { CloseEditor?.Invoke(); _sizing = true; e.Pointer.Capture(this); return; }
+        if (_listNote != null && p.X < PaletteW) return;
         if (p.X < CatW)
         {
             int i = (int)((p.Y - 4) / CatH);
@@ -264,13 +316,18 @@ public sealed partial class ProgramCanvas : Control
     protected override void OnPointerMoved(PointerEventArgs e)
     {
         base.OnPointerMoved(e);
-        var p = e.GetPosition(this); _mouse = p;
+        var p = e.GetPosition(this); var was = _mouse; _mouse = p;
+        if (_sizing) { ListWidth = Math.Clamp(p.X - CatW, ListMin, Math.Min(_listMax, Math.Max(ListMin, Bounds.Width - CatW - 120))); return; }
         if (_panning is var (at, pan, moved))
         {
             if (!moved && Dist(p, at) < 4) return;
             _panning = (at, pan, true); _pan = pan + (p - at); Cursor = new Cursor(StandardCursorType.SizeAll); InvalidateVisual(); return;
         }
-        if (_drag == null) { ShowTip(p); return; }
+        if (_drag == null)
+        {
+            if (OnListEdge(p) != OnListEdge(was) || MiniBtn.Contains(p) != MiniBtn.Contains(was)) { Cursor = OnListEdge(p) ? new Cursor(StandardCursorType.SizeWestEast) : Cursor.Default; InvalidateVisual(); }
+            ShowTip(p); return;
+        }
         if (!_drag.Moving)
         {
             if (Dist(p, _drag.Press) < 5) return;
@@ -285,7 +342,9 @@ public sealed partial class ProgramCanvas : Control
     {
         base.OnPointerReleased(e);
         var pan = _panning; var d = _drag; _panning = null; _drag = null;   // before Capture(null), which reports the capture lost at once
+        bool sized = _sizing; _sizing = false;
         e.Pointer.Capture(null);
+        if (sized) { InvalidateVisual(); PaletteEdited?.Invoke(); return; }
         if (pan is var (_, _, moved))
         {
             if (!moved) BlockMenu(e.GetPosition(this));
@@ -296,9 +355,12 @@ public sealed partial class ProgramCanvas : Control
         if (d.Click != null) ClickPiece(d.From, d.Click);
     }
 
+    protected override void OnPointerExited(PointerEventArgs e) { base.OnPointerExited(e); InvalidateVisual(); }
+
     protected override void OnPointerCaptureLost(PointerCaptureLostEventArgs e)
     {
         base.OnPointerCaptureLost(e);
+        if (_sizing) { _sizing = false; PaletteEdited?.Invoke(); }
         _panning = null; Cursor = Cursor.Default;
         if (_drag is Drag d) { _drag = null; if (d.Moving) { d.Trash = false; Drop(d); } }   // let go outside: the block stays
     }
@@ -309,7 +371,7 @@ public sealed partial class ProgramCanvas : Control
         var p = e.GetPosition(this); e.Handled = true;
         CloseEditor?.Invoke();
         double dy = e.Delta.Y != 0 ? e.Delta.Y : e.Delta.X;
-        if (p.X < PaletteW) { ScrollPalette(-dy * 48); return; }
+        if (p.X < PaletteW) { if (!_mini) ScrollPalette(-dy * 48); return; }
         if (e.KeyModifiers.HasFlag(KeyModifiers.Alt) || e.KeyModifiers.HasFlag(KeyModifiers.Control))
         {
             if (e.KeyModifiers.HasFlag(KeyModifiers.Alt)) AltWheel?.Invoke();
@@ -330,7 +392,8 @@ public sealed partial class ProgramCanvas : Control
     void ShowTip(Point p)
     {
         string tip = null;
-        if (p.X >= CatW && p.X < PaletteW && _palette != null)
+        if (MiniBtn.Contains(p)) tip = _mini ? "Show blocks list" : "Minimise blocks list";
+        else if (!_mini && p.X >= CatW && p.X < PaletteW && _listNote == null && _palette != null)
         {
             var h = HitIn(_palette.Select(x => x.n), new Point((p.X - CatW) / PalZ, (p.Y + _palScroll) / PalZ));
             while (h?.Parent != null) h = h.Parent;
@@ -770,6 +833,8 @@ public sealed class ProgramPanel : Panel
     public ProgramPanel()
     {
         Children.Add(Canvas); Children.Add(_box);
+        SizeChanged += (_, _) => PlaceFloat();
+        Canvas.PaletteChanged += () => Avalonia.Threading.Dispatcher.UIThread.Post(PlaceFloat);
         Canvas.CloseEditor = () => Commit();
         Canvas.EditField += (id, it, r, text) =>
         {
@@ -788,6 +853,11 @@ public sealed class ProgramPanel : Panel
             else if (e.Key == Key.Tab) { Commit(); Canvas.EditNext(id, it, e.KeyModifiers.HasFlag(KeyModifiers.Shift)); e.Handled = true; }
         }, Avalonia.Interactivity.RoutingStrategies.Tunnel);
     }
+
+    /// <summary>The floating sim view, kept on the workspace, off the block list.</summary>
+    public FloatView Float { get; private set; }
+    public void AddFloat(FloatView f) { Float = f; Children.Add(f); PlaceFloat(); }
+    void PlaceFloat() { if (Float != null) Float.Area = new Rect(Canvas.PaletteW, 0, Math.Max(0, Bounds.Width - Canvas.PaletteW), Bounds.Height); }
 
     /// <summary>Take what was typed; text that isn't a number leaves the value as it was.</summary>
     public void Commit()

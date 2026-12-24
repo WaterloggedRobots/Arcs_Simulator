@@ -671,7 +671,6 @@
     "Now using {s}": "현재 {s} 사용 중",
     "aim turned {n}° from the bake, {n}° behind the target · held: {s}": "조준이 베이크에서 {n}° 회전, 대상보다 {n}° 뒤처짐 · 유지: {s}",
     "Real end effector already level ({s})": "실제 엔드 이펙터는 이미 수평입니다({s})",
-    "Choose a language for the whole app (menus, buttons, hints and messages; the console's log lines stay as written). Apply switches it at once and keeps it for the next start.": "앱 전체의 언어를 고릅니다(메뉴, 버튼, 힌트, 메시지. 콘솔 로그 줄은 원문 그대로). 적용하면 바로 바뀌고 다음 시작에도 유지됩니다.",
     "Language applied": "언어를 적용했습니다",
     "The 3D view's own panels (inside the viewer) stay in English.": "3D 뷰 자체의 패널(뷰어 안)은 영어로 유지됩니다.",
     "start": "시작",
@@ -1401,7 +1400,6 @@
     "the robot refused the path: {s}": "로봇이 경로를 거부했습니다: {s}",
     "Workspace popped out in a separate window": "작업 공간이 별도 창으로 분리되었습니다",
     "Timeline popped out in a separate window": "타임라인이 별도 창으로 분리되었습니다",
-    "Timestamp": "타임스탬프",
     "Show timestamps": "타임스탬프 표시",
     "Hide timestamps": "타임스탬프 숨기기",
     "Drag the path into the blocks, or switch to the timeline": "경로를 블록으로 끌어오거나 타임라인으로 전환하세요",
@@ -1634,7 +1632,17 @@
     "end effector output {n} doesn't switch on: the robot uses it for {s}": "엔드 이펙터 출력 {n}이(가) 켜지지 않습니다: 로봇이 {s}에 사용 중입니다",
     "end effector output {n} doesn't switch off": "엔드 이펙터 출력 {n}이(가) 꺼지지 않습니다",
     "end effector output {n} doesn't switch off: the robot has it set as an input": "엔드 이펙터 출력 {n}이(가) 꺼지지 않습니다: 로봇에서 입력으로 설정되어 있습니다",
-    "end effector output {n} doesn't switch off: the robot uses it for {s}": "엔드 이펙터 출력 {n}이(가) 꺼지지 않습니다: 로봇이 {s}에 사용 중입니다"
+    "end effector output {n} doesn't switch off: the robot uses it for {s}": "엔드 이펙터 출력 {n}이(가) 꺼지지 않습니다: 로봇이 {s}에 사용 중입니다",
+    "Sim view": "시뮬 보기",
+    "Minimise": "최소화",
+    "Restore": "복원",
+    "Floating sim view": "플로팅 시뮬 보기",
+    "Show window": "창 보기",
+    "Program is Playing": "프로그램 실행 중",
+    "Program is Paused": "프로그램 일시정지됨",
+    "Minimise blocks list": "블록 목록 최소화",
+    "Show blocks list": "블록 목록 보기",
+    "Changes all languages in the app": "앱의 모든 언어를 변경합니다"
   },
   "skip": []
 }

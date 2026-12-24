@@ -18,7 +18,10 @@ namespace ArcsSim.Desktop;
 public sealed partial class MainWindow
 {
     // ------------------------------------------------------------------ run buttons
-    StackPanel _runBtns; Button _playBtn, _backBtn, _stepBtn, _progStop; string _playSig;
+    StackPanel _runBtns; string _playSig;
+    /// <summary>Step back, play, step forward and stop: once in the Program panel's header, once in the control panel.</summary>
+    sealed record RunSet(Button Back, Button Play, Button Step, Button Stop, double Zoom) { public Button[] All => new[] { Back, Play, Step, Stop }; }
+    RunSet _headRun, _panelRun; IEnumerable<RunSet> RunSets => new[] { _headRun, _panelRun };
     // which arm the run buttons work on. A switch of its own, so that choosing the real arm here doesn't arm the jog keys
     ToggleSwitch _progSwitch; bool _progAtStart, _startPress;
 
@@ -108,20 +111,34 @@ public sealed partial class MainWindow
         _simTab.IsEnabled = _realTab.IsEnabled = _progSwitch.IsEnabled = !prog && !onReal && !onSim;
     }
 
-    Control BuildRunButtons()
+    /// <summary>An icon made larger for the control panel's buttons.</summary>
+    static Control Zoomed(Control icon, double zoom) => zoom == 1 ? icon : new Viewbox { Width = 14 * zoom, Height = 14 * zoom, Child = icon };
+
+    RunSet MakeRunSet(bool large)
     {
+        double zoom = large ? 1.5 : 1;
         Button Make(Control icon, string tip, Func<Task> act)
         {
-            var b = Btn("", "tiny"); b.Width = 34; b.Content = icon; ToolTip.SetTip(b, tip); ToolTip.SetShowOnDisabled(b, true); b.Focusable = false;
+            var b = Btn("", "tiny"); b.Width = 34; if (icon != null) b.Content = Zoomed(icon, zoom);
+            if (large) { b.Width = double.NaN; b.Height = 44; b.CornerRadius = new CornerRadius(6); b.HorizontalAlignment = HorizontalAlignment.Stretch; }
+            ToolTip.SetTip(b, tip); ToolTip.SetShowOnDisabled(b, true); b.Focusable = false;
             b.Click += async (_, _) => await act();
             return b;
         }
         async Task Act(JsonObject body) { _prog.Commit(); await _progSending; var r = await Call("/api/program", body); if (Str(r["error"]) is string e && Str(body["act"]) == "step" && D(body["dir"]) < 0) SetNote(e); await PollStatus(); }
-        _backBtn = Make(Glyph("M3,2 L5,2 L5,12 L3,12 Z M12,2 L12,12 L6,7 Z"), "Step back", () => Act(new() { ["act"] = "step", ["dir"] = -1 }));
-        _playBtn = Make(null, "", () => _progRunning ? Act(new() { ["act"] = "pause" }) : _startPress ? Task.CompletedTask : RunProgram(_playReal));
-        HoldToStart(_playBtn, () => _playReal);
-        _stepBtn = Make(Glyph("M9,2 L11,2 L11,12 L9,12 Z M2,2 L8,7 L2,12 Z"), "Step forward", () => Act(new() { ["act"] = "step", ["dir"] = 1, ["real"] = _playReal }));
-        _progStop = Make(Glyph("M3,3 L11,3 L11,11 L3,11 Z"), "Stop the program", () => Act(new() { ["act"] = "stop" }));
+        var back = Make(Glyph("M3,2 L5,2 L5,12 L3,12 Z M12,2 L12,12 L6,7 Z"), "Step back", () => Act(new() { ["act"] = "step", ["dir"] = -1 }));
+        var play = Make(null, "", () => _progRunning ? Act(new() { ["act"] = "pause" }) : _startPress ? Task.CompletedTask : RunProgram(_playReal));
+        HoldToStart(play, () => _playReal);
+        var step = Make(Glyph("M9,2 L11,2 L11,12 L9,12 Z M2,2 L8,7 L2,12 Z"), "Step forward", () => Act(new() { ["act"] = "step", ["dir"] = 1, ["real"] = _playReal }));
+        var stop = Make(Glyph("M3,3 L11,3 L11,11 L3,11 Z"), "Stop the program", () => Act(new() { ["act"] = "stop" }));
+        return new RunSet(back, play, step, stop, zoom);
+    }
+
+    Control BuildRunButtons()
+    {
+        _headRun = MakeRunSet(false); _panelRun ??= MakeRunSet(true);
+        var alarm = Btn("", "tiny alarm"); alarm.Width = 40; alarm.Focusable = false; alarm.Margin = new Thickness(10, 0, 0, 0); alarm.Content = AlarmIcon(); ToolTip.SetTip(alarm, "Emergency stop");
+        alarm.Click += async (_, _) => await EmergencyStop();
         _progSwitch = new ToggleSwitch { Margin = new Thickness(4, 0), Focusable = false, Classes = { "simreal" } };
         ToolTip.SetTip(_progSwitch, "Sim / Real arm");
         _progSwitch.IsCheckedChanged += (_, _) =>
@@ -130,7 +147,7 @@ public sealed partial class MainWindow
             if (real != _playReal) SetPlayArm(real);
         };
         var sw = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 12, 0), Children = { T("Sim", 12), _progSwitch, T("Real", 12) } };
-        _runBtns = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 5, IsVisible = false, HorizontalAlignment = HorizontalAlignment.Center, Children = { sw, _backBtn, _playBtn, _stepBtn, _progStop } };
+        _runBtns = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 5, IsVisible = false, HorizontalAlignment = HorizontalAlignment.Center, Children = { sw, _headRun.Back, _headRun.Play, _headRun.Step, _headRun.Stop, alarm } };
         DockPanel.SetDock(_runBtns, Dock.Right); _runBtns.Margin = new Thickness(0, 0, 24, 0);
         return _runBtns;
     }
@@ -139,24 +156,29 @@ public sealed partial class MainWindow
     {
         bool active = B(run["active"]), paused = B(run["paused"]);
         SyncPlayButton(active, paused);
-        _playBtn.IsEnabled = active || !empty;
-        _stepBtn.IsEnabled = active || !empty; _backBtn.IsEnabled = active && D(run["steps"]) > 0;
-        _progStop.IsEnabled = active || scripts > 0;
+        foreach (var s in RunSets)
+        {
+            s.Play.IsEnabled = s.Step.IsEnabled = active || !empty; s.Back.IsEnabled = active && D(run["steps"]) > 0;
+            s.Stop.IsEnabled = active || scripts > 0;
+        }
     }
 
 
-    /// <summary>Pause while it runs; on the real arm "M" until the arm is at the start pose; the play triangle otherwise.</summary>
+    /// <summary>Pause while it runs, grey to resume; on the real arm "M" until the arm is at the start pose; the play triangle otherwise.</summary>
     void SyncPlayButton(bool active = false, bool paused = false)
     {
         var sig = active && !paused ? "pause" : active ? "resume" : !_playReal ? "play" : _progAtStart ? "real" : "move";
         if (sig != _playSig)
         {
             _playSig = sig;
-            var m = new TextBlock { Text = "M", FontSize = 14, FontWeight = FontWeight.Bold, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center }; m.Classes.Add("noi18n");
-            _playBtn.Content = sig == "move" ? m : Glyph(sig == "pause" ? "M3,2 L6,2 L6,12 L3,12 Z M8.5,2 L11.5,2 L11.5,12 L8.5,12 Z" : "M3.5,1.5 L12,7 L3.5,12.5 Z");
-            ToolTip.SetTip(_playBtn, sig switch { "play" => "Run the program on the sim arm", "real" => "Run the program on the real robot", "move" => "Move to start pose (Hold)", "resume" => "Resume the program", _ => "Pause the program" });
+            foreach (var s in RunSets)
+            {
+                var m = new TextBlock { Text = "M", FontSize = 14, FontWeight = FontWeight.Bold, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center }; m.Classes.Add("noi18n");
+                s.Play.Content = Zoomed(sig == "move" ? m : Glyph(sig == "pause" ? "M3,2 L6,2 L6,12 L3,12 Z M8.5,2 L11.5,2 L11.5,12 L8.5,12 Z" : "M3.5,1.5 L12,7 L3.5,12.5 Z"), s.Zoom);
+                ToolTip.SetTip(s.Play, sig switch { "play" => "Run the program on the sim arm", "real" => "Run the program on the real robot", "move" => "Move to start pose (Hold)", "resume" => "Resume the program", _ => "Pause the program" });
+            }
         }
-        _playBtn.Classes.Set("sim", sig != "pause" && !_playReal); _playBtn.Classes.Set("real", sig != "pause" && _playReal);
+        foreach (var s in RunSets) { s.Play.Classes.Set("resume", sig == "resume"); s.Play.Classes.Set("sim", sig == "play"); s.Play.Classes.Set("real", sig is "real" or "move"); }
     }
 
     /// <summary>A run button for the real arm: while the arm isn't at the start pose, holding it moves it there. That press never
@@ -195,7 +217,7 @@ public sealed partial class MainWindow
         var clear = Btn("Clear", "tiny"); clear.Width = double.NaN; clear.Padding = new Thickness(8, 0); clear.Height = 22; clear.FontSize = 11;
         clear.Click += async (_, _) => { await Call("/api/program", new JsonObject { ["act"] = "log_clear" }); await PollStatus(); };
         _logTime = Settings.Load()["log_time"] is not JsonNode lt || B(lt);
-        var time = Btn("Timestamp", "tiny"); time.Width = double.NaN; time.Padding = new Thickness(8, 0); time.Height = 22; time.FontSize = 11; time.Margin = new Thickness(0, 0, 4, 0);
+        var time = Btn("", "tiny noi18n"); time.Content = "xx:xx"; time.Width = double.NaN; time.Padding = new Thickness(8, 0); time.Height = 22; time.FontSize = 11; time.Margin = new Thickness(0, 0, 4, 0);
         void SyncTime() { time.Classes.Set("sim", _logTime); ToolTip.SetTip(time, _logTime ? "Hide timestamps" : "Show timestamps"); }
         SyncTime();
         time.Click += (_, _) =>
@@ -204,7 +226,7 @@ public sealed partial class MainWindow
             ShowLog();   // every row again
         };
         _logEach = B(Settings.Load()["log_new_line"]);
-        var each = Btn("New line", "tiny"); each.Width = double.NaN; each.Padding = new Thickness(8, 0); each.Height = 22; each.FontSize = 11; each.Margin = new Thickness(0, 0, 4, 0);
+        var each = Btn("", "tiny noi18n"); each.Content = "n/"; each.Width = double.NaN; each.Padding = new Thickness(8, 0); each.Height = 22; each.FontSize = 11; each.Margin = new Thickness(0, 0, 4, 0);
         void SyncEach() { each.Classes.Set("sim", _logEach); ToolTip.SetTip(each, _logEach ? "New line for repeats: on" : "New line for repeats: off"); }
         SyncEach();
         each.Click += (_, _) => { _logEach = !_logEach; SyncEach(); Settings.Save(new JsonObject { ["log_new_line"] = _logEach }); ShowLog(true); };
@@ -215,6 +237,9 @@ public sealed partial class MainWindow
         _progBody = new Grid { IsVisible = false, ColumnDefinitions = new ColumnDefinitions { new ColumnDefinition(1, GridUnitType.Star) { MinWidth = 420 }, new ColumnDefinition(5, GridUnitType.Pixel), new ColumnDefinition(280, GridUnitType.Pixel) { MinWidth = 120 } } };
         _prog.IsVisible = true;
         _prog.Canvas.PaletteChanged += () => Avalonia.Threading.Dispatcher.UIThread.Post(() => _progBody.ColumnDefinitions[0].MinWidth = _prog.Canvas.PaletteW + 40);   // room for some workspace beside the block list
+        var st = Settings.Load();
+        _prog.Canvas.ListWidth = Settings.Num(st, "prog_list_w", 0); _prog.Canvas.ListMini = Settings.Bool(st, "prog_list_min", false);
+        _prog.Canvas.PaletteEdited += () => Settings.Save(new JsonObject { ["prog_list_w"] = Math.Round(_prog.Canvas.ListWidth), ["prog_list_min"] = _prog.Canvas.ListMini });
         Grid.SetColumn(split, 1); Grid.SetColumn(side, 2);
         _progBody.Children.Add(_prog); _progBody.Children.Add(split); _progBody.Children.Add(side);
         // copy, cut, paste and delete go to the blocks unless the last click was outside the panel (an object, the 3D view)

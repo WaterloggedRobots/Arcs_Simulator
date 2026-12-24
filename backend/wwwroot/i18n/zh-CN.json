@@ -671,7 +671,6 @@
     "Now using {s}": "当前使用 {s}",
     "aim turned {n}° from the bake, {n}° behind the target · held: {s}": "瞄准偏离烘焙 {n}°，落后目标 {n}° · 保持：{s}",
     "Real end effector already level ({s})": "真实末端执行器已经水平（{s}）",
-    "Choose a language for the whole app (menus, buttons, hints and messages; the console's log lines stay as written). Apply switches it at once and keeps it for the next start.": "为整个应用选择语言（菜单、按钮、提示和消息；控制台日志保持原样）。点击应用后立即切换，并在下次启动时保留。",
     "Language applied": "语言已应用",
     "The 3D view's own panels (inside the viewer) stay in English.": "3D 视图内部自带的面板保持英文。",
     "start": "起点",
@@ -1401,7 +1400,6 @@
     "the robot refused the path: {s}": "机器人拒绝了路径：{s}",
     "Workspace popped out in a separate window": "工作区已在单独的窗口中弹出",
     "Timeline popped out in a separate window": "时间轴已在单独的窗口中弹出",
-    "Timestamp": "时间戳",
     "Show timestamps": "显示时间戳",
     "Hide timestamps": "隐藏时间戳",
     "Drag the path into the blocks, or switch to the timeline": "将路径拖入积木，或切换到时间轴",
@@ -1634,7 +1632,17 @@
     "end effector output {n} doesn't switch on: the robot uses it for {s}": "末端执行器输出 {n} 未能打开：机器人将其用于 {s}",
     "end effector output {n} doesn't switch off": "末端执行器输出 {n} 未能关闭",
     "end effector output {n} doesn't switch off: the robot has it set as an input": "末端执行器输出 {n} 未能关闭：机器人将其设为输入",
-    "end effector output {n} doesn't switch off: the robot uses it for {s}": "末端执行器输出 {n} 未能关闭：机器人将其用于 {s}"
+    "end effector output {n} doesn't switch off: the robot uses it for {s}": "末端执行器输出 {n} 未能关闭：机器人将其用于 {s}",
+    "Sim view": "仿真视图",
+    "Minimise": "最小化",
+    "Restore": "还原",
+    "Floating sim view": "悬浮仿真视图",
+    "Show window": "显示窗口",
+    "Program is Playing": "程序运行中",
+    "Program is Paused": "程序已暂停",
+    "Minimise blocks list": "最小化积木列表",
+    "Show blocks list": "显示积木列表",
+    "Changes all languages in the app": "更改应用内的所有语言"
   },
   "skip": []
 }

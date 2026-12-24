@@ -336,11 +336,19 @@ blocks (Scratch style) that drives the arm; the orange clock button swaps back.
 Each keeps what is on it, and one `.arcspath` holds both; Simulate and Run play
 the one that is shown. The window-and-arrow button beside it moves
 the panel, in either mode, into its own window (`MainWindow.PanelWindow.cs`);
-a note stands in its place, and "Put back" or closing that window returns it. That window stays above the main
+a note stands in its place: "Show window" brings that window to the front, and "Put back" or closing it returns the panel. That window stays above the main
 one, so saved points and paths still drag over, and shortcuts work in both. Code: `Core/Blocks` (block list, values),
 `Sim.Program.cs`, `Sim.ProgramRun.cs`, `Desktop/Controls/ProgramCanvas*.cs`,
 `MainWindow.Program.cs`; everything goes through `POST /api/program`.
 
+- **Block list**: drag its right edge to make it narrower or wider (up to its widest block); the `«` button folds
+  it to a strip, `»` brings it back. While a program plays, on either arm, the list is dark and says "Program is Playing"
+  (or Paused). Width and state are kept in `settings.json` (`prog_list_w`, `prog_list_min`).
+- **Floating sim view** (`Controls/FloatView.cs`, only in the popped-out window): the 3D view, from the same side as the
+  main one, in a small window over the workspace. Drag it anywhere on the workspace (never over the block list, the log or out of
+  the window); near an edge it is pulled to it. Its edges and corners stretch it (at least 200 × 150), the button in its
+  corner minimises it to its title, a double-click in its middle brings the main window to the front. The picture-in-picture
+  button in the header turns it on and off (`prog_float`, `prog_float_on`).
 - **Workspace**: drag blocks in from the list, back onto it to delete. A stack
   block takes the ones under it along. A block within about 30 px of a place it
   fits, or laid over an input it fits, snaps to it. What was in that input moves
@@ -431,7 +439,7 @@ one, so saved points and paths still drag over, and shortcuts work in both. Code
   from its start pose), and picking a pose or joints block
   shows the sim arm there; picking something else puts it back.
 - **Running**: the buttons in the panel's header are step back, play / pause /
-  resume, step forward and stop. A step runs one block and
+  resume (grey), step forward and stop, with a small emergency stop beside them; the control panel has the same four in program mode, in place of the timeline's. A step runs one block and
   pauses; stepping back undoes the last block (variables, IOs, and the arm
   drives back to where it was), but not a script, a recording or a log line.
   Stop ends the program and puts the sim arm back where it started; the real arm
@@ -440,21 +448,20 @@ one, so saved points and paths still drag over, and shortcuts work in both. Code
   control panel's Sim / Real tabs (see "Sim / Real tabs"), and separate from Jog Mode. On Real the play button shows **M** until the
   arm is at the start pose: hold it to move there (letting go stops, the pendant's
   speed % applies). It then turns into the play triangle, and a new press runs the
-  program. The control panel's run button does the same: Simulate on Sim, Move to
-  start or Run on robot on Real.
+  program.
   The running block is outlined yellow. An unreachable pose, a singularity or
   limit on the straight line, a *wait until* that times out, a refused move or a
   lost connection stops the program and shows why on the block, in red.
 - **Emergency stop** (the big red button beside Move in the control
-  panel, in both modes, `/api/estop`): ends the program, sends every connected
+  panel, in both modes, and the small one in the program panel's header, `/api/estop`): ends the program, sends every connected
   arm a quick stop whatever moves it (program, path, hold to move, jogging) and powers it off; power it on again from the teach pendant.
   It goes over the network, because AUBO's SDK has no call for the safety
   circuit, so it doesn't replace the pendant's red button.
 - **Log panel** (right side): *print*, *warning* and *error* blocks and the
   program's own messages, headed Log:, Warning: and Error:. Warnings (yellow
   text) and errors (red text) also show as a grey bubble at the top of the
-  window. An *error* block stops the program, a *warning* block doesn't. "Timestamp" shows or hides each line's time. A
-  message that repeats is counted on one line, or with "New line" on gets a line each time. *Join* puts texts and
+  window. An *error* block stops the program, a *warning* block doesn't. "xx:xx" shows or hides each line's time. A
+  message that repeats is counted on one line, or with "n/" on gets a line each time. *Join* puts texts and
   values together.
 - **Objects as inputs**: drag them in from the Objects list. One without the
   component the input needs shows an error and the drop is undone.
@@ -922,7 +929,7 @@ for the timeline and for programs; the Program panel's switch shows the same
 choice. Jog Mode is separate: jogging can stay on the sim arm while the path runs
 on the real one, and the other way round. On Sim the button is Simulate, then
 Pause and Stop. On Real it is Upload, Move to start (hold), Run on robot, then
-Stop; Clear drops the uploaded path. The tabs can't be changed during a run,
+Stop; Clear drops the uploaded path. In program mode the row holds the program's step back, play, step forward and stop. The tabs can't be changed during a run,
 follow a run started by a key, the controller or voice, and go back to Sim when
 the robot disconnects or after an emergency stop. The controller's run button (Y)
 runs on the arm the tabs are on. While a path or program runs on the real arm,

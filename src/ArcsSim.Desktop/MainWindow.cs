@@ -306,7 +306,7 @@ public sealed partial class MainWindow : Window
     void PumpScene()
     {
         // Preferences > App frame rate caps (lower while the window is in the background; nothing while minimised)
-        if (WindowState == WindowState.Minimized) return;
+        if (WindowState == WindowState.Minimized && !(_prog.Float?.Drawing == true && _panelWin is { IsVisible: true, WindowState: not WindowState.Minimized })) return;
         double fps = IsActive || _panelWin?.IsActive == true ? AppLimits.Fps : AppLimits.BgFps;
         long nowT = System.Diagnostics.Stopwatch.GetTimestamp();
         if ((nowT - _lastPump) / (double)System.Diagnostics.Stopwatch.Frequency < 1.0 / fps - 0.002) return;
@@ -319,7 +319,7 @@ public sealed partial class MainWindow : Window
             if (s.Version != _sceneVer || _sceneDirty || desc != null) { frame = s.SceneFrame(); _sceneVer = s.Version; _sceneDirty = false; }
         });
         if (desc != null) _robot = SceneBuilder.LoadRobot(desc, () => Dispatcher.UIThread.Post(() => _sceneDirty = true));
-        if (frame != null) { _view.Scene = SceneBuilder.Build(frame, _robot, path => UserMesh(path), RobotFor); UpdateCameraPoses(frame); }
+        if (frame != null) { _view.Scene = SceneBuilder.Build(frame, _robot, path => UserMesh(path), RobotFor); _prog.Float?.SyncScene(); UpdateCameraPoses(frame); }
         PumpPreviews();
     }
 
@@ -360,7 +360,7 @@ public sealed partial class MainWindow : Window
         var head = new Border
         {
             Background = PanelB, BorderBrush = LineB, BorderThickness = new Thickness(0, 0, 0, 1), Padding = new Thickness(10, 6),
-            Child = new DockPanel { Children = { DockRight(BuildModeButton()), DockRight(BuildPopButton(), new Thickness(0, 0, 8, 0)), DockRight(BuildLibsButton(), new Thickness(0, 0, 8, 0)), DockRight(BuildPyExportButton(), new Thickness(0, 0, 8, 0)), DockRight(_snapBtn, new Thickness(0, 0, 10, 0)), DockRight(mirrorBtn, new Thickness(0, 0, 6, 0)), DockRight(_tlReadout, new Thickness(0, 0, 12, 0)),
+            Child = new DockPanel { Children = { DockRight(BuildModeButton()), DockRight(BuildPopButton(), new Thickness(0, 0, 8, 0)), DockRight(BuildFloatButton(), new Thickness(0, 0, 8, 0)), DockRight(BuildLibsButton(), new Thickness(0, 0, 8, 0)), DockRight(BuildPyExportButton(), new Thickness(0, 0, 8, 0)), DockRight(_snapBtn, new Thickness(0, 0, 10, 0)), DockRight(mirrorBtn, new Thickness(0, 0, 6, 0)), DockRight(_tlReadout, new Thickness(0, 0, 12, 0)),
                 BuildRunButtons(), _tlTitle } },
         };
         _tlTools = new() { _snapBtn, mirrorBtn, _tlReadout };

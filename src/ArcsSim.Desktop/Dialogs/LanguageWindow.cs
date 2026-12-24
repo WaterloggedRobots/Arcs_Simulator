@@ -60,7 +60,7 @@ public sealed class LanguageWindow : Window
             {
                 new TextBlock { Text = "Language", FontSize = 20, FontWeight = FontWeight.Bold, Foreground = Br("#e8e8ea"), Margin = new Thickness(0, 0, 0, 12) },
                 row,
-                Note("Choose a language for the whole app (menus, buttons, hints and messages; the console's log lines stay as written). Apply switches it at once and keeps it for the next start."),
+                Note("Changes all languages in the app"),
                 msg,
                 ok,
             },
