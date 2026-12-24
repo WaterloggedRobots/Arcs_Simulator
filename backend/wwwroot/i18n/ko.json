@@ -1365,6 +1365,8 @@
     "Unpair all phones": "모든 휴대폰 페어링 해제",
     "This PC isn't on a network": "이 PC가 네트워크에 연결되어 있지 않습니다",
     "Waiting for a phone…": "휴대폰을 기다리는 중…",
+    "Connect a phone": "휴대폰 연결",
+    "Phone connected": "휴대폰이 연결되었습니다",
     "1 phone connected": "휴대폰 1대 연결됨",
     "{n} phones connected": "휴대폰 {n}대 연결됨",
     "Not paired": "페어링 안 됨",

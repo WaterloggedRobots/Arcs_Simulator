@@ -137,6 +137,7 @@ public static partial class Routes
         JsonObject Act(string act, JsonObject b) => VoiceAct(new JsonObject { ["act"] = act, ["id"] = b?["id"]?.DeepClone(), ["text"] = b?["text"]?.DeepClone(), ["after"] = b?["after"]?.DeepClone() });
         app.MapGet("/api/voice", (HttpRequest r) => Json(Act("status", new JsonObject { ["after"] = double.TryParse(r.Query["after"], out var a) ? a : 0 })));
         app.MapPost("/api/voice/audio", VoiceAudio);
+        app.MapPost("/api/voice/pair", () => { PhoneHost.Joined(); return Json(new JsonObject { ["ok"] = true }); });
         app.MapPost("/api/voice/warm", () => Json(Act("warm", null)));
         app.MapPost("/api/voice/say", async (HttpRequest r) => Json(Act("say", await Body(r))));
         app.MapPost("/api/voice/confirm", async (HttpRequest r) => Json(Act("confirm", await Body(r))));

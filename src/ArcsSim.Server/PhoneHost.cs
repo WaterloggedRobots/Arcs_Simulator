@@ -28,7 +28,7 @@ public static class PhoneHost
     static readonly SemaphoreSlim _switch = new(1, 1);
     static readonly object _lock = new();
     static readonly ConcurrentDictionary<string, DateTime> _seen = new();
-    static WebApplication _app; static int _port; static string _error = "", _key;
+    static WebApplication _app; static int _port, _joined; static string _error = "", _key;
     static string KeyFile => System.IO.Path.Combine(AppPaths.StateDir, "phone.json");
     static string CertFile => System.IO.Path.Combine(AppPaths.StateDir, "phone.pfx");
 
@@ -74,9 +74,13 @@ public static class PhoneHost
         return new JsonObject
         {
             ["ok"] = true, ["on"] = on, ["error"] = _error, ["addresses"] = a, ["key"] = on ? Key() : null,
-            ["phones"] = _seen.Count(s => (DateTime.UtcNow - s.Value).TotalSeconds < 8),
+            ["phones"] = _seen.Count(s => Here(s.Value)), ["joined"] = _joined,
         };
     }
+    static bool Here(DateTime seen) => (DateTime.UtcNow - seen).TotalSeconds < 8;
+
+    /// <summary>A phone has just connected: one that wasn't here, or one that scanned the code again (it says so).</summary>
+    internal static void Joined() => Interlocked.Increment(ref _joined);
 
     // ------------------------------------------------------------------ key and certificate
     static string Key()
@@ -167,7 +171,9 @@ public static class PhoneHost
             if (cx.Request.Path.StartsWithSegments("/api"))
             {
                 if (!Allowed(cx.Request)) { cx.Response.StatusCode = 401; await cx.Response.WriteAsJsonAsync(new { ok = false, error = "not paired: scan the code in the app again" }); return; }
-                _seen[cx.Connection.RemoteIpAddress?.ToString() ?? "?"] = DateTime.UtcNow;
+                var who = cx.Connection.RemoteIpAddress?.ToString() ?? "?";
+                if (!_seen.TryGetValue(who, out var last) || !Here(last)) Joined();
+                _seen[who] = DateTime.UtcNow;
             }
             await next();
         });
