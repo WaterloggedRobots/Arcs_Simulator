@@ -83,8 +83,8 @@ public partial class MainWindow
         _voiceBar = new Avalonia.Controls.Shapes.Path { Stroke = Br("#ffb867"), StrokeThickness = 3, IsHitTestVisible = false, IsVisible = false };
         _voiceRun = new DispatcherTimer(TimeSpan.FromMilliseconds(25), DispatcherPriority.Render, (_, _) => VoiceBarDraw()); _voiceRun.Stop();
         var row = new DockPanel { Children = { _voiceRec, DockRight(phone, new Thickness(8, 0, 0, 0)), new Panel { Children = { _voiceBox, _voiceBar } } } };
-        // over what is below, so the buttons there don't jump
-        _voiceAsk = new Popup { PlacementTarget = row, Placement = PlacementMode.Bottom, VerticalOffset = 6, IsLightDismissEnabled = false, Child = _voiceCard };
+        // over what is above, so nothing jumps and it stays in the window
+        _voiceAsk = new Popup { PlacementTarget = row, Placement = PlacementMode.Top, VerticalOffset = -6, IsLightDismissEnabled = false, Child = _voiceCard };
         row.SizeChanged += (_, e) => _voiceCard.Width = e.NewSize.Width;
 
         _voiceTimer = new DispatcherTimer(TimeSpan.FromMilliseconds(400), DispatcherPriority.Background, async (_, _) => await VoicePoll());
@@ -95,7 +95,7 @@ public partial class MainWindow
         };
         Closed += (_, _) => _voiceTimer.Stop();
         VoiceDraw("");
-        return new StackPanel { Margin = new Thickness(0, 0, 0, 14), Children = { new DockPanel { Children = { label, _voiceInfo } }, row, _voiceAsk } };
+        return new StackPanel { Children = { new DockPanel { Children = { label, _voiceInfo } }, row, _voiceAsk } };
     }
 
     /// <summary>Start / finish recording (the button, or the key or controller button for "Voice control: talk").</summary>

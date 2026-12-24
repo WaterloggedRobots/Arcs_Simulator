@@ -68,7 +68,7 @@
 
     <!-- emergency stop -->
     <Style Selector="Button.estop">
-      <Setter Property="Width" Value="92" /><Setter Property="Height" Value="92" /><Setter Property="Padding" Value="2" /><Setter Property="CornerRadius" Value="8" />
+      <Setter Property="Width" Value="92" /><Setter Property="Height" Value="83" /><Setter Property="Padding" Value="2" /><Setter Property="CornerRadius" Value="8" />
       <Setter Property="HorizontalContentAlignment" Value="Center" /><Setter Property="VerticalContentAlignment" Value="Center" /><Setter Property="Foreground" Value="White" />
     </Style>
     <Style Selector="Button.estop /template/ ContentPresenter#PART_ContentPresenter">
@@ -78,11 +78,11 @@
 
     <!-- Sim / Real tabs over the run buttons -->
     <Style Selector="Button.armtab">
-      <Setter Property="Width" Value="78" /><Setter Property="Height" Value="34" /><Setter Property="Padding" Value="4,0" /><Setter Property="CornerRadius" Value="8,8,0,0" />
-      <Setter Property="FontSize" Value="15" /><Setter Property="FontWeight" Value="SemiBold" /><Setter Property="Foreground" Value="#8a8a93" /><Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Width" Value="60" /><Setter Property="Height" Value="28" /><Setter Property="Padding" Value="4,0" /><Setter Property="CornerRadius" Value="6,6,0,0" />
+      <Setter Property="FontSize" Value="13" /><Setter Property="FontWeight" Value="SemiBold" /><Setter Property="Foreground" Value="#8a8a93" /><Setter Property="BorderThickness" Value="0" />
       <Setter Property="HorizontalContentAlignment" Value="Center" /><Setter Property="VerticalContentAlignment" Value="Center" />
     </Style>
-    <Style Selector="Button.armtab /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="Transparent" /><Setter Property="BorderBrush" Value="#45464e" /><Setter Property="BorderThickness" Value="2,2,2,0" /></Style>
+    <Style Selector="Button.armtab /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="Transparent" /><Setter Property="BorderBrush" Value="#45464e" /><Setter Property="BorderThickness" Value="1.5,1.5,1.5,0" /></Style>
     <Style Selector="Button.armtab:pointerover /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="#2f3038" /></Style>
     <Style Selector="Button.armtab.sim.on"><Setter Property="Foreground" Value="#7fa6ec" /></Style>
     <Style Selector="Button.armtab.real.on"><Setter Property="Foreground" Value="#e39a3c" /></Style>

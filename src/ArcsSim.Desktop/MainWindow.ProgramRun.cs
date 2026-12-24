@@ -65,8 +65,8 @@ public sealed partial class MainWindow
             return b;
         }
         _simTab = Tab("Sim", "sim", false); _realTab = Tab("Real", "real", true);
-        _playLine = new Border { Height = 3, Margin = new Thickness(0, 0, 0, 12) };
-        var tabs = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, Children = { _simTab, _realTab } };
+        _playLine = new Border { Height = 2, Margin = new Thickness(0, 0, 0, 12) };
+        var tabs = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, VerticalAlignment = VerticalAlignment.Bottom, Children = { _simTab, _realTab } };
         DockPanel.SetDock(tabs, Dock.Left);
         preview.HorizontalAlignment = HorizontalAlignment.Right; preview.VerticalAlignment = VerticalAlignment.Center;
         ShowPlayArm(false);

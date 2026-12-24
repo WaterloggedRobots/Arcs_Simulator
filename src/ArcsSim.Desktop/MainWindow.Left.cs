@@ -686,12 +686,9 @@ public sealed partial class MainWindow
         var move = new StackPanel { Children = { new DockPanel { Margin = new Thickness(0, 0, 0, 8), Children = { DockRight(_levelBtn, new Thickness(8, 0, 0, 0)), _moveBtn } }, BuildSpeedSlider() } };
         var robot = new Border
         {
-            Background = Br("#33343d"), BorderBrush = Br("#16171b"), BorderThickness = new Thickness(0, 0, 0, 1), Padding = new Thickness(16, 12, 16, 12),
+            Background = Br("#33343d"), BorderBrush = Br("#16171b"), BorderThickness = new Thickness(0, 0, 0, 1), Padding = new Thickness(16, 12, 16, 0),   // the slider has its own space below
             Child = new StackPanel { Children = { new TextBlock { Text = "Move Robot to Pose:", Classes = { "field" } }, new DockPanel { Children = { DockRight(BuildEmergencyButton(), new Thickness(14, 0, 0, 0)), move } } } },
         };
-        sp.Children.Add(BuildVoiceRow());
-
-        sp.Children.Add(Line());
         sp.Children.Add(new TextBlock { Text = "Bake Movement Path", Classes = { "field" } });
         _bakeBtn = Btn("Bake path (Ctrl+B)", "act outline");
         _bakeBtn.Click += async (_, _) => await DoBake();
@@ -736,6 +733,8 @@ public sealed partial class MainWindow
             Orientation = Orientation.Horizontal, Spacing = 6, Margin = new Thickness(0, 12, 0, 0),
             Children = { T("Repeat", 13, Br("#c8c8cf")), _repeat, _infBtn, new Border { Width = 18 }, T("Delay", 13, Br("#c8c8cf")), _delay, T("s", 11, Br("#8a8a92")) },
         });
+        var line = Line(); line.Margin = new Thickness(-16, 12); sp.Children.Add(line);
+        sp.Children.Add(BuildVoiceRow());
         var col = new DockPanel { Children = { BuildArmStatusRow(), robot, sp } };
         DockPanel.SetDock(robot, Dock.Top);
         _armRow.SizeChanged += (_, _) => AlignTimeline();

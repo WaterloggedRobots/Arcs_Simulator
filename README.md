@@ -107,8 +107,8 @@ existing API (`get_frame`, `set_target`, `set_box`, `primary_target`,
 
 ## Voice control
 
-The control panel has a Voice control row between Move Robot to Pose and Bake
-Movement Path (`MainWindow.Voice.cs`). Click the red dot, speak, click again; or
+The control panel has a Voice control row at its bottom, under Repeat and Delay
+(`MainWindow.Voice.cs`). Click the red dot, speak, click again; or
 hold it while you speak. The key or controller button for "Voice control: talk"
 (Preferences > Keymapping, none by default) works as holding does. English,
 Mandarin and Cantonese all work without switching.
@@ -122,7 +122,7 @@ Mandarin and Cantonese all work without switching.
   2 seconds. Meanwhile a light orange bar runs round the box and the record button
   is a red X that cancels it. Enter does it at once.
 - A command whose row has "Ask first" ticked waits up to 15 s for Confirm or
-  Cancel in a card under the row, or by saying so ("confirm", "确认", "確認"),
+  Cancel in a card above the row, or by saying so ("confirm", "确认", "確認"),
   on either arm.
 - Speak once the box says "Listening…": some microphones take a moment to open.
 - Moves go to the arm the Jog Mode switch is on. "Use real arm" / "use sim arm"
