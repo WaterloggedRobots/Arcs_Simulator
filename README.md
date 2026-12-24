@@ -107,7 +107,7 @@ existing API (`get_frame`, `set_target`, `set_box`, `primary_target`,
 
 ## Voice control
 
-The control panel has a Voice control row at its bottom, under Repeat and Delay
+The control panel has a Voice control row at its bottom, under Move Robot to Pose
 (`MainWindow.Voice.cs`). Click the red dot, speak, click again; or
 hold it while you speak. The key or controller button for "Voice control: talk"
 (Preferences > Keymapping, none by default) works as holding does. English,
@@ -458,7 +458,7 @@ one, so saved points and paths still drag over, and shortcuts work in both. Code
 - **While editing**, conversion blocks show their result (the program is walked
   from its start pose), and picking a pose or joints block
   shows the sim arm there; picking something else puts it back.
-- **Running**: the control panel's buttons are step back, play / pause /
+- **Running**: the play panel's buttons are step back, play / pause /
   resume (grey), step forward and stop in program mode, in place of the timeline's. Popped out, the program window has the same four in
   its header, with the Sim / Real switch and a small emergency stop. A button that can't do anything now is dark, like step back before the first step. A step runs one block and
   pauses; stepping back undoes the last block (variables, IOs, and the arm
@@ -466,7 +466,7 @@ one, so saved points and paths still drag over, and shortcuts work in both. Code
   Stop ends the program and puts the sim arm back where it started; the real arm
   stays where it stopped.
 - **Sim / Real** picks the arm they work on, blue on Sim and orange on Real. It is the same choice as the
-  control panel's Sim / Real tabs (see "Sim / Real tabs"), and separate from Jog Mode. On Real the play button shows **M** until the
+  play panel's Sim / Real tabs (see "Sim / Real tabs"), and separate from Jog Mode. On Real the play button shows **M** until the
   arm is at the start pose: hold it to move there (letting go stops, the pendant's
   speed % applies). It then turns into the play triangle, and a new press runs the
   program.
@@ -943,14 +943,18 @@ Arm Cursors (↳, "Robot Not Connected" while offline) and what rides on them, a
 reading, Real) Gimbal Cursor, and dragging a row onto another parents it to
 that row (onto empty space: no parent). Over the timeline the wheel scrolls sideways and Alt+wheel
 zooms; the bar under the lanes scrolls too. The bars above the timeline and the
-speed graph resize the panel below them. Until its bar is dragged, the timeline's
-top stays level with the bottom of the robot status row on the left (it grows or
-shrinks with the window and the speed graph). Timeline Mirror (⇋ in the timeline
+speed graph resize the panel below them. Until its bar is dragged, the timeline
+grows or shrinks with the speed graph, so its top stays where it is. Timeline Mirror (⇋ in the timeline
 header) appends the path, or the selected keyframes, played back from the
 playhead (`/api/mirror_path`; the copies bake again rather than carrying
 mirrored frames).
 
-**Sim / Real tabs** (control panel, over the run button): the arm that plays,
+**Play panel** (bottom right, under Object Properties): the Sim / Real tabs with
+Preview, the play buttons, Repeat and Delay, and Bake. It is as wide as Object
+Properties and as tall as the control panel on the left (robot status, Move Robot
+to Pose, emergency stop, voice control), whatever the height of the timeline.
+
+**Sim / Real tabs** (play panel, over the play buttons): the arm that plays,
 for the timeline and for programs; the Program panel's switch shows the same
 choice. Jog Mode is separate: jogging can stay on the sim arm while the path runs
 on the real one, and the other way round. On Sim there are four: step back, play /

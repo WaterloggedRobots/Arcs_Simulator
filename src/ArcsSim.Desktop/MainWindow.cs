@@ -75,10 +75,10 @@ public sealed partial class MainWindow : Window
         var root = new Grid
         {
             RowDefinitions = new RowDefinitions("32,*,6,168,6,168"),
-            ColumnDefinitions = new ColumnDefinitions("320,*"),
+            ColumnDefinitions = new ColumnDefinitions("320,*,378"),
         };
         var menu = BuildMenu();
-        Grid.SetColumnSpan(menu, 2);
+        Grid.SetColumnSpan(menu, 3);
         root.Children.Add(menu);
 
         var left = BuildLeftColumn();
@@ -89,10 +89,18 @@ public sealed partial class MainWindow : Window
         Grid.SetRow(viewer, 1); Grid.SetColumn(viewer, 1);
         root.Children.Add(viewer);
 
+        // the right column like the left one: Object Properties, and at its foot the play panel, as tall as the control panel
+        var props = BuildProps();
+        DockPanel.SetDock(_playPanel, Dock.Bottom);
+        var right = new DockPanel { Background = BgB, Children = { _playPanel, props } };
+        Grid.SetRow(right, 1); Grid.SetRowSpan(right, 5); Grid.SetColumn(right, 2);
+        root.Children.Add(right);
+
         _rootGrid = root;
         var split1 = _tlSplit = RowSplitter(3);
         Grid.SetRow(split1, 2); Grid.SetColumn(split1, 1); root.Children.Add(split1);
         var tl = _tlPanel = BuildTimeline();
+        tl.ClipToBounds = true;
         Grid.SetRow(tl, 3); Grid.SetColumn(tl, 1); root.Children.Add(tl);
         _spdSplit = RowSplitter(5);
         Grid.SetRow(_spdSplit, 4); Grid.SetColumn(_spdSplit, 1); root.Children.Add(_spdSplit);
@@ -102,17 +110,25 @@ public sealed partial class MainWindow : Window
         root.SizeChanged += (_, _) => AlignTimeline();
         return root;
     }
-    Grid _rootGrid; Control _spdPanel; Border _spdSplit, _tlSplit; Control _sidebar;
-    bool _tlAuto = true;   // the timeline's top lines up with the control panel's until its bar is dragged
+    Grid _rootGrid; Control _spdPanel; Border _spdSplit, _tlSplit, _sidebar, _playPanel;
+    bool _tlAuto = true;   // the timeline and the speed graph share TlTotal until the timeline's bar is dragged
+    const double TlTotal = 477;
 
-    /// <summary>Size the timeline so its top is level with the bottom of the control panel's robot status row.</summary>
+    /// <summary>The control panel and the play panel are as tall as the taller one of them needs.</summary>
+    void MatchPanels()
+    {
+        if (_sidebar?.Child is not StackPanel l || _playPanel?.Child is not StackPanel r) return;
+        _sidebar.Height = _playPanel.Height = Math.Max(l.Children[0].Bounds.Height, r.Children[0].Bounds.Height + _playPanel.BorderThickness.Top);
+    }
+
+    /// <summary>Size the timeline to what the speed graph leaves of their share of the window.</summary>
     void AlignTimeline()
     {
-        if (!_tlAuto || _sidebar == null || _rootGrid == null) return;
+        if (!_tlAuto || _rootGrid == null) return;
         var rows = _rootGrid.RowDefinitions;
         double below = rows[4].Height.Value + (_spdPanel.IsVisible ? rows[5].Height.Value : 0);
         double max = Math.Max(60, _rootGrid.Bounds.Height - rows[0].Height.Value - rows[2].Height.Value - below - 120);   // keep 120 px of 3D view
-        double h = Math.Clamp(_sidebar.Bounds.Height - (_armRow?.Bounds.Height ?? 0) - below, 60, max);   // top just under the status row
+        double h = Math.Clamp(TlTotal - below, 60, max);
         if (Math.Abs(rows[3].Height.Value - h) > 0.5) rows[3].Height = new GridLength(h);
     }
 
@@ -170,7 +186,6 @@ public sealed partial class MainWindow : Window
 
     Control BuildViewer()
     {
-        var g = new Grid { ColumnDefinitions = new ColumnDefinitions("*,378") };
         var centre = new Grid { RowDefinitions = new RowDefinitions("28,*") };
         var bar = new Border
         {
@@ -220,12 +235,7 @@ public sealed partial class MainWindow : Window
         _hover.HorizontalAlignment = HorizontalAlignment.Left; _hover.VerticalAlignment = VerticalAlignment.Top;
         stage.Children.Add(_hover);
         centre.Children.Add(stage);
-        g.Children.Add(WrapWithCameraPane(centre));
-
-        var props = BuildProps();
-        Grid.SetColumn(props, 1);
-        g.Children.Add(props);
-        return g;
+        return WrapWithCameraPane(centre);
     }
 
     void WireViewport()

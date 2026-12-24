@@ -269,7 +269,8 @@ public sealed partial class MainWindow
         var split = new GridSplitter { Width = 5, Background = Br("#111216"), ResizeDirection = GridResizeDirection.Columns, HorizontalAlignment = HorizontalAlignment.Stretch };
         _progBody = new Grid { IsVisible = false, ColumnDefinitions = new ColumnDefinitions { new ColumnDefinition(1, GridUnitType.Star) { MinWidth = 420 }, new ColumnDefinition(5, GridUnitType.Pixel), new ColumnDefinition(280, GridUnitType.Pixel) { MinWidth = 120 } } };
         _prog.IsVisible = true;
-        _prog.Canvas.PaletteChanged += () => Avalonia.Threading.Dispatcher.UIThread.Post(() => _progBody.ColumnDefinitions[0].MinWidth = _prog.Canvas.PaletteW + 40);   // room for some workspace beside the block list
+        _prog.Canvas.PaletteChanged += () => Avalonia.Threading.Dispatcher.UIThread.Post(FitLog);
+        _progBody.SizeChanged += (_, _) => FitLog(); split.DragCompleted += (_, _) => _logW = _progBody.ColumnDefinitions[2].ActualWidth;
         var st = Settings.Load();
         _prog.Canvas.ListWidth = Settings.Num(st, "prog_list_w", 0); _prog.Canvas.ListMini = Settings.Bool(st, "prog_list_min", false);
         _prog.Canvas.PaletteEdited += () => Settings.Save(new JsonObject { ["prog_list_w"] = Math.Round(_prog.Canvas.ListWidth), ["prog_list_min"] = _prog.Canvas.ListMini });
@@ -280,6 +281,16 @@ public sealed partial class MainWindow
         _progBody.AddHandler(PointerPressedEvent, (_, _) => _progKeys = true, RoutingStrategies.Tunnel, handledEventsToo: true);   // in its own window
         return _progBody;
     }
+
+    /// <summary>Room for some workspace beside the block list: in a narrow panel the log gives way, down to 120 px.</summary>
+    void FitLog()
+    {
+        var c = _progBody.ColumnDefinitions; double w = _progBody.Bounds.Width; if (w <= 0) return;
+        double canvas = Math.Max(120, Math.Min(_prog.Canvas.PaletteW + 40, w - 5 - 120));
+        c[0].MinWidth = canvas;
+        c[2].Width = new GridLength(Math.Clamp(_logW, 120, Math.Max(120, w - 5 - canvas)));
+    }
+    double _logW = 280;
 
     static string LogHead(string kind) => kind switch { "warning" => "Warning:", "error" => "Error:", "print" => "Log:", "script" => "Script:", _ => "" };
     static string LogText(LogLine l) => l.Own || l.Kind is "print" or "script" ? l.Text : I18n.T(l.Text);

@@ -26,7 +26,6 @@ public sealed partial class MainWindow
     {
         var col = new DockPanel { Background = BgB };
         var side = _sidebar = BuildSidebar();
-        side.SizeChanged += (_, _) => AlignTimeline();
         DockPanel.SetDock(side, Dock.Bottom);
         col.Children.Add(side);
         col.Children.Add(BuildHierarchy());
@@ -662,10 +661,9 @@ public sealed partial class MainWindow
     }
 
     // ------------------------------------------------------------------ action panel
-    Control BuildSidebar()
+    Border BuildSidebar()
     {
         var sp = new StackPanel { Spacing = 0, Margin = new Thickness(16, 12, 16, 12) };
-        Border Line() => new() { Height = 1, Background = Br("#3d3e47"), Margin = new Thickness(-16, 0, -16, 12) };
 
         // what moves the real arm at once, in a group with the emergency stop
         _moveBtn = Btn("Move", "act move big"); _moveBtn.IsEnabled = false;
@@ -689,15 +687,15 @@ public sealed partial class MainWindow
             Background = Br("#33343d"), BorderBrush = Br("#16171b"), BorderThickness = new Thickness(0, 0, 0, 1), Padding = new Thickness(16, 12, 16, 0),   // the slider has its own space below
             Child = new StackPanel { Children = { new TextBlock { Text = "Move Robot to Pose:", Classes = { "field" } }, new DockPanel { Children = { DockRight(BuildEmergencyButton(), new Thickness(14, 0, 0, 0)), move } } } },
         };
-        sp.Children.Add(new TextBlock { Text = "Bake Movement Path", Classes = { "field" } });
+        var bake = new StackPanel { Children = { new TextBlock { Text = "Bake Movement Path", Classes = { "field" } } } };
         _bakeBtn = Btn("Bake path (Ctrl+B)", "act outline");
         _bakeBtn.Click += async (_, _) => await DoBake();
         _clearBakeBtn = Btn("🗑", "act outline-orange"); _clearBakeBtn.Width = 64; ToolTip.SetTip(_clearBakeBtn, "Clear bake");
         _clearBakeBtn.Click += async (_, _) => { await Call("/api/clear_bake"); await PollStatus(); };
-        sp.Children.Add(new DockPanel { Children = { DockRight(_clearBakeBtn, new Thickness(8, 0, 0, 0)), _bakeBtn } });
+        bake.Children.Add(new DockPanel { Children = { DockRight(_clearBakeBtn, new Thickness(8, 0, 0, 0)), _bakeBtn } });
         _bakeHint = new TextBlock { FontSize = 11, Foreground = Br("#9a9aa3"), Margin = new Thickness(0, 6, 0, 0), TextWrapping = TextWrapping.Wrap };
         _statusLine = new StatusSink(this);   // messages drop down as bubbles at the top (MainWindow.Toasts)
-        sp.Children.Add(_bakeHint); sp.Children.Add(new Border { Height = 10 }); sp.Children.Add(Line());
+        bake.Children.Add(_bakeHint);
 
         _simRun = MakeSimSet();
         _uploadBtn = Btn("Upload", "act real big"); _uploadBtn.Click += async (_, _) => await Upload(Preview);
@@ -718,7 +716,7 @@ public sealed partial class MainWindow
         // a TextBlock of its own: one line, as the CheckBox cut a wrapped tooltip to its first line
         ToolTip.SetTip(_previewChk, new TextBlock { Text = "Constant speed, no pauses", TextWrapping = TextWrapping.NoWrap });
         _playRow = new Grid { ColumnDefinitions = new ColumnDefinitions("*,8,*") };
-        sp.Children.Add(BuildPlayTabs(_previewChk, _playRow));
+        var play = new StackPanel { Children = { BuildPlayTabs(_previewChk, _playRow) } };
 
         _repeat = new TextBox { Text = "0", Width = 52, Classes = { "big" } };
         _infBtn = Btn("∞", "tiny sim"); _infBtn.Width = 28; _infBtn.Height = 28; ToolTip.SetTip(_infBtn, "Infinite");
@@ -726,18 +724,20 @@ public sealed partial class MainWindow
         _delay = new TextBox { Text = "0", Width = 56, Classes = { "big" } };
         _repeat.TextChanged += (_, _) => RepeatEdited();
         _delay.TextChanged += (_, _) => RepeatEdited();
-        sp.Children.Add(new StackPanel
+        play.Children.Add(new StackPanel
         {
-            Orientation = Orientation.Horizontal, Spacing = 6, Margin = new Thickness(0, 12, 0, 0),
+            Orientation = Orientation.Horizontal, Spacing = 6, Margin = new Thickness(0, 10, 0, 0),
             Children = { T("Repeat", 13, Br("#c8c8cf")), _repeat, _infBtn, new Border { Width = 18 }, T("Delay", 13, Br("#c8c8cf")), _delay, T("s", 11, Br("#8a8a92")) },
         });
-        var line = Line(); line.Margin = new Thickness(-16, 12); sp.Children.Add(line);
+        play.Children.Add(new Border { Height = 1, Background = Br("#3d3e47"), Margin = new Thickness(-16, 10) });
+        play.Children.Add(bake);
         sp.Children.Add(BuildVoiceRow());
-        var col = new DockPanel { Children = { BuildArmStatusRow(), robot, sp } };
-        DockPanel.SetDock(robot, Dock.Top);
-        _armRow.SizeChanged += (_, _) => AlignTimeline();
-        DockPanel.SetDock(col.Children[0], Dock.Top);
-        return new Border { Background = PanelB, Child = col };
+        var col = new StackPanel { Children = { BuildArmStatusRow(), robot, sp } };
+        // in stack panels of their own, so each keeps the height it needs (MatchPanels)
+        var foot = new Border { Padding = new Thickness(16, 10), Child = play };
+        _playPanel = new Border { Background = PanelB, BorderBrush = LineB, BorderThickness = new Thickness(1, 1, 0, 0), Child = new StackPanel { Children = { foot } } };
+        col.SizeChanged += (_, _) => MatchPanels(); foot.SizeChanged += (_, _) => MatchPanels();
+        return new Border { Background = PanelB, Child = new StackPanel { Children = { col } } };
     }
     Grid _playRow; bool _runIsRun, _holdingRun; CheckBox _previewChk;
     bool Preview => _previewChk?.IsChecked == true;
