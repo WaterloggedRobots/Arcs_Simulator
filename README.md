@@ -387,9 +387,10 @@ one, so saved points and paths still drag over, and shortcuts work in both. Code
   address and password are in `main.py` as plain text: the window warns about that first. Not in it: gimbals, simulated camera views,
   pause and step.
 
-`user_files/paths/Block demo.arcspath` is a demo program with every type of block, one part after another as My
+`user_files/paths/Block demo <date time>.arcspath` is a demo program with every type of block, one part after another as My
 Blocks; it checks its own results and needs no camera or robot. It uses `user_files/scripts/block_demo.py` and
-`user_files/cam_scripts/block_demo_cam.py`.
+`user_files/cam_scripts/block_demo_cam.py`. The date in its name says when it was last updated; `build.bat` copies it
+to dist, and git tracks it though the rest of `user_files/paths` is ignored.
 
 The web page (`--web`) has no block workspace.
 To do:

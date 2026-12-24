@@ -14,7 +14,8 @@ __pycache__/
 ~$*
 # runtime state (autosave) and user data that stays on the PC
 backend/state/
-user_files/paths/
+user_files/paths/*
+!user_files/paths/Block demo*.arcspath
 user_files/exports/
 user_files/recordings/
 user_files/photos/

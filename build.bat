@@ -10,7 +10,7 @@ rem  Steps:
 rem    1. checks for the .NET 8 SDK (installs it with winget when missing)
 rem    2. publishes the app as a single self-contained exe
 rem    3. copies backend\ (replaced) and user_files\ (only files the dist lacks: your data stays;
-rem       the shipped camera scripts are updated when the repo has a newer copy)
+rem       the shipped camera scripts and the block demo are updated when the repo has a newer copy)
 rem    4. installs embeddable Python 3.12 once, then brings its packages up to date on every build
 rem       (requirements.txt, pyorbbecsdk2)
 rem  Run it by double-clicking, or from a terminal: build.bat [--no-pause] [--no-python]
@@ -78,6 +78,9 @@ echo [3/4] user_files (only files the dist folder does not have yet)...
 robocopy "%ROOT%user_files" "%OUT%\user_files" /E /XC /XN /XO /XD __pycache__ /NFL /NDL /NJH /NJS /NP >nul
 rem the camera scripts shipped in user_files\cam_scripts are updated when the repo's copy is newer (your own scripts stay)
 robocopy "%ROOT%user_files\cam_scripts" "%OUT%\user_files\cam_scripts" /XO /XD __pycache__ /NFL /NDL /NJH /NJS /NP >nul
+rem the same for the shipped block demo and its script
+robocopy "%ROOT%user_files\paths" "%OUT%\user_files\paths" "Block demo*.arcspath" /XO /NFL /NDL /NJH /NJS /NP >nul
+robocopy "%ROOT%user_files\scripts" "%OUT%\user_files\scripts" block_demo.py /XO /NFL /NDL /NJH /NJS /NP >nul
 
 echo.
 echo [4/4] Python for camera scripts, webcams and gimbal drivers...

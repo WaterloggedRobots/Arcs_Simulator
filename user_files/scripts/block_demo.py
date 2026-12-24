@@ -1,4 +1,4 @@
-"""Used by the "Block demo" program (user_files/paths/Block demo.arcspath): run as a script, and its functions called from blocks."""
+"""Used by the "Block demo" program (user_files/paths/Block demo <date time>.arcspath): run as a script, and its functions called from blocks."""
 import math
 
 

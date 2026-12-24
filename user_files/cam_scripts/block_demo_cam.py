@@ -1,5 +1,5 @@
 """A camera script that needs no camera: a drawn picture with a ball going round, and a primary target that swings slowly
-from side to side in front of the arm. Used by "Block demo.arcspath"."""
+from side to side in front of the arm. Used by the "Block demo" program."""
 import math
 import time
 
