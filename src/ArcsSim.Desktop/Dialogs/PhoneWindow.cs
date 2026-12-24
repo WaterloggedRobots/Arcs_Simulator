@@ -54,10 +54,10 @@ public sealed class PhoneWindow : Window
         {
             Spacing = 10, Margin = new Thickness(0, 12, 0, 0), Children =
             {
-                Note("1. Put the phone on the same network as this PC, then scan this with its camera.\n2. The browser warns that the connection isn't private, because the app made its own certificate. Choose Advanced (Android) or Show Details (iPhone), then go on to the page. It asks once.\n3. Tap the button on the phone and allow the microphone."),
+                Note("1. Put the phone on the same network as this PC, then scan this with its camera and tap Open voice control.\n2. The browser warns that the connection isn't private, because the app made its own certificate. Choose Advanced (Android) or Show Details (iPhone), then go on to the page. It asks once.\n3. Tap the button on the phone and allow the microphone."),
                 new Border { Background = Brushes.White, CornerRadius = new CornerRadius(8), Padding = new Thickness(6), HorizontalAlignment = HorizontalAlignment.Center, Child = _qr },
                 _address, _ip, new Grid { ColumnDefinitions = new ColumnDefinitions("*,8,*"), IsVisible = !pairing, Children = { copy, renew } },
-                Note("If the page doesn't open, Windows' firewall may be blocking it: allow ArcsSimulator on private networks."),
+                Note("If the phone stays black or empty, it can't reach this PC. Use the same Wi-Fi (no guest Wi-Fi, no VPN), pick another PC address if a list is shown above, and allow ArcsSimulator in Windows' firewall for private and public networks."),
             },
         };
         var head = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), Children = { new TextBlock { Text = "Use a phone as the microphone", FontSize = 15, FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center }, _on } };
@@ -102,7 +102,7 @@ public sealed class PhoneWindow : Window
             _filling = false;
             _ip.IsVisible = list.Count > 1; _pair.IsVisible = on && list.Count > 0;
             _state.IsVisible = on || err != "";
-            _state.Text = err != "" ? err : list.Count == 0 ? "This PC isn't on a network" : n == 0 ? "Waiting for a phone…" : n == 1 ? "1 phone connected" : $"{n} phones connected";
+            _state.Text = err != "" ? err : list.Count == 0 ? "This PC isn't on a network" : n == 0 ? (B(r["reached"]) ? "A phone has reached this PC. Tap Open voice control on it." : "Waiting for a phone…") : n == 1 ? "1 phone connected" : $"{n} phones connected";
             _state.Foreground = Br(err != "" || list.Count == 0 ? "#ff8f80" : n > 0 ? "#6fd3a5" : "#c8c8cf");
             ShowCode();
             double joined = D(r["joined"]);

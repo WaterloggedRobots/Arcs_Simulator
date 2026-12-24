@@ -62,7 +62,7 @@ function T(s) {
 
 // ------------------------------------------------------------------ pairing: the key comes in the QR code's address, after #, which is never sent
 let key = '';
-const m = /[#&]k=([\w-]+)/.exec(location.hash);
+const m = /[#?&]k=([\w-]+)/.exec(location.hash || location.search);   // ?k=: from phone_start.html's "Open in the browser"
 try { if (m) localStorage.setItem('arcs_key', m[1]); key = m ? m[1] : localStorage.getItem('arcs_key') || ''; } catch { key = m ? m[1] : ''; }
 if (m) history.replaceState(null, '', location.pathname);
 

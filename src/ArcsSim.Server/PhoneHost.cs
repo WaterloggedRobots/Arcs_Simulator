@@ -17,18 +17,20 @@ namespace ArcsSim.Server;
 /// <summary>
 /// The phone microphone: a second, small web server on the local network, only while it is switched on (settings "phone_on").
 /// It has the phone page and voice control, nothing else of the app's API. HTTPS, because browsers give no microphone to a
-/// plain http page; the certificate is the app's own, so a phone warns about it once. Every request but the page itself
+/// plain http page; the certificate is the app's own, so a phone warns about it once. The QR code opens a small plain http page
+/// first (phone_start.html, the only thing on that port): a scanner app's own browser refuses such a certificate without a word and
+/// stays black, and that page can say what to do and hand over to the real browser. Every request but the page itself
 /// needs the key that the QR code carries (backend/state/phone.json); a new key unpairs every phone.
 /// </summary>
 public static class PhoneHost
 {
-    public const int DefaultPort = 5443;
+    public const int DefaultPort = 5443, StartPort = 5480;
     const int MaxBody = 8 << 20;   // 20 s of 16-bit 192 kHz sound
 
     static readonly SemaphoreSlim _switch = new(1, 1);
     static readonly object _lock = new();
     static readonly ConcurrentDictionary<string, DateTime> _seen = new();
-    static WebApplication _app; static int _port, _joined; static string _error = "", _key;
+    static WebApplication _app; static int _port, _startPort, _joined; static DateTime _reached; static string _error = "", _key;
     static string KeyFile => System.IO.Path.Combine(AppPaths.StateDir, "phone.json");
     static string CertFile => System.IO.Path.Combine(AppPaths.StateDir, "phone.pfx");
 
@@ -53,14 +55,14 @@ public static class PhoneHost
             }
             _error = "";
             Exception last = null;
-            for (int p = DefaultPort; p < DefaultPort + 10; p++)
+            for (int i = 0; i < 10; i++)
             {
-                var app = Build(p);
-                try { await app.StartAsync(); _app = app; _port = p; break; }
+                var app = Build(DefaultPort + i, StartPort + i);
+                try { await app.StartAsync(); _reached = default; _port = DefaultPort + i; _startPort = StartPort + i; _app = app; break; }
                 catch (IOException e) { last = e; await app.DisposeAsync(); }   // the port is taken
             }
             if (_app == null) throw last;
-            Log.Info($"phone microphone: on, port {_port}");
+            Log.Info($"phone microphone: on, ports {_startPort} and {_port}");
         }
         catch (Exception e) { _error = e.Message; Log.Error("phone microphone", e); }
         finally { _switch.Release(); }
@@ -70,11 +72,11 @@ public static class PhoneHost
     public static JsonObject State()
     {
         var on = _app != null; var a = new JsonArray();
-        if (on) foreach (var ip in Addresses()) a.Add(new JsonObject { ["ip"] = ip, ["address"] = $"https://{ip}:{_port}", ["url"] = $"https://{ip}:{_port}/#k={Key()}" });
+        if (on) foreach (var ip in Addresses()) a.Add(new JsonObject { ["ip"] = ip, ["address"] = $"http://{ip}:{_startPort}", ["url"] = $"http://{ip}:{_startPort}/#k={Key()}" });
         return new JsonObject
         {
             ["ok"] = true, ["on"] = on, ["error"] = _error, ["addresses"] = a, ["key"] = on ? Key() : null,
-            ["phones"] = _seen.Count(s => Here(s.Value)), ["joined"] = _joined,
+            ["phones"] = _seen.Count(s => Here(s.Value)), ["joined"] = _joined, ["reached"] = (DateTime.UtcNow - _reached).TotalMinutes < 2,
         };
     }
     static bool Here(DateTime seen) => (DateTime.UtcNow - seen).TotalSeconds < 8;
@@ -136,7 +138,10 @@ public static class PhoneHost
         return new X509Certificate2(CertFile);   // read back: Windows' TLS can't use the key as it is made
     }
 
-    /// <summary>This PC's addresses on its networks, the one with a way out (the Wi-Fi) first.</summary>
+    /// <summary>Virtual machines' and VPNs' adapters: a phone can't reach those.</summary>
+    static readonly string[] _virtual = { "virtual", "vEthernet", "Hyper-V", "VMware", "WSL", "VPN", "TAP-", "Wintun", "WireGuard", "Tailscale", "ZeroTier" };
+
+    /// <summary>This PC's addresses on its networks, the one with a way out (the Wi-Fi) first, virtual ones last.</summary>
     static List<string> Addresses()
     {
         var o = new List<(string ip, int rank)>();
@@ -144,16 +149,17 @@ public static class PhoneHost
         {
             if (n.OperationalStatus != OperationalStatus.Up || n.NetworkInterfaceType is NetworkInterfaceType.Loopback or NetworkInterfaceType.Tunnel) continue;
             var p = n.GetIPProperties();
+            bool notReal = _virtual.Any(v => (n.Name + " " + n.Description).Contains(v, StringComparison.OrdinalIgnoreCase));
             bool gate = p.GatewayAddresses.Any(g => g.Address.AddressFamily == AddressFamily.InterNetwork && !g.Address.Equals(IPAddress.Any));
             foreach (var a in p.UnicastAddresses)
                 if (a.Address.AddressFamily == AddressFamily.InterNetwork && a.Address.ToString() is var s && !s.StartsWith("169.254."))
-                    o.Add((s, (gate ? 0 : 2) + (n.NetworkInterfaceType == NetworkInterfaceType.Wireless80211 ? 0 : 1)));
+                    o.Add((s, (notReal ? 4 : 0) + (gate ? 0 : 2) + (n.NetworkInterfaceType == NetworkInterfaceType.Wireless80211 ? 0 : 1)));
         }
         return o.OrderBy(x => x.rank).Select(x => x.ip).Distinct().ToList();
     }
 
     // ------------------------------------------------------------------ the server
-    static WebApplication Build(int port)
+    static WebApplication Build(int port, int startPort)
     {
         var b = WebApplication.CreateBuilder(new WebApplicationOptions { Args = Array.Empty<string>(), ContentRootPath = AppContext.BaseDirectory });
         b.Logging.ClearProviders();
@@ -161,13 +167,20 @@ public static class PhoneHost
         b.WebHost.ConfigureKestrel(k =>
         {
             k.AddServerHeader = false; k.Limits.MaxRequestBodySize = MaxBody; k.Limits.MaxConcurrentConnections = 40;
-            k.ListenAnyIP(port, l => l.UseHttps(cert));
+            k.ListenAnyIP(port, l => l.UseHttps(cert)); k.ListenAnyIP(startPort);
         });
         var app = b.Build();
         app.Use(async (cx, next) =>
         {
             var h = cx.Response.Headers;
             h.CacheControl = "no-store"; h["Referrer-Policy"] = "no-referrer"; h["X-Content-Type-Options"] = "nosniff"; h["X-Frame-Options"] = "DENY";
+            if (!cx.Request.IsHttps)
+            {
+                if (cx.Request.Path != "/" || !HttpMethods.IsGet(cx.Request.Method)) { cx.Response.StatusCode = 404; return; }
+                _reached = DateTime.UtcNow;
+                await Page("phone_start.html", port).ExecuteAsync(cx);
+                return;
+            }
             if (cx.Request.Path.StartsWithSegments("/api"))
             {
                 if (!Allowed(cx.Request)) { cx.Response.StatusCode = 401; await cx.Response.WriteAsJsonAsync(new { ok = false, error = "not paired: scan the code in the app again" }); return; }
@@ -177,13 +190,16 @@ public static class PhoneHost
             }
             await next();
         });
-        app.MapGet("/", () =>
-        {
-            var html = File.ReadAllText(System.IO.Path.Combine(ServerHost.WwwRoot, "phone.html"));
-            var lang = Settings.Str(Settings.Load(), "language", "en");
-            return Results.Content(html.Replace("{{lang}}", HtmlEncoder.Default.Encode(lang)).Replace("\"{{dict}}\"", Routes.PhoneWords(lang).ToJsonString()), "text/html; charset=utf-8");   // ToJsonString writes < as \u003C
-        });
+        app.MapGet("/", () => Page("phone.html", port));
         Routes.MapPhone(app);
         return app;
+    }
+
+    static IResult Page(string file, int port)
+    {
+        var html = File.ReadAllText(System.IO.Path.Combine(ServerHost.WwwRoot, file));
+        var lang = Settings.Str(Settings.Load(), "language", "en");
+        return Results.Content(html.Replace("{{lang}}", HtmlEncoder.Default.Encode(lang)).Replace("{{port}}", port.ToString())
+            .Replace("\"{{dict}}\"", Routes.PhoneWords(lang).ToJsonString()), "text/html; charset=utf-8");   // ToJsonString writes < as \u003C
     }
 }

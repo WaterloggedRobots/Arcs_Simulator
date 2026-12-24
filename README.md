@@ -176,8 +176,15 @@ to be cancelled in. Commands go through the same table and
 limits as on the PC. It is off until switched on, and then stays on at the next
 start.
 
-- Browsers only give a microphone to an https page, so the app makes its own
-  certificate and the phone warns about it once. Windows' firewall asks the first
+- The code opens a small start page (plain http, port 5480) with "Open voice
+  control"; a phone that has been there before goes straight on. If the voice
+  control page stays black, the code may be open in a scanner app's own browser,
+  which refuses the certificate below without a word: tap "Open in the browser"
+  on the start page. If not even the start page shows, the phone can't reach the
+  PC: other network, a guest Wi-Fi, a VPN, the firewall, or another PC address
+  has to be picked under the code.
+- Browsers only give a microphone to an https page (port 5443), so the app makes
+  its own certificate and the phone warns about it once. Windows' firewall asks the first
   time: allow private networks.
 - The QR code carries a key that every request needs. "New code" makes another
   one, which unpairs all phones. Key and certificate are in `backend\state`

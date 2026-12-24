@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="{{lang}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1c1d21">
+<meta name="robots" content="noindex">
+<title>ARCS voice control</title>
+<!-- What the QR code opens, over plain http (PhoneHost.cs). The voice control page is https with the app's own certificate, which a
+     scanner app's own browser refuses without showing anything: this page always shows, and hands over to the phone's real browser. -->
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body { margin: 0; min-height: 100vh; background: #1c1d21; color: #e8e8ea; font: 17px/1.45 -apple-system, "Segoe UI", Roboto, "Noto Sans SC", sans-serif;
+         padding: calc(24px + env(safe-area-inset-top)) 20px calc(24px + env(safe-area-inset-bottom)); }
+  h1 { font-size: 24px; margin: 0 0 12px; } p { margin: 0 0 18px; color: #c8c8cf; } p.small { font-size: 14px; color: #9a9aa3; }
+  a, button { display: block; width: 100%; font: inherit; font-weight: 600; text-align: center; text-decoration: none; color: #fff; background: #3a3b44; border: 0; border-radius: 12px; padding: 16px; margin: 0 0 12px; }
+  .main { background: #3d6ebd; font-size: 20px; padding: 22px 16px; }
+  hr { border: 0; border-top: 1px solid #34353e; margin: 22px 0; }
+  #addr { font-size: 14px; color: #9a9aa3; overflow-wrap: anywhere; -webkit-user-select: all; user-select: all; }
+</style>
+</head>
+<body>
+<h1 id="title">ARCS voice control</h1>
+<p id="about"></p>
+<a id="open" class="main" href="#">Open</a>
+<hr>
+<p id="blank" class="small"></p>
+<a id="browser" href="#">Open in the browser</a>
+<button id="copy" type="button">Copy link</button>
+<div id="addr"></div>
+<script>
+'use strict';
+var $ = function (id) { return document.getElementById(id); }, dict = "{{dict}}", port = '{{port}}';   // old syntax: this page has to run everywhere
+function T(s) { return typeof dict === 'object' && dict[s] || s; }
+var m = /[#&]k=([\w-]+)/.exec(location.hash), key = m ? m[1] : '', host = location.hostname + ':' + port;
+var page = 'https://' + host + '/' + (key ? '#k=' + key : ''), ua = navigator.userAgent;
+var android = /Android/.test(ua), apple = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+var inApp = /; wv\)|MicroMessenger|QQ\/|Weibo|AlipayClient|DingTalk|Lark|Line\/|FBAN|FBAV|Instagram/.test(ua) || (apple && !/Safari\//.test(ua));
+// an intent address keeps its # for itself, so there the key goes in the query (to the https page only)
+var real = android ? 'intent://' + host + '/' + (key ? '?k=' + key : '') + '#Intent;scheme=https;action=android.intent.action.VIEW;category=android.intent.category.BROWSABLE;end'
+         : apple ? 'x-safari-' + page : '';
+
+document.title = T('Voice control'); $('title').textContent = T('Voice control');
+$('about').textContent = T('The browser will warn that the connection is not private. Choose Advanced (Android) or Show Details (iPhone), then go on to the page.');
+$('open').textContent = T('Open voice control'); $('open').href = page;
+$('blank').textContent = T(inApp ? 'This is the built-in browser of another app, where the page may stay black. Open it in Chrome or Safari instead.' : 'Page stays black or empty? Open it in Chrome or Safari instead.');
+$('browser').textContent = T('Open in the browser'); $('browser').href = real || page; if (!real) $('browser').style.display = 'none';
+if (inApp && real) { $('browser').className = 'main'; $('open').className = ''; document.body.insertBefore($('blank'), $('about')); document.body.insertBefore($('browser'), $('about')); }
+$('copy').textContent = T('Copy link'); $('addr').textContent = location.href;
+$('copy').onclick = function () {   // the clipboard API needs https
+  var r = document.createRange(), s = getSelection(); r.selectNodeContents($('addr')); s.removeAllRanges(); s.addRange(r);
+  var ok = false; try { ok = document.execCommand('copy'); } catch (e) { }
+  if (ok) { $('copy').textContent = T('Copied'); setTimeout(function () { $('copy').textContent = T('Copy link'); }, 1500); }
+};
+// a phone that took the certificate before goes straight on
+if (window.fetch) fetch('https://' + host + '/', { mode: 'no-cors', cache: 'no-store' }).then(function () { location.replace(page); }, function () { });
+</script>
+</body>
+</html>
