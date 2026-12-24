@@ -124,8 +124,8 @@ Mandarin and Cantonese all work without switching.
 - Moves go to the arm the Jog Mode switch is on. "Use real arm" / "use sim arm"
   flips that same switch, from the PC or a phone.
 - In program mode "simulate" and "run robot" run the program, and "go to start"
-  moves the arm to its start pose. A voice move leaves the program's own Sim / Real
-  switch alone. Commands for the timeline (bake, load path, add waypoint) say so.
+  moves the arm to its start pose. A voice move leaves the Sim / Real tabs of the
+  arm that plays alone. Commands for the timeline (bake, load path, add waypoint) say so.
 
 Panel > Voice control has the settings: language, microphone, limits, the phone
 and the command table.
@@ -436,18 +436,17 @@ one, so saved points and paths still drag over, and shortcuts work in both. Code
   drives back to where it was), but not a script, a recording or a log line.
   Stop ends the program and puts the sim arm back where it started; the real arm
   stays where it stopped.
-- **Sim / Real** beside them picks the arm they work on, blue on Sim and orange on Real like Jog Mode's; it is separate from Jog
-  Mode, goes back to Sim when the robot disconnects or after an emergency stop,
-  and can't be flipped during a run. On Real the play button shows **M** until the
+- **Sim / Real** beside them picks the arm they work on, blue on Sim and orange on Real. It is the same choice as the
+  control panel's Sim / Real tabs (see "Sim / Real tabs"), and separate from Jog Mode. On Real the play button shows **M** until the
   arm is at the start pose: hold it to move there (letting go stops, the pendant's
   speed % applies). It then turns into the play triangle, and a new press runs the
-  program. The control panel's Simulate sets the switch to Sim and runs, the
-  orange button sets it to Real and is Move to start or Run on robot in the same way.
+  program. The control panel's run button does the same: Simulate on Sim, Move to
+  start or Run on robot on Real.
   The running block is outlined yellow. An unreachable pose, a singularity or
   limit on the straight line, a *wait until* that times out, a refused move or a
   lost connection stops the program and shows why on the block, in red.
-- **Emergency stop** (red triangle at the right of the control panel's robot
-  status row, in both modes, `/api/estop`): ends the program, sends every connected
+- **Emergency stop** (the big red button beside Move in the control
+  panel, in both modes, `/api/estop`): ends the program, sends every connected
   arm a quick stop whatever moves it (program, path, hold to move, jogging) and powers it off; power it on again from the teach pendant.
   It goes over the network, because AUBO's SDK has no call for the safety
   circuit, so it doesn't replace the pendant's red button.
@@ -918,7 +917,18 @@ header) appends the path, or the selected keyframes, played back from the
 playhead (`/api/mirror_path`; the copies bake again rather than carrying
 mirrored frames).
 
-**Preview** (checkbox above Simulate / Upload; hint "Runs path at constant
+**Sim / Real tabs** (control panel, over the run button): the arm that plays,
+for the timeline and for programs; the Program panel's switch shows the same
+choice. Jog Mode is separate: jogging can stay on the sim arm while the path runs
+on the real one, and the other way round. On Sim the button is Simulate, then
+Pause and Stop. On Real it is Upload, Move to start (hold), Run on robot, then
+Stop; Clear drops the uploaded path. The tabs can't be changed during a run,
+follow a run started by a key, the controller or voice, and go back to Sim when
+the robot disconnects or after an emergency stop. The controller's run button (Y)
+runs on the arm the tabs are on. While a path or program runs on the real arm,
+jogging it does nothing.
+
+**Preview** (checkbox right of the Sim / Real tabs; hint "Runs path at constant
 speed with no pauses"): ticked, Simulate plays and Upload sends the arm's path
 at Robot Settings > Preview speed, without its pauses. A sim preview leaves the
 playhead, animations, gimbals and Live aim alone, as their times no longer

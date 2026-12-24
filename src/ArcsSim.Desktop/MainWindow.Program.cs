@@ -155,7 +155,6 @@ public sealed partial class MainWindow
     async Task RunProgram(bool real)
     {
         _prog.Commit(); await _progSending;
-        SetProgReal(real);
         await Call("/api/program", new JsonObject { ["act"] = "run", ["real"] = real });   // why it didn't start comes through the log
         await PollStatus();
     }

@@ -375,6 +375,7 @@ public sealed partial class Sim
         if (!Rp.Uploaded && Gimbals.SoloRealStatus() is JsonObject solo) return Gimbals.SoloRealStart() ? null : Sim.Truthy(solo["uploading"]) ? "the gimbal is still moving to its initial pose" : "not uploaded";
         if (!Rp.Uploaded) return "not uploaded";
         if (!RealAtStart()) return "not at start pose";
+        if (_jog.Jogging) return "let go of the arm first";
         if (Rp.Live)
         {
             // Repeat streams on without stopping when the path ends where it starts; otherwise it plays once

@@ -126,7 +126,7 @@ public partial class MainWindow
             case "run_cycle":
                 if (_progMode)
                 {
-                    if (!_progRunning && _progReal && !_progAtStart)
+                    if (!_progRunning && _playReal && !_progAtStart)
                     {
                         if (_actHolds.ContainsKey(id)) return;
                         _actHolds[id] = "to_start";
@@ -136,12 +136,12 @@ public partial class MainWindow
                         if (!_actHolds.ContainsKey(id)) await Call("/api/move_release");   // let go before it was sent
                         return;
                     }
-                    if (!_progRunning) await RunProgram(_progReal);
+                    if (!_progRunning) await RunProgram(_playReal);
                     else if (B(((st["program"] as JsonObject)?["run"] as JsonObject)?["real"])) await Call("/api/program", new JsonObject { ["act"] = "stop" });
                     else await Call("/api/sim/pause");
                     await PollStatus(); return;
                 }
-                if (PadTarget != "real")
+                if (!_playReal)
                 {
                     if (B(sim["active"])) { await Call("/api/sim/pause"); await PollStatus(); return; }
                     await Simulate();

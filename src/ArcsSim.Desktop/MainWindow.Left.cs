@@ -600,8 +600,8 @@ public sealed partial class MainWindow
         DockPanel.SetDock(_armRowText, Dock.Left);
         _armRow = new Border
         {
-            Padding = new Thickness(16, 5, 8, 5), Background = Br("#4a4a52"),
-            Child = new DockPanel { Children = { DockRight(BuildEmergencyButton(), new Thickness(10, 0, 0, 0)), _armRowText, _armRowDetail } },
+            Padding = new Thickness(16, 0), Height = 32, Background = Br("#4a4a52"),
+            Child = new DockPanel { Children = { _armRowText, _armRowDetail } },
         };
         SetArmRow(null, false);
         return _armRow;
@@ -638,15 +638,16 @@ public sealed partial class MainWindow
     // ------------------------------------------------------------------ action panel
     Control BuildSidebar()
     {
-        var sp = new StackPanel { Spacing = 0, Margin = new Thickness(16, 10, 16, 12) };
+        var sp = new StackPanel { Spacing = 0, Margin = new Thickness(16, 12, 16, 12) };
+        Border Line() => new() { Height = 1, Background = Br("#3d3e47"), Margin = new Thickness(-16, 0, -16, 12) };
 
-        sp.Children.Add(new TextBlock { Text = "Move Robot to Pose:", Classes = { "field" } });
-        _moveBtn = Btn("Move", "act stop"); _moveBtn.IsEnabled = false;
+        // what moves the real arm at once, in a group with the emergency stop
+        _moveBtn = Btn("Move", "act move big"); _moveBtn.IsEnabled = false;
         ToolTip.SetTip(_moveBtn, "Move to pose (Hold)");
         HoldButton(_moveBtn, () => Call("/api/move_hold", new JsonObject { ["mode"] = "fk" }));
         // Auto level (hold): the real arm's tool straight down with J4 / J5 only (/api/level_ee, released like Move)
         var levelIcon = new Image { Source = new Avalonia.Media.Imaging.Bitmap(Avalonia.Platform.AssetLoader.Open(new Uri("avares://ArcsSimulator/Assets/auto_level_icon.png"))), Width = 20, Height = 16, Stretch = Stretch.Uniform, Opacity = 0.35 };
-        _levelBtn = Btn("", "act outline"); _levelBtn.Content = levelIcon; _levelBtn.Width = 40; _levelBtn.IsEnabled = false;
+        _levelBtn = Btn("", "act outline big"); _levelBtn.Content = levelIcon; _levelBtn.Width = 40; _levelBtn.IsEnabled = false;
         _levelBtn.PropertyChanged += (_, e) => { if (e.Property == IsEnabledProperty) levelIcon.Opacity = _levelBtn.IsEnabled ? 1 : 0.35; };
         ToolTip.SetTip(_levelBtn, "Auto level (Hold)");
         HoldButton(_levelBtn, async () =>
@@ -656,10 +657,15 @@ public sealed partial class MainWindow
             else if (!B(r["moved"])) SetNote("Auto level: already at the End Effector Level");
             else SetNote($"Auto level: tool {D(r["turn_deg"]):0.0}° to the End Effector Level (J4 {D(r["j4_deg"]):0.#}°), tip moves {D(r["shift_mm"]):0.0} mm");
         });
-        sp.Children.Add(new DockPanel { Margin = new Thickness(0, 0, 0, 4), Children = { DockRight(_levelBtn, new Thickness(8, 0, 0, 0)), _moveBtn } });
-        sp.Children.Add(BuildSpeedSlider());
+        var move = new StackPanel { Children = { new DockPanel { Margin = new Thickness(0, 0, 0, 8), Children = { DockRight(_levelBtn, new Thickness(8, 0, 0, 0)), _moveBtn } }, BuildSpeedSlider() } };
+        var robot = new Border
+        {
+            Background = Br("#33343d"), BorderBrush = Br("#16171b"), BorderThickness = new Thickness(0, 0, 0, 1), Padding = new Thickness(16, 12, 16, 12),
+            Child = new StackPanel { Children = { new TextBlock { Text = "Move Robot to Pose:", Classes = { "field" } }, new DockPanel { Children = { DockRight(BuildEmergencyButton(), new Thickness(14, 0, 0, 0)), move } } } },
+        };
         sp.Children.Add(BuildVoiceRow());
 
+        sp.Children.Add(Line());
         sp.Children.Add(new TextBlock { Text = "Bake Movement Path", Classes = { "field" } });
         _bakeBtn = Btn("Bake path (Ctrl+B)", "act outline");
         _bakeBtn.Click += async (_, _) => await DoBake();
@@ -668,12 +674,12 @@ public sealed partial class MainWindow
         sp.Children.Add(new DockPanel { Children = { DockRight(_clearBakeBtn, new Thickness(8, 0, 0, 0)), _bakeBtn } });
         _bakeHint = new TextBlock { FontSize = 11, Foreground = Br("#9a9aa3"), Margin = new Thickness(0, 6, 0, 0), TextWrapping = TextWrapping.Wrap };
         _statusLine = new StatusSink(this);   // messages drop down as bubbles at the top (MainWindow.Toasts)
-        sp.Children.Add(_bakeHint); sp.Children.Add(new Border { Height = 18 });
+        sp.Children.Add(_bakeHint); sp.Children.Add(new Border { Height = 10 }); sp.Children.Add(Line());
 
-        _simBtn = Btn("Simulate", "act play"); _simBtn.Click += async (_, _) => await Simulate();
-        _uploadBtn = Btn("Upload", "act real"); _uploadBtn.Click += async (_, _) => { if (!_progMode || !_startPress) await Upload(Preview); };
-        HoldToStart(_uploadBtn, () => { if (_progMode && !_progRunning) SetProgReal(true); return true; });
-        _runBtn = Btn("Move", "act real");
+        _simBtn = Btn("Simulate", "act play big"); _simBtn.Click += async (_, _) => await Simulate();
+        _uploadBtn = Btn("Upload", "act real big"); _uploadBtn.Click += async (_, _) => { if (!_progMode || !_startPress) await Upload(Preview); };
+        HoldToStart(_uploadBtn, () => true);
+        _runBtn = Btn("Move to start", "act real big");
         _runBtn.AddHandler(PointerPressedEvent, async (_, e) =>
         {
             if (!_runBtn.IsEnabled) return;
@@ -682,18 +688,17 @@ public sealed partial class MainWindow
             await Call("/api/move_hold", new JsonObject { ["path_start"] = true, ["mode"] = "fk" });
         }, Avalonia.Interactivity.RoutingStrategies.Tunnel);
         _runBtn.AddHandler(PointerReleasedEvent, async (_, _) => { if (_holdingRun) { _holdingRun = false; await Call("/api/move_release"); } }, Avalonia.Interactivity.RoutingStrategies.Tunnel);
-        _clearUpBtn = Btn("Clear", "act stop"); ToolTip.SetTip(_clearUpBtn, "Clear the uploaded path");
+        _clearUpBtn = Btn("Clear", "act outline big"); ToolTip.SetTip(_clearUpBtn, "Clear the uploaded path");
         _clearUpBtn.Click += async (_, _) => { await Call("/api/real/stop"); await PollStatus(); };
-        _simToggle = Btn("❚❚ Pause", "act play"); _simToggle.Click += async (_, _) => { await Call("/api/sim/pause"); await PollStatus(); };
-        _simStop = Btn("Stop", "act stop"); _simStop.Click += async (_, _) => { await Call("/api/halt"); await PollStatus(); };
-        _realStop = Btn("Stop", "act stop"); _realStop.Click += async (_, _) => { await Call("/api/halt"); await PollStatus(); };
+        _simToggle = Btn("❚❚ Pause", "act play big"); _simToggle.Click += async (_, _) => { await Call("/api/sim/pause"); await PollStatus(); };
+        _simStop = Btn("Stop", "act stop big"); _simStop.Click += async (_, _) => { await Call("/api/halt"); await PollStatus(); };
+        _realStop = Btn("Stop", "act stop big"); _realStop.Click += async (_, _) => { await Call("/api/halt"); await PollStatus(); };
         // Preview: Simulate / Upload play the path at the Preview speed (Robot Settings), without its pauses
-        _previewChk = new CheckBox { Content = "Preview", Margin = new Thickness(0, -9, 0, 4) };
+        _previewChk = new CheckBox { Content = "Preview" };
         // a TextBlock of its own: one line, as the CheckBox cut a wrapped tooltip to its first line
         ToolTip.SetTip(_previewChk, new TextBlock { Text = "Constant speed, no pauses", TextWrapping = TextWrapping.NoWrap });
-        sp.Children.Add(_previewChk);
         _playRow = new Grid { ColumnDefinitions = new ColumnDefinitions("*,8,*") };
-        sp.Children.Add(_playRow);
+        sp.Children.Add(BuildPlayTabs(_previewChk, _playRow));
 
         _repeat = new TextBox { Text = "0", Width = 52, Classes = { "big" } };
         _infBtn = Btn("∞", "tiny sim"); _infBtn.Width = 28; _infBtn.Height = 28; ToolTip.SetTip(_infBtn, "Infinite");
@@ -703,10 +708,11 @@ public sealed partial class MainWindow
         _delay.TextChanged += (_, _) => RepeatEdited();
         sp.Children.Add(new StackPanel
         {
-            Orientation = Orientation.Horizontal, Spacing = 6, Margin = new Thickness(0, 31, 0, 0),
+            Orientation = Orientation.Horizontal, Spacing = 6, Margin = new Thickness(0, 12, 0, 0),
             Children = { T("Repeat", 13, Br("#c8c8cf")), _repeat, _infBtn, new Border { Width = 18 }, T("Delay", 13, Br("#c8c8cf")), _delay, T("s", 11, Br("#8a8a92")) },
         });
-        var col = new DockPanel { Children = { BuildArmStatusRow(), sp } };
+        var col = new DockPanel { Children = { BuildArmStatusRow(), robot, sp } };
+        DockPanel.SetDock(robot, Dock.Top);
         _armRow.SizeChanged += (_, _) => AlignTimeline();
         DockPanel.SetDock(col.Children[0], Dock.Top);
         return new Border { Background = PanelB, Child = col };
@@ -752,7 +758,7 @@ public sealed partial class MainWindow
         foreach (var k in new[] { "SliderTrackValueFill", "SliderTrackValueFillPointerOver", "SliderTrackValueFillPressed", "SliderThumbBackground", "SliderThumbBackgroundPointerOver", "SliderThumbBackgroundPressed" })
             _speedSlider.Resources[k] = blue;
         ToolTip.SetTip(_speedSlider, "Robot speed %");
-        _speedPct = new TextBlock { Text = "–", Width = 44, FontSize = 12, Foreground = blue, VerticalAlignment = VerticalAlignment.Center, TextAlignment = TextAlignment.Right };
+        _speedPct = new TextBlock { Text = "–", Width = 34, FontSize = 12, Foreground = blue, VerticalAlignment = VerticalAlignment.Center, TextAlignment = TextAlignment.Right };
         _speedSend = new Avalonia.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(150) };
         _speedSend.Tick += async (_, _) =>
         {
@@ -767,7 +773,7 @@ public sealed partial class MainWindow
             if (_speedSync) return;
             _speedEdited = DateTime.UtcNow; _speedSend.Stop(); _speedSend.Start();
         };
-        return new DockPanel { Margin = new Thickness(0, 0, 0, 14), Children = { DockRight(_speedPct, new Thickness(6, 0, 0, 0)), _speedSlider } };
+        return new DockPanel { Children = { DockRight(_speedPct, new Thickness(6, 0, 0, 0)), _speedSlider } };
     }
 
     /// <summary>Follow the pendant: the slider shows the controller's speed fraction unless the user just moved it.</summary>
@@ -809,14 +815,15 @@ public sealed partial class MainWindow
         bool baking = B((st["bake"] as JsonObject)?["baking"]) || _bakeWaiting;
         if (simRun && !realRun) SetPlayRow(_simToggle, _simStop);
         else if (realRun) SetPlayRow(_realStop);
+        else if (!_playReal) SetPlayRow(_simBtn);
         else if (uploaded) SetPlayRow(_runBtn, _clearUpBtn);
-        else SetPlayRow(_simBtn, _uploadBtn);
+        else SetPlayRow(_uploadBtn);
         _simToggle.Content = B(sim["paused"]) ? "▶ Resume" : "❚❚ Pause";
         _simBtn.IsEnabled = simRunnable && !playing && !baking;
         _uploadBtn.Content = uploading ? "Uploading…" : "Upload";
         _uploadBtn.IsEnabled = !uploading && !playing && runnable && !baking && connected;
         _runIsRun = atStart;
-        _runBtn.Content = atStart ? "Run" : "Move";
+        _runBtn.Content = atStart ? "Run on robot" : "Move to start";
         _runBtn.IsEnabled = !baking && connected && (!atStart || runnable);
         ToolTip.SetTip(_runBtn, atStart ? "Run the uploaded path" : "Move to path start (Hold)");
         _bakeBtn.IsEnabled = !baking && !playing && !B(real["locked"]); _clearBakeBtn.IsEnabled = true;

@@ -20,7 +20,7 @@ public sealed partial class MainWindow
     // ------------------------------------------------------------------ run buttons
     StackPanel _runBtns; Button _playBtn, _backBtn, _stepBtn, _progStop; string _playSig;
     // which arm the run buttons work on. A switch of its own, so that choosing the real arm here doesn't arm the jog keys
-    ToggleSwitch _progSwitch; bool _progReal, _progAtStart, _startPress, _runSeen;
+    ToggleSwitch _progSwitch; bool _progAtStart, _startPress;
 
     static Control Glyph(string path, string fill = "#f0f0f3", double w = 14, double h = 14) => new Avalonia.Controls.Shapes.Path
     { Data = Geometry.Parse(path), Fill = Br(fill), Width = w, Height = h, Stretch = Stretch.None, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
@@ -32,13 +32,80 @@ public sealed partial class MainWindow
         Width = 18, Height = 17, Stretch = Stretch.None, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
     };
 
-    /// <summary>In the robot status row, there in both modes.</summary>
+    /// <summary>Beside Move, there in both modes.</summary>
     Button BuildEmergencyButton()
     {
-        var b = Btn("", "tiny estop"); b.Width = 40; b.Focusable = false; b.Content = AlarmIcon();
-        ToolTip.SetTip(b, "Emergency stop");
+        var b = Btn("", "estop"); b.Focusable = false;
+        b.Content = new StackPanel
+        {
+            Spacing = 7, VerticalAlignment = VerticalAlignment.Center,
+            Children = { new Viewbox { Width = 34, Height = 32, Child = AlarmIcon() }, new TextBlock { Text = "EMERGENCY STOP", FontSize = 11, LineHeight = 13, FontWeight = FontWeight.Bold, TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center } },
+        };
         b.Click += async (_, _) => await EmergencyStop();
         return b;
+    }
+
+    // ------------------------------------------------------------------ the arm that plays
+    // One Sim / Real choice for the timeline and for programs: the control panel's tabs and the Program panel's switch both
+    // show it. Jog Mode is a switch of its own (MainWindow.Pad).
+    bool _playReal, _playedReal, _playedSim; Button _simTab, _realTab; Border _playFrame;
+    bool RealConnected => B((_status?["real"] as JsonObject)?["connected"]);
+
+    /// <summary>The two tabs (Preview at their right) and the frame around the run buttons, in the arm's colour.</summary>
+    Control BuildPlayTabs(Control preview, Control buttons)
+    {
+        Button Tab(string text, string cls, bool real)
+        {
+            var b = Btn(text, "armtab " + cls); b.Focusable = false;
+            ToolTip.SetTip(b, "Sim / Real arm");
+            b.Click += (_, _) => SetPlayArm(real);
+            return b;
+        }
+        _simTab = Tab("Sim", "sim", false); _realTab = Tab("Real", "real", true);
+        _playFrame = new Border { BorderThickness = new Thickness(2), CornerRadius = new CornerRadius(0, 8, 8, 8), Padding = new Thickness(10), Child = buttons };
+        var tabs = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, Children = { _simTab, _realTab } };
+        DockPanel.SetDock(tabs, Dock.Left);
+        preview.HorizontalAlignment = HorizontalAlignment.Right; preview.VerticalAlignment = VerticalAlignment.Center;
+        ShowPlayArm(false);
+        return new StackPanel { Children = { new DockPanel { Children = { tabs, preview } }, _playFrame } };
+    }
+
+    /// <summary>The user's choice, on the tabs or the Program panel's switch.</summary>
+    void SetPlayArm(bool real)
+    {
+        if (real && !RealConnected)
+        {
+            // back to Sim once the switch is through with this click: turned back in the middle of it, its dot would stay on Real
+            ToastError(I18n.T("Robot not connected"));
+            Avalonia.Threading.Dispatcher.UIThread.Post(() => ShowPlayArm(false));
+            return;
+        }
+        ShowPlayArm(real);
+        if (_status != null) SyncPlayButtons(_status);
+    }
+
+    void ShowPlayArm(bool real)
+    {
+        _playReal = real;
+        _simTab.Classes.Set("on", !real); _realTab.Classes.Set("on", real);
+        _playFrame.BorderBrush = Br(real ? "#e39a3c" : "#3d6ebd"); _playFrame.Background = Br(real ? "#383028" : "#262c39");
+        if (_progSwitch == null) return;
+        if ((_progSwitch.IsChecked == true) != real) _progSwitch.IsChecked = real;
+        if (!_progRunning) SyncPlayButton();
+    }
+
+    /// <summary>The choice follows what starts elsewhere (keys, voice, a phone), and falls back to Sim without the robot.
+    /// A single voice move leaves it alone.</summary>
+    void SyncPlayArm(JsonObject st)
+    {
+        var real = st["real"] as JsonObject ?? new(); var run = (st["program"] as JsonObject)?["run"] as JsonObject ?? new();
+        bool prog = B(run["active"]), single = prog && B(run["single"]);
+        bool onReal = !single && (prog ? B(run["real"]) : B(real["active"]) || B(real["uploading"]));
+        bool onSim = !single && !onReal && (prog || B((st["sim"] as JsonObject)?["active"]));
+        if (onReal && !_playedReal) ShowPlayArm(true);
+        else if (onSim && !_playedSim && !_playedReal || _playReal && !onReal && !prog && !B(real["connected"])) ShowPlayArm(false);
+        _playedReal = onReal; _playedSim = onSim;
+        _simTab.IsEnabled = _realTab.IsEnabled = _progSwitch.IsEnabled = !prog && !onReal && !onSim;
     }
 
     Control BuildRunButtons()
@@ -51,24 +118,16 @@ public sealed partial class MainWindow
         }
         async Task Act(JsonObject body) { _prog.Commit(); await _progSending; var r = await Call("/api/program", body); if (Str(r["error"]) is string e && Str(body["act"]) == "step" && D(body["dir"]) < 0) SetNote(e); await PollStatus(); }
         _backBtn = Make(Glyph("M3,2 L5,2 L5,12 L3,12 Z M12,2 L12,12 L6,7 Z"), "Step back", () => Act(new() { ["act"] = "step", ["dir"] = -1 }));
-        _playBtn = Make(null, "", () => _progRunning ? Act(new() { ["act"] = "pause" }) : _startPress ? Task.CompletedTask : RunProgram(_progReal));
-        HoldToStart(_playBtn, () => _progReal);
-        _stepBtn = Make(Glyph("M9,2 L11,2 L11,12 L9,12 Z M2,2 L8,7 L2,12 Z"), "Step forward", () => Act(new() { ["act"] = "step", ["dir"] = 1, ["real"] = _progReal }));
+        _playBtn = Make(null, "", () => _progRunning ? Act(new() { ["act"] = "pause" }) : _startPress ? Task.CompletedTask : RunProgram(_playReal));
+        HoldToStart(_playBtn, () => _playReal);
+        _stepBtn = Make(Glyph("M9,2 L11,2 L11,12 L9,12 Z M2,2 L8,7 L2,12 Z"), "Step forward", () => Act(new() { ["act"] = "step", ["dir"] = 1, ["real"] = _playReal }));
         _progStop = Make(Glyph("M3,3 L11,3 L11,11 L3,11 Z"), "Stop the program", () => Act(new() { ["act"] = "stop" }));
         _progSwitch = new ToggleSwitch { Margin = new Thickness(4, 0), Focusable = false, Classes = { "simreal" } };
         ToolTip.SetTip(_progSwitch, "Sim / Real arm");
         _progSwitch.IsCheckedChanged += (_, _) =>
         {
             bool real = _progSwitch.IsChecked == true;
-            if (real == _progReal) return;
-            if (real && !RealConnected)
-            {
-                // back to Sim once the switch is through with this click: turned back in the middle of it, its dot would stay on Real
-                ToastError(I18n.T("Robot not connected"));
-                Avalonia.Threading.Dispatcher.UIThread.Post(() => SetProgReal(false));
-                return;
-            }
-            SetProgReal(real); SyncPlayButton();
+            if (real != _playReal) SetPlayArm(real);
         };
         var sw = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 12, 0), Children = { T("Sim", 12), _progSwitch, T("Real", 12) } };
         _runBtns = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 5, IsVisible = false, HorizontalAlignment = HorizontalAlignment.Center, Children = { sw, _backBtn, _playBtn, _stepBtn, _progStop } };
@@ -79,23 +138,17 @@ public sealed partial class MainWindow
     void SyncRunButtons(JsonObject run, bool empty, int scripts)
     {
         bool active = B(run["active"]), paused = B(run["paused"]);
-        // the switch shows the arm a running program is on (a voice move follows the jog switch, not this one); without a robot it falls back to Sim
-        if (active && !_runSeen && !B(run["single"])) SetProgReal(B(run["real"])); else if (!active && !RealConnected) SetProgReal(false);
-        _runSeen = active;
-        _progSwitch.IsEnabled = !active;
         SyncPlayButton(active, paused);
         _playBtn.IsEnabled = active || !empty;
         _stepBtn.IsEnabled = active || !empty; _backBtn.IsEnabled = active && D(run["steps"]) > 0;
         _progStop.IsEnabled = active || scripts > 0;
     }
 
-    bool RealConnected => B((_status?["real"] as JsonObject)?["connected"]);
-    void SetProgReal(bool real) { _progReal = real; if ((_progSwitch.IsChecked == true) != real) _progSwitch.IsChecked = real; }
 
     /// <summary>Pause while it runs; on the real arm "M" until the arm is at the start pose; the play triangle otherwise.</summary>
     void SyncPlayButton(bool active = false, bool paused = false)
     {
-        var sig = active && !paused ? "pause" : active ? "resume" : !_progReal ? "play" : _progAtStart ? "real" : "move";
+        var sig = active && !paused ? "pause" : active ? "resume" : !_playReal ? "play" : _progAtStart ? "real" : "move";
         if (sig != _playSig)
         {
             _playSig = sig;
@@ -103,7 +156,7 @@ public sealed partial class MainWindow
             _playBtn.Content = sig == "move" ? m : Glyph(sig == "pause" ? "M3,2 L6,2 L6,12 L3,12 Z M8.5,2 L11.5,2 L11.5,12 L8.5,12 Z" : "M3.5,1.5 L12,7 L3.5,12.5 Z");
             ToolTip.SetTip(_playBtn, sig switch { "play" => "Run the program on the sim arm", "real" => "Run the program on the real robot", "move" => "Move to start pose (Hold)", "resume" => "Resume the program", _ => "Pause the program" });
         }
-        _playBtn.Classes.Set("sim", sig != "pause" && !_progReal); _playBtn.Classes.Set("real", sig != "pause" && _progReal);
+        _playBtn.Classes.Set("sim", sig != "pause" && !_playReal); _playBtn.Classes.Set("real", sig != "pause" && _playReal);
     }
 
     /// <summary>A run button for the real arm: while the arm isn't at the start pose, holding it moves it there. That press never
@@ -117,7 +170,7 @@ public sealed partial class MainWindow
     /// <summary>Straight to the core, not behind anything that waits for the state lock.</summary>
     async Task EmergencyStop()
     {
-        SetProgReal(false);
+        ShowPlayArm(false);
         var r = await Task.Run(() => S.EmergencyStop());
         if (!_progMode) ToastError(I18n.T(LogHead("error")) + " " + I18n.T(Str(r["text"])));   // the program's log shows it otherwise
         await PollStatus();

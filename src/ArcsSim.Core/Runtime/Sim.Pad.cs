@@ -165,7 +165,7 @@ public sealed partial class Sim
             // the sim bot stays where it is: jogging the real arm never moves it
             return;
         }
-        if (ProgramOnReal) return;   // a block program has the arm
+        if (ProgramOnReal || Rp.Active) return;   // a block program or a path has the arm
         if (!RobotConnected)
         {
             RealJogStop();

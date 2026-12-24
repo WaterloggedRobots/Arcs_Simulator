@@ -163,6 +163,7 @@ public sealed partial class MainWindow
         _syncing = true;
         try
         {
+            SyncPlayArm(st);
             SyncProgram(st["program"] as JsonObject);
             RenderHierarchy(st);
             RenderProps(st["object"] as JsonObject);
