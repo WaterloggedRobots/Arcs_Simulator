@@ -11,7 +11,8 @@ namespace ArcsSim;
 ///   backend/state/           autosave
 ///   user_files/              settings, saved paths, exports, meshes, scripts, gimbal models
 ///   build/python/            the Python runtime build.bat installs (python.exe + packages)
-/// ARCS_ROOT_DIR, ARCS_USER_DIR, ARCS_STATE_DIR, ARCS_ROBOT_DIR, ARCS_PYTHON_DIR and ARCS_PYTHON override them.
+///   build/voice/             the speech model build.bat downloads
+/// ARCS_ROOT_DIR, ARCS_USER_DIR, ARCS_STATE_DIR, ARCS_ROBOT_DIR, ARCS_PYTHON_DIR, ARCS_PYTHON and ARCS_VOICE_DIR override them.
 /// </summary>
 public static class AppPaths
 {
@@ -41,6 +42,9 @@ public static class AppPaths
     public static string PythonDir => Env("ARCS_PYTHON_DIR", System.IO.Path.Combine(BackendDir, "python"));
     /// <summary>The Python runtime build.bat installs into the app folder.</summary>
     public static string BundledPythonDir => System.IO.Path.Combine(Root, "build", "python");
+
+    /// <summary>The speech model build.bat downloads (Voice/SpeechModel.cs).</summary>
+    public static string VoiceModelDir => Env("ARCS_VOICE_DIR", System.IO.Path.Combine(Root, "build", "voice"));
 
     static string Env(string k, string def) { var v = Environment.GetEnvironmentVariable(k); return string.IsNullOrWhiteSpace(v) ? def : v; }
 

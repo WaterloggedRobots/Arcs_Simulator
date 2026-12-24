@@ -254,8 +254,8 @@ public sealed partial class Sim
             ["mode"] = "program", ["log_seq"] = ProgLogSeq, ["scripts"] = Python.ScriptRun.Running, ["version"] = ProgVersion, ["empty"] = ProgBlocks.IsEmpty(ProgDoc), ["at_start"] = !_run.Active && ProgAtStartNow(), ["results"] = res, ["kept"] = new JsonObject(_progKept.Select(k => KeyValuePair.Create(k.Key, (JsonNode)new JsonArray(k.Value.Select(x => (JsonNode)x).ToArray())))),
             ["run"] = new JsonObject
             {
-                ["active"] = _run.Active, ["real"] = _run.Real, ["paused"] = _run.Paused, ["stepping"] = _run.Stepping, ["steps"] = _run.Steps, ["block"] = _run.Active ? _run.Block : null, ["also"] = new JsonArray((_run.Active ? _run.Also.Values : Array.Empty<string>()).Select(x => (JsonNode)x).ToArray()), ["seq"] = _run.Seq,
-                ["error"] = _run.Error, ["error_block"] = _run.ErrorBlock, ["t"] = _run.T, ["note"] = _run.Finish,
+                ["active"] = _run.Active, ["single"] = _run.Single, ["real"] = _run.Real, ["paused"] = _run.Paused, ["stepping"] = _run.Stepping, ["steps"] = _run.Steps, ["block"] = _run.Active ? _run.Block : null, ["also"] = new JsonArray((_run.Active ? _run.Also.Values : Array.Empty<string>()).Select(x => (JsonNode)x).ToArray()), ["seq"] = _run.Seq,
+                ["error"] = _run.Single ? null : _run.Error, ["error_block"] = _run.ErrorBlock, ["t"] = _run.T, ["note"] = _run.Finish,
             },
         };
     }

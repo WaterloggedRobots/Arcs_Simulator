@@ -24,6 +24,10 @@ public sealed partial class Sim
         public volatile int StepReq;
         public volatile int Steps;            // how many blocks can be stepped back over
         public bool Real;
+        /// <summary>One move on its own (a voice command), not the block program: the sim arm stays where it ends, the playhead doesn't move.</summary>
+        public bool Single;
+        /// <summary>Single moves: told how it ended (null = there, else why not), under the lock.</summary>
+        public Action<string> Done;
         public string Arm, Block, Error, ErrorBlock, Finish;
         public double T;
         public int Seq;                       // one per run
@@ -160,22 +164,37 @@ public sealed partial class Sim
         ProgHighlight(null);
         List<JsonObject> main; Dictionary<string, List<JsonObject>> defs, heads; double[] q0 = null; bool there;
         try { (main, defs, heads) = ProgParts(); there = ProgAtStart(); if (!real) q0 = ProgStartQ(SimQ); } catch (ProgError e) { return ProgRefuse(e); }
-        if (real)
-        {
-            if (!RobotConnected) return Err("the robot isn't connected");
-            if (ArmTrouble(ArmState) is string why) return Err("the robot can't move: " + why);
-            if (!there) return Err("the robot isn't at the start pose: hold M until it is there");
-        }
+        if (real && RealTrouble() is string why) return Err(why);
+        if (real && !there) return Err("the robot isn't at the start pose: hold M until it is there");
         Python.ScriptRun.KillAll();   // scripts the last run left going on their own
-        var run = _run = new ProgRun { Active = true, Real = real, Paused = step, StepReq = step ? 1 : 0, Arm = _activeArm, Bot = Robot, SavedQ = MathX.Copy(SimQ), StartQ = q0, Seq = _run.Seq + 1 };
+        StartRun(new ProgRun { Real = real, Paused = step, StepReq = step ? 1 : 0, StartQ = q0 }, main, defs, heads);
+        return new JsonObject { ["ok"] = true };
+    }
+
+    string RealTrouble() => !RobotConnected ? "the robot isn't connected" : ArmTrouble(ArmState) is string why ? "the robot can't move: " + why : null;
+
+    void StartRun(ProgRun run, List<JsonObject> main, Dictionary<string, List<JsonObject>> defs, Dictionary<string, List<JsonObject>> heads)
+    {
+        bool real = run.Real;
+        run.Active = true; run.Arm = _activeArm; run.Bot = Robot; run.SavedQ = MathX.Copy(SimQ); run.Seq = _run.Seq + 1;
+        _run = run;
         _lastMotion["sim"] = null; SimGizmo = false; LinSim = 0;
         double pct = Math.Clamp((real ? Robot.Fraction : RobotConnected ? Robot.Fraction : null) ?? 1, 0.01, 1) * 100;
-        ProgLog("info", real ? "program started on the robot" : "program started");
+        if (!run.Single) ProgLog("info", real ? "program started on the robot" : "program started");
         run.Thread = new Thread(() => new Runner(this, run, defs, heads, pct).Main(main)) { IsBackground = true, Name = "program" };
         run.Thread.Start();
         Version++;
-        Log.Info($"program speed {pct:0}% until a set speed block");
-        return new JsonObject { ["ok"] = true };
+        Log.Info(run.Single ? $"single move start ({(real ? "real arm" : "sim")}, {pct:0}%)" : $"program speed {pct:0}% until a set speed block");
+    }
+
+    /// <summary>One move / movej block on its own, in either mode. Null when it started, else why not; `done` gets the ending.</summary>
+    string RunSingle(bool real, JsonObject block, Action<string> done)
+    {
+        if (EditsLocked) return "already running";
+        if (Holding || _jog.Jogging) return "let go of the arm first";
+        if (real && RealTrouble() is string why) return why;
+        StartRun(new ProgRun { Real = real, Single = true, Done = done }, new List<JsonObject> { block }, new(), new());
+        return null;
     }
 
     /// <summary>Hold the program where it is, or let it go on. The real arm stops, and finishes its move when it goes on.</summary>
@@ -272,7 +291,7 @@ public sealed partial class Sim
                     if (_r.StartQ != null) { _s.SimQ = MathX.Copy(_r.StartQ); _s.SnapCursorToEe(); _s.MoveCursorChildren(); }
                     _ev = NewEval();
                     // the Look At component works in the program too, from its start
-                    if (Truthy(_s.SimTrack["added"]) && Truthy(_s.SimTrack["on"]) && _s.SimTrack["name"]?.ToString() is { Length: > 0 } n)
+                    if (!_r.Single && Truthy(_s.SimTrack["added"]) && Truthy(_s.SimTrack["on"]) && _s.SimTrack["name"]?.ToString() is { Length: > 0 } n)
                         start = new Aim(IsPrimary(n) ? "the primary target" : _s.ProgObjectName(n), IsPrimary(n), n, null);
                 });
                 BakePaths(main); LoadScripts(main);
@@ -294,14 +313,16 @@ public sealed partial class Sim
             foreach (var t in _threads.Values.ToList()) t.t.Join(1000);
             foreach (var h in _r.Hosts.Values) h.Dispose();
             foreach (var id in _r.Recorders.Keys.ToList()) _s.StopRecorder(_r, id, null);
-            if (finish != "done") Python.ScriptRun.KillAll();
+            if (finish != "done" && !_r.Single) Python.ScriptRun.KillAll();
             if (!Dropped) try { Locked(() =>
             {
                 _r.Active = false; _r.Paused = _r.Stepping = false; _r.Error = err; _r.ErrorBlock = block; _r.Finish = finish;
                 _s.LinSim = 0; _s._progStaticKey = null;
-                if (!_r.Real) { _s.SimQ = _r.SavedQ; _s.SnapCursorToEe(); _s.MoveCursorChildren(); }
+                if (!_r.Real && !_r.Single) { _s.SimQ = _r.SavedQ; _s.SnapCursorToEe(); _s.MoveCursorChildren(); }
                 _s.Version++;
+                _r.Done?.Invoke(err ?? (finish == "stopped" ? "stopped" : null));
             }); } catch (ProgStop) { }
+            if (_r.Single) { Log.Info($"single move {finish}{(err != null ? ": " + err : "")} ({_r.T:0.0} s)"); return; }
             if (err != null) _s.ProgLog("error", err, block, own: _r.OwnError);
             _s.ProgLog("info", $"program {(finish == "done" ? "finished" : "stopped")} after {_r.T:0.0} s");
         }

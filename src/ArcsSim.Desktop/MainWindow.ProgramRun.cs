@@ -79,8 +79,8 @@ public sealed partial class MainWindow
     void SyncRunButtons(JsonObject run, bool empty, int scripts)
     {
         bool active = B(run["active"]), paused = B(run["paused"]);
-        // the switch shows the arm a running program is on; without a robot it falls back to Sim
-        if (active && !_runSeen) SetProgReal(B(run["real"])); else if (!active && !RealConnected) SetProgReal(false);
+        // the switch shows the arm a running program is on (a voice move follows the jog switch, not this one); without a robot it falls back to Sim
+        if (active && !_runSeen && !B(run["single"])) SetProgReal(B(run["real"])); else if (!active && !RealConnected) SetProgReal(false);
         _runSeen = active;
         _progSwitch.IsEnabled = !active;
         SyncPlayButton(active, paused);

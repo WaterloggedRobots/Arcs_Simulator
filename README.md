@@ -28,6 +28,7 @@ ArcsSimulator\
   user_files\           settings.json, paths\, exports\, recordings\, imported_meshes\, cam_scripts\,
                         gimbal_scripts\, gimbal_models\
   build\python\         a private Python 3.12 (embeddable) with the packages scripts need
+  build\voice\          the speech model for voice control (offline, 230 MB)
 ```
 
 Steps: checks for the .NET 8 SDK (installs it with `winget` if missing),
@@ -43,7 +44,11 @@ cameras; optional) and `pyaubo-sdk` (only for robot passwords other than the
 default). No pip or copying by hand after a build. Delete `build\python` to
 reinstall it.
 
-`build.bat --no-pause` skips the final pause; `--no-python` skips step 4.
+Last, it downloads the speech model for voice control once (163 MB) into
+`build\voice`; delete that folder to fetch it again.
+
+`build.bat --no-pause` skips the final pause; `--no-python` skips the Python
+step, `--no-voice` the speech model.
 
 ## Run
 
@@ -59,7 +64,8 @@ reinstall it.
 Paths (`src/ArcsSim.Core/AppPaths.cs`): the app folder is the first folder,
 from the exe upwards, holding both `backend/` and `user_files/`.
 `ARCS_ROOT_DIR`, `ARCS_USER_DIR`, `ARCS_STATE_DIR`, `ARCS_ROBOT_DIR`,
-`ARCS_PYTHON_DIR` and `ARCS_PYTHON` (python.exe) override them. Python is
+`ARCS_PYTHON_DIR`, `ARCS_PYTHON` (python.exe) and `ARCS_VOICE_DIR` (speech
+model) override them. Python is
 `build/python/python.exe` of the app folder, else `.venv-py`, else PATH.
 Settings and `.arcspath` files are the same format as the Python app's, so both
 open each other's work.
@@ -87,6 +93,7 @@ open each other's work.
 | Path upload | upload thread | `path-upload`: resample, `pathBufferAppend`, wait valid |
 | Block program | - | `program`: runs program mode's blocks, one move at a time; `program-stop` sends a stop |
 | Gimbal (10 Hz) | `gimbal` | `gimbal`: all gimbal I/O, requests queued |
+| Voice | - | `voice`: loads the speech model and turns recordings into text without holding `Sim.Lock`, then does the command (moves run on `program`); `microphone`: reads the PC's microphone while listening |
 | Autosave | `_autosave_loop` | `autosave`: every 60 s and ~2 s after an edit |
 | UI | Flask requests from the page | Avalonia UI thread; every backend call runs on a worker (`Backend.Call` -> `Routes.Call` under `Sim.Lock`) so a bake never freezes the window. Status polled every 250 ms, clock every 50 ms; the 3D scene is rebuilt from `Sim.SceneFrame()` when `Sim.Version` changes (16 ms pump, `Monitor.TryEnter`), gizmo drags go through one coalescing worker to `Sim.ViewerInput` |
 | Camera scripts / webcams / gimbal drivers | threads / processes | one Python process each (`script_host.py`, `webcam_proc.py`), read by a C# thread per process |
@@ -97,6 +104,120 @@ back on stdout as a type byte + 4-byte big-endian length + body (`F` JPEG frame,
 existing API (`get_frame`, `set_target`, `set_box`, `primary_target`,
 `targets`, `close`); gimbal drivers keep theirs (`connect`, `get_angles`,
 `move_to`, `track_*`, `close`).
+
+## Voice control
+
+The control panel has a Voice control row between Move Robot to Pose and Bake
+Movement Path (`MainWindow.Voice.cs`). Click the red dot, speak, click again; or
+hold it while you speak. The key or controller button for "Voice control: talk"
+(Preferences > Keymapping, none by default) works as holding does. English,
+Mandarin and Cantonese all work without switching.
+
+- What was said appears in the box and is done 1 second later, what it was taken
+  for beside the label. Enter does it at once. Editing the text, clicking into it
+  or Esc holds it back; Enter then does what the box says.
+- A command can also be typed; Enter does it at once.
+- A bubble at the top tells when it is done. What isn't understood shows an error bubble and stays in the box to be put right.
+- Anything that moves the real arm waits up to 15 s for Confirm or Cancel in a card
+  under the row, or by saying so ("confirm", "确认", "確認"). So does a sim arm
+  command whose row has "Ask first" ticked.
+- Moves go to the arm the Jog Mode switch is on. "Use real arm" / "use sim arm"
+  flips that same switch, from the PC or a phone.
+- In program mode "simulate" and "run robot" run the program, and "go to start"
+  moves the arm to its start pose. A voice move leaves the program's own Sim / Real
+  switch alone. Commands for the timeline (bake, load path, add waypoint) say so.
+
+Panel > Voice control has the settings: language, microphone, limits, the phone
+and the command table.
+
+Speech to text runs on the PC, without internet or an LLM: SenseVoice through
+sherpa-onnx (`src/ArcsSim.Core/Voice`). On Automatic, what isn't a command is
+listened to a second time as Cantonese, because a short word on its own ("停")
+is easily taken for another language; that second copy of the model loads the
+first time it is needed (about 1.5 s and 230 MB of memory).
+
+**The command table** has a row per command: what it does, its phrases in the
+three languages, and whether it asks first. It is kept in
+`user_files\voice_commands.json` once edited; "Reset to defaults" removes that.
+
+- Several phrases in a cell are separated by `;`. `[word]` may be left out,
+  `(one|other)` is either of them.
+- `{distance}`, `{angle}`, `{percent}`, `{point}` or `{path}` is where the number
+  or name goes. Value is what is meant when none is said; when it is empty, the
+  app asks for it.
+- Numbers: digits, words ("two point five", "二十五", "廿五", "兩", "五厘米半"), with
+  mm, cm, m or inches. Without a unit it is cm (can be changed).
+- Points and paths go by name or number: "load path 1" is the one called
+  "Path 1", else the first in the list.
+- Chinese is matched by sound, pinyin in the Mandarin column and jyutping in the
+  Cantonese one, so 家在路径一 is still 加载路径一. Every other word has to
+  fit: "don't move forward 10 cm" does nothing.
+- Languages can be mixed in one sentence ("行前十 cm", "move forward 十厘米"), and
+  both Chinese columns are always tried, so Mandarin wording works in Cantonese
+  and the other way round. Right before a unit, a character that sounds just like
+  a number is read as it: 向前移动时cm is 10 cm.
+
+Moves are along the base's axes, as with the jog keys, at the Move to Pose
+speed %, on the arm the Jog Mode switch is set to. Reach, joint limits and the
+arm's safety state are checked as for a block program. A step over "Largest
+move" (300 mm) or "Largest turn" (90°) is refused.
+
+"Stop" acts
+at once, also in the middle of a sentence. **It is not a safety stop**: it takes a
+moment to be recognised and may be misheard. Keep the emergency stop within
+reach.
+
+**Phone as the microphone**: Voice control > Phone, switch it on and scan the QR
+code with a phone on the same network. The phone gets a page with hold to talk,
+Confirm / Cancel, Stop and a text box. A spoken sim arm command has the same second
+to be cancelled in. Commands go through the same table and
+limits as on the PC. It is off until switched on, and then stays on at the next
+start.
+
+- Browsers only give a microphone to an https page, so the app makes its own
+  certificate and the phone warns about it once. Windows' firewall asks the first
+  time: allow private networks.
+- The QR code carries a key that every request needs. "New code" makes another
+  one, which unpairs all phones. Key and certificate are in `backend\state`
+  (`phone.json`, `phone.pfx`).
+- This is a second server (`PhoneHost.cs`, port 5443 or the next free one) with
+  nothing but the page and voice control: a phone can't edit the table, change
+  the limits or use the rest of the API.
+
+Other devices can use the same API. Send `Authorization: Bearer <key>` (the part
+after `#k=` in Copy link):
+
+```
+curl -k -H "Authorization: Bearer KEY" --data-binary @command.wav https://PC:5443/api/voice/audio
+curl -k -H "Authorization: Bearer KEY" -H "Content-Type: application/json" -d "{\"id\":3}" https://PC:5443/api/voice/confirm
+```
+
+`GET /api/voice` is the status; `POST /api/voice/audio` (WAV, up to 8 MB), `/say`
+(`text`), `/confirm` and `/cancel` (`id` of the command waiting), `/stop`, `/warm`.
+Answers are as in the table below.
+
+On the PC itself: `/api/voice` (POST JSON, with `--web`; in the window `Routes.Call`), by `act`:
+
+| act | What it does |
+|---|---|
+| `status` | state (`no_model`, `idle`, `loading`, `ready`, `listening`, `recognising`, `error`), input level, and `results` newer than the id in `after` |
+| `start` / `stop` / `cancel` | record on the PC's microphone: `stop` recognises, `cancel` drops it. The text comes as a result |
+| `warm` | loads the model ahead of the first word (1 to 2 s) |
+| `say` | `text`: a typed command. Done at once, where a spoken one is `auto` for a second first (`cancel_command` takes it back, `confirm` does it now); `ask` waits for `confirm` |
+| `confirm` / `cancel_command` | yes / no to the command waiting, by its `id` |
+| `table` / `table_set` / `table_reset` | the command table: read it, replace it (`commands`), back to the defaults |
+| `phone` / `phone_set` / `phone_new_key` | the phone server: its state and addresses, `on`, a new key |
+| `devices` | the microphones |
+| `set` | `language` (`auto`, `zh`, `en`, `ja`, `ko`, `yue`), `mic` (a name from `devices`, empty = the system's default), `unit` (`mm`, `cm`, `m`), `max_move_mm`, `max_turn_deg`; kept in settings.json |
+
+`POST /api/voice/audio` takes a WAV as its body (16-bit or float, any rate) and
+answers with the text and the `command` it was (`state`: `ask`, `running`,
+`done`, `failed`, `cancelled`, `expired`, `none`); `status` has the latest one.
+A recording is 0.2 to 20 s; a
+longer one is refused rather than cut, as half a command could read as another.
+The `--web` server itself listens on this PC only (127.0.0.1).
+
+The model comes under its own licence (`build\voice\LICENSE`).
 
 ## Robot connection
 
