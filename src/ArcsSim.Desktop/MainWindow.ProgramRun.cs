@@ -35,11 +35,16 @@ public sealed partial class MainWindow
         Width = 18, Height = 17, Stretch = Stretch.None, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
     };
 
-    /// <summary>Beside Move, there in both modes.</summary>
-    Button BuildEmergencyButton()
+    /// <summary>Beside Move, and as the play panel's whole top row; there in both modes.</summary>
+    Button BuildEmergencyButton(bool row = false)
     {
         var b = Btn("", "estop"); b.Focusable = false; b.VerticalAlignment = VerticalAlignment.Top;   // level with Move
-        b.Content = new StackPanel
+        if (row)
+        {
+            b.Width = double.NaN; b.Height = 44; b.CornerRadius = default; b.HorizontalAlignment = HorizontalAlignment.Stretch;
+            b.Content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Children = { new Viewbox { Width = 24, Height = 23, Child = AlarmIcon() }, T("EMERGENCY STOP", 14, w: FontWeight.Bold) } };
+        }
+        else b.Content = new StackPanel
         {
             Spacing = 7, VerticalAlignment = VerticalAlignment.Center,
             Children = { new Viewbox { Width = 34, Height = 32, Child = AlarmIcon() }, new TextBlock { Text = "EMERGENCY STOP", FontSize = 11, LineHeight = 13, FontWeight = FontWeight.Bold, TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center } },

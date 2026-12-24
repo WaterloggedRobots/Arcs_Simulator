@@ -729,14 +729,14 @@ public sealed partial class MainWindow
             Orientation = Orientation.Horizontal, Spacing = 6, Margin = new Thickness(0, 10, 0, 0),
             Children = { T("Repeat", 13, Br("#c8c8cf")), _repeat, _infBtn, new Border { Width = 18 }, T("Delay", 13, Br("#c8c8cf")), _delay, T("s", 11, Br("#8a8a92")) },
         });
-        play.Children.Add(new Border { Height = 1, Background = Br("#3d3e47"), Margin = new Thickness(-16, 10) });
-        play.Children.Add(bake);
+        play.Children.Insert(0, bake);
+        play.Children.Insert(1, new Border { Height = 1, Background = Br("#3d3e47"), Margin = new Thickness(-16, 10) });
         sp.Children.Add(BuildVoiceRow());
         var col = new StackPanel { Children = { BuildArmStatusRow(), robot, sp } };
         // in stack panels of their own, so each keeps the height it needs (MatchPanels)
         var foot = new Border { Padding = new Thickness(16, 10), Child = play };
-        _playPanel = new Border { Background = PanelB, BorderBrush = LineB, BorderThickness = new Thickness(1, 1, 0, 0), Child = new StackPanel { Children = { foot } } };
-        col.SizeChanged += (_, _) => MatchPanels(); foot.SizeChanged += (_, _) => MatchPanels();
+        _playPanel = new Border { Background = PanelB, BorderBrush = LineB, BorderThickness = new Thickness(1, 1, 0, 0), Child = new StackPanel { Children = { new StackPanel { Children = { BuildEmergencyButton(true), foot } } } } };
+        col.SizeChanged += (_, _) => MatchPanels(); ((Control)foot.Parent).SizeChanged += (_, _) => MatchPanels();
         return new Border { Background = PanelB, Child = new StackPanel { Children = { col } } };
     }
     Grid _playRow; bool _runIsRun, _holdingRun; CheckBox _previewChk;
