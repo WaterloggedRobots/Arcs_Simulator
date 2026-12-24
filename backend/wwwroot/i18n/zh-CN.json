@@ -1365,6 +1365,8 @@
     "Unpair all phones": "取消所有手机的配对",
     "This PC isn't on a network": "此电脑未连接网络",
     "Waiting for a phone…": "正在等待手机…",
+    "Connect a phone": "连接手机",
+    "Phone connected": "手机已连接",
     "1 phone connected": "已连接 1 部手机",
     "{n} phones connected": "已连接 {n} 部手机",
     "Not paired": "未配对",

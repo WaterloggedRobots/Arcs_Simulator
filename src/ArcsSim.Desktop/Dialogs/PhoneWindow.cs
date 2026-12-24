@@ -10,16 +10,30 @@ using static ArcsSim.Desktop.Backend;
 
 namespace ArcsSim.Desktop.Dialogs;
 
-/// <summary>Voice control › Phone: switch the phone microphone on (Server/PhoneHost.cs) and pair a phone with the QR code.</summary>
+/// <summary>The phone microphone (Server/PhoneHost.cs). From Voice control › Phone: its switch, and the QR code that pairs a phone.
+/// From the QR button in the voice row (<see cref="Pair"/>): only the code; it switches the phone microphone on, closes once a phone
+/// has connected, and switches it off again when it is closed before that.</summary>
 public sealed class PhoneWindow : Window
 {
     static IBrush Br(string c) => new SolidColorBrush(Color.Parse(c));
     readonly ToggleSwitch _on; readonly StackPanel _pair; readonly Image _qr; readonly ComboBox _ip; readonly TextBlock _address, _state;
     readonly DispatcherTimer _timer; bool _filling, _busy; string _shown; List<JsonObject> _list = new();
+    readonly bool _pairing; bool _madeOn; double _joined = -1; Action _done;
+    static PhoneWindow _open;
 
-    public PhoneWindow()
+    /// <summary>Beside the main window, never in its way: the stop buttons stay usable.</summary>
+    public static void Pair(Window owner, Action connected)
     {
-        Title = "Phone microphone"; Icon = App.Icon; Width = 460; SizeToContent = SizeToContent.Height; CanResize = false;
+        if (_open != null) { _open.Activate(); return; }
+        _open = new PhoneWindow(true) { _done = connected };
+        _open.Closed += (_, _) => _open = null;
+        _open.Show(owner);
+    }
+
+    public PhoneWindow(bool pairing = false)
+    {
+        _pairing = pairing;
+        Title = pairing ? "Connect a phone" : "Phone microphone"; Icon = App.Icon; Width = 460; SizeToContent = SizeToContent.Height; CanResize = false;
         WindowStartupLocation = WindowStartupLocation.CenterOwner; Background = Br("#2a2b31");
         _on = new ToggleSwitch { Margin = new Thickness(0) };
         _on.IsCheckedChanged += async (_, _) => { if (!_filling) await Do("phone_set", new JsonObject { ["on"] = _on.IsChecked == true }); };
@@ -42,17 +56,29 @@ public sealed class PhoneWindow : Window
             {
                 Note("1. Put the phone on the same network as this PC, then scan this with its camera.\n2. The browser warns that the connection isn't private, because the app made its own certificate. Choose Advanced (Android) or Show Details (iPhone), then go on to the page. It asks once.\n3. Tap the button on the phone and allow the microphone."),
                 new Border { Background = Brushes.White, CornerRadius = new CornerRadius(8), Padding = new Thickness(6), HorizontalAlignment = HorizontalAlignment.Center, Child = _qr },
-                _address, _ip, new Grid { ColumnDefinitions = new ColumnDefinitions("*,8,*"), Children = { copy, renew } },
+                _address, _ip, new Grid { ColumnDefinitions = new ColumnDefinitions("*,8,*"), IsVisible = !pairing, Children = { copy, renew } },
                 Note("If the page doesn't open, Windows' firewall may be blocking it: allow ArcsSimulator on private networks."),
             },
         };
         var head = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), Children = { new TextBlock { Text = "Use a phone as the microphone", FontSize = 15, FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center }, _on } };
         Grid.SetColumn(_on, 1);
-        var root = new StackPanel { Margin = new Thickness(18, 14, 18, 16), Children = { head, Note("While this is on, paired phones on your network can give voice commands. They see nothing else of the app."), _state, _pair } };
+        var about = Note("While this is on, paired phones on your network can give voice commands. They see nothing else of the app.");
+        head.IsVisible = about.IsVisible = !pairing;
+        if (pairing) { _state.Margin = _pair.Margin = new Thickness(0); }
+        var root = new StackPanel { Margin = new Thickness(18, 14, 18, 16), Children = { head, about, _state, _pair } };
         Content = root;
         _timer = new DispatcherTimer(TimeSpan.FromSeconds(1), DispatcherPriority.Background, async (_, _) => await Do("phone"));
-        Opened += async (_, _) => { await Do("phone"); _timer.Start(); };
-        Closed += (_, _) => _timer.Stop();
+        Opened += async (_, _) =>
+        {
+            await Do("phone");
+            if (_pairing && _on.IsChecked != true) { _madeOn = true; await Do("phone_set", new JsonObject { ["on"] = true }); }
+            _timer.Start();
+        };
+        Closed += async (_, _) =>
+        {
+            _timer.Stop();
+            if (_madeOn && _done != null) await Call("/api/voice", new JsonObject { ["act"] = "phone_set", ["on"] = false });
+        };
     }
 
     static TextBlock Note(string t) => new() { Text = t, FontSize = 12, Foreground = Br("#9a9aa3"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0) };
@@ -79,6 +105,9 @@ public sealed class PhoneWindow : Window
             _state.Text = err != "" ? err : list.Count == 0 ? "This PC isn't on a network" : n == 0 ? "Waiting for a phone…" : n == 1 ? "1 phone connected" : $"{n} phones connected";
             _state.Foreground = Br(err != "" || list.Count == 0 ? "#ff8f80" : n > 0 ? "#6fd3a5" : "#c8c8cf");
             ShowCode();
+            double joined = D(r["joined"]);
+            if (_joined < 0) _joined = joined;
+            else if (_pairing && joined > _joined && _done is Action done) { _done = null; Close(); done(); }
         }
         finally { _filling = false; _busy = false; }
     }

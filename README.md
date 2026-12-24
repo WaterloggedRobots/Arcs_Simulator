@@ -167,8 +167,10 @@ at once, also in the middle of a sentence. **It is not a safety stop**: it takes
 moment to be recognised and may be misheard. Keep the emergency stop within
 reach.
 
-**Phone as the microphone**: Voice control > Phone, switch it on and scan the QR
-code with a phone on the same network. The phone gets a page with hold to talk,
+**Phone as the microphone**: click the QR button in the voice control row and scan
+the code with a phone on the same network. The window closes once the phone is
+connected; closed before that, the phone microphone is off again. Panel > Voice
+control > Phone has its on / off switch, Copy link and New code. The phone gets a page with hold to talk,
 Confirm / Cancel, Stop and a text box. A spoken sim arm command has the same second
 to be cancelled in. Commands go through the same table and
 limits as on the PC. It is off until switched on, and then stays on at the next

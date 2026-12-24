@@ -1365,6 +1365,8 @@
     "Unpair all phones": "すべてのスマホのペアリングを解除",
     "This PC isn't on a network": "このPCはネットワークに接続されていません",
     "Waiting for a phone…": "スマホを待っています…",
+    "Connect a phone": "スマホを接続",
+    "Phone connected": "スマホを接続しました",
     "1 phone connected": "1台のスマホが接続中",
     "{n} phones connected": "{n}台のスマホが接続中",
     "Not paired": "未ペアリング",
