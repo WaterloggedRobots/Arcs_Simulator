@@ -638,7 +638,7 @@ public sealed partial class MainWindow
     // ------------------------------------------------------------------ action panel
     Control BuildSidebar()
     {
-        var sp = new StackPanel { Spacing = 0, Margin = new Thickness(16, 10, 16, 8) };
+        var sp = new StackPanel { Spacing = 0, Margin = new Thickness(16, 10, 16, 12) };
 
         sp.Children.Add(new TextBlock { Text = "Move Robot to Pose:", Classes = { "field" } });
         _moveBtn = Btn("Move", "act stop"); _moveBtn.IsEnabled = false;
@@ -706,7 +706,6 @@ public sealed partial class MainWindow
             Orientation = Orientation.Horizontal, Spacing = 6, Margin = new Thickness(0, 31, 0, 0),
             Children = { T("Repeat", 13, Br("#c8c8cf")), _repeat, _infBtn, new Border { Width = 18 }, T("Delay", 13, Br("#c8c8cf")), _delay, T("s", 11, Br("#8a8a92")) },
         });
-        sp.Children.Add(new TextBlock { Text = "v_beta10.06 · C# native", FontSize = 11, Foreground = Br("#8a8a93"), Margin = new Thickness(-6, 22, 0, 0) });
         var col = new DockPanel { Children = { BuildArmStatusRow(), sp } };
         _armRow.SizeChanged += (_, _) => AlignTimeline();
         DockPanel.SetDock(col.Children[0], Dock.Top);

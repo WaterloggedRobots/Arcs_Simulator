@@ -431,6 +431,7 @@ public sealed partial class MainWindow : Window
     Control BuildSpeedGraph()
     {
         _spdNow = T("0.00 m/s", 13);
+        _spd.Corner = "v_beta10.06 · C# native";
         var export = Btn("Export", "act play");
         export.Height = 26; export.FontSize = 13; export.Width = 64; export.HorizontalAlignment = HorizontalAlignment.Right;
         export.Click += async (_, _) => await ExportSpeed();

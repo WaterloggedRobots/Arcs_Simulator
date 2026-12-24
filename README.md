@@ -619,7 +619,8 @@ time; click or drag on the graph to move it, snapped like the timeline's);
 hovering it puts a dot on the Sim and the Real (actual) speed lines at the
 pointer's time, with both speeds in a hint box drawn beside the pointer. Its
 time axis is the timeline's: zooming or scrolling the timeline zooms and
-scrolls the graph, so the two playheads always line up. During a real run the
+scrolls the graph, so the two playheads always line up. The app's version is at
+its bottom right. During a real run the
 sim arm plays the uploaded points on the run's clock, so the graph draws the
 planned (Sim) and measured (Real) speeds together.
 

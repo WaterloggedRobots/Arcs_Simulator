@@ -17,6 +17,8 @@ public sealed class SpeedGraph : Control
     public double Window = 12;   // seconds shown
     /// <summary>The timeline's playhead: drawn as the graph's cursor (a white line with its time).</summary>
     public double Playhead;
+    /// <summary>Small text at the bottom right, beside the times (the app's version).</summary>
+    public string Corner = "";
     double? _hoverX; bool _scrub;
     /// <summary>Click or drag on the graph: move the playhead there.</summary>
     public event Action<double> PlayheadSet;
@@ -105,6 +107,8 @@ public sealed class SpeedGraph : Control
         ctx.DrawLine(new Pen(new SolidColorBrush(Color.Parse("#e8e8ea")), 1), new Point(left, top), new Point(left, bottom));
         var tl = new FormattedText($"{t0:0.00}s", CultureInfo.InvariantCulture, FlowDirection.LeftToRight, Tf, 9.5, lbl);
         ctx.DrawText(tl, new Point(left, bottom + 3));
+        var corner = new FormattedText(Corner, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, Tf, 10, lbl);
+        ctx.DrawText(corner, new Point(w - 6 - corner.Width, bottom + 3));
         void Line(Func<(double t, double sim, double real), double> v, IBrush b)
         {
             if (vis.Count < 2) return;
@@ -132,7 +136,7 @@ public sealed class SpeedGraph : Control
             using (var g = head.Open()) { g.BeginFigure(new Point(px - 6, 0), true); g.LineTo(new Point(px + 6, 0)); g.LineTo(new Point(px + 6, 8)); g.LineTo(new Point(px, 14)); g.LineTo(new Point(px - 6, 8)); g.EndFigure(true); }
             ctx.DrawGeometry(phB, null, head);
             var pl = new FormattedText($"{Playhead:0.00}s", CultureInfo.InvariantCulture, FlowDirection.LeftToRight, Tf, 9.5, new SolidColorBrush(Color.Parse("#c8c8c8")));
-            ctx.DrawText(pl, new Point(Math.Min(w - pl.Width - 4, Math.Max(left + 40, px - pl.Width / 2)), bottom + 3));
+            ctx.DrawText(pl, new Point(Math.Min(w - 6 - corner.Width - 12 - pl.Width, Math.Max(left + 40, px - pl.Width / 2)), bottom + 3));
         }
         // hover: a faint line and a dot on each graph at the pointer's time
         if (_hoverX is double hx && hx >= left && hx <= w - 6)
