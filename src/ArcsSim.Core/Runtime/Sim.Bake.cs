@@ -400,6 +400,20 @@ public sealed partial class Sim
     public bool IsSimPlayable => Segments.Count > 0 && Segments.All(s => s.Status == "ok" && s.Timing != "uncalc" && s.Samples.Count >= 2 && s.Samples.All(x => x.T != null));
     public bool IsRunnable => IsSimPlayable && Segments.All(s => s.Timing == "ok");
 
+    /// <summary>Why the timeline can't be stored as a saved path (null: it can). Every span has to be baked and clear:
+    /// IK found, frames inside their span, no hop over a joint's speed or acceleration limit.</summary>
+    public string SavePathError()
+    {
+        if (ProgramMode) return NoTimeline;
+        if (Waypoints.Count == 0) return "no waypoints to save";
+        if (Waypoints.Count < 2) return "the arm's path needs 2 waypoints or more";
+        if (Segments.Any(s => s.Status == "fail")) return "The bake failed: " + BakeNote();
+        if (!IsSimPlayable) return "The path isn't baked. Bake it first, then save it.";
+        if (((JsonArray)TimelinePayload()["samples"]).Any(s => s["status"]?.ToString() == "out")) return "A frame is outside its keyframes' times. Move it back, then save the path.";
+        if (!IsRunnable) return "The path is too fast for the arm: " + BakeNote();
+        return null;
+    }
+
     /// <summary>All baked frames in time order (joint path), duplicates at span joins dropped.</summary>
     public List<(double t, double[] q, Vec3 pos, Quat wxyz)> TimedSamples()
     {
