@@ -119,7 +119,7 @@ public sealed partial class MainWindow
         double zoom = large ? 1.5 : 1;
         Button Make(Control icon, string tip, Func<Task> act)
         {
-            var b = Btn("", "tiny"); b.Width = 34; if (icon != null) b.Content = Zoomed(icon, zoom);
+            var b = Btn("", "tiny run"); b.Width = 34; if (icon != null) b.Content = Zoomed(icon, zoom);
             if (large) { b.Width = double.NaN; b.Height = 44; b.CornerRadius = new CornerRadius(6); b.HorizontalAlignment = HorizontalAlignment.Stretch; }
             ToolTip.SetTip(b, tip); ToolTip.SetShowOnDisabled(b, true); b.Focusable = false;
             b.Click += async (_, _) => await act();
