@@ -952,7 +952,7 @@ mirrored frames).
 **Play panel** (bottom right, under Object Properties): an emergency stop across its
 top, Bake, the Sim / Real tabs with Preview, the play buttons, Repeat and Delay. It is as wide as Object
 Properties and as tall as the control panel on the left (robot status, Move Robot
-to Pose, emergency stop, voice control), whatever the height of the timeline.
+to Pose, emergency stop, voice control), whatever the height of the timeline. Both have some empty space at the bottom.
 
 **Sim / Real tabs** (play panel, over the play buttons): the arm that plays,
 for the timeline and for programs; the Program panel's switch shows the same
