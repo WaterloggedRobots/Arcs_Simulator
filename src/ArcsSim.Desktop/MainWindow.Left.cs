@@ -90,6 +90,8 @@ public sealed partial class MainWindow
         var pathAdd = Btn("+", "tiny"); ToolTip.SetTip(pathAdd, "Save current timeline as a path");
         pathAdd.Click += async (_, _) =>
         {
+            string why = null; await Locked(s => why = s.SavePathError());   // before asking for a name
+            if (why != null) { await Dialogs.Dialogs.Info(this, "Save path", why); return; }
             var name = await Dialogs.Dialogs.Prompt(this, "Save path", "Name of the saved path:", "");
             if (name == null) return;
             var r = await Call("/api/saved_paths", new JsonObject { ["act"] = "add", ["name"] = string.IsNullOrWhiteSpace(name) ? null : name });

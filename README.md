@@ -634,7 +634,11 @@ asks for 1920 x 1080 (MJPG first, then the device's raw format) instead of
 DirectShow's 640 x 480 default. Sony is hidden from the list (a camera that
 already uses it keeps it).
 
-Saved paths: right-click one for Local (kept in the file) or Global (kept in
+Saved paths: only a baked path with a clear status can be stored (every span
+green: IK found, no hop over a joint's speed or acceleration limit, no frame
+outside its span); otherwise a pop-up says what is wrong and nothing is stored
+(`Sim.SavePathError`). File > Save keeps work in progress, so it doesn't check.
+Right-click a saved path for Local (kept in the file) or Global (kept in
 `settings.json` as `stored_paths`, shown in every file, marked "· global"); a
 Global path has to be made Local before it can be deleted.
 
@@ -659,8 +663,7 @@ degrees), `real_joints` (the real arm's joints read during the last run, about
 The window matches the page. Saved paths: storing a path (Bookmarks > Saved
 Paths +) records its baked motion from the world view's camera into
 `user_files/path_previews/<id>.gif` (rendered at 640 x 400, stored at
-320 x 200, about 10 frames a second up to 120 frames; none when the path isn't
-baked), shown while the pointer rests on the path's row; deleting the path
+320 x 200, about 10 frames a second up to 120 frames), shown while the pointer rests on the path's row; deleting the path
 deletes it. Drag a saved path's row onto the timeline to place it where you let
 go (a dashed green line shows the time, snapped to the grid); Place (↓) puts it at
 the playhead. Measure: select two items with Ctrl+click (any kinds: Sim Arm

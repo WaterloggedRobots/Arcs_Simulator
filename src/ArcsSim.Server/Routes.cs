@@ -732,7 +732,7 @@ public static partial class Routes
             JsonObject rec = null;
             if (post && act is "add" or "capture")
             {
-                if (S.Waypoints.Count == 0) return new JsonObject { ["ok"] = false, ["error"] = "no waypoints to save", ["paths"] = Paths() };
+                if (S.SavePathError() is string why) return new JsonObject { ["ok"] = false, ["error"] = why, ["paths"] = Paths() };
                 rec = new JsonObject
                 {
                     ["id"] = "path_" + Guid.NewGuid().ToString("N")[..8], ["name"] = Str(b["name"]) ?? $"Path {S.SavedPaths.Count + 1}", ["store"] = "local",
@@ -740,7 +740,7 @@ public static partial class Routes
                     ["waypoints"] = new JsonArray(S.Waypoints.Select((w, i) => (JsonNode)w.ToJson(i, S.Waypoints.Count, null, null)).ToArray()),
                 };
                 S.SavedPaths.Add(rec);
-                S.StartPreview(Str(rec["id"]));   // its video hint (path_preview.record); none when the path isn't baked
+                S.StartPreview(Str(rec["id"]));   // its video hint (path_preview.record)
             }
             else if (post && act is "delete" or "remove")
             {
