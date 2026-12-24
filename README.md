@@ -477,7 +477,7 @@ one, so saved points and paths still drag over, and shortcuts work in both. Code
   limit on the straight line, a *wait until* that times out, a refused move or a
   lost connection stops the program and shows why on the block, in red.
 - **Emergency stop** (the big red button beside Move in the control
-  panel, in both modes, and the small one in the popped-out program window's header, `/api/estop`): ends the program, sends every connected
+  panel and the one across the top of the play panel, in both modes, and the small one in the popped-out program window's header, `/api/estop`): ends the program, sends every connected
   arm a quick stop whatever moves it (program, path, hold to move, jogging) and powers it off; power it on again from the teach pendant.
   It goes over the network, because AUBO's SDK has no call for the safety
   circuit, so it doesn't replace the pendant's red button.
@@ -952,10 +952,10 @@ header) appends the path, or the selected keyframes, played back from the
 playhead (`/api/mirror_path`; the copies bake again rather than carrying
 mirrored frames).
 
-**Play panel** (bottom right, under Object Properties): the Sim / Real tabs with
-Preview, the play buttons, Repeat and Delay, and Bake. It is as wide as Object
+**Play panel** (bottom right, under Object Properties): an emergency stop across its
+top, Bake, the Sim / Real tabs with Preview, the play buttons, Repeat and Delay. It is as wide as Object
 Properties and as tall as the control panel on the left (robot status, Move Robot
-to Pose, emergency stop, voice control), whatever the height of the timeline.
+to Pose, emergency stop, voice control), whatever the height of the timeline. Both have some empty space at the bottom.
 
 **Sim / Real tabs** (play panel, over the play buttons): the arm that plays,
 for the timeline and for programs; the Program panel's switch shows the same

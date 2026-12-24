@@ -114,11 +114,13 @@ public sealed partial class MainWindow : Window
     bool _tlAuto = true;   // the timeline and the speed graph share TlTotal until the timeline's bar is dragged
     const double TlTotal = 477;
 
+    const double PanelFoot = 72;   // empty space under both, about three rows, so the controls sit a bit higher
+
     /// <summary>The control panel and the play panel are as tall as the taller one of them needs.</summary>
     void MatchPanels()
     {
         if (_sidebar?.Child is not StackPanel l || _playPanel?.Child is not StackPanel r) return;
-        _sidebar.Height = _playPanel.Height = Math.Max(l.Children[0].Bounds.Height, r.Children[0].Bounds.Height + _playPanel.BorderThickness.Top);
+        _sidebar.Height = _playPanel.Height = Math.Max(l.Children[0].Bounds.Height, r.Children[0].Bounds.Height + _playPanel.BorderThickness.Top) + PanelFoot;
     }
 
     /// <summary>Size the timeline to what the speed graph leaves of their share of the window.</summary>
