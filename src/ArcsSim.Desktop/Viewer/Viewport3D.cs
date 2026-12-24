@@ -32,6 +32,9 @@ public sealed class Viewport3D : OpenGlControlBase, Avalonia.Rendering.ICustomHi
     /// <summary>A second picture of this view: the same side of the scene, no transform handles.</summary>
     public Viewport3D Follow;
 
+    /// <summary>Move this view's camera from elsewhere.</summary>
+    public void Steer(Action<OrbitCamera> move) { move(Camera); RequestNextFrameRendering(); CameraMoved?.Invoke(); }
+
     /// <summary>Camera view mode leaves out the camera's own body and the path editing marks (waypoints, path
     /// curves, sample dots, Bezier handles): a sim camera sees only the scene.</summary>
     bool Hidden(string pick) => Pov != null && pick != null &&
