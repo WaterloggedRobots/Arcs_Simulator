@@ -1635,7 +1635,6 @@
     "end effector output {n} doesn't switch off": "엔드 이펙터 출력 {n}이(가) 꺼지지 않습니다",
     "end effector output {n} doesn't switch off: the robot has it set as an input": "엔드 이펙터 출력 {n}이(가) 꺼지지 않습니다: 로봇에서 입력으로 설정되어 있습니다",
     "end effector output {n} doesn't switch off: the robot uses it for {s}": "엔드 이펙터 출력 {n}이(가) 꺼지지 않습니다: 로봇이 {s}에 사용 중입니다",
-    "Sim view": "시뮬 보기",
     "Minimise": "최소화",
     "Restore": "복원",
     "Floating sim view": "플로팅 시뮬 보기",
@@ -1644,7 +1643,8 @@
     "Program is Paused": "프로그램 일시정지됨",
     "Minimise blocks list": "블록 목록 최소화",
     "Show blocks list": "블록 목록 보기",
-    "Changes all languages in the app": "앱의 모든 언어를 변경합니다"
+    "Changes all languages in the app": "앱의 모든 언어를 변경합니다",
+    "Robot Arm": "로봇 팔"
   },
   "skip": []
 }

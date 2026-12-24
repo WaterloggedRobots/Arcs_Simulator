@@ -10,8 +10,8 @@ namespace ArcsSim.Desktop.Controls;
 
 /// <summary>
 /// The small sim view over the workspace of the popped-out program window. It shows the main 3D view from the same side.
-/// Drag it anywhere inside <see cref="Area"/>, stretch it by its edges and corners; near the area's edges it is pulled to
-/// them. It keeps its distance to the nearest edges when the area changes. Double-click asks for the main window.
+/// In the picture, left drag turns, right drag pans and the wheel zooms, for both views at once. Drag it by its title anywhere
+/// inside <see cref="Area"/>, stretch it by its edges and corners; near the area's edges it is pulled to them. It keeps its distance to the nearest edges when the area changes. Double-click asks for the main window.
 /// </summary>
 public sealed class FloatView : Border
 {
@@ -40,7 +40,7 @@ public sealed class FloatView : Border
         _minBtn = new Button { Classes = { "tiny" }, Height = 18, Focusable = false, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 4, 0), Cursor = new Cursor(StandardCursorType.Arrow) };
         _minBtn.Click += (_, _) => { SetMini(!Mini); Edited?.Invoke(); };
         DockPanel.SetDock(_minBtn, Dock.Right);
-        var bar = new DockPanel { Height = Bar, Children = { _minBtn, new TextBlock { Text = "Sim view", FontSize = 11.5, Foreground = B("#c8c9d2"), Margin = new Thickness(9, 0, 4, 0), VerticalAlignment = VerticalAlignment.Center } } };
+        var bar = new DockPanel { Height = Bar, Children = { _minBtn, new TextBlock { Text = "Robot Arm", FontSize = 11.5, Foreground = B("#c8c9d2"), Margin = new Thickness(9, 0, 4, 0), VerticalAlignment = VerticalAlignment.Center } } };
         DockPanel.SetDock(bar, Dock.Top);
         _pic = new Border { Child = _view, Margin = new Thickness(3, 0, 3, 3), ClipToBounds = true };
         Child = new DockPanel { Children = { bar, _pic } };
@@ -105,6 +105,7 @@ public sealed class FloatView : Border
 
     // ------------------------------------------------------------------ pointer
     (Point at, Rect box, int sx, int sy, bool moved)? _grab; DispatcherTimer _settle;
+    (Point at, bool pan)? _look;   // turning or panning the picture
 
     (int sx, int sy) EdgeAt(Point p)
     {
@@ -126,10 +127,17 @@ public sealed class FloatView : Border
     {
         base.OnPointerPressed(e);
         e.Handled = true;   // nothing goes through to the blocks
+        if (_grab != null || _look != null) return;
         var pt = e.GetCurrentPoint(this);
-        if (!pt.Properties.IsLeftButtonPressed) return;
         var (sx, sy) = EdgeAt(pt.Position);
-        if (e.ClickCount == 2 && !Mini && sx == 0 && sy == 0 && pt.Position.Y > Bar) { _grab = null; MainAsked?.Invoke(); return; }
+        bool left = pt.Properties.IsLeftButtonPressed, picture = !Mini && pt.Position.Y > Bar;
+        if (picture && (!left || sx == 0 && sy == 0))
+        {
+            if (left && e.ClickCount == 2) { MainAsked?.Invoke(); return; }
+            _look = (pt.Position, !left); e.Pointer.Capture(this);
+            return;
+        }
+        if (!left) return;
         _settle?.Stop();
         _grab = (e.GetPosition(Parent as Visual), Box, sx, sy, false);
         e.Pointer.Capture(this);
@@ -138,7 +146,19 @@ public sealed class FloatView : Border
     protected override void OnPointerMoved(PointerEventArgs e)
     {
         base.OnPointerMoved(e); e.Handled = true;
-        if (_grab is not var (at, b, sx, sy, moved)) { var (ex, ey) = EdgeAt(e.GetPosition(this)); SetCursor(CursorFor(ex, ey)); return; }
+        if (_look is var (from, pan))
+        {
+            var p = e.GetPosition(this); var by = p - from; _look = (p, pan);
+            double k = _view.Camera.Distance / _main.Camera.Distance;   // a narrow picture stands further back
+            _main.Steer(c => { if (pan) c.Pan((float)(by.X * k), (float)(by.Y * k), (float)_view.Bounds.Height); else c.Orbit((float)by.X, (float)by.Y); });
+            return;
+        }
+        if (_grab is not var (at, b, sx, sy, moved))
+        {
+            var p = e.GetPosition(this); var (ex, ey) = EdgeAt(p);
+            SetCursor(!Mini && ex == 0 && ey == 0 && p.Y > Bar ? StandardCursorType.Arrow : CursorFor(ex, ey));
+            return;
+        }
         var d = e.GetPosition(Parent as Visual) - at;
         if (!moved && Math.Abs(d.X) + Math.Abs(d.Y) < 4) return;
         _grab = (at, b, sx, sy, true);
@@ -165,10 +185,11 @@ public sealed class FloatView : Border
         End(); e.Pointer.Capture(null);
     }
     protected override void OnPointerCaptureLost(PointerCaptureLostEventArgs e) { base.OnPointerCaptureLost(e); End(); }
-    protected override void OnPointerWheelChanged(PointerWheelEventArgs e) { base.OnPointerWheelChanged(e); e.Handled = true; }
+    protected override void OnPointerWheelChanged(PointerWheelEventArgs e) { base.OnPointerWheelChanged(e); e.Handled = true; if (!Mini && e.GetPosition(this).Y > Bar) _main.Steer(c => c.Zoom((float)e.Delta.Y)); }
 
     void End()
     {
+        _look = null;
         if (_grab is not var (_, _, sx, sy, moved)) return;
         _grab = null;
         if (!moved) return;

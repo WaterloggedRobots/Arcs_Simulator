@@ -1635,7 +1635,6 @@
     "end effector output {n} doesn't switch off": "末端执行器输出 {n} 未能关闭",
     "end effector output {n} doesn't switch off: the robot has it set as an input": "末端执行器输出 {n} 未能关闭：机器人将其设为输入",
     "end effector output {n} doesn't switch off: the robot uses it for {s}": "末端执行器输出 {n} 未能关闭：机器人将其用于 {s}",
-    "Sim view": "仿真视图",
     "Minimise": "最小化",
     "Restore": "还原",
     "Floating sim view": "悬浮仿真视图",
@@ -1644,7 +1643,8 @@
     "Program is Paused": "程序已暂停",
     "Minimise blocks list": "最小化积木列表",
     "Show blocks list": "显示积木列表",
-    "Changes all languages in the app": "更改应用内的所有语言"
+    "Changes all languages in the app": "更改应用内的所有语言",
+    "Robot Arm": "机械臂"
   },
   "skip": []
 }
