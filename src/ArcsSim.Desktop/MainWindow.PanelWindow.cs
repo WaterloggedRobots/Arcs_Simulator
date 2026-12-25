@@ -85,7 +85,7 @@ public sealed partial class MainWindow
         show.Click += (_, _) => { if (_panelWin is not Window w) return; if (w.WindowState == WindowState.Minimized) w.WindowState = WindowState.Normal; OwnPanel(true); w.Activate(); };
         var row = new StackPanel { Orientation = Avalonia.Layout.Orientation.Horizontal, Spacing = 8, HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Center, Children = { show, back } };
         var note = new Border { Background = Br("#1b1c21"), ClipToBounds = true, Child = new StackPanel { Spacing = 10, Margin = new Thickness(16, 6), VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center, Children = { _popText, row } } };
-        Grid.SetRow(note, 3); Grid.SetColumn(note, 1);
+        Grid.SetRow(note, 3); Grid.SetColumn(note, 2); Grid.SetColumnSpan(note, 2);
         return note;
     }
 

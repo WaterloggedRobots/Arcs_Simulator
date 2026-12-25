@@ -9,7 +9,7 @@ using static ArcsSim.Desktop.Backend;
 
 namespace ArcsSim.Desktop;
 
-/// <summary>Left column: hierarchy (Objects / Waypoints / Bookmarks / Tracked Points) and the action panel.</summary>
+/// <summary>Left side: hierarchy (Objects / Waypoints / Bookmarks / Tracked Points), and under it the robot's controls.</summary>
 public sealed partial class MainWindow
 {
     TextBlock _docTitle;
@@ -21,16 +21,6 @@ public sealed partial class MainWindow
     TextBlock _bakeHint; StatusSink _statusLine;
     TextBox _repeat, _delay;
     Button _infBtn;
-
-    Control BuildLeftColumn()
-    {
-        var col = new DockPanel { Background = BgB };
-        var side = _sidebar = BuildSidebar();
-        DockPanel.SetDock(side, Dock.Bottom);
-        col.Children.Add(side);
-        col.Children.Add(BuildHierarchy());
-        return new Border { BorderBrush = LineB, BorderThickness = new Thickness(0, 0, 1, 0), Child = col };
-    }
 
     Control BuildHierarchy()
     {
@@ -660,10 +650,11 @@ public sealed partial class MainWindow
         if ((_armRow.Background as ISolidColorBrush)?.Color.ToString() != Color.Parse(bg).ToString()) _armRow.Background = Br(bg);
     }
 
-    // ------------------------------------------------------------------ action panel
-    Border BuildSidebar()
+    // ------------------------------------------------------------------ the robot's controls
+    /// <summary>Robot status and emergency stop, and under them two columns: moving the arm and voice, baking and playing.</summary>
+    Border BuildControls()
     {
-        // a section of either panel, with a line under it
+        // a section, with a line under it
         Border Section(Control c, double bottom = 18) => new() { Padding = new Thickness(16, 18, 16, bottom), BorderBrush = Br("#3d3e47"), BorderThickness = new Thickness(0, 0, 0, 1), Child = c };
 
         // what moves the real arm at once
@@ -729,14 +720,16 @@ public sealed partial class MainWindow
         // program mode has nothing to bake: the log takes that section's place and height
         _bakeBox = Section(bake); _playLog = new Border { Height = 130, IsVisible = false, BorderBrush = Br("#3d3e47"), BorderThickness = new Thickness(0, 0, 0, 1), Child = BuildLog() };
         Border Last(Control c) { var b = Section(c); b.BorderThickness = default; return b; }
-        var left = new StackPanel { Children = { BuildArmStatusRow(), Section(BuildEmergencyButton()), Section(move, 8), Last(BuildVoiceRow()) } };   // the slider has space of its own below
-        _playCells = new[] { Section(BuildEmergencyButton()), _bakeBox, Section(play), Last(repeat) };   // MatchPanels spaces them
-        var right = new StackPanel { Children = { _playCells[0], _bakeBox, _playLog, _playCells[2], _playCells[3] } };
-        _playPanel = new Border { Background = PanelB, BorderBrush = LineB, BorderThickness = new Thickness(1, 1, 0, 0), Child = right };
-        left.SizeChanged += (_, _) => MatchPanels(); foreach (var c in _playCells) ((Control)c.Child).SizeChanged += (_, _) => MatchPanels();
-        return new Border { Background = PanelB, Child = new StackPanel { Children = { left } } };   // in a stack panel, so it keeps the height it needs (MatchPanels)
+        _controlsTop = new StackPanel { Children = { BuildArmStatusRow(), Section(BuildEmergencyButton()) } };
+        _moveCol = new StackPanel { VerticalAlignment = VerticalAlignment.Top, Children = { Section(move, 8), Last(BuildVoiceRow()) } };   // the slider has space of its own below
+        _playCells = new[] { _bakeBox, Section(play), Last(repeat) };   // MatchPanels spaces them
+        var playCol = new Border { BorderBrush = Br("#3d3e47"), BorderThickness = new Thickness(1, 0, 0, 0), Child = new StackPanel { Children = { _bakeBox, _playLog, _playCells[1], _playCells[2] } } };
+        foreach (var c in _playCells.Select(c => c.Child).Append(_controlsTop).Append(_moveCol)) c.SizeChanged += (_, _) => MatchPanels();
+        var columns = new Grid { ColumnDefinitions = new ColumnDefinitions("320,*"), Children = { _moveCol, playCol } }; Grid.SetColumn(playCol, 1);
+        DockPanel.SetDock(_controlsTop, Dock.Top);
+        return new Border { Background = PanelB, BorderBrush = LineB, BorderThickness = new Thickness(0, 0, 1, 0), VerticalAlignment = VerticalAlignment.Bottom, Height = TlTotal, Child = new DockPanel { Children = { _controlsTop, columns } } };
     }
-    Border _bakeBox, _playLog;
+    Border _bakeBox, _playLog; StackPanel _controlsTop, _moveCol;
     Grid _playRow; bool _runIsRun, _holdingRun; CheckBox _previewChk;
     bool Preview => _previewChk?.IsChecked == true;
 
