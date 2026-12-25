@@ -29,13 +29,10 @@ public sealed partial class MainWindow
     {
         _propName = new TextBlock { Text = "Nothing selected", FontSize = 11, Foreground = MutedB, Margin = new Thickness(10, 6) };
         _propsBody = new StackPanel { Margin = new Thickness(0, 0, 0, 20) };
-        var head = new Border { BorderBrush = LineB, BorderThickness = new Thickness(0, 0, 0, 1), Padding = new Thickness(10, 8, 10, 6), Child = T("Object Properties", 13, TextB, FontWeight.SemiBold) };
-        var sp = new StackPanel { Children = { head, _propName, _propsBody } };
-        return new Border
-        {
-            Background = BgB, BorderBrush = LineB, BorderThickness = new Thickness(1, 0, 0, 0),
-            Child = new ScrollViewer { Content = sp, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled },
-        };
+        var head = _propsBar = new Border { Background = BgB, BorderBrush = LineB, BorderThickness = new Thickness(0, 0, 0, 1), Padding = new Thickness(10, 8, 10, 6), Child = T("Object Properties", 13, TextB, FontWeight.SemiBold) };
+        DockPanel.SetDock(head, Dock.Top);
+        var sp = new StackPanel { Children = { _propName, _propsBody } };
+        return new DockPanel { Background = BgB, Children = { head, new ScrollViewer { Content = sp, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled } } };
     }
 
     static string F4(double v) => v.ToString("0.0000", CultureInfo.InvariantCulture);

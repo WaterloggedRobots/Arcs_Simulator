@@ -9,7 +9,7 @@ using static ArcsSim.Desktop.Backend;
 
 namespace ArcsSim.Desktop;
 
-/// <summary>Left column: hierarchy (Objects / Waypoints / Bookmarks / Tracked Points) and the action panel.</summary>
+/// <summary>The hierarchy (Objects / Waypoints / Bookmarks / Tracked Points), the control panel and the play panel.</summary>
 public sealed partial class MainWindow
 {
     TextBlock _docTitle;
@@ -22,16 +22,6 @@ public sealed partial class MainWindow
     TextBox _repeat, _delay;
     Button _infBtn;
 
-    Control BuildLeftColumn()
-    {
-        var col = new DockPanel { Background = BgB };
-        var side = _sidebar = BuildSidebar();
-        DockPanel.SetDock(side, Dock.Bottom);
-        col.Children.Add(side);
-        col.Children.Add(BuildHierarchy());
-        return new Border { BorderBrush = LineB, BorderThickness = new Thickness(0, 0, 1, 0), Child = col };
-    }
-
     Control BuildHierarchy()
     {
         _docTitle = new TextBlock { Text = "Path editor", FontSize = 15, FontWeight = FontWeight.SemiBold, Foreground = TextB, Margin = new Thickness(10, 10, 10, 8) };
@@ -41,7 +31,7 @@ public sealed partial class MainWindow
             var name = await Dialogs.Dialogs.Prompt(this, "Rename", "Name of this path document:", _docTitle.Text);
             if (!string.IsNullOrWhiteSpace(name)) { await Locked(s => s.Session["title"] = name.Trim()); _docTitle.Text = name.Trim(); }
         };
-        var titleBar = new Border { Background = PanelB, BorderBrush = Br("#4a4b54"), BorderThickness = new Thickness(0, 1, 0, 0), Child = _docTitle };
+        var titleBar = _listsBar = new Border { Background = PanelB, BorderBrush = Br("#4a4b54"), BorderThickness = new Thickness(0, 1, 0, 0), Child = _docTitle };
 
         var tabs = new Grid { ColumnDefinitions = new ColumnDefinitions("*,*,*,*"), Margin = new Thickness(6, 6, 6, 0) };
         int ti = 0;
@@ -660,8 +650,8 @@ public sealed partial class MainWindow
         if ((_armRow.Background as ISolidColorBrush)?.Color.ToString() != Color.Parse(bg).ToString()) _armRow.Background = Br(bg);
     }
 
-    // ------------------------------------------------------------------ action panel
-    Border BuildSidebar()
+    // ------------------------------------------------------------------ control panel and play panel
+    Control BuildSidebar()
     {
         // a section of either panel, with a line under it
         Border Section(Control c, double bottom = 18) => new() { Padding = new Thickness(16, 18, 16, bottom), BorderBrush = Br("#3d3e47"), BorderThickness = new Thickness(0, 0, 0, 1), Child = c };
@@ -729,14 +719,17 @@ public sealed partial class MainWindow
         // program mode has nothing to bake: the log takes that section's place and height
         _bakeBox = Section(bake); _playLog = new Border { Height = 130, IsVisible = false, BorderBrush = Br("#3d3e47"), BorderThickness = new Thickness(0, 0, 0, 1), Child = BuildLog() };
         Border Last(Control c) { var b = Section(c); b.BorderThickness = default; return b; }
-        var left = new StackPanel { Children = { BuildArmStatusRow(), Section(BuildEmergencyButton()), Section(move, 8), Last(BuildVoiceRow()) } };   // the slider has space of its own below
+        _robotTop = Section(BuildEmergencyButton()); _robotTop.Background = PanelB;
+        var left = _robotCol = new StackPanel { Children = { BuildArmStatusRow(), _robotTop, Section(move, 8), Last(BuildVoiceRow()) } };   // the slider has space of its own below
         _playCells = new[] { Section(BuildEmergencyButton()), _bakeBox, Section(play), Last(repeat) };   // MatchPanels spaces them
+        _playCells[0].Background = PanelB;   // it is dragged by the space around the button
         var right = new StackPanel { Children = { _playCells[0], _bakeBox, _playLog, _playCells[2], _playCells[3] } };
-        _playPanel = new Border { Background = PanelB, BorderBrush = LineB, BorderThickness = new Thickness(1, 1, 0, 0), Child = right };
+        Border Scroll(Control c) => new() { Background = PanelB, Child = new ScrollViewer { Content = c, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled } };
+        _playPanel = Scroll(right); _playPanel.SizeChanged += (_, _) => MatchPanels();
         left.SizeChanged += (_, _) => MatchPanels(); foreach (var c in _playCells) ((Control)c.Child).SizeChanged += (_, _) => MatchPanels();
-        return new Border { Background = PanelB, Child = new StackPanel { Children = { left } } };   // in a stack panel, so it keeps the height it needs (MatchPanels)
+        return Scroll(left);
     }
-    Border _bakeBox, _playLog;
+    Border _bakeBox, _playLog, _robotTop; StackPanel _robotCol;
     Grid _playRow; bool _runIsRun, _holdingRun; CheckBox _previewChk;
     bool Preview => _previewChk?.IsChecked == true;
 

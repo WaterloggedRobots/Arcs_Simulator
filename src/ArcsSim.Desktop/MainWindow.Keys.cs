@@ -98,6 +98,7 @@ public partial class MainWindow
     void OnKeymapDown(object sender, KeyEventArgs e)
     {
         if (Capturing) return;
+        if (_dock.Dragging && e.Key == Key.Escape) { _dock.CancelDrag(); e.Handled = true; return; }
         var k = Keymap.KeyName(e.Key);
         if (k == "None") return;
         bool fresh = !_held.Contains(k);

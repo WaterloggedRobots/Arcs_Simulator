@@ -70,6 +70,7 @@ public sealed partial class MainWindow
         var panel = new MenuItem { Header = "Panel" };
         _spdMenu = Item("Speed graph ✓", ToggleSpeedGraph);
         panel.Items.Add(_spdMenu);
+        panel.Items.Add(Item("Reset layout", ResetDock));
         panel.Items.Add(Item("Voice control", () => Dialogs.VoiceWindow.ShowFor(this)));
         // Language: the wireframe globe, always the last (rightmost) item of the bar
         var lang = new MenuItem { Header = Dialogs.LanguageWindow.Globe(16) };

@@ -14,9 +14,8 @@ using static ArcsSim.Desktop.Backend;
 namespace ArcsSim.Desktop;
 
 /// <summary>
-/// The main window, laid out like index.html: menu bar; left column (hierarchy + Move / Bake /
-/// Simulate / Upload); the 3D view with its HUD and view cube; Object Properties on the right;
-/// the timeline and the speed graph below. State comes from the same JSON the page polled
+/// The main window: menu bar and the panels (MainWindow.Dock), by default hierarchy and control panel on the left, the 3D
+/// view with its HUD and view cube over the timeline and the speed graph, Object Properties and play panel on the right. State comes from the same JSON the page polled
 /// (/api/status every 250 ms, /api/clock every 50 ms), the 3D scene from Sim.SceneFrame.
 /// </summary>
 public sealed partial class MainWindow : Window
@@ -72,117 +71,39 @@ public sealed partial class MainWindow : Window
     // =================================================================== layout
     Control BuildLayout()
     {
-        var root = new Grid
+        var menu = BuildMenu(); menu.Height = 32;
+        DockPanel.SetDock(menu, Dock.Top);
+        _bodies = new()
         {
-            RowDefinitions = new RowDefinitions("32,*,6,168,6,168"),
-            ColumnDefinitions = new ColumnDefinitions("320,*,378"),
+            ["lists"] = BuildHierarchy(), ["robot"] = BuildSidebar(), ["play"] = _playPanel, ["view"] = BuildViewer(),
+            ["props"] = BuildProps(), ["timeline"] = _tlPanel = BuildTimeline(), ["speed"] = BuildSpeedGraph(),
         };
-        var menu = BuildMenu();
-        Grid.SetColumnSpan(menu, 3);
-        root.Children.Add(menu);
-
-        var left = BuildLeftColumn();
-        Grid.SetRow(left, 1); Grid.SetRowSpan(left, 5);
-        root.Children.Add(left);
-
-        var viewer = BuildViewer();
-        Grid.SetRow(viewer, 1); Grid.SetColumn(viewer, 1);
-        root.Children.Add(viewer);
-
-        // the right column like the left one: Object Properties, and at its foot the play panel, as tall as the control panel
-        var props = BuildProps();
-        DockPanel.SetDock(_playPanel, Dock.Bottom);
-        var right = new DockPanel { Background = BgB, Children = { _playPanel, props } };
-        Grid.SetRow(right, 1); Grid.SetRowSpan(right, 5); Grid.SetColumn(right, 2);
-        root.Children.Add(right);
-
-        _rootGrid = root;
-        var split1 = _tlSplit = RowSplitter(3);
-        Grid.SetRow(split1, 2); Grid.SetColumn(split1, 1); root.Children.Add(split1);
-        var tl = _tlPanel = BuildTimeline();
-        tl.ClipToBounds = true;
-        Grid.SetRow(tl, 3); Grid.SetColumn(tl, 1); root.Children.Add(tl);
-        _spdSplit = RowSplitter(5);
-        Grid.SetRow(_spdSplit, 4); Grid.SetColumn(_spdSplit, 1); root.Children.Add(_spdSplit);
-        _spdPanel = BuildSpeedGraph();
-        Grid.SetRow(_spdPanel, 5); Grid.SetColumn(_spdPanel, 1); root.Children.Add(_spdPanel);
-        _rootGrid = root;
-        root.SizeChanged += (_, _) => AlignTimeline();
-        return root;
+        foreach (var b in _bodies.Values) b.ClipToBounds = true;
+        return new DockPanel { Children = { menu, BuildDock(_bodies) } };
     }
-    Grid _rootGrid; Control _spdPanel; Border _spdSplit, _tlSplit, _sidebar, _playPanel;
-    bool _tlAuto = true;   // the timeline and the speed graph share TlTotal until the timeline's bar is dragged
-    const double TlTotal = 477;
+    Dictionary<string, Control> _bodies; Border _playPanel, _viewBar, _listsBar, _propsBar, _tlBar, _spdBar;
+    const double PlayPad = 14, PlayPadMax = 42;     // the least and the most space above and below a section of the play panel
 
-    const double PlayPad = 14;     // the least space above and below a section of the play panel
-
-    /// <summary>The control panel and the play panel are equally tall: up to the top of the timeline at its default height. The play panel's sections share its height: the same
-    /// space above and below each of them, down to the bottom edge.</summary>
+    /// <summary>The play panel's sections share its height: the same space above and below each of them, down to the bottom
+    /// edge. In less room than they need, it scrolls.</summary>
     void MatchPanels()
     {
-        if (_sidebar?.Child is not StackPanel l || _playCells == null) return;
-        double need = _playPanel.BorderThickness.Top;
+        if (_playCells == null || _dock == null) return;
+        double need = 0;
         foreach (var c in _playCells)
         {
             if (c.Child.Bounds.Height > 0) c.Tag = c.Child.Bounds.Height;   // Bake keeps its share while the log is there
             need += (c.Tag as double? ?? 0) + c.BorderThickness.Bottom;
         }
         int n = _playCells.Length * 2;
-        double h = Math.Max(TlTotal, Math.Max(l.Children[0].Bounds.Height, need + n * PlayPad)), pad = Math.Floor((h - need) / n);
-        _sidebar.Height = _playPanel.Height = h;
+        double pad = Math.Clamp(Math.Floor((_playPanel.Bounds.Height - need) / n), PlayPad, PlayPadMax);
         foreach (var c in _playCells) c.Padding = new Thickness(16, pad);
         _playLog.Height = (_bakeBox.Tag as double? ?? 78) + 2 * pad + _bakeBox.BorderThickness.Bottom;
+        _dock.SetNatural("play", need + n * PlayPad); _dock.SetNatural("robot", _robotCol.Bounds.Height);
     }
     Border[] _playCells;
 
-    /// <summary>Size the timeline to what the speed graph leaves of their share of the window.</summary>
-    void AlignTimeline()
-    {
-        if (!_tlAuto || _rootGrid == null) return;
-        var rows = _rootGrid.RowDefinitions;
-        double below = rows[4].Height.Value + (_spdPanel.IsVisible ? rows[5].Height.Value : 0);
-        double max = Math.Max(60, _rootGrid.Bounds.Height - rows[0].Height.Value - rows[2].Height.Value - below - 120);   // keep 120 px of 3D view
-        double h = Math.Clamp(TlTotal - below, 60, max);
-        if (Math.Abs(rows[3].Height.Value - h) > 0.5) rows[3].Height = new GridLength(h);
-    }
-
-    /// <summary>A bar that resizes the panel below it (row <paramref name="row"/>); the 3D view takes up the difference.
-    /// GridSplitter resized the rows on both sides, so the speed graph's bar moved the timeline instead.</summary>
-    Border RowSplitter(int row)
-    {
-        var bar = new Border { Background = Br("#16171b"), Cursor = new Cursor(StandardCursorType.SizeNorthSouth) };
-        double startY = 0, startH = 0; bool drag = false;
-        bar.PointerPressed += (_, e) =>
-        {
-            drag = true; startY = e.GetPosition(_rootGrid).Y; startH = _rootGrid.RowDefinitions[row].ActualHeight;
-            if (row == 3) _tlAuto = false;
-            e.Pointer.Capture(bar); e.Handled = true;
-        };
-        bar.PointerMoved += (_, e) =>
-        {
-            if (!drag) return;
-            double dy = e.GetPosition(_rootGrid).Y - startY;
-            double others = 0;
-            for (int i = 0; i < _rootGrid.RowDefinitions.Count; i++) if (i != 1 && i != row) others += _rootGrid.RowDefinitions[i].ActualHeight;
-            double max = Math.Max(60, _rootGrid.Bounds.Height - others - 120);   // keep 120 px of 3D view
-            _rootGrid.RowDefinitions[row].Height = new GridLength(Math.Clamp(startH - dy, 60, max));
-            if (row != 3) AlignTimeline();
-        };
-        bar.PointerReleased += (_, e) => { drag = false; e.Pointer.Capture(null); };
-        return bar;
-    }
-
-    void ToggleSpeedGraph()
-    {
-        bool show = !_spdPanel.IsVisible;
-        _spdPanel.IsVisible = show; _spdSplit.IsVisible = show;
-        _rootGrid.RowDefinitions[4].Height = new GridLength(show ? 6 : 0);
-        if (show) _rootGrid.RowDefinitions[5].Height = new GridLength(_spdH);
-        else { _spdH = Math.Max(60, _rootGrid.RowDefinitions[5].ActualHeight); _rootGrid.RowDefinitions[5].Height = new GridLength(0); }
-        _spdMenu.Header = show ? "Speed graph ✓" : "Speed graph";
-        AlignTimeline();
-    }
-    MenuItem _spdMenu; double _spdH = 168; Menu _menuBar; bool _altWheel;
+    MenuItem _spdMenu; Menu _menuBar; bool _altWheel;
 
     static TextBlock T(string text, double size = 13, IBrush fg = null, FontWeight w = FontWeight.Normal) =>
         new() { Text = text, FontSize = size, Foreground = fg ?? TextB, FontWeight = w, VerticalAlignment = VerticalAlignment.Center };
@@ -201,7 +122,7 @@ public sealed partial class MainWindow : Window
     Control BuildViewer()
     {
         var centre = new Grid { RowDefinitions = new RowDefinitions("28,*") };
-        var bar = new Border
+        var bar = _viewBar = new Border
         {
             Background = Br("#121316"), BorderBrush = PanelB, BorderThickness = new Thickness(0, 0, 0, 1), Padding = new Thickness(8, 0),
             Child = T("World view", 13),
@@ -331,7 +252,7 @@ public sealed partial class MainWindow : Window
     {
         // Preferences > App frame rate caps (lower while the window is in the background; nothing while minimised)
         if (WindowState == WindowState.Minimized && !(_prog.Float?.Drawing == true && _panelWin is { IsVisible: true, WindowState: not WindowState.Minimized })) return;
-        double fps = IsActive || _panelWin?.IsActive == true ? AppLimits.Fps : AppLimits.BgFps;
+        double fps = FrontWindow.IsActive ? AppLimits.Fps : AppLimits.BgFps;
         long nowT = System.Diagnostics.Stopwatch.GetTimestamp();
         if ((nowT - _lastPump) / (double)System.Diagnostics.Stopwatch.Frequency < 1.0 / fps - 0.002) return;
         _lastPump = nowT;
@@ -381,7 +302,7 @@ public sealed partial class MainWindow : Window
         ToolTip.SetTip(mirrorBtn, "Mirror path");
         mirrorBtn.Click += async (_, _) => await TlAction("mirror", _tl.Playhead);
         _tlTitle = T("Timeline", 13);
-        var head = new Border
+        var head = _tlBar = new Border
         {
             Background = PanelB, BorderBrush = LineB, BorderThickness = new Thickness(0, 0, 0, 1), Padding = new Thickness(10, 6), Height = 45,   // the same in both modes
             Child = new DockPanel { Children = { DockRight(BuildModeButton()), DockRight(BuildPopButton(), new Thickness(0, 0, 8, 0)), DockRight(BuildFloatButton(), new Thickness(0, 0, 8, 0)), DockRight(BuildLibsButton(), new Thickness(0, 0, 8, 0)), DockRight(BuildPyExportButton(), new Thickness(0, 0, 8, 0)), DockRight(_snapBtn, new Thickness(0, 0, 10, 0)), DockRight(mirrorBtn, new Thickness(0, 0, 6, 0)), DockRight(_tlReadout, new Thickness(0, 0, 12, 0)),
@@ -463,7 +384,7 @@ public sealed partial class MainWindow : Window
             Orientation = Orientation.Horizontal, Spacing = 6, Margin = new Thickness(0, 0, 10, 0), VerticalAlignment = VerticalAlignment.Center,
             Children = { T("Sim EE", 11.5, Br("#3aadc4"), FontWeight.SemiBold), T("·", 11.5, MutedB), T("Real EE", 11.5, Br("#e39a3c"), FontWeight.SemiBold) },
         };
-        var head = new Border
+        var head = _spdBar = new Border
         {
             Background = PanelB, BorderBrush = LineB, BorderThickness = new Thickness(0, 0, 0, 1), Padding = new Thickness(10, 5),
             Child = new DockPanel { Children = { DockRight(export), DockRight(legend), new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Children = { T("Speed Graph", 13), _spdNow } } } },

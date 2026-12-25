@@ -8,7 +8,7 @@ using static ArcsSim.Desktop.Backend;
 namespace ArcsSim.Desktop;
 
 /// <summary>The timeline / program panel in a window of its own: the header's "Pop out" button moves the panel there and
-/// leaves a note in its place, "Put back" or closing that window returns it. The same controls move, so nothing is lost;
+/// leaves a note in its place (dragged out, it leaves no note: MainWindow.Dock), "Put back" or closing that window returns it. The same controls move, so nothing is lost;
 /// keys, messages and questions follow whichever of the two windows is in front.</summary>
 public sealed partial class MainWindow
 {
@@ -16,7 +16,7 @@ public sealed partial class MainWindow
     Control _popNote; TextBlock _popText; PixelPoint? _panelPos; Size _panelSize = new(1200, 760); WindowState _panelState = WindowState.Normal;
 
     /// <summary>The app window being worked in: questions open over it.</summary>
-    public Window FrontWindow => _panelWin?.IsActive == true ? _panelWin : this;
+    public Window FrontWindow => _panelWin?.IsActive == true ? _panelWin : _ownWins.Values.FirstOrDefault(w => w.IsActive) ?? this;
 
     /// <summary>A window with an arrow out of it (pop out) or into it (put back).</summary>
     static Control PopIcon(bool back) => new Avalonia.Controls.Shapes.Path
@@ -29,7 +29,7 @@ public sealed partial class MainWindow
     Button BuildPopButton()
     {
         _popBtn = Btn("", "tiny"); _popBtn.Width = 32;
-        _popBtn.Click += (_, _) => { if (_panelWin == null) PopOutPanel(); else _panelWin.Close(); };
+        _popBtn.Click += (_, _) => { if (_panelWin == null) PopOutPanel(true); else _panelWin.Close(); };
         SyncPopButton();
         return _popBtn;
     }
@@ -43,11 +43,12 @@ public sealed partial class MainWindow
 
     string PanelTitle => _progMode ? "Program" : "Timeline";
 
-    void PopOutPanel()
+    void PopOutPanel(bool note)
     {
         _prog.Commit();
-        _rootGrid.Children.Remove(_tlPanel);
-        _popNote ??= BuildPopNote(); _rootGrid.Children.Add(_popNote);
+        _popNote ??= BuildPopNote();
+        if (note) _dock.SetBody("timeline", _popNote); else _dock.Take("timeline");
+        UpdateLayout();   // see PanelToWindow
 
         var host = new Panel { Children = { _tlPanel } };
         var w = _panelWin = new Window
@@ -58,10 +59,7 @@ public sealed partial class MainWindow
         };
         if (_panelPos is PixelPoint at) w.Position = at;
         w.WindowState = _panelState;
-        w.AddHandler(KeyDownEvent, OnKeymapDown, RoutingStrategies.Tunnel);
-        w.AddHandler(KeyUpEvent, OnKeymapUp, RoutingStrategies.Tunnel, handledEventsToo: true);
-        w.KeyDown += OnKey;
-        w.Deactivated += (_, _) => ReleaseAllKeys();
+        WirePanelKeys(w);
         w.Activated += (_, _) => { MoveToasts(host); if (_panelBelow && WindowState != WindowState.Minimized) OwnPanel(true); };
         w.Closing += (_, _) =>
         {
@@ -85,7 +83,6 @@ public sealed partial class MainWindow
         show.Click += (_, _) => { if (_panelWin is not Window w) return; if (w.WindowState == WindowState.Minimized) w.WindowState = WindowState.Normal; OwnPanel(true); w.Activate(); };
         var row = new StackPanel { Orientation = Avalonia.Layout.Orientation.Horizontal, Spacing = 8, HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Center, Children = { show, back } };
         var note = new Border { Background = Br("#1b1c21"), ClipToBounds = true, Child = new StackPanel { Spacing = 10, Margin = new Thickness(16, 6), VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center, Children = { _popText, row } } };
-        Grid.SetRow(note, 3); Grid.SetColumn(note, 1);
         return note;
     }
 
@@ -98,14 +95,14 @@ public sealed partial class MainWindow
 
     void PutPanelBack(Panel host)
     {
+        if (_shutting) return;
         ReleaseAllKeys();
         MoveToasts(_overlayHost);
-        host.Children.Remove(_tlPanel);
+        host.Children.Remove(_tlPanel); host.UpdateLayout();
         _panelWin = null;
-        _rootGrid.Children.Remove(_popNote);
-        _rootGrid.Children.Add(_tlPanel);
-        SyncPopButton(); SyncFloat();
-        AlignTimeline();
+        _dock.SetBody("timeline", _tlPanel);
+        if (_dockTo != null) _dock.Layout = _dockTo; else if (!_dock.Docked("timeline")) _dock.PutBack("timeline");
+        SyncPopButton(); SyncFloat(); SaveDock();
     }
 
     // ------------------------------------------------------------------ floating sim view (popped-out program window only)

@@ -358,7 +358,7 @@ blocks (Scratch style) that drives the arm; the orange clock button swaps back.
 Each keeps what is on it, and one `.arcspath` holds both; Simulate and Run play
 the one that is shown. The window-and-arrow button beside it moves
 the panel, in either mode, into its own window (`MainWindow.PanelWindow.cs`);
-a note stands in its place: "Show window" brings that window to the front, and "Put back" or closing it returns the panel. That window stays above the main
+a note stands in its place (none when it was dragged out, see "Moving panels"): "Show window" brings that window to the front, and "Put back" or closing it returns the panel. That window stays above the main
 one, so saved points and paths still drag over, and shortcuts work in both. Code: `Core/Blocks` (block list, values),
 `Sim.Program.cs`, `Sim.ProgramRun.cs`, `Desktop/Controls/ProgramCanvas*.cs`,
 `MainWindow.Program.cs`; everything goes through `POST /api/program`.
@@ -947,18 +947,32 @@ arrows to drag on that plane. In Objects, the Aubo Arm lists its Sim / Real
 Arm Cursors (↳, "Robot Not Connected" while offline) and what rides on them, a gimbal lists its Sim (and, while
 reading, Real) Gimbal Cursor, and dragging a row onto another parents it to
 that row (onto empty space: no parent). Over the timeline the wheel scrolls sideways and Alt+wheel
-zooms; the bar under the lanes scrolls too. The bars above the timeline and the
-speed graph resize the panel below them. Until its bar is dragged, the timeline
-grows or shrinks with the speed graph, so its top stays where it is. Timeline Mirror (⇋ in the timeline
+zooms; the bar under the lanes scrolls too. The bar between two panels
+gives one of them what the other loses; hiding the speed graph (Panel menu) gives its room to its neighbour. Timeline Mirror (⇋ in the timeline
 header) appends the path, or the selected keyframes, played back from the
 playhead (`/api/mirror_path`; the copies bake again rather than carrying
 mirrored frames).
 
-**Play panel** (bottom right, under Object Properties): an emergency stop,
-Bake (in program mode the log), the Sim / Real tabs with Preview, the play buttons, Repeat and Delay. It is as wide as Object
-Properties and as tall as the control panel on the left (robot status, emergency
-stop, Move Robot to Pose, voice control): up to the top of the timeline at its default height, whatever its height now. Its sections
-are spaced equally over that height; the control panel has some empty space at the bottom.
+**Moving panels** (`Controls/DockArea.cs`, `MainWindow.Dock.cs`): the window has three
+columns, each with any number of panels on top of each other: Path editor, World
+view, Object Properties, Timeline / Program, Speed Graph, Control panel (robot
+status, emergency stop, Move Robot to Pose, voice control) and Play panel. Drag a
+panel by its header, or the last two by the space around their emergency stop;
+dots at the top show the place. Blue shows where it will land:
+
+- on the upper or lower third of another panel: above or below it;
+- at the left or right edge of the window, or between the two other columns, when that column is empty: the column opens again;
+- on the middle third of a panel, or outside the window: a window of its own. Dragged by its header (not its
+  title bar) it snaps in again; closing it puts it back where it was. Shortcuts work there too.
+
+Esc cancels a drag. The bars between rows and the edges between columns resize;
+the World view's column takes the width the others leave. Panel > Reset layout
+puts everything back. The layout, with the separate windows, is kept in
+`settings.json` (`dock`).
+
+**Play panel** (by default at the bottom right): an emergency stop,
+Bake (in program mode the log), the Sim / Real tabs with Preview, the play buttons, Repeat and Delay, spaced equally over
+its height. By default it and the control panel on the left reach up to the top of the timeline.
 
 **Sim / Real tabs** (play panel, over the play buttons): the arm that plays,
 for the timeline and for programs; the Program panel's switch shows the same
