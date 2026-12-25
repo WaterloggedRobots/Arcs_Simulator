@@ -72,13 +72,13 @@
 
     <!-- emergency stop -->
     <Style Selector="Button.estop">
-      <Setter Property="Height" Value="44" /><Setter Property="Padding" Value="2" /><Setter Property="CornerRadius" Value="8" /><Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="Height" Value="44" /><Setter Property="Padding" Value="2" /><Setter Property="CornerRadius" Value="14" /><Setter Property="HorizontalAlignment" Value="Stretch" />
       <Setter Property="HorizontalContentAlignment" Value="Center" /><Setter Property="VerticalContentAlignment" Value="Center" /><Setter Property="Foreground" Value="White" />
     </Style>
     <Style Selector="Button.estop /template/ ContentPresenter#PART_ContentPresenter">
-      <Setter Property="Background" Value="#d02222" /><Setter Property="BorderBrush" Value="#f0564e" /><Setter Property="BorderThickness" Value="2" />
+      <Setter Property="Background" Value="#a93434" /><Setter Property="BorderThickness" Value="0" />
     </Style>
-    <Style Selector="Button.estop:pointerover /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="#ee3030" /></Style>
+    <Style Selector="Button.estop:pointerover /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="#c23e3e" /></Style>
 
     <!-- Sim / Real tabs over the run buttons -->
     <Style Selector="Button.armtab">

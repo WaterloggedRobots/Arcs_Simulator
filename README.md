@@ -478,7 +478,7 @@ one, so saved points and paths still drag over, and shortcuts work in both. Code
   The running block is outlined yellow. An unreachable pose, a singularity or
   limit on the straight line, a *wait until* that times out, a refused move or a
   lost connection stops the program and shows why on the block, in red.
-- **Emergency stop** (the big red button at the top of the control
+- **Emergency stop** (the red button with a stop sign at the top of the control
   panel and of the play panel, in both modes, and the small one in the popped-out program window's header, `/api/estop`): ends the program, sends every connected
   arm a quick stop whatever moves it (program, path, hold to move, jogging) and powers it off; power it on again from the teach pendant.
   It goes over the network, because AUBO's SDK has no call for the safety
@@ -971,7 +971,7 @@ plays it backwards to the keyframe before, and is dark at the first one
 repeat, if one is left; play starts over there. Without an arm path the
 animations' and gimbals' keyframes count. On Real it is Upload, Move
 to start (hold), Run on robot, then Stop; Clear drops the uploaded path. In program mode the row holds the program's step back, play, step forward and stop. The tabs can't be changed during a run,
-follow a run started by a key, the controller or voice, and go back to Sim when
+follow a run started by a key, the controller or voice (a single voice move leaves them alone), and go back to Sim when
 the robot disconnects or after an emergency stop. The controller's run button (Y)
 runs on the arm the tabs are on. While a path or program runs on the real arm,
 jogging it does nothing.

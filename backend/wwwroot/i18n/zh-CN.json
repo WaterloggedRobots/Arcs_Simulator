@@ -942,7 +942,6 @@
     "Operational": "运行正常",
     "OK (idle)": "正常 (空闲)",
     "Emergency stop": "急停",
-    "EMERGENCY STOP": "急停",
     "Collision / protective stop": "碰撞 / 保护性停止",
     "Fault": "故障",
     "Powered off": "已断电",

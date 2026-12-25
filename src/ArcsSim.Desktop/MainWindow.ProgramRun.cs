@@ -39,10 +39,21 @@ public sealed partial class MainWindow
     Button BuildEmergencyButton()
     {
         var b = Btn("", "estop"); b.Focusable = false;
-        b.Content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Children = { new Viewbox { Width = 24, Height = 23, Child = AlarmIcon() }, T("EMERGENCY STOP", 14, w: FontWeight.Bold) } };
+        b.Content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Children = { StopSign(), T("Emergency stop", 15, w: FontWeight.SemiBold) } };
         b.Click += async (_, _) => await EmergencyStop();
         return b;
     }
+
+    /// <summary>A stop sign: an octagon with a square in it.</summary>
+    static Control StopSign() => new Panel
+    {
+        Width = 24, Height = 24,
+        Children =
+        {
+            new Avalonia.Controls.Shapes.Path { Data = Geometry.Parse("M7.5,2 L16.5,2 L22,7.5 L22,16.5 L16.5,22 L7.5,22 L2,16.5 L2,7.5 Z"), Stroke = Brushes.White, StrokeThickness = 1.8, StrokeJoin = PenLineJoin.Round },
+            new Border { Width = 8, Height = 8, CornerRadius = new CornerRadius(1), Background = Brushes.White },
+        },
+    };
 
     // ------------------------------------------------------------------ the arm that plays
     // One Sim / Real choice for the timeline and for programs: the control panel's tabs and the Program panel's switch both
@@ -98,13 +109,13 @@ public sealed partial class MainWindow
     void SyncPlayArm(JsonObject st)
     {
         var real = st["real"] as JsonObject ?? new(); var run = (st["program"] as JsonObject)?["run"] as JsonObject ?? new();
-        bool prog = B(run["active"]), single = prog && B(run["single"]);
+        bool prog = B(run["active"]), single = B(run["active"]) && B(run["single"]) || B(real["single"]) || B((st["sim"] as JsonObject)?["single"]);
         bool onReal = !single && (prog ? B(run["real"]) : B(real["active"]) || B(real["uploading"]));
         bool onSim = !single && !onReal && (prog || B((st["sim"] as JsonObject)?["active"]));
         if (onReal && !_playedReal) ShowPlayArm(true);
-        else if (onSim && !_playedSim && !_playedReal || _playReal && !onReal && !prog && !B(real["connected"])) ShowPlayArm(false);
+        else if (onSim && !_playedSim && !_playedReal || _playReal && !onReal && !prog && !single && !B(real["connected"])) ShowPlayArm(false);
         _playedReal = onReal; _playedSim = onSim;
-        _simTab.IsEnabled = _realTab.IsEnabled = _progSwitch.IsEnabled = !prog && !onReal && !onSim;
+        _simTab.IsEnabled = _realTab.IsEnabled = _progSwitch.IsEnabled = !prog && !single && !onReal && !onSim;
     }
 
     /// <summary>An icon made larger for the control panel's buttons.</summary>
