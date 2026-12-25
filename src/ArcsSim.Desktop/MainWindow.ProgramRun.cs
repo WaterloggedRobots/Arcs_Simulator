@@ -471,6 +471,7 @@ public sealed partial class MainWindow
     // ------------------------------------------------------------ export as a Python program
     Button _pyExportBtn; MenuItem _pyExportMenu; bool _exporting;
     const string PyExportTip = "Export as Python";
+    const string ExportGlyph = "M7,0.5 L11,4.7 L8.2,4.7 L8.2,9.6 L5.8,9.6 L5.8,4.7 L3,4.7 Z M1,7.5 L3,7.5 L3,12 L11,12 L11,7.5 L13,7.5 L13,14 L1,14 Z";   // an arrow out of a tray
     Control BuildPyExportButton()
     {
         _pyExportBtn = Btn("", "tiny"); _pyExportBtn.IsVisible = false; _pyExportBtn.FontSize = 12;
@@ -481,7 +482,7 @@ public sealed partial class MainWindow
     void SyncPyExport(string busy = null)
     {
         _pyExportBtn.IsEnabled = busy == null; _pyExportBtn.Width = busy == null ? 32 : double.NaN; _pyExportBtn.Padding = new Thickness(busy == null ? 0 : 8, 0);
-        _pyExportBtn.Content = busy != null ? busy : Glyph("M7,0.5 L11,4.7 L8.2,4.7 L8.2,9.6 L5.8,9.6 L5.8,4.7 L3,4.7 Z M1,7.5 L3,7.5 L3,12 L11,12 L11,7.5 L13,7.5 L13,14 L1,14 Z");
+        _pyExportBtn.Content = busy != null ? busy : Glyph(ExportGlyph);
         ToolTip.SetTip(_pyExportBtn, PyExportTip);
     }
 

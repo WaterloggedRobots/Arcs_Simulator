@@ -661,7 +661,7 @@ its bottom right. During a real run the
 sim arm plays the uploaded points on the run's clock, so the graph draws the
 planned (Sim) and measured (Real) speeds together.
 
-Speed Graph Export writes `exports/speed_export.json`: the Sim and Real EE
+The speed graph's export button (arrow out of a tray) writes `exports/speed_export.json`: the Sim and Real EE
 speeds, the bake's overspeed report (every hop over a joint's speed or
 acceleration limit, also written as `exports/bake_overspeed.csv`, no .xlsx),
 each gimbal's frames and pose every 0.1 s, `gimbal_runs` (each gimbal's last
@@ -957,7 +957,7 @@ mirrored frames).
 **Play panel** (bottom right, under Object Properties): an emergency stop,
 Bake (in program mode the log), the Sim / Real tabs with Preview, the play buttons, Repeat and Delay. It is as wide as Object
 Properties and as tall as the control panel on the left (robot status, emergency
-stop, Move Robot to Pose, voice control), whatever the height of the timeline. Its sections
+stop, Move Robot to Pose, voice control): up to the top of the timeline at its default height, whatever its height now. Its sections
 are spaced equally over that height; the control panel has some empty space at the bottom.
 
 **Sim / Real tabs** (play panel, over the play buttons): the arm that plays,

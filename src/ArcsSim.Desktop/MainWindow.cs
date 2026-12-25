@@ -114,10 +114,9 @@ public sealed partial class MainWindow : Window
     bool _tlAuto = true;   // the timeline and the speed graph share TlTotal until the timeline's bar is dragged
     const double TlTotal = 477;
 
-    const double PanelFoot = 50;   // empty space under the control panel, with the voice line that is mostly empty about three rows
     const double PlayPad = 14;     // the least space above and below a section of the play panel
 
-    /// <summary>The control panel and the play panel are equally tall. The play panel's sections share its height: the same
+    /// <summary>The control panel and the play panel are equally tall: up to the top of the timeline at its default height. The play panel's sections share its height: the same
     /// space above and below each of them, down to the bottom edge.</summary>
     void MatchPanels()
     {
@@ -129,7 +128,7 @@ public sealed partial class MainWindow : Window
             need += (c.Tag as double? ?? 0) + c.BorderThickness.Bottom;
         }
         int n = _playCells.Length * 2;
-        double h = Math.Max(l.Children[0].Bounds.Height + PanelFoot, need + n * PlayPad), pad = Math.Floor((h - need) / n);
+        double h = Math.Max(TlTotal, Math.Max(l.Children[0].Bounds.Height, need + n * PlayPad)), pad = Math.Floor((h - need) / n);
         _sidebar.Height = _playPanel.Height = h;
         foreach (var c in _playCells) c.Padding = new Thickness(16, pad);
         _playLog.Height = (_bakeBox.Tag as double? ?? 78) + 2 * pad + _bakeBox.BorderThickness.Bottom;
@@ -457,8 +456,7 @@ public sealed partial class MainWindow : Window
     {
         _spdNow = T("0.00 m/s", 13);
         _spd.Corner = "v_beta10.06 · C# native";
-        var export = Btn("Export", "act play");
-        export.Height = 26; export.FontSize = 13; export.Width = 64; export.HorizontalAlignment = HorizontalAlignment.Right;
+        var export = Btn("", "tiny"); export.Width = 32; export.Content = Glyph(ExportGlyph); ToolTip.SetTip(export, "Export");
         export.Click += async (_, _) => await ExportSpeed();
         var legend = new StackPanel
         {
