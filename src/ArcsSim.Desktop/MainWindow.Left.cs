@@ -709,7 +709,7 @@ public sealed partial class MainWindow
         _clearUpBtn.Click += async (_, _) => { await Call("/api/real/stop"); await PollStatus(); };
         _realStop = Btn("Stop", "act stop big"); _realStop.Click += async (_, _) => { await Call("/api/halt"); await PollStatus(); };
         // Preview: Simulate / Upload play the path at the Preview speed (Robot Settings), without its pauses
-        _previewChk = new CheckBox { Content = "Preview" };
+        _previewChk = new CheckBox { Content = "Preview", Margin = new Thickness(0, -2) };   // takes no more height than the tabs
         // a TextBlock of its own: one line, as the CheckBox cut a wrapped tooltip to its first line
         ToolTip.SetTip(_previewChk, new TextBlock { Text = "Constant speed, no pauses", TextWrapping = TextWrapping.NoWrap });
         _playRow = new Grid { ColumnDefinitions = new ColumnDefinitions("*,8,*") };
@@ -721,21 +721,20 @@ public sealed partial class MainWindow
         _delay = new TextBox { Text = "0", Width = 56, Classes = { "big" } };
         _repeat.TextChanged += (_, _) => RepeatEdited();
         _delay.TextChanged += (_, _) => RepeatEdited();
-        play.Children.Add(new StackPanel
+        var repeat = new StackPanel
         {
-            Orientation = Orientation.Horizontal, Spacing = 6, Margin = new Thickness(0, 14, 0, 0),
+            Orientation = Orientation.Horizontal, Spacing = 6,
             Children = { T("Repeat", 13, Br("#c8c8cf")), _repeat, _infBtn, new Border { Width = 18 }, T("Delay", 13, Br("#c8c8cf")), _delay, T("s", 11, Br("#8a8a92")) },
-        });
+        };
         // program mode has nothing to bake: the log takes that section's place and height
         _bakeBox = Section(bake); _playLog = new Border { Height = 130, IsVisible = false, BorderBrush = Br("#3d3e47"), BorderThickness = new Thickness(0, 0, 0, 1), Child = BuildLog() };
-        _bakeBox.SizeChanged += (_, e) => { if (e.NewSize.Height > 0) _playLog.Height = e.NewSize.Height; };
         Border Last(Control c) { var b = Section(c); b.BorderThickness = default; return b; }
         var left = new StackPanel { Children = { BuildArmStatusRow(), Section(BuildEmergencyButton()), Section(move, 8), Last(BuildVoiceRow()) } };   // the slider has space of its own below
-        var right = new StackPanel { Children = { Section(BuildEmergencyButton()), _bakeBox, _playLog, Last(play) } };
-        // in stack panels of their own, so each keeps the height it needs (MatchPanels)
-        _playPanel = new Border { Background = PanelB, BorderBrush = LineB, BorderThickness = new Thickness(1, 1, 0, 0), Child = new StackPanel { Children = { right } } };
-        left.SizeChanged += (_, _) => MatchPanels(); right.SizeChanged += (_, _) => MatchPanels();
-        return new Border { Background = PanelB, Child = new StackPanel { Children = { left } } };
+        _playCells = new[] { Section(BuildEmergencyButton()), _bakeBox, Section(play), Last(repeat) };   // MatchPanels spaces them
+        var right = new StackPanel { Children = { _playCells[0], _bakeBox, _playLog, _playCells[2], _playCells[3] } };
+        _playPanel = new Border { Background = PanelB, BorderBrush = LineB, BorderThickness = new Thickness(1, 1, 0, 0), Child = right };
+        left.SizeChanged += (_, _) => MatchPanels(); foreach (var c in _playCells) ((Control)c.Child).SizeChanged += (_, _) => MatchPanels();
+        return new Border { Background = PanelB, Child = new StackPanel { Children = { left } } };   // in a stack panel, so it keeps the height it needs (MatchPanels)
     }
     Border _bakeBox, _playLog;
     Grid _playRow; bool _runIsRun, _holdingRun; CheckBox _previewChk;

@@ -114,14 +114,27 @@ public sealed partial class MainWindow : Window
     bool _tlAuto = true;   // the timeline and the speed graph share TlTotal until the timeline's bar is dragged
     const double TlTotal = 477;
 
-    const double PanelFoot = 72;   // empty space under both, about three rows, so the controls sit a bit higher
+    const double PanelFoot = 72;   // empty space under the control panel, about three rows
+    const double PlayPad = 14;     // the least space above and below a section of the play panel
 
-    /// <summary>The control panel and the play panel are as tall as the taller one of them needs.</summary>
+    /// <summary>The control panel and the play panel are equally tall. The play panel's sections share its height: the same
+    /// space above and below each of them, down to the bottom edge.</summary>
     void MatchPanels()
     {
-        if (_sidebar?.Child is not StackPanel l || _playPanel?.Child is not StackPanel r) return;
-        _sidebar.Height = _playPanel.Height = Math.Max(l.Children[0].Bounds.Height, r.Children[0].Bounds.Height + _playPanel.BorderThickness.Top) + PanelFoot;
+        if (_sidebar?.Child is not StackPanel l || _playCells == null) return;
+        double need = _playPanel.BorderThickness.Top;
+        foreach (var c in _playCells)
+        {
+            if (c.Child.Bounds.Height > 0) c.Tag = c.Child.Bounds.Height;   // Bake keeps its share while the log is there
+            need += (c.Tag as double? ?? 0) + c.BorderThickness.Bottom;
+        }
+        int n = _playCells.Length * 2;
+        double h = Math.Max(l.Children[0].Bounds.Height + PanelFoot, need + n * PlayPad), pad = Math.Floor((h - need) / n);
+        _sidebar.Height = _playPanel.Height = h;
+        foreach (var c in _playCells) c.Padding = new Thickness(16, pad);
+        _playLog.Height = (_bakeBox.Tag as double? ?? 78) + 2 * pad + _bakeBox.BorderThickness.Bottom;
     }
+    Border[] _playCells;
 
     /// <summary>Size the timeline to what the speed graph leaves of their share of the window.</summary>
     void AlignTimeline()
