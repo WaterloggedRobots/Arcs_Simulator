@@ -18,7 +18,7 @@ public sealed partial class MainWindow
     static readonly (string id, string title, int rank, double min)[] DockPanels =
     {
         ("view", "Main View", 0, 120), ("lists", "Scene List", 1, 100), ("props", "Object Properties", 2, 100), ("timeline", "Timeline", 3, 60),
-        ("robot", "Move Control", 4, 120), ("play", "Play Control", 5, 120), ("speed", "Speed Graph", 6, 60), ("estop", "Emergency Stop", 7, 60),
+        ("robot", "Move Control", 4, 120), ("play", "Play Control", 5, 120), ("speed", "Speed Graph", 6, 60), ("estop", "Emergency Stop", 7, StopH),   // always this high
     };
     static readonly string[] PanelMenu = { "lists", "props", "view", "timeline", "speed", "robot", "play", "estop" };
     const double StopH = 88, SideH = 477, BarH = 27; const int MostPanels = 9;
@@ -80,7 +80,7 @@ public sealed partial class MainWindow
             if (kind == "robot") more = s._armRow;
             _bodies[id] = body;
         }
-        _dock.Add(id, title, body, rank, min);
+        _dock.Add(id, title, body, rank, min, kind == "estop");
         _dock.Handle(id, bar); if (more != null) _dock.Handle(id, more);
     }
 
@@ -240,7 +240,8 @@ public sealed partial class MainWindow
     void PanelToWindow(string id, PixelPoint at, Size? size, bool note = false)
     {
         if (WindowOf(id) != null || !_dock.Docked(id)) return;
-        var was = _dock.SizeOf(id); var s = size ?? new Size(Math.Max(300, was.Width), Math.Max(KindOf(id) == "estop" ? 100 : 200, was.Height));
+        bool stop = KindOf(id) == "estop"; var was = _dock.SizeOf(id); var s = size ?? new Size(Math.Max(300, was.Width), Math.Max(200, was.Height));
+        if (stop) s = s.WithHeight(StopH);
         // wholly on the screen it was dropped on (or was on last time, if that one is still there)
         var scr = Screens.All.FirstOrDefault(x => x.WorkingArea.Contains(new PixelPoint(at.X + 60, at.Y + 10)));
         if (scr == null) at = new PixelPoint(Position.X + 80, Position.Y + 80);
@@ -261,7 +262,7 @@ public sealed partial class MainWindow
         var w = _ownWins[id] = new Window
         {
             Title = TitleOf(id), Icon = App.Icon, Background = Background, Content = host,
-            Width = s.Width, Height = s.Height, MinWidth = 240, MinHeight = KindOf(id) == "estop" ? 90 : 160, WindowStartupLocation = WindowStartupLocation.Manual, Position = at,
+            Width = s.Width, Height = s.Height, MinWidth = 240, MinHeight = stop ? StopH : 160, MaxHeight = stop ? StopH : double.PositiveInfinity, WindowStartupLocation = WindowStartupLocation.Manual, Position = at,
         };
         WirePanelKeys(w); WatchWindow(w);
         w.AddHandler(PointerPressedEvent, (_, _) => _progKeys = false, RoutingStrategies.Tunnel, handledEventsToo: true);

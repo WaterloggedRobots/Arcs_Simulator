@@ -979,7 +979,8 @@ deleted panels, the panels' own windows and the main window's size and place
 (`settings.json`, `dock`).
 
 **Emergency Stop** (by default one on each side, over Move Control and over Play
-Control): the button fills its panel. Deleting the last one says so first.
+Control): always the same height. Dragging a bar beside it resizes the panels above and below and moves it along;
+its own window only gets wider. Deleting the last one says so first.
 
 **Play Control** (by default at the bottom right):
 Bake (in program mode the log), the Sim / Real tabs with Preview, the play buttons, Repeat and Delay, spaced equally over

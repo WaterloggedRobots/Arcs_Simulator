@@ -35,7 +35,7 @@ public sealed partial class MainWindow
         Width = 18, Height = 17, Stretch = Stretch.None, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
     };
 
-    /// <summary>The Emergency Stop panel: the button fills it.</summary>
+    /// <summary>The Emergency Stop panel's button, always the same height.</summary>
     Button BuildEmergencyButton()
     {
         var b = Btn("", "estop"); b.Focusable = false; b.Height = double.NaN; b.MinHeight = 24; b.VerticalAlignment = VerticalAlignment.Stretch;
