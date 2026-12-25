@@ -70,73 +70,82 @@ public sealed partial class MainWindow : Window
     }
 
     // =================================================================== layout
-    // Path editor | 3D view (over the play controls too) | Object Properties, and below them the robot's controls | timeline
-    // and speed graph, which run on under Object Properties.
     Control BuildLayout()
     {
-        var root = _rootGrid = new Grid
+        var root = new Grid
         {
             RowDefinitions = new RowDefinitions("32,*,6,168,6,168"),
-            ColumnDefinitions = new ColumnDefinitions("320,378,*,378"),
+            ColumnDefinitions = new ColumnDefinitions("320,*,378"),
         };
-        void Put(Control c, int row, int col, int rows = 1, int cols = 1)
-        {
-            Grid.SetRow(c, row); Grid.SetColumn(c, col); Grid.SetRowSpan(c, rows); Grid.SetColumnSpan(c, cols);
-            root.Children.Add(c);
-        }
-        Put(new Border { Background = BgB }, 1, 0, 5, 2);   // shows over the play controls when the timeline is taller than them
-        Put(BuildMenu(), 0, 0, cols: 4);
-        _controls = BuildControls();
-        Put(_lists = new Border { BorderBrush = LineB, BorderThickness = new Thickness(0, 0, 1, 0), Child = BuildHierarchy() }, 1, 0, 5);
-        Put(BuildViewer(), 1, 1, cols: 2);
-        Put(BuildProps(), 1, 3);
-        Put(_controls, 1, 0, 5, 2);
-        Put(RowSplitter(3), 2, 1, cols: 3);
-        _tlPanel = BuildTimeline(); _tlPanel.ClipToBounds = true;
-        Put(_tlPanel, 3, 2, cols: 2);
-        Put(_spdSplit = RowSplitter(5), 4, 2, cols: 2);
-        Put(_spdPanel = BuildSpeedGraph(), 5, 2, cols: 2);
+        var menu = BuildMenu();
+        Grid.SetColumnSpan(menu, 3);
+        root.Children.Add(menu);
+
+        var left = BuildLeftColumn();
+        Grid.SetRow(left, 1); Grid.SetRowSpan(left, 5);
+        root.Children.Add(left);
+
+        var viewer = BuildViewer();
+        Grid.SetRow(viewer, 1); Grid.SetColumn(viewer, 1);
+        root.Children.Add(viewer);
+
+        // the right column like the left one: Object Properties, and at its foot the play panel, as tall as the control panel
+        var props = BuildProps();
+        DockPanel.SetDock(_playPanel, Dock.Bottom);
+        var right = new DockPanel { Background = BgB, Children = { _playPanel, props } };
+        Grid.SetRow(right, 1); Grid.SetRowSpan(right, 5); Grid.SetColumn(right, 2);
+        root.Children.Add(right);
+
+        _rootGrid = root;
+        var split1 = _tlSplit = RowSplitter(3);
+        Grid.SetRow(split1, 2); Grid.SetColumn(split1, 1); root.Children.Add(split1);
+        var tl = _tlPanel = BuildTimeline();
+        tl.ClipToBounds = true;
+        Grid.SetRow(tl, 3); Grid.SetColumn(tl, 1); root.Children.Add(tl);
+        _spdSplit = RowSplitter(5);
+        Grid.SetRow(_spdSplit, 4); Grid.SetColumn(_spdSplit, 1); root.Children.Add(_spdSplit);
+        _spdPanel = BuildSpeedGraph();
+        Grid.SetRow(_spdPanel, 5); Grid.SetColumn(_spdPanel, 1); root.Children.Add(_spdPanel);
+        _rootGrid = root;
         root.SizeChanged += (_, _) => AlignTimeline();
         return root;
     }
-    Grid _rootGrid; Control _spdPanel; Border _spdSplit, _controls, _lists;
+    Grid _rootGrid; Control _spdPanel; Border _spdSplit, _tlSplit, _sidebar, _playPanel;
     bool _tlAuto = true;   // the timeline and the speed graph share TlTotal until the timeline's bar is dragged
-    double _tlH = 168;     // the height it was dragged to
-    const double TlTotal = 477;    // also the height of the robot's controls beside them
-    const double PlayPad = 14;     // the least space above and below a section of the play controls
+    const double TlTotal = 477;
 
-    /// <summary>The robot's controls keep their height at the bottom left, whatever the timeline's. The play sections share
-    /// what the emergency stop leaves of it: the same space above and below each of them, down to the bottom edge.</summary>
+    const double PanelFoot = 50;   // empty space under the control panel, with the voice line that is mostly empty about three rows
+    const double PlayPad = 14;     // the least space above and below a section of the play panel
+
+    /// <summary>The control panel and the play panel are equally tall. The play panel's sections share its height: the same
+    /// space above and below each of them, down to the bottom edge.</summary>
     void MatchPanels()
     {
-        if (_playCells == null) return;
-        double need = 0;
+        if (_sidebar?.Child is not StackPanel l || _playCells == null) return;
+        double need = _playPanel.BorderThickness.Top;
         foreach (var c in _playCells)
         {
             if (c.Child.Bounds.Height > 0) c.Tag = c.Child.Bounds.Height;   // Bake keeps its share while the log is there
             need += (c.Tag as double? ?? 0) + c.BorderThickness.Bottom;
         }
         int n = _playCells.Length * 2;
-        double top = _controlsTop.Bounds.Height, h = Math.Max(TlTotal, top + Math.Max(_moveCol.Bounds.Height, need + n * PlayPad)), pad = Math.Floor((h - top - need) / n);
-        _controls.Height = h; _lists.Margin = new Thickness(0, 0, 0, h);
+        double h = Math.Max(l.Children[0].Bounds.Height + PanelFoot, need + n * PlayPad), pad = Math.Floor((h - need) / n);
+        _sidebar.Height = _playPanel.Height = h;
         foreach (var c in _playCells) c.Padding = new Thickness(16, pad);
         _playLog.Height = (_bakeBox.Tag as double? ?? 78) + 2 * pad + _bakeBox.BorderThickness.Bottom;
-        AlignTimeline();
     }
     Border[] _playCells;
 
-    /// <summary>Size the timeline to what the speed graph leaves of their share of the window. Together they are never lower
-    /// than the robot's controls beside them, where the 3D view ends.</summary>
+    /// <summary>Size the timeline to what the speed graph leaves of their share of the window.</summary>
     void AlignTimeline()
     {
-        if (_rootGrid == null) return;
+        if (!_tlAuto || _rootGrid == null) return;
         var rows = _rootGrid.RowDefinitions;
-        double below = rows[4].Height.Value + (_spdPanel.IsVisible ? rows[5].Height.Value : 0), min = TimelineMin(below);
-        double max = Math.Max(min, _rootGrid.Bounds.Height - rows[0].Height.Value - rows[2].Height.Value - below - 120);   // keep 120 px of 3D view
-        double h = Math.Clamp(_tlAuto ? TlTotal - below : _tlH, min, max);
+        double below = rows[4].Height.Value + (_spdPanel.IsVisible ? rows[5].Height.Value : 0);
+        double max = Math.Max(60, _rootGrid.Bounds.Height - rows[0].Height.Value - rows[2].Height.Value - below - 120);   // keep 120 px of 3D view
+        double h = Math.Clamp(TlTotal - below, 60, max);
         if (Math.Abs(rows[3].Height.Value - h) > 0.5) rows[3].Height = new GridLength(h);
     }
-    double TimelineMin(double below) => Math.Max(60, (double.IsNaN(_controls.Height) ? TlTotal : _controls.Height) - below);
 
     /// <summary>A bar that resizes the panel below it (row <paramref name="row"/>); the 3D view takes up the difference.
     /// GridSplitter resized the rows on both sides, so the speed graph's bar moved the timeline instead.</summary>
@@ -147,7 +156,7 @@ public sealed partial class MainWindow : Window
         bar.PointerPressed += (_, e) =>
         {
             drag = true; startY = e.GetPosition(_rootGrid).Y; startH = _rootGrid.RowDefinitions[row].ActualHeight;
-            if (row == 3) { _tlAuto = false; _tlH = startH; }
+            if (row == 3) _tlAuto = false;
             e.Pointer.Capture(bar); e.Handled = true;
         };
         bar.PointerMoved += (_, e) =>
@@ -156,10 +165,9 @@ public sealed partial class MainWindow : Window
             double dy = e.GetPosition(_rootGrid).Y - startY;
             double others = 0;
             for (int i = 0; i < _rootGrid.RowDefinitions.Count; i++) if (i != 1 && i != row) others += _rootGrid.RowDefinitions[i].ActualHeight;
-            double min = row == 3 ? TimelineMin(_rootGrid.RowDefinitions[4].ActualHeight + _rootGrid.RowDefinitions[5].ActualHeight) : 60;
-            double max = Math.Max(min, _rootGrid.Bounds.Height - others - 120);   // keep 120 px of 3D view
-            _rootGrid.RowDefinitions[row].Height = new GridLength(Math.Clamp(startH - dy, min, max));
-            if (row == 3) _tlH = _rootGrid.RowDefinitions[3].Height.Value; else AlignTimeline();
+            double max = Math.Max(60, _rootGrid.Bounds.Height - others - 120);   // keep 120 px of 3D view
+            _rootGrid.RowDefinitions[row].Height = new GridLength(Math.Clamp(startH - dy, 60, max));
+            if (row != 3) AlignTimeline();
         };
         bar.PointerReleased += (_, e) => { drag = false; e.Pointer.Capture(null); };
         return bar;
