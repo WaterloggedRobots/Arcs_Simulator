@@ -476,12 +476,12 @@ one, so saved points and paths still drag over, and shortcuts work in both. Code
   The running block is outlined yellow. An unreachable pose, a singularity or
   limit on the straight line, a *wait until* that times out, a refused move or a
   lost connection stops the program and shows why on the block, in red.
-- **Emergency stop** (the big red button beside Move in the control
-  panel and the one across the top of the play panel, in both modes, and the small one in the popped-out program window's header, `/api/estop`): ends the program, sends every connected
+- **Emergency stop** (the big red button at the top of the control
+  panel and of the play panel, in both modes, and the small one in the popped-out program window's header, `/api/estop`): ends the program, sends every connected
   arm a quick stop whatever moves it (program, path, hold to move, jogging) and powers it off; power it on again from the teach pendant.
   It goes over the network, because AUBO's SDK has no call for the safety
   circuit, so it doesn't replace the pendant's red button.
-- **Log panel** (right side): *print*, *warning* and *error* blocks and the
+- **Log** (in the play panel, where the timeline has Bake; popped out, also at the right of the program window): *print*, *warning* and *error* blocks and the
   program's own messages, headed Log:, Warning: and Error:. Warnings (yellow
   text) and errors (red text) also show as a grey bubble at the top of the
   window. An *error* block stops the program, a *warning* block doesn't. "xx:xx" shows or hides each line's time. A
@@ -952,10 +952,10 @@ header) appends the path, or the selected keyframes, played back from the
 playhead (`/api/mirror_path`; the copies bake again rather than carrying
 mirrored frames).
 
-**Play panel** (bottom right, under Object Properties): an emergency stop across its
-top, Bake, the Sim / Real tabs with Preview, the play buttons, Repeat and Delay. It is as wide as Object
-Properties and as tall as the control panel on the left (robot status, Move Robot
-to Pose, emergency stop, voice control), whatever the height of the timeline. Both have some empty space at the bottom.
+**Play panel** (bottom right, under Object Properties): an emergency stop,
+Bake (in program mode the log), the Sim / Real tabs with Preview, the play buttons, Repeat and Delay. It is as wide as Object
+Properties and as tall as the control panel on the left (robot status, emergency
+stop, Move Robot to Pose, voice control), whatever the height of the timeline. Both have some empty space at the bottom.
 
 **Sim / Real tabs** (play panel, over the play buttons): the arm that plays,
 for the timeline and for programs; the Program panel's switch shows the same

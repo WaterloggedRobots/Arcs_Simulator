@@ -128,7 +128,8 @@ public sealed partial class MainWindow
     void SyncFloat()
     {
         bool can = _progMode && _panelWin != null;
-        _runBtns.IsVisible = can;   // in the main window the control panel has these buttons
+        FitLog();
+        _runBtns.IsVisible = can;   // in the main window the play panel has these buttons
         _floatBtn.IsVisible = can; _floatBtn.Classes.Set("on", _floatOn);
         if (can && _floatOn && _prog.Float == null)
         {

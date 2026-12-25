@@ -87,6 +87,7 @@ public sealed partial class MainWindow
         {
             _progMode = on;
             _progBody.IsVisible = _libsBtn.IsVisible = _pyExportBtn.IsVisible = _pyExportMenu.IsVisible = on; _tlBody.IsVisible = !on; _progKeys = on;
+            _bakeBox.IsVisible = !on; _playLog.IsVisible = on;
             foreach (var c in _tlTools) c.IsVisible = !on;
             _tlTitle.Text = on ? "Program" : "Timeline";
             _logShown = -1;   // only what is said from now on gets a bubble

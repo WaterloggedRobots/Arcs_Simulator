@@ -35,20 +35,11 @@ public sealed partial class MainWindow
         Width = 18, Height = 17, Stretch = Stretch.None, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
     };
 
-    /// <summary>Beside Move, and as the play panel's whole top row; there in both modes.</summary>
-    Button BuildEmergencyButton(bool row = false)
+    /// <summary>At the top of the control panel and of the play panel, there in both modes.</summary>
+    Button BuildEmergencyButton()
     {
-        var b = Btn("", "estop"); b.Focusable = false; b.VerticalAlignment = VerticalAlignment.Top;   // level with Move
-        if (row)
-        {
-            b.Width = double.NaN; b.Height = 44; b.CornerRadius = default; b.HorizontalAlignment = HorizontalAlignment.Stretch;
-            b.Content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Children = { new Viewbox { Width = 24, Height = 23, Child = AlarmIcon() }, T("EMERGENCY STOP", 14, w: FontWeight.Bold) } };
-        }
-        else b.Content = new StackPanel
-        {
-            Spacing = 7, VerticalAlignment = VerticalAlignment.Center,
-            Children = { new Viewbox { Width = 34, Height = 32, Child = AlarmIcon() }, new TextBlock { Text = "EMERGENCY STOP", FontSize = 11, LineHeight = 13, FontWeight = FontWeight.Bold, TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center } },
-        };
+        var b = Btn("", "estop"); b.Focusable = false;
+        b.Content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Children = { new Viewbox { Width = 24, Height = 23, Child = AlarmIcon() }, T("EMERGENCY STOP", 14, w: FontWeight.Bold) } };
         b.Click += async (_, _) => await EmergencyStop();
         return b;
     }
@@ -238,39 +229,45 @@ public sealed partial class MainWindow
 
     // ------------------------------------------------------------------ the log
     sealed record LogLine(string Kind, string Text, string Block, string At, int N, long Seq, string[] Before, bool Own);
-    Grid _progBody; ListBox _log; long _logSeq = -1, _logShown = -1; bool _logBusy, _progKeys; static bool _logTime = true, _logEach; List<LogLine> _logLines = new();
+    Grid _progBody; List<ListBox> _logs = new(); Action _logSync; long _logSeq = -1, _logShown = -1; bool _logBusy, _progKeys; static bool _logTime = true, _logEach; List<LogLine> _logLines = new();
 
-    Control BuildProgramBody()
+    /// <summary>The log with its header. There are two, showing the same: in the play panel, and in the popped-out program window.</summary>
+    Control BuildLog()
     {
-        _log = new ListBox
+        var log = new ListBox
         {
             Background = Br("#17181c"), BorderThickness = default, Padding = new Thickness(0, 4), ItemTemplate = new FuncDataTemplate<LogLine>((l, _) => l == null ? null : LogRow(l)),
         };
-        _log.Classes.Add("log");
-        _log.SelectionChanged += (_, _) => { if (_log.SelectedItem is LogLine { Block: string id }) _prog.Canvas.Reveal(id); };
-        _log.AddHandler(KeyDownEvent, (_, e) => { if (e.Key == Key.C && e.KeyModifiers == KeyModifiers.Control) { CopyLog(); e.Handled = true; } }, RoutingStrategies.Tunnel);
-        var copy = new MenuItem { Header = "Copy" }; copy.Click += (_, _) => CopyLog();
-        var all = new MenuItem { Header = "Copy all" }; all.Click += (_, _) => CopyLog(true);
-        _log.ContextMenu = new ContextMenu { ItemsSource = new[] { copy, all } };
+        _logs.Add(log); log.Classes.Add("log");
+        log.SelectionChanged += (_, _) => { if (log.SelectedItem is LogLine { Block: string id }) _prog.Canvas.Reveal(id); };
+        log.AddHandler(KeyDownEvent, (_, e) => { if (e.Key == Key.C && e.KeyModifiers == KeyModifiers.Control) { CopyLog(log); e.Handled = true; } }, RoutingStrategies.Tunnel);
+        var copy = new MenuItem { Header = "Copy" }; copy.Click += (_, _) => CopyLog(log);
+        var all = new MenuItem { Header = "Copy all" }; all.Click += (_, _) => CopyLog(log, true);
+        log.ContextMenu = new ContextMenu { ItemsSource = new[] { copy, all } };
         var clear = Btn("Clear", "tiny"); clear.Width = double.NaN; clear.Padding = new Thickness(8, 0); clear.Height = 22; clear.FontSize = 11;
         clear.Click += async (_, _) => { await Call("/api/program", new JsonObject { ["act"] = "log_clear" }); await PollStatus(); };
         _logTime = Settings.Load()["log_time"] is not JsonNode lt || B(lt);
         var time = Btn("", "tiny noi18n"); time.Content = "xx:xx"; time.Width = double.NaN; time.Padding = new Thickness(8, 0); time.Height = 22; time.FontSize = 11; time.Margin = new Thickness(0, 0, 4, 0);
         void SyncTime() { time.Classes.Set("sim", _logTime); ToolTip.SetTip(time, _logTime ? "Hide timestamps" : "Show timestamps"); }
-        SyncTime();
+        SyncTime(); _logSync += SyncTime;
         time.Click += (_, _) =>
         {
-            _logTime = !_logTime; SyncTime(); Settings.Save(new JsonObject { ["log_time"] = _logTime });
+            _logTime = !_logTime; _logSync(); Settings.Save(new JsonObject { ["log_time"] = _logTime });
             ShowLog();   // every row again
         };
         _logEach = B(Settings.Load()["log_new_line"]);
         var each = Btn("", "tiny noi18n"); each.Content = "n/"; each.Width = double.NaN; each.Padding = new Thickness(8, 0); each.Height = 22; each.FontSize = 11; each.Margin = new Thickness(0, 0, 4, 0);
         void SyncEach() { each.Classes.Set("sim", _logEach); ToolTip.SetTip(each, _logEach ? "New line for repeats: on" : "New line for repeats: off"); }
-        SyncEach();
-        each.Click += (_, _) => { _logEach = !_logEach; SyncEach(); Settings.Save(new JsonObject { ["log_new_line"] = _logEach }); ShowLog(true); };
+        SyncEach(); _logSync += SyncEach;
+        each.Click += (_, _) => { _logEach = !_logEach; _logSync(); Settings.Save(new JsonObject { ["log_new_line"] = _logEach }); ShowLog(true); };
         var head = new Border { Background = PanelB, BorderBrush = LineB, BorderThickness = new Thickness(0, 0, 0, 1), Padding = new Thickness(10, 4, 6, 4), Child = new DockPanel { Children = { DockRight(clear), DockRight(time), DockRight(each), T("Log", 12) } } };
         DockPanel.SetDock(head, Dock.Top);
-        var side = new DockPanel { Children = { head, _log } };
+        return new DockPanel { Children = { head, log } };
+    }
+
+    Control BuildProgramBody()
+    {
+        var side = BuildLog();
         var split = new GridSplitter { Width = 5, Background = Br("#111216"), ResizeDirection = GridResizeDirection.Columns, HorizontalAlignment = HorizontalAlignment.Stretch };
         _progBody = new Grid { IsVisible = false, ColumnDefinitions = new ColumnDefinitions { new ColumnDefinition(1, GridUnitType.Star) { MinWidth = 420 }, new ColumnDefinition(5, GridUnitType.Pixel), new ColumnDefinition(280, GridUnitType.Pixel) { MinWidth = 120 } } };
         _prog.IsVisible = true;
@@ -287,10 +284,14 @@ public sealed partial class MainWindow
         return _progBody;
     }
 
-    /// <summary>Room for some workspace beside the block list: in a narrow panel the log gives way, down to 120 px.</summary>
+    /// <summary>In the main window the log is in the play panel, and the blocks have all the room here. In its own window: room
+    /// for some workspace beside the block list, the log gives way, down to 120 px.</summary>
     void FitLog()
     {
         var c = _progBody.ColumnDefinitions; double w = _progBody.Bounds.Width; if (w <= 0) return;
+        bool own = _panelWin != null;
+        c[1].Width = new GridLength(own ? 5 : 0); c[2].MinWidth = own ? 120 : 0;
+        if (!own) { c[0].MinWidth = 0; c[2].Width = new GridLength(0); return; }
         double canvas = Math.Max(120, Math.Min(_prog.Canvas.PaletteW + 40, w - 5 - 120));
         c[0].MinWidth = canvas;
         c[2].Width = new GridLength(Math.Clamp(_logW, 120, Math.Max(120, w - 5 - canvas)));
@@ -312,20 +313,23 @@ public sealed partial class MainWindow
         return t;
     }
 
-    void CopyLog(bool all = false)
+    void CopyLog(ListBox log, bool all = false)
     {
-        var lines = all ? (_log.ItemsSource as IEnumerable<LogLine>)?.ToList() : _log.SelectedItem is LogLine one ? new() { one } : null;
-        if (lines?.Count > 0) _ = GetTopLevel(_log)?.Clipboard?.SetTextAsync(string.Join("\n", lines.Select(l => $"{(_logTime ? l.At + " -> " : "")}{I18n.T(LogHead(l.Kind))} {LogText(l)}{(l.N > 1 ? $"  ×{l.N}" : "")}")));
+        var lines = all ? (log.ItemsSource as IEnumerable<LogLine>)?.ToList() : log.SelectedItem is LogLine one ? new() { one } : null;
+        if (lines?.Count > 0) _ = GetTopLevel(log)?.Clipboard?.SetTextAsync(string.Join("\n", lines.Select(l => $"{(_logTime ? l.At + " -> " : "")}{I18n.T(LogHead(l.Kind))} {LogText(l)}{(l.N > 1 ? $"  ×{l.N}" : "")}")));
     }
 
     /// <summary>The lines in the panel: repeats counted on one line, or ("New line") each on its own.</summary>
     void ShowLog(bool toEnd = false)
     {
-        var sv = Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(_log).OfType<ScrollViewer>().FirstOrDefault();
-        bool end = toEnd || sv == null || sv.Offset.Y >= sv.Extent.Height - sv.Viewport.Height - 30;   // scrolled up to read: stay there
         var show = !_logEach ? _logLines.ToList() : _logLines.SelectMany(l => l.Before.Append(l.At).Select(at => l with { At = at, N = 1 })).ToList();
-        _log.ItemsSource = show;
-        if (end && show.Count > 0) Avalonia.Threading.Dispatcher.UIThread.Post(() => _log.ScrollIntoView(show.Count - 1), Avalonia.Threading.DispatcherPriority.Background);
+        foreach (var log in _logs)
+        {
+            var sv = Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(log).OfType<ScrollViewer>().FirstOrDefault();
+            bool end = toEnd || sv == null || sv.Offset.Y >= sv.Extent.Height - sv.Viewport.Height - 30;   // scrolled up to read: stay there
+            log.ItemsSource = show;
+            if (end && show.Count > 0) Avalonia.Threading.Dispatcher.UIThread.Post(() => log.ScrollIntoView(show.Count - 1), Avalonia.Threading.DispatcherPriority.Background);
+        }
     }
 
     /// <summary>New lines since the last poll: into the panel, warnings and errors as bubbles too.</summary>

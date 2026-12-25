@@ -663,9 +663,10 @@ public sealed partial class MainWindow
     // ------------------------------------------------------------------ action panel
     Border BuildSidebar()
     {
-        var sp = new StackPanel { Spacing = 0, Margin = new Thickness(16, 12, 16, 12) };
+        // a section of either panel, with a line under it
+        Border Section(Control c, double bottom = 18) => new() { Padding = new Thickness(16, 18, 16, bottom), BorderBrush = Br("#3d3e47"), BorderThickness = new Thickness(0, 0, 0, 1), Child = c };
 
-        // what moves the real arm at once, in a group with the emergency stop
+        // what moves the real arm at once
         _moveBtn = Btn("Move", "act move big"); _moveBtn.IsEnabled = false;
         ToolTip.SetTip(_moveBtn, "Move to pose (Hold)");
         HoldButton(_moveBtn, () => Call("/api/move_hold", new JsonObject { ["mode"] = "fk" }));
@@ -681,12 +682,8 @@ public sealed partial class MainWindow
             else if (!B(r["moved"])) SetNote("Auto level: already at the End Effector Level");
             else SetNote($"Auto level: tool {D(r["turn_deg"]):0.0}° to the End Effector Level (J4 {D(r["j4_deg"]):0.#}°), tip moves {D(r["shift_mm"]):0.0} mm");
         });
-        var move = new StackPanel { Children = { new DockPanel { Margin = new Thickness(0, 0, 0, 8), Children = { DockRight(_levelBtn, new Thickness(8, 0, 0, 0)), _moveBtn } }, BuildSpeedSlider() } };
-        var robot = new Border
-        {
-            Background = Br("#33343d"), BorderBrush = Br("#16171b"), BorderThickness = new Thickness(0, 0, 0, 1), Padding = new Thickness(16, 12, 16, 0),   // the slider has its own space below
-            Child = new StackPanel { Children = { new TextBlock { Text = "Move Robot to Pose:", Classes = { "field" } }, new DockPanel { Children = { DockRight(BuildEmergencyButton(), new Thickness(14, 0, 0, 0)), move } } } },
-        };
+        var move = new StackPanel { Children = { new DockPanel { Margin = new Thickness(0, 0, 0, 12), Children = { DockRight(_levelBtn, new Thickness(8, 0, 0, 0)), _moveBtn } }, BuildSpeedSlider() } };
+        move.Children.Insert(0, new TextBlock { Text = "Move Robot to Pose:", Classes = { "field" } });
         var bake = new StackPanel { Children = { new TextBlock { Text = "Bake Movement Path", Classes = { "field" } } } };
         _bakeBtn = Btn("Bake path (Ctrl+B)", "act outline");
         _bakeBtn.Click += async (_, _) => await DoBake();
@@ -726,19 +723,21 @@ public sealed partial class MainWindow
         _delay.TextChanged += (_, _) => RepeatEdited();
         play.Children.Add(new StackPanel
         {
-            Orientation = Orientation.Horizontal, Spacing = 6, Margin = new Thickness(0, 10, 0, 0),
+            Orientation = Orientation.Horizontal, Spacing = 6, Margin = new Thickness(0, 14, 0, 0),
             Children = { T("Repeat", 13, Br("#c8c8cf")), _repeat, _infBtn, new Border { Width = 18 }, T("Delay", 13, Br("#c8c8cf")), _delay, T("s", 11, Br("#8a8a92")) },
         });
-        play.Children.Insert(0, bake);
-        play.Children.Insert(1, new Border { Height = 1, Background = Br("#3d3e47"), Margin = new Thickness(-16, 10) });
-        sp.Children.Add(BuildVoiceRow());
-        var col = new StackPanel { Children = { BuildArmStatusRow(), robot, sp } };
+        // program mode has nothing to bake: the log takes that section's place and height
+        _bakeBox = Section(bake); _playLog = new Border { Height = 130, IsVisible = false, BorderBrush = Br("#3d3e47"), BorderThickness = new Thickness(0, 0, 0, 1), Child = BuildLog() };
+        _bakeBox.SizeChanged += (_, e) => { if (e.NewSize.Height > 0) _playLog.Height = e.NewSize.Height; };
+        Border Last(Control c) { var b = Section(c); b.BorderThickness = default; return b; }
+        var left = new StackPanel { Children = { BuildArmStatusRow(), Section(BuildEmergencyButton()), Section(move, 8), Last(BuildVoiceRow()) } };   // the slider has space of its own below
+        var right = new StackPanel { Children = { Section(BuildEmergencyButton()), _bakeBox, _playLog, Last(play) } };
         // in stack panels of their own, so each keeps the height it needs (MatchPanels)
-        var foot = new Border { Padding = new Thickness(16, 10), Child = play };
-        _playPanel = new Border { Background = PanelB, BorderBrush = LineB, BorderThickness = new Thickness(1, 1, 0, 0), Child = new StackPanel { Children = { new StackPanel { Children = { BuildEmergencyButton(true), foot } } } } };
-        col.SizeChanged += (_, _) => MatchPanels(); ((Control)foot.Parent).SizeChanged += (_, _) => MatchPanels();
-        return new Border { Background = PanelB, Child = new StackPanel { Children = { col } } };
+        _playPanel = new Border { Background = PanelB, BorderBrush = LineB, BorderThickness = new Thickness(1, 1, 0, 0), Child = new StackPanel { Children = { right } } };
+        left.SizeChanged += (_, _) => MatchPanels(); right.SizeChanged += (_, _) => MatchPanels();
+        return new Border { Background = PanelB, Child = new StackPanel { Children = { left } } };
     }
+    Border _bakeBox, _playLog;
     Grid _playRow; bool _runIsRun, _holdingRun; CheckBox _previewChk;
     bool Preview => _previewChk?.IsChecked == true;
 
