@@ -12,18 +12,17 @@ using static ArcsSim.Desktop.Backend;
 namespace ArcsSim.Desktop;
 
 /// <summary>
-/// The control panel's voice rows: the phone's QR button above; under it a record button, a command box and an Enter button.
+/// Move Control's voice rows: the phone's QR button above; under it a record button, a command box and an Enter button.
 /// What was said is shown in the box and done a second later, two on the real arm (Server/VoiceCommands.cs counts it down),
 /// unless the text is touched first; Enter does what the box says at once. The box fills up meanwhile, the line under it says
 /// which arm and how long, and the Enter button is Cancel while something is recorded or about to be done.
 /// A row with "ask first" waits for a yes in a card under the row.
-/// The table and the settings are in Dialogs/VoiceWindow.cs.
+/// The table and the settings are in Dialogs/VoicePane.cs.
 /// </summary>
 public partial class MainWindow
 {
-    Button _voiceRec, _voiceGo; Control _voiceDot, _voiceSquare; bool _voiceCancels, _voiceDropped; DateTime _voiceCancelled; long? _voiceWaits; Border _voiceBar, _voiceFrame; TextBlock _voiceHint; JsonObject _voiceCmd; long? _voiceCount, _voiceOver; DateTime _voiceOverAt; DateTime _voiceDue; double _voiceWait; DispatcherTimer _voiceRun; TextBox _voiceBox; TextBlock _voiceInfo, _voiceAskText; Popup _voiceAsk; Button _voiceYes, _voiceNo; Border _voiceCard;
-    DispatcherTimer _voiceTimer; bool _voicePolling, _voiceFilling, _voiceOn; long _voiceSeen; readonly HashSet<long> _voiceTold = new(); long? _voiceAuto, _voiceAsking; DateTime _voiceSince;
-    Task _voiceLast = Task.CompletedTask;
+    Button _voiceRec, _voiceGo; Control _voiceDot, _voiceSquare; bool _voiceCancels; DateTime _voiceCancelled; long? _voiceWaits; Border _voiceBar, _voiceFrame; TextBlock _voiceHint; JsonObject _voiceCmd; long? _voiceCount, _voiceOver; DateTime _voiceOverAt; DateTime _voiceDue; double _voiceWait; DispatcherTimer _voiceRun; TextBox _voiceBox; TextBlock _voiceInfo, _voiceAskText; Popup _voiceAsk; Button _voiceYes, _voiceNo; Border _voiceCard;
+    DispatcherTimer _voiceTimer; bool _voicePolling, _voiceFilling; long _voiceSeen; long? _voiceAsking;
 
     Control BuildVoiceRow()
     {
@@ -59,7 +58,8 @@ public partial class MainWindow
             else if ((DateTime.UtcNow - _voiceCancelled).TotalSeconds > 0.7 && !string.IsNullOrWhiteSpace(_voiceBox.Text)) await VoiceEnter();
         };
         // touching the text means it isn't right yet: nothing is done until Enter
-        _voiceBox.TextChanging += (_, _) => { if (_voiceFilling) return; _voiceOverAt = default; _ = VoiceHold(); };
+        _voiceBox.TextChanging += (_, _) => { if (_voiceFilling || _mirroring) return; _voiceOverAt = default; _ = VoiceHold(); };
+        Mirror(TextBox.TextProperty, s => s._voiceBox);
         _voiceBox.TextChanged += (_, _) => VoiceGoDraw();
         _voiceBox.AddHandler(PointerPressedEvent, (_, _) => _ = VoiceHold(), Avalonia.Interactivity.RoutingStrategies.Tunnel);
 
@@ -81,7 +81,7 @@ public partial class MainWindow
         phone.Content = Glyph("M0,0 H7 V7 H0 Z M1.5,1.5 V5.5 H5.5 V1.5 Z M2.7,2.7 H4.3 V4.3 H2.7 Z M11,0 H18 V7 H11 Z M12.5,1.5 V5.5 H16.5 V1.5 Z M13.7,2.7 H15.3 V4.3 H13.7 Z M0,11 H7 V18 H0 Z M1.5,12.5 V16.5 H5.5 V12.5 Z M2.7,13.7 H4.3 V15.3 H2.7 Z " +
             "M8.2,1 H9.8 V4 H8.2 Z M8.2,6 H9.8 V9.8 H6 V8.2 H8.2 Z M1,8.2 H4 V9.8 H1 Z M11,8.2 H13.5 V9.8 H11 Z M15.5,8.2 H18 V11 H15.5 Z M8.2,12 H9.8 V18 H8.2 Z M11,11 H13.5 V13.5 H11 Z M13.5,13.5 H16 V16 H13.5 Z M16,16 H18 V18 H16 Z M11,16 H13 V18 H11 Z", w: 18, h: 18);
         ToolTip.SetTip(phone, "Connect a phone");
-        phone.Click += (_, _) => Dialogs.PhoneWindow.Pair(this, () => Toast("✓ " + I18n.T("Phone connected")));
+        phone.Click += (_, _) => Dialogs.PhoneWindow.Pair(FrontWindow, () => Toast("✓ " + I18n.T("Phone connected")));
         // over the box: the countdown filling it, and its edge in the colour of what is going on
         _voiceBar = new Border { CornerRadius = new CornerRadius(4), HorizontalAlignment = HorizontalAlignment.Left, IsHitTestVisible = false, IsVisible = false };
         _voiceFrame = new Border { CornerRadius = new CornerRadius(4), BorderThickness = new Thickness(2), IsHitTestVisible = false, IsVisible = false };
@@ -99,7 +99,7 @@ public partial class MainWindow
             _voiceTimer.Start();
         };
         Closed += (_, _) => _voiceTimer.Stop();
-        VoiceDraw("");
+        VoiceDrawHere("");
         label.VerticalAlignment = VerticalAlignment.Center; label.Margin = new Thickness(0);
         return new StackPanel { Children = { new DockPanel { Margin = new Thickness(0, 0, 0, 8), Children = { label, DockRight(phone, new Thickness(8, 0, 0, 0)), _voiceInfo } }, row, _voiceHint, _voiceAsk } };
     }
@@ -144,17 +144,19 @@ public partial class MainWindow
     /// text box. A key held down counts once: it must not hurry what its own press has just started.</summary>
     bool VoiceKey(KeyEventArgs e, bool fresh)
     {
-        if (e.Key is not (Key.Enter or Key.Escape) || !_voiceBox.IsFocused && Typing) return false;
+        if (e.Key is not (Key.Enter or Key.Escape) || !VoiceFocused && Typing) return false;
         if (e.Key == Key.Escape)
         {
             if (!_voiceOn && _voiceAuto == null) return false;
             if (fresh) _ = VoiceTakeBack();
             return true;
         }
-        if (_voiceAuto == null) return _voiceBox.IsFocused && !fresh;
+        if (_voiceAuto == null) return VoiceFocused && !fresh;
         if (fresh) _ = VoiceEnter();
         return true;
     }
+
+    bool VoiceFocused => Sets.Any(s => s._voiceBox.IsFocused);
 
     /// <summary>The X: the recording is dropped, or what was heard isn't done.</summary>
     async Task VoiceTakeBack()
@@ -213,6 +215,7 @@ public partial class MainWindow
 
     async Task VoicePoll()
     {
+        if (Copy) { await _main.VoicePoll(); return; }
         if (_voicePolling) return;
         _voicePolling = true;
         try
@@ -243,7 +246,8 @@ public partial class MainWindow
         finally { _voicePolling = false; }
     }
 
-    void VoiceDraw(string state, double level = 0)
+    void VoiceDraw(string state, double level = 0) { foreach (var s in Sets) s.VoiceDrawHere(state, level); }
+    void VoiceDrawHere(string state, double level = 0)
     {
         bool cancels = _voiceOn || _voiceWaits != null || state == "recognising" && !_voiceDropped;
         if (_voiceCancels && !cancels) _voiceCancelled = DateTime.UtcNow;
@@ -263,7 +267,8 @@ public partial class MainWindow
     }
 
     /// <summary>What the words were taken for, beside the label until it is done, and the card that asks.</summary>
-    void VoiceShow(JsonObject c, string state = "")
+    void VoiceShow(JsonObject c, string state = "") { foreach (var s in Sets) s.VoiceShowHere(c, state); }
+    void VoiceShowHere(JsonObject c, string state)
     {
         var st = Str(c?["state"]); bool ask = st == "ask", real = Str(c?["bot"]) == "real";
         _voiceInfo.Text = !_voiceOn && state != "recognising" && (st is "auto" or "running") ? VoiceTitle(c) : "";
@@ -273,7 +278,7 @@ public partial class MainWindow
         long? going = st == "auto" ? (long)D(c["id"]) : null; _voiceCmd = c;
         if (going != null && going != _voiceCount) { _voiceWait = D(c["wait_s"]); _voiceDue = DateTime.UtcNow.AddSeconds(D(c["left_s"])); _voiceRun.Start(); }
         if (st is "done" or "cancelled") { if (_voiceOver != (long)D(c["id"])) { _voiceOver = (long)D(c["id"]); _voiceOverAt = DateTime.UtcNow; } } else _voiceOver = null;
-        if (going != _voiceCount) { _voiceCount = going; VoiceDraw(state); }
+        if (going != _voiceCount) { _voiceCount = going; VoiceDrawHere(state); }
         VoiceLook();
         if (ask)
         {
@@ -282,7 +287,7 @@ public partial class MainWindow
             _voiceYes.Classes.Set("real", real); _voiceYes.Classes.Set("play", !real);
             _voiceYes.Content = I18n.T("Confirm") + $" ({Math.Ceiling(D(c["left_s"])):0})";
         }
-        if (_voiceAsk.IsOpen != ask) _voiceAsk.IsOpen = ask;
+        if (_voiceAsk.IsOpen != ask) _voiceAsk.IsOpen = ask && TopLevel.GetTopLevel(_voiceBox) != null;
     }
 
     /// <summary>A bubble for how a command ended, once: done, not answered, not understood or failed. `late` = seen by the poll.</summary>

@@ -11,18 +11,14 @@ using static ArcsSim.Desktop.Backend;
 
 namespace ArcsSim.Desktop.Dialogs;
 
-/// <summary>Panel › Voice control: the command table (Core/Voice/VoiceTable.cs) and the settings of voice input. Commands are given in the
-/// control panel's voice row (MainWindow.Voice.cs). Stays open beside the main window; one at a time.</summary>
-public sealed class VoiceWindow : Window
+/// <summary>Preferences › Voice Control: the command table (Core/Voice/VoiceTable.cs) and the settings of voice input. Commands are given in
+/// Move Control's voice row (MainWindow.Voice.cs).</summary>
+public sealed class VoicePane : Grid
 {
     static IBrush Br(string c) => new SolidColorBrush(Color.Parse(c));
-    static VoiceWindow _open;
 
-    public static void ShowFor(Window owner)
-    {
-        if (_open == null) { _open = new VoiceWindow(); _open.Show(owner); }
-        else { if (_open.WindowState == WindowState.Minimized) _open.WindowState = WindowState.Normal; _open.Activate(); }
-    }
+    Window Owner => TopLevel.GetTopLevel(this) as Window;
+    public bool Unsaved => _dirty;
 
     // table
     sealed class Line { public CheckBox On, Ask; public ComboBox Action; public TextBlock Slot, No; public TextBox Value, En, Zh, Yue; public Control Row; }
@@ -33,11 +29,8 @@ public sealed class VoiceWindow : Window
     static readonly string[] Units = { "mm", "cm", "m" };
     static ColumnDefinitions Cols() => new("30,34,210,70,*,*,*,70,34");
 
-    VoiceWindow()
+    public VoicePane()
     {
-        Title = "Voice control"; Icon = App.Icon; Width = 1180; Height = 780; MinWidth = 860; MinHeight = 480;
-        WindowStartupLocation = WindowStartupLocation.CenterOwner; Background = Br("#2a2b31");
-
         // ---- settings
         _lang = new ComboBox { ItemsSource = Langs.Select(l => l.code == "auto" ? I18n.T(l.name) : l.name).ToList(), Width = 170 }; _lang.Classes.Add("noi18n");
         _mic = new ComboBox { Width = 220 }; _mic.Classes.Add("noi18n");
@@ -62,7 +55,7 @@ public sealed class VoiceWindow : Window
 
         var phone = Btn("Phone…", "act outline"); phone.Height = 26; phone.FontSize = 12; phone.Padding = new Thickness(12, 0); phone.HorizontalAlignment = HorizontalAlignment.Left;
         ToolTip.SetTip(phone, "Phone microphone");
-        phone.Click += async (_, _) => await new PhoneWindow().ShowDialog(this);
+        phone.Click += async (_, _) => await new PhoneWindow().ShowDialog(Owner);
         opts.Children.Add(phone);
 
         // ---- table
@@ -80,7 +73,7 @@ public sealed class VoiceWindow : Window
         var reset = Btn("Reset to defaults", "act outline");
         reset.Click += async (_, _) =>
         {
-            if (!await Dialogs.Confirm(this, "Reset the commands?", "This puts back the commands the app came with. Your own ones are lost.")) return;
+            if (!await Dialogs.Confirm(Owner, "Reset the commands?", "This puts back the commands the app came with. Your own ones are lost.")) return;
             Fill(await Call("/api/voice", new JsonObject { ["act"] = "table_reset" }));
         };
         _save = Btn("Save", "act play"); _save.IsEnabled = false; _save.Click += async (_, _) => await Save();
@@ -92,29 +85,30 @@ public sealed class VoiceWindow : Window
         var notes = new StackPanel { Children =
         {
             Note("Separate phrases with ;   [word] may be left out   (one|other) is either   {distance} {angle} {percent} {point} {path} is where the number or name goes. Value is used when none is said."),
-            Note("What you say is done after 1 second, or once you confirm it for commands with Ask first. Anything that moves the real arm always asks first. Saying \"stop\" is not a safety stop: it takes a moment to be recognised. Keep the emergency stop within reach."),
+            Note("What you say is done after 1 second, or 2 seconds if it moves the real arm. Commands with Ask first wait until you confirm. Saying \"stop\" is not a safety stop: it takes a moment to be recognised. Keep the emergency stop within reach."),
         } };
 
-        var root = new Grid { Margin = new Thickness(16, 14, 16, 14), RowDefinitions = new RowDefinitions("Auto,Auto,*,Auto,Auto") };
-        int r = 0; foreach (var c in new Control[] { opts, head, scroll, foot, notes }) { Grid.SetRow(c, r++); root.Children.Add(c); }
-        Content = root;
+        RowDefinitions = new RowDefinitions("Auto,Auto,*,Auto,Auto");
+        int r = 0; foreach (var c in new Control[] { opts, head, scroll, foot, notes }) { SetRow(c, r++); Children.Add(c); }
 
-        Opened += async (_, _) =>
+        bool loaded = false;
+        AttachedToVisualTree += async (_, _) =>
         {
+            if (loaded) return; loaded = true;
             var t = await Call("/api/voice", new JsonObject { ["act"] = "table" });
             _actions = (t["actions"] as JsonArray ?? new()).Select(a => (Str(a["id"]), Str(a["title"]), Str(a["slot"]))).ToList();
             Fill(t);
             await LoadSettings();
         };
-        Closing += async (_, e) =>
-        {
-            if (!_dirty) return;
-            e.Cancel = true;
-            var pick = await Dialogs.Choose(this, "Save the commands?", "The command table has changes that aren't saved.", ("Cancel", "cancel"), ("Don't save", "drop"), ("Save", "save"));
-            if (pick == "drop") _dirty = false; else if (pick == "save") await Save(); else return;
-            if (!_dirty) Close();
-        };
-        Closed += (_, _) => { _open = null; };
+    }
+
+    /// <summary>Changed commands: keep them, drop them, or (false) go back to them.</summary>
+    public async Task<bool> MayLeave()
+    {
+        if (!_dirty) return true;
+        var pick = await Dialogs.Choose(Owner, "Save the commands?", "The command table has changes that aren't saved.", ("Cancel", "cancel"), ("Don't save", "drop"), ("Save", "save"));
+        if (pick == "drop") _dirty = false; else if (pick == "save") await Save();
+        return !_dirty;
     }
 
     static Button Btn(string text, string classes) { var b = new Button { Content = text }; foreach (var c in classes.Split(' ')) b.Classes.Add(c); return b; }

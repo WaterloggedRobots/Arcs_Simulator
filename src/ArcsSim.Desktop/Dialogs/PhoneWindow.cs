@@ -10,7 +10,7 @@ using static ArcsSim.Desktop.Backend;
 
 namespace ArcsSim.Desktop.Dialogs;
 
-/// <summary>The phone microphone (Server/PhoneHost.cs). From Voice control › Phone: its switch, and the QR code that pairs a phone.
+/// <summary>The phone microphone (Server/PhoneHost.cs). From Preferences › Voice Control › Phone: its switch, and the QR code that pairs a phone.
 /// From the QR button in the voice row (<see cref="Pair"/>): only the code; it switches the phone microphone on, closes once a phone
 /// has connected, and switches it off again when it is closed before that.</summary>
 public sealed class PhoneWindow : Window

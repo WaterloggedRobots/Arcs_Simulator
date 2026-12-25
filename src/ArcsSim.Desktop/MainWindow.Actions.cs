@@ -62,16 +62,17 @@ public sealed partial class MainWindow
         ToolTip.SetTip(_collMenu, "Show colliders");
         _fullMenu = Item("Fullscreen", ToggleFullscreen, "F11");
         view.Items.Add(_realRobotMenu); view.Items.Add(_poseMarkMenu); view.Items.Add(_tlSampMenu); view.Items.Add(_viewSampMenu); view.Items.Add(_collMenu);
-        view.Items.Add(_fullMenu);
+        _spdMenu = Item("Speed graph ✓", ToggleSpeedGraph);
+        view.Items.Add(_spdMenu); view.Items.Add(_fullMenu);
         view.Items.Add(new Separator());
         foreach (var v in new[] { "front", "back", "left", "right", "top", "iso" })
             view.Items.Add(Item("Camera: " + char.ToUpper(v[0]) + v[1..], () => { _view.Camera.SetView(v); _view.RequestNextFrameRendering(); }));
         if (Program.WebUrl != null) view.Items.Add(Item("Open the web page", () => System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Program.WebUrl) { UseShellExecute = true })));
         var panel = new MenuItem { Header = "Panel" };
-        _spdMenu = Item("Speed graph ✓", ToggleSpeedGraph);
-        panel.Items.Add(_spdMenu);
+        var addPanel = new MenuItem { Header = "Add panel" };
+        foreach (var p in PanelMenu) addPanel.Items.Add(Item(DockPanels.First(d => d.id == p).title, () => AddPanel(p)));
+        panel.Items.Add(addPanel);
         panel.Items.Add(Item("Reset layout", ResetDock));
-        panel.Items.Add(Item("Voice control", () => Dialogs.VoiceWindow.ShowFor(this)));
         // Language: the wireframe globe, always the last (rightmost) item of the bar
         var lang = new MenuItem { Header = Dialogs.LanguageWindow.Globe(16) };
         ToolTip.SetTip(lang, "Language");
@@ -146,18 +147,20 @@ public sealed partial class MainWindow
     bool _statusBusy, _clockBusy;
     async Task PollStatus()
     {
+        if (Copy) { await _main.PollStatus(); return; }
         if (_statusBusy) return;
         _statusBusy = true;
         try
         {
             var st = await Get("/api/status");
             if (st == null || !B(st["ok"])) return;
-            _status = st;
-            ApplyStatus(st);
+            foreach (var s in _sets) if (s.AnyShown) s.TakeStatus(st);
         }
         catch (Exception e) { Log.Error("status", e); }
         finally { _statusBusy = false; }
     }
+
+    void TakeStatus(JsonObject st) { _status = st; ApplyStatus(st); }
 
     void ApplyStatus(JsonObject st)
     {
@@ -218,24 +221,28 @@ public sealed partial class MainWindow
         {
             var c = await Get("/api/clock");
             if (c == null) return;
-            var sim = c["sim"] as JsonObject ?? new(); var real = c["real"] as JsonObject ?? new();
-            bool playing = B(sim["active"]) || B(real["active"]);
-            _clockT = D(c["t"]);
-            _linSim = D(c["lin_sim"]); _linReal = D(c["lin_real"]);
-            if (playing && !_playing) _spd.Clear();
-            _playing = playing;
-            if (Math.Abs(_tl.Playhead - _clockT) > 1e-6)
-            {
-                _tl.Playhead = _clockT;
-                if (playing) _tl.Follow();
-                _tl.InvalidateVisual();
-                UpdateReadout();
-            }
+            foreach (var s in _sets) s.TakeClock(c);
+            bool playing = _playing;
             bool wasActive = B((_status["sim"] as JsonObject)?["active"]) || B((_status["real"] as JsonObject)?["active"]);
             if (wasActive != playing) await PollStatus();
         }
         catch (Exception e) { Log.Error("clock", e); }
         finally { _clockBusy = false; }
+    }
+
+    void TakeClock(JsonObject c)
+    {
+        var sim = c["sim"] as JsonObject ?? new(); var real = c["real"] as JsonObject ?? new();
+        bool playing = B(sim["active"]) || B(real["active"]);
+        _clockT = D(c["t"]);
+        _linSim = D(c["lin_sim"]); _linReal = D(c["lin_real"]);
+        if (playing && !_playing) _spd.Clear();
+        _playing = playing;
+        if (Math.Abs(_tl.Playhead - _clockT) <= 1e-6) return;
+        _tl.Playhead = _clockT;
+        if (playing) _tl.Follow();
+        _tl.InvalidateVisual();
+        UpdateReadout();
     }
 
     // =================================================================== timeline
@@ -249,11 +256,12 @@ public sealed partial class MainWindow
             _ = Call("/api/playhead", new JsonObject { ["t"] = t });
         };
         // the speed graph uses the timeline's time axis, so the two playheads line up
-        double SpdDx() => _tl.TranslatePoint(new Point(0, 0), _spd)?.X ?? 0;
-        _spd.MapX = t => _tl.TimeToX(t) + SpdDx();
-        _spd.MapT = x => _tl.XToTime(x - SpdDx());
-        _spd.MapLeft = () => _tl.NamesW + Controls.TimelineControl.LeftPad + SpdDx();
-        _tl.Changed += () => _spd.InvalidateVisual();
+        Controls.TimelineControl Axis() => !Copy || Shown("timeline") ? _tl : _main._tl;   // a second graph alone goes with the first timeline
+        double SpdDx() => Axis().TranslatePoint(new Point(0, 0), _spd)?.X ?? 0;
+        _spd.MapX = t => Axis().TimeToX(t) + SpdDx();
+        _spd.MapT = x => Axis().XToTime(x - SpdDx());
+        _spd.MapLeft = () => Axis().NamesW + Controls.TimelineControl.LeftPad + SpdDx();
+        _tl.Changed += () => { foreach (var s in Sets) s._spd.InvalidateVisual(); };
         // the speed graph's playhead moves the timeline's (snapped like it)
         _spd.PlayheadSet += t =>
         {
@@ -439,11 +447,10 @@ public sealed partial class MainWindow
         SetupPathDrop(); SetupPoseDrag();
         // snapping (keyframes, frames, keys) goes to the grid the timeline draws at this zoom
         _tl.Changed += () => S.ViewGrid = _tl.SnapStep;
-        S.ViewGrid = _tl.SnapStep;
+        if (!Copy) S.ViewGrid = _tl.SnapStep;
         UpdateReadout();
     }
 
-    (string track, List<JsonObject> keys) _recClip;
     static bool IsTrackRow(string oid) => oid != null && (oid.StartsWith("cam_") || oid.StartsWith("dev_"));
     List<JsonObject> TrackKeys(string tid) => ((_status["tracks"] as JsonArray ?? new()).OfType<JsonObject>().FirstOrDefault(t => Str(t["id"]) == tid)?["keys"] as JsonArray ?? new())
         .OfType<JsonObject>().OrderBy(k => D(k["t"])).ToList();
@@ -471,7 +478,7 @@ public sealed partial class MainWindow
     {
         if (_progMode && (_progKeys || act == "paste"))
         {
-            var c = _prog.Canvas;
+            var c = ClickedCanvas;
             if (act == "copy") c.Copy();
             else if (act == "cut") { if (!c.Locked && c.Copy()) c.Delete(); }
             else if (act == "paste") c.Paste();
@@ -565,22 +572,25 @@ public sealed partial class MainWindow
         _statusLine.Text = $"Linear speed {mps} m/s";
     }
 
+    /// <summary>The blocks clicked last, when there is more than one program panel.</summary>
+    Controls.ProgramCanvas ClickedCanvas => (_sh.ProgAt is { } at && at.Shown("timeline") ? at : Sets.FirstOrDefault(s => s.Shown("timeline")) ?? Main)._prog.Canvas;
+
     async Task DeleteSelection()
     {
-        if (_progMode && _progKeys) { _prog.Canvas.Delete(); return; }
-        if (_tl.SelectedKeys.Count > 0 && (_tl.IsFocused || Str((_status["object"] as JsonObject)?["kind"]) == "waypoint"))
+        if (_progMode && _progKeys) { ClickedCanvas.Delete(); return; }
+        if (_tl.SelectedKeys.Count > 0 && (Sets.Any(s => s._tl.IsFocused) || Str((_status["object"] as JsonObject)?["kind"]) == "waypoint"))
             await Call("/api/delete_keyframes", new JsonObject { ["indices"] = new JsonArray(_tl.SelectedKeys.Select(i => (JsonNode)i).ToArray()) });
         else await Call("/api/delete_selected");
         _sceneDirty = true;
         await PollStatus();
     }
 
-    async Task UndoRedo(string path) { _prog.Commit(); await _progSending; await Call(path); _sceneDirty = true; await PollStatus(); }
+    async Task UndoRedo(string path) { await CommitPrograms(); await Call(path); _sceneDirty = true; await PollStatus(); }
 
     // =================================================================== waypoints / objects
     async Task AddWaypoint(string src)
     {
-        if (_progMode) { _prog.Canvas.AddArmPose(src == "real"); return; }   // no waypoints there: a block with the pose
+        if (_progMode) { ClickedCanvas.AddArmPose(src == "real"); return; }   // no waypoints there: a block with the pose
         var path = src == "real" ? "/api/add_waypoint_real" : "/api/add_waypoint_sim";
         var body = new JsonObject { ["t"] = _tl.Playhead, ["replace"] = false };
         if ((_status["keyframes"] as JsonArray)?.Count == 0) body["t"] = 0.0;
@@ -599,14 +609,12 @@ public sealed partial class MainWindow
         await PollStatus();
     }
 
-    List<JsonObject> _gimClip;
-
     // ------------------------------------------------------------------ audio tracks
     async Task AudioDo(JsonObject body)
     {
         var r = await Call("/api/audio", body);
         if (!B(r["ok"])) SetNote("Audio: " + (Str(r["error"]) ?? "failed"));
-        if (Str(body["act"]) is "copy" or "cut") _tl.AudioClipboard = B(r["ok"]) || _tl.AudioClipboard;
+        if (Str(body["act"]) is "copy" or "cut" && B(r["ok"])) foreach (var s in Sets) s._tl.AudioClipboard = true;
         await PollStatus();
     }
 
@@ -705,16 +713,15 @@ public sealed partial class MainWindow
     }
 
     // =================================================================== bake / play
-    bool _bakeWaiting;
     async Task DoBake()
     {
         if (_bakeWaiting || _progMode) return;
         _bakeWaiting = true;
-        _bakeBtn.IsEnabled = false; _bakeBtn.Content = "Baking…";
+        foreach (var s in Sets) { s._bakeBtn.IsEnabled = false; s._bakeBtn.Content = "Baking…"; }
         var progress = new Avalonia.Threading.DispatcherTimer(TimeSpan.FromMilliseconds(300), Avalonia.Threading.DispatcherPriority.Background, (_, _) =>
         {
             var (done, total) = S.BakeProgress;
-            _bakeHint.Text = total > 0 ? $"Baking… span {done}/{total}" : "Baking…";
+            foreach (var s in Sets) s._bakeHint.Text = total > 0 ? $"Baking… span {done}/{total}" : "Baking…";
         });
         progress.Start();
         try
@@ -737,7 +744,7 @@ public sealed partial class MainWindow
     /// <summary>A file opened with its own Repeat / Delay: show them (once per file, so typing isn't overwritten).</summary>
     void SyncRepeat(JsonObject r)
     {
-        if (r == null || !(D(r["version"]) is double v) || (int)v == _repeatVer) return;
+        if (Copy || r == null || !(D(r["version"]) is double v) || (int)v == _repeatVer) return;
         _repeatVer = (int)v;
         _repeat.Text = ((int)(D(r["loops"]))).ToString(CultureInfo.InvariantCulture);
         _delay.Text = (D(r["delay"])).ToString("0.###", CultureInfo.InvariantCulture);
@@ -797,7 +804,7 @@ public sealed partial class MainWindow
 
     async Task FileSave(bool saveAs)
     {
-        _prog.Commit(); await _progSending;
+        await CommitPrograms();
         string path = null; string title = null;
         await Locked(s => { path = Str(s.Session["path"]); title = Str(s.Session["title"]); });
         if (saveAs || path == null)
@@ -817,7 +824,7 @@ public sealed partial class MainWindow
 
     async Task FileExport()
     {
-        _prog.Commit(); await _progSending;
+        await CommitPrograms();
         var r = await Call("/api/file/export", new JsonObject());
         if (!B(r["ok"])) { await Dialogs.Dialogs.Info(this, "Export", Str(r["error"]) ?? "Export failed"); return; }
         var f = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions

@@ -42,6 +42,7 @@ public partial class MainWindow
 
     void Bubble(string text, IBrush colour, bool translated = false)
     {
+        if (Copy) { _main.Bubble(text, colour, translated); return; }
         if (string.IsNullOrWhiteSpace(text) || _toasts == null) return;
         text = text.Trim();
         var tb = new TextBlock { Foreground = colour, FontSize = 12, TextWrapping = TextWrapping.Wrap, MaxWidth = 520, TextAlignment = TextAlignment.Center };
@@ -103,7 +104,7 @@ public partial class MainWindow
             value ??= "";
             if (value == _polled) return;
             _polled = value;
-            if (value != "") _w.Toast(I18n.T(value));
+            if (value != "" && !_w.Copy) _w.Toast(I18n.T(value));
         }
     }
 }

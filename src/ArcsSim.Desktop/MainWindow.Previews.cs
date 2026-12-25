@@ -11,7 +11,7 @@ using static ArcsSim.Desktop.Backend;
 
 namespace ArcsSim.Desktop;
 
-/// <summary>Saved path previews (path_preview.py): recording a stored path's replay from the world view's
+/// <summary>Saved path previews (path_preview.py): recording a stored path's replay from a Main View's
 /// camera into a GIF, and showing it while the pointer is over the path in the Bookmarks list.</summary>
 public sealed partial class MainWindow
 {
@@ -20,7 +20,8 @@ public sealed partial class MainWindow
     /// <summary>From the scene pump: take a queued recording, build its frames and render them offscreen.</summary>
     void PumpPreviews()
     {
-        if (_previewBusy || _robot == null || Volatile.Read(ref _robot.Loading) > 0) return;   // wait for the arm's meshes
+        var view = _sets.Select(s => s._view).FirstOrDefault(v => v.Live);
+        if (view == null || _previewBusy || _robot == null || Volatile.Read(ref _robot.Loading) > 0) return;   // wait for the arm's meshes
         Sim.PreviewJob job = null; var frames = new List<System.Text.Json.Nodes.JsonObject>();
         TryLocked(s =>
         {
@@ -33,7 +34,7 @@ public sealed partial class MainWindow
         {
             var scenes = frames.Select(f => SceneBuilder.Build(f, _robot, path => UserMesh(path), RobotFor)).ToList();
             foreach (var sc in scenes) sc.Gizmo = null;
-            _view.Capture(new Viewport3D.CaptureJob
+            view.Capture(new Viewport3D.CaptureJob
             {
                 Scenes = scenes, W = Sim.PreviewW, H = Sim.PreviewH,
                 Done = (cj, err) =>

@@ -26,8 +26,8 @@ public sealed partial class PreferencesWindow
 
     void FitSize()
     {
-        bool big = _tab == "keys" && _sub == "controller";
-        double w = big ? PadW : DefW, h = big ? PadH : DefH;
+        bool big = _tab == "keys" && _sub == "controller", voice = _tab == "voice";
+        double w = voice ? 1200 : big ? PadW : DefW, h = voice ? 720 : big ? PadH : DefH;
         if (Width == w && Height == h) return;
         Width = w; Height = h;
         if (Owner is Window o)   // stay centred on the main window

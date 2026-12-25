@@ -20,7 +20,7 @@ public sealed class Viewport3D : OpenGlControlBase, Avalonia.Rendering.ICustomHi
 {
     /// <summary>The GL surface draws nothing Avalonia can hit-test, so take every point inside the bounds (drags never arrived otherwise).</summary>
     public bool HitTest(Point p) => new Rect(Bounds.Size).Contains(p);
-    public readonly OrbitCamera Camera = new();
+    public readonly OrbitCamera Camera;
     volatile RenderScene _scene;
     public RenderScene Scene { get => _scene; set { _scene = value; if (Pov == null && Follow == null) SyncGizmo(); RequestNextFrameRendering(); } }
 
@@ -53,8 +53,10 @@ public sealed class Viewport3D : OpenGlControlBase, Avalonia.Rendering.ICustomHi
     MeshData _floor, _torus;
     float[] _gridPts;
 
-    public Viewport3D()
+    /// <summary>With a camera given, it is that of another view, which also moves it on.</summary>
+    public Viewport3D(OrbitCamera shared = null)
     {
+        Camera = shared ?? new();
         Focusable = true;
         ClipToBounds = true;
         _floor = Shapes.Box();
@@ -68,7 +70,7 @@ public sealed class Viewport3D : OpenGlControlBase, Avalonia.Rendering.ICustomHi
         _gridPts = g.ToArray();
         var tick = new DispatcherTimer(TimeSpan.FromMilliseconds(16), DispatcherPriority.Render, (_, _) =>
         {
-            if (Camera.Step(0.016f)) { RequestNextFrameRendering(); CameraMoved?.Invoke(); }
+            if (shared == null && Camera.Step(0.016f)) { RequestNextFrameRendering(); CameraMoved?.Invoke(); }
         });
         tick.Start();
     }
@@ -201,6 +203,8 @@ void main() {
     readonly Queue<CaptureJob> _captures = new();
     uint _capFbo, _capColor, _capDepth; int _capW, _capH;
 
+    /// <summary>It draws: it is in a window.</summary>
+    public bool Live => _gl != null && IsEffectivelyVisible;
     public void Capture(CaptureJob job) { _captures.Enqueue(job); RequestNextFrameRendering(); }
 
     unsafe void RunCaptures(int fb)

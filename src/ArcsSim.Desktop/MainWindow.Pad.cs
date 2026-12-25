@@ -51,6 +51,7 @@ public partial class MainWindow
         var c = d["controller"] as JsonObject ?? new();
         bool on = B(c["connected"]), real = Str(d["target"]) == "real";
         _padSync = true; _padSwitch.IsChecked = real; _padSync = false;
+        if (Copy) return;
         if (on != _padOn)
         {
             _padOn = on;
@@ -130,7 +131,7 @@ public partial class MainWindow
                     {
                         if (_actHolds.ContainsKey(id)) return;
                         _actHolds[id] = "to_start";
-                        _prog.Commit(); await _progSending;
+                        await CommitPrograms();
                         var ms = await Call("/api/program", new JsonObject { ["act"] = "to_start" });
                         if (B(ms["ok"])) PadSay("moving to the start pose (hold)");
                         if (!_actHolds.ContainsKey(id)) await Call("/api/move_release");   // let go before it was sent

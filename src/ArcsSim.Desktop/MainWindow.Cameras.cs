@@ -36,6 +36,7 @@ public sealed partial class MainWindow
     /// <summary>Wraps the world view: [camera pane | splitter | world view].</summary>
     Control WrapWithCameraPane(Control world)
     {
+        _camW = Settings.Num(Settings.Load(), "cam_pane_w", -1);
         _viewSplit = new Grid { ColumnDefinitions = new ColumnDefinitions("0,0,*") };
         _camTabs = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2, VerticalAlignment = VerticalAlignment.Bottom };
         var bar = new Border
@@ -60,7 +61,7 @@ public sealed partial class MainWindow
             _camW = Math.Clamp(startW + e.GetPosition(_viewSplit).X - startX, 160, Math.Max(160, _viewSplit.Bounds.Width - 240));
             _viewSplit.ColumnDefinitions[0].Width = new GridLength(_camW);
         };
-        _camSplit.PointerReleased += (_, e) => { drag = false; e.Pointer.Capture(null); };
+        _camSplit.PointerReleased += (_, e) => { if (drag) Settings.Save(new JsonObject { ["cam_pane_w"] = Math.Round(_camW) }); drag = false; e.Pointer.Capture(null); };
         Grid.SetColumn(_camSplit, 1); _viewSplit.Children.Add(_camSplit);
         Grid.SetColumn(world, 2); _viewSplit.Children.Add(world);
 
@@ -205,6 +206,7 @@ public sealed partial class MainWindow
 
     void PumpLiveFrames()
     {
+        if (!Shown("view")) return;
         foreach (var v in _camViews.Values)
         {
             if (v.Img == null) continue;

@@ -66,6 +66,8 @@ public sealed class SpeedGraph : Control
     static readonly Typeface Tf = new("Inter, Segoe UI");
     static readonly IBrush SimB = new SolidColorBrush(Color.Parse("#3aadc4")), RealB = new SolidColorBrush(Color.Parse("#e39a3c"));
 
+    public void CopyFrom(SpeedGraph o) { _pts.Clear(); _pts.AddRange(o._pts); }
+
     public void Push(double t, double sim, double real)
     {
         if (_pts.Count > 0 && t < _pts[^1].t - 0.05) _pts.Clear();          // seek back / new play

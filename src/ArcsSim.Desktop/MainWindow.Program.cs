@@ -71,7 +71,7 @@ public sealed partial class MainWindow
 
     async Task SwapMode()
     {
-        _prog.Commit();
+        await CommitPrograms();
         string to = _progMode ? "timeline" : "program";
         var r = await Call("/api/program", new JsonObject { ["act"] = "mode", ["mode"] = to });
         if (!B(r["ok"])) SetNote(Str(r["error"]) ?? "Can't switch now");
@@ -156,7 +156,7 @@ public sealed partial class MainWindow
 
     async Task RunProgram(bool real)
     {
-        _prog.Commit(); await _progSending;
+        await CommitPrograms();
         await Call("/api/program", new JsonObject { ["act"] = "run", ["real"] = real });   // why it didn't start comes through the log
         await PollStatus();
     }
@@ -164,7 +164,7 @@ public sealed partial class MainWindow
     /// <summary>Import (.json): a workspace in program mode, a path in timeline mode.</summary>
     async Task FileImport()
     {
-        _prog.Commit(); await _progSending;
+        await CommitPrograms();
         bool ws = _progMode;
         var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
         {
@@ -192,9 +192,18 @@ public sealed partial class MainWindow
     }
 
     void AttachPoseDrag(Control row, string id) =>
-        row.AddHandler(PointerPressedEvent, (_, e) => { if (_progMode && e.GetCurrentPoint(row).Properties.IsLeftButtonPressed) _posePress = (id, e.GetPosition(this)); }, Avalonia.Interactivity.RoutingStrategies.Tunnel);
+        row.AddHandler(PointerPressedEvent, (_, e) => { if (_progMode && e.GetCurrentPoint(row).Properties.IsLeftButtonPressed) _posePress = (id, e.GetPosition(_bodies["lists"])); }, Avalonia.Interactivity.RoutingStrategies.Tunnel);
 
-    /// <summary>The window follows the pointer itself: the workspace may be in the popped-out window, which system drag and drop
+    /// <summary>The program panel's workspace at this screen point.</summary>
+    Controls.ProgramCanvas CanvasAt(PixelPoint at, out Point p)
+    {
+        p = default;
+        foreach (var s in Sets) if (Over(s._prog.Canvas, at, out p)) return s._prog.Canvas;
+        return null;
+    }
+    void CanvasesLeave(Controls.ProgramCanvas but = null) { foreach (var s in Sets) if (s._prog.Canvas != but) s._prog.Canvas.ExternalLeave(); }
+
+    /// <summary>The panel follows the pointer itself: the workspace may be in the popped-out window, which system drag and drop
     /// between two windows doesn't reach everywhere.</summary>
     void SetupPoseDrag()
     {
@@ -202,12 +211,12 @@ public sealed partial class MainWindow
         TrackRowDrag(() => _posePress, () => _posePress = null, id => block = SavedBlock(id),
             (id, at) =>
             {
-                var c = _prog.Canvas; if (block == null) return false;
-                if (!_progMode || c.Locked || !Over(c, at, out var p)) { c.ExternalLeave(); return false; }
-                c.ExternalDrag(p, block); return true;
+                if (block == null) return false;
+                Point p = default; var c = _progMode ? CanvasAt(at, out p) : null; if (c?.Locked == true) c = null;
+                CanvasesLeave(c); c?.ExternalDrag(p, block); return c != null;
             },
-            (id, at) => { if (block != null && _progMode && Over(_prog.Canvas, at, out var p)) _prog.Canvas.ExternalDrop(p, block); else _prog.Canvas.ExternalLeave(); },
-            () => _prog.Canvas.ExternalLeave());
+            (id, at) => { Point p = default; var c = block != null && _progMode ? CanvasAt(at, out p) : null; if (c != null) c.ExternalDrop(p, block); else CanvasesLeave(); },
+            () => CanvasesLeave());
     }
 
     // ------------------------------------------------------------------ saved paths dragged in from Bookmarks
@@ -215,8 +224,8 @@ public sealed partial class MainWindow
     /// <summary>A saved path over the workspace: over an empty path input it is just the path, anywhere else a whole move path block.</summary>
     bool PathDragOver(string id, PixelPoint at)
     {
-        var c = _prog.Canvas;
-        if (c.Locked || !Over(c, at, out var p)) { c.ExternalLeave(); return false; }
+        var c = CanvasAt(at, out var p); if (c?.Locked == true) c = null;
+        CanvasesLeave(c); if (c == null) return false;
         bool input = c.PathInputAt(p);
         if (_pathBlock == null || _pathInput != input || _pathBlockId != id)
         {
@@ -229,8 +238,8 @@ public sealed partial class MainWindow
         c.ExternalDrag(p, _pathBlock);
         return true;
     }
-    void PathDragDrop(string id, PixelPoint at) { if (PathDragOver(id, at) && Over(_prog.Canvas, at, out var p)) _prog.Canvas.ExternalDrop(p, _pathBlock); PathDragEnd(); }
-    void PathDragEnd() { _prog.Canvas.ExternalLeave(); _pathBlock = null; }
+    void PathDragDrop(string id, PixelPoint at) { if (PathDragOver(id, at) && CanvasAt(at, out var p) is { } c) c.ExternalDrop(p, _pathBlock); PathDragEnd(); }
+    void PathDragEnd() { CanvasesLeave(); _pathBlock = null; }
 
     /// <summary>Is this screen point over a control (in whichever window it is)?</summary>
     static bool Over(Control c, PixelPoint at, out Point p)
@@ -244,27 +253,27 @@ public sealed partial class MainWindow
     /// <summary>Drag a side panel row somewhere: starts once the pressed pointer moves 8 px, `over` says whether it can be dropped there.</summary>
     void TrackRowDrag(Func<(string id, Point at)?> press, Action clear, Action<string> start, Func<string, PixelPoint, bool> over, Action<string, PixelPoint> drop, Action cancel)
     {
-        bool on = false; string id = null;
-        void End() { on = false; Cursor = Cursor.Default; clear(); }
-        AddHandler(PointerMovedEvent, (_, e) =>
+        bool on = false; string id = null; var box = _bodies["lists"];
+        void End() { on = false; DragCursor(Cursor.Default); clear(); }
+        box.AddHandler(PointerMovedEvent, (_, e) =>
         {
             if (press() is not var (rid, d)) return;
-            var p = e.GetPosition(this);
+            var p = e.GetPosition(box);
             if (!on)
             {
-                if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) { clear(); return; }
+                if (!e.GetCurrentPoint(box).Properties.IsLeftButtonPressed) { clear(); return; }
                 if (Math.Abs(p.X - d.X) + Math.Abs(p.Y - d.Y) < 8) return;
-                on = true; id = rid; start(id); e.Pointer.Capture(this);
+                on = true; id = rid; start(id); e.Pointer.Capture(box);
             }
-            Cursor = new Cursor(over(id, this.PointToScreen(p)) ? StandardCursorType.DragCopy : StandardCursorType.No);
+            DragCursor(new Cursor(over(id, box.PointToScreen(p)) ? StandardCursorType.DragCopy : StandardCursorType.No));
             e.Handled = true;
         }, Avalonia.Interactivity.RoutingStrategies.Tunnel | Avalonia.Interactivity.RoutingStrategies.Bubble, handledEventsToo: true);
-        AddHandler(PointerReleasedEvent, (_, e) =>
+        box.AddHandler(PointerReleasedEvent, (_, e) =>
         {
             if (!on) { clear(); return; }
-            var at = this.PointToScreen(e.GetPosition(this)); End(); e.Pointer.Capture(null); e.Handled = true;
+            var at = box.PointToScreen(e.GetPosition(box)); End(); e.Pointer.Capture(null); e.Handled = true;
             drop(id, at);
         }, Avalonia.Interactivity.RoutingStrategies.Tunnel | Avalonia.Interactivity.RoutingStrategies.Bubble, handledEventsToo: true);
-        AddHandler(PointerCaptureLostEvent, (_, e) => { if (on && e.Source == this) { End(); cancel(); } }, handledEventsToo: true);
+        box.AddHandler(PointerCaptureLostEvent, (_, e) => { if (on && e.Source == box) { End(); cancel(); } }, handledEventsToo: true);
     }
 }

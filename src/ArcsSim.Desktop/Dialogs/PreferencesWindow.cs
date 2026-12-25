@@ -27,10 +27,11 @@ public sealed partial class PreferencesWindow : Window
         Opened += async (_, _) => { _st = (await Get("/api/settings"))["settings"] as JsonObject ?? new(); Build(); };
     }
 
+    VoicePane _voice;
     void Build()
     {
         var side = new StackPanel { Width = 170, Spacing = 2, Margin = new Thickness(0, 0, 12, 0) };
-        foreach (var (id, label, pane) in new[] { ("robot", "Robot Settings", RobotPane()), ("sim", "Simulator", SimPane()), ("bake", "Path Bake", BakePane()), ("keys", "Keymapping", KeysPane()), ("rtm", "Real Time Motion", RtmPane()), ("level", "End Effector Level", LevelPane()), ("app", "Program Settings", AppPane()), ("dev", "Developer Mode", DevPane()) })
+        foreach (var (id, label, pane) in new[] { ("robot", "Robot Settings", RobotPane()), ("sim", "Simulator", SimPane()), ("bake", "Path Bake", BakePane()), ("keys", "Keymapping", KeysPane()), ("rtm", "Real Time Motion", RtmPane()), ("level", "End Effector Level", LevelPane()), ("voice", "Voice Control", _voice = new VoicePane()), ("app", "Program Settings", AppPane()), ("dev", "Developer Mode", DevPane()) })
         {
             var b = new Button { Content = label, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Left, Padding = new Thickness(10, 7) };
             b.Classes.Add("htab");
@@ -38,11 +39,12 @@ public sealed partial class PreferencesWindow : Window
             b.FontSize = 12.5;
             b.Click += (_, _) => Show(id);
             _tabs[id] = b; side.Children.Add(b);
-            _panes[id] = id == "keys" ? pane : new ScrollViewer { Content = pane, Padding = new Thickness(0, 0, 14, 0) };
+            _panes[id] = id is "keys" or "voice" ? pane : new ScrollViewer { Content = pane, Padding = new Thickness(0, 0, 14, 0) };
         }
         var ok = new Button { Content = "OK", Width = 90, Height = 32, HorizontalAlignment = HorizontalAlignment.Right };
         ok.Classes.Add("act"); ok.Classes.Add("play");
         ok.Click += (_, _) => Close();
+        Closing += async (_, e) => { if (_voice?.Unsaved != true) return; e.Cancel = true; if (_tab != "voice") Show("voice"); if (await _voice.MayLeave()) Close(); };
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 8, 0, 0), Children = { _applyRow, _levelRow, ok } };
         var main = new DockPanel();
         DockPanel.SetDock(buttons, Dock.Bottom); main.Children.Add(buttons); main.Children.Add(_main);

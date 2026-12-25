@@ -15,8 +15,11 @@ public sealed partial class MainWindow
     Window _panelWin; Control _tlPanel; Button _popBtn; Panel _overlayHost;
     Control _popNote; TextBlock _popText; PixelPoint? _panelPos; Size _panelSize = new(1200, 760); WindowState _panelState = WindowState.Normal;
 
+    /// <summary>The window of its own this set's timeline / program panel is in, or null.</summary>
+    Window OwnTimeline => Copy ? _main._ownWins.GetValueOrDefault(IdOf("timeline")) : _panelWin;
+
     /// <summary>The app window being worked in: questions open over it.</summary>
-    public Window FrontWindow => _panelWin?.IsActive == true ? _panelWin : _ownWins.Values.FirstOrDefault(w => w.IsActive) ?? this;
+    public Window FrontWindow => Copy ? _main.FrontWindow : _panelWin?.IsActive == true ? _panelWin : _ownWins.Values.FirstOrDefault(w => w.IsActive) ?? this;
 
     /// <summary>A window with an arrow out of it (pop out) or into it (put back).</summary>
     static Control PopIcon(bool back) => new Avalonia.Controls.Shapes.Path
@@ -29,17 +32,25 @@ public sealed partial class MainWindow
     Button BuildPopButton()
     {
         _popBtn = Btn("", "tiny"); _popBtn.Width = 32;
-        _popBtn.Click += (_, _) => { if (_panelWin == null) PopOutPanel(true); else _panelWin.Close(); };
+        _popBtn.Click += (_, _) =>
+        {
+            if (OwnTimeline is { } w) w.Close();
+            else if (Copy) _main.PanelToWindow(IdOf("timeline"), new PixelPoint(_main.Position.X + 140, _main.Position.Y + 90), new Size(1000, 640));
+            else PopOutPanel(true);
+        };
         SyncPopButton();
         return _popBtn;
     }
 
     void SyncPopButton()
     {
-        bool own = _panelWin != null;
+        bool own = OwnTimeline != null;
         _popBtn.Content = PopIcon(own);
         ToolTip.SetTip(_popBtn, own ? "Put this panel back in the main window" : "Open this panel in its own window");
     }
+
+    /// <summary>A panel of this set went into a window of its own, or back.</summary>
+    void SyncOwn() { SyncPopButton(); SyncPopNote(); SyncFloat(); }
 
     string PanelTitle => _progMode ? "Program" : "Timeline";
 
@@ -59,7 +70,7 @@ public sealed partial class MainWindow
         };
         if (_panelPos is PixelPoint at) w.Position = at;
         w.WindowState = _panelState;
-        WirePanelKeys(w);
+        WirePanelKeys(w); WatchWindow(w);
         w.Activated += (_, _) => { MoveToasts(host); if (_panelBelow && WindowState != WindowState.Minimized) OwnPanel(true); };
         w.Closing += (_, _) =>
         {
@@ -70,7 +81,7 @@ public sealed partial class MainWindow
         w.Closed += (_, _) => PutPanelBack(host);
         _panelBelow = false;
         SyncPopButton(); SyncPopNote(); SyncFloat();
-        w.Show(this);   // stays above the main window, so saved points can be dragged over from Bookmarks
+        w.Show(this); SaveSoon();   // stays above the main window, so saved points can be dragged over from Bookmarks
     }
 
     /// <summary>What stands in the panel's place while it has its own window.</summary>
@@ -88,8 +99,8 @@ public sealed partial class MainWindow
 
     void SyncPopNote()
     {
-        if (_panelWin == null) return;
-        _panelWin.Title = PanelTitle;
+        if (OwnTimeline is not { } w) return;
+        w.Title = PanelTitle; if (Copy) return;
         _popText.Text = _progMode ? "Workspace popped out in a separate window" : "Timeline popped out in a separate window";
     }
 
@@ -124,13 +135,13 @@ public sealed partial class MainWindow
     /// <summary>What only the popped-out program window has: the run buttons in its header and the floating sim view.</summary>
     void SyncFloat()
     {
-        bool can = _progMode && _panelWin != null;
+        bool can = _progMode && OwnTimeline != null;
         FitLog();
-        _runBtns.IsVisible = can;   // in the main window the play panel has these buttons
+        _runBtns.IsVisible = can;   // in the main window Play Control has these buttons
         _floatBtn.IsVisible = can; _floatBtn.Classes.Set("on", _floatOn);
         if (can && _floatOn && _prog.Float == null)
         {
-            var f = new Controls.FloatView(_view);
+            var f = new Controls.FloatView(Main._view);
             if (Settings.Load()["prog_float"] is JsonArray a) f.State = a.Select(x => D(x)).ToArray();
             f.Edited += () => Settings.Save(new JsonObject { ["prog_float"] = new JsonArray(f.State.Select(v => (JsonNode)Math.Round(v, 1)).ToArray()) });
             f.MainAsked += MainToFront;
@@ -143,6 +154,7 @@ public sealed partial class MainWindow
     /// Going back to it ties them together again.</summary>
     void MainToFront()
     {
+        if (Copy) { _main.MainToFront(); return; }
         if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
         OwnPanel(false);
         Activate();

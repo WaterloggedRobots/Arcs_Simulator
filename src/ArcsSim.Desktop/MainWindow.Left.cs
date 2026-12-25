@@ -9,7 +9,7 @@ using static ArcsSim.Desktop.Backend;
 
 namespace ArcsSim.Desktop;
 
-/// <summary>The hierarchy (Objects / Waypoints / Bookmarks / Tracked Points), the control panel and the play panel.</summary>
+/// <summary>The Scene List (Objects / Waypoints / Bookmarks / Tracked Points), Move Control and Play Control.</summary>
 public sealed partial class MainWindow
 {
     TextBlock _docTitle;
@@ -24,14 +24,13 @@ public sealed partial class MainWindow
 
     Control BuildHierarchy()
     {
-        _docTitle = new TextBlock { Text = "Path editor", FontSize = 15, FontWeight = FontWeight.SemiBold, Foreground = TextB, Margin = new Thickness(10, 10, 10, 8) };
+        _docTitle = new TextBlock { Text = "Path editor", FontSize = 12, Foreground = MutedB, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 0, 0), Background = Brushes.Transparent };
         ToolTip.SetTip(_docTitle, "Double-click to rename");
         _docTitle.DoubleTapped += async (_, _) =>
         {
             var name = await Dialogs.Dialogs.Prompt(this, "Rename", "Name of this path document:", _docTitle.Text);
             if (!string.IsNullOrWhiteSpace(name)) { await Locked(s => s.Session["title"] = name.Trim()); _docTitle.Text = name.Trim(); }
         };
-        var titleBar = _listsBar = new Border { Background = PanelB, BorderBrush = Br("#4a4b54"), BorderThickness = new Thickness(0, 1, 0, 0), Child = _docTitle };
 
         var tabs = new Grid { ColumnDefinitions = new ColumnDefinitions("*,*,*,*"), Margin = new Thickness(6, 6, 6, 0) };
         int ti = 0;
@@ -101,10 +100,10 @@ public sealed partial class MainWindow
 
         var body = new Panel { Children = { objSec, wpSec, bm, trSec } };
         var d = new DockPanel { Background = Br("#121318") };
-        DockPanel.SetDock(titleBar, Dock.Top); DockPanel.SetDock(tabBar, Dock.Top);
-        d.Children.Add(titleBar); d.Children.Add(tabBar); d.Children.Add(body);
+        DockPanel.SetDock(tabBar, Dock.Top);
+        d.Children.Add(tabBar); d.Children.Add(body);
         ShowTab("objects");
-        return d;
+        return Headed(PanelBar("lists", "Scene List", _docTitle), d);
     }
 
     /// <summary>The Saved Paths bar is the handle between the two lists of Bookmarks: drag it up or down.</summary>
@@ -138,16 +137,16 @@ public sealed partial class MainWindow
         return new Border { Background = PanelB, BorderBrush = LineB, BorderThickness = new Thickness(0, 0, 0, 1), Padding = new Thickness(10, 6), Child = dp };
     }
 
-    readonly Dictionary<string, bool> _listVis = new();
+    readonly List<(string kind, Button b)> _eyes = new();
+    void SyncEyes() { foreach (var s in Sets.Append(this)) foreach (var (kind, b) in s._eyes) b.Opacity = _listVis.GetValueOrDefault(kind, true) ? 1 : 0.45; }
     Button EyeBtn(string kind)
     {
         var b = Btn("", "tiny"); b.Content = EyeIcon(12);
-        ToolTip.SetTip(b, "Show / hide in the 3D view");
+        ToolTip.SetTip(b, "Show / hide in the 3D view"); _eyes.Add((kind, b));
         b.Click += async (_, _) =>
         {
             bool on = !_listVis.GetValueOrDefault(kind, true);
-            _listVis[kind] = on;
-            b.Opacity = on ? 1 : 0.45;
+            _listVis[kind] = on; SyncEyes();
             if (kind == "pose") await Call("/api/pose_markers", new JsonObject { ["on"] = on });
             else if (kind == "wp") await Call("/api/view_samples", new JsonObject { ["viewer"] = on });
             else await Call("/api/list_vis", new JsonObject { ["kind"] = kind, ["on"] = on });
@@ -421,7 +420,7 @@ public sealed partial class MainWindow
             if (_dragId == null) return;
             e.Pointer.Capture(null);
             var id = _dragId; bool moved = _dragging;
-            _dragId = null; _dragging = false; _dragOver = null; Cursor = Cursor.Default;
+            _dragId = null; _dragging = false; _dragOver = null; DragCursor(Cursor.Default);
             if (!moved || ProgDragDrop(dropId, row.PointToScreen(e.GetPosition(row))) || noDrop) { _hierSig = null; return; }
             var p = e.GetPosition(_objList);
             var target = RowAt(p);
@@ -567,20 +566,26 @@ public sealed partial class MainWindow
 
     // ------------------------------------------------------------------ saved path drag and drop onto the timeline
     /// <summary>Drag a saved path's row onto the timeline: it is placed where it is dropped (snapped to the grid).</summary>
-    /// <summary>A saved path row pressed with the left button: (path id, window point). The drag starts once the pointer moves 8 px;
-    /// the window watches the pointer (the row may be rebuilt when the press selects it).</summary>
+    /// <summary>A saved path row pressed with the left button: (path id, point in the Scene List). The drag starts once the pointer moves 8 px;
+    /// the panel watches the pointer (the row may be rebuilt when the press selects it).</summary>
     (string id, Point at)? _pathPress;
 
     void AttachPathDrag(Control row, string id)
     {
-        row.AddHandler(PointerPressedEvent, (_, e) => { if (e.GetCurrentPoint(row).Properties.IsLeftButtonPressed) _pathPress = (id, e.GetPosition(this)); }, Avalonia.Interactivity.RoutingStrategies.Tunnel);
+        row.AddHandler(PointerPressedEvent, (_, e) => { if (e.GetCurrentPoint(row).Properties.IsLeftButtonPressed) _pathPress = (id, e.GetPosition(_bodies["lists"])); }, Avalonia.Interactivity.RoutingStrategies.Tunnel);
     }
 
     void SetupPathDrop()
     {
-        void Hint(double? t) { _tl.DropHint = t; _tl.InvalidateVisual(); }
-        double TimeAt(Point p) => Math.Max(0, _tl.SnapTime(_tl.XToTime(p.X)));
-        bool Can(PixelPoint at, out Point p) => Over(_tl, at, out p) && !B((_status["real"] as JsonObject)?["locked"]);
+        var tl = _tl;   // the timeline under the pointer
+        void Hint(double? t) { foreach (var s in Sets) if (s._tl.DropHint != null || s._tl == tl) { s._tl.DropHint = s._tl == tl ? t : null; s._tl.InvalidateVisual(); } }
+        double TimeAt(Point p) => Math.Max(0, tl.SnapTime(tl.XToTime(p.X)));
+        bool Can(PixelPoint at, out Point p)
+        {
+            p = default;
+            foreach (var s in Sets) if (Over(s._tl, at, out p)) { tl = s._tl; return !B((_status["real"] as JsonObject)?["locked"]); }
+            return false;
+        }
         TrackRowDrag(() => _pathPress, () => _pathPress = null, _ => { },
             (id, at) => { if (_progMode) return PathDragOver(id, at); bool ok = Can(at, out var p); Hint(ok ? TimeAt(p) : null); return ok; },
             async (id, at) => { Hint(null); if (_progMode) PathDragDrop(id, at); else if (Can(at, out var p)) await PlacePath(id, TimeAt(p)); },
@@ -605,7 +610,7 @@ public sealed partial class MainWindow
     }
 
     // ------------------------------------------------------------------ arm status row
-    // Top of the control panel: the real arm's state (AUBO RobotState, read with the joints): green = OK, red = emergency
+    // Top of Move Control: the real arm's state (AUBO RobotState, read with the joints): green = OK, red = emergency
     // stop, orange = anything else (collision, protective stop, fault, powered off, booting...), grey = not connected.
     Border _armRow; TextBlock _armRowText, _armRowDetail;
     Control BuildArmStatusRow()
@@ -650,7 +655,7 @@ public sealed partial class MainWindow
         if ((_armRow.Background as ISolidColorBrush)?.Color.ToString() != Color.Parse(bg).ToString()) _armRow.Background = Br(bg);
     }
 
-    // ------------------------------------------------------------------ control panel and play panel
+    // ------------------------------------------------------------------ Move Control and Play Control
     Control BuildSidebar()
     {
         // a section of either panel, with a line under it
@@ -709,6 +714,7 @@ public sealed partial class MainWindow
         _infBtn = Btn("∞", "tiny sim"); _infBtn.Width = 28; _infBtn.Height = 28; ToolTip.SetTip(_infBtn, "Infinite");
         _infBtn.Click += (_, _) => _repeat.Text = _repeat.Text == "-1" ? "0" : "-1";
         _delay = new TextBox { Text = "0", Width = 56, Classes = { "big" } };
+        Mirror(TextBox.TextProperty, s => s._repeat); Mirror(TextBox.TextProperty, s => s._delay); Mirror(ToggleButton.IsCheckedProperty, s => s._previewChk);
         _repeat.TextChanged += (_, _) => RepeatEdited();
         _delay.TextChanged += (_, _) => RepeatEdited();
         var repeat = new StackPanel
@@ -719,17 +725,16 @@ public sealed partial class MainWindow
         // program mode has nothing to bake: the log takes that section's place and height
         _bakeBox = Section(bake); _playLog = new Border { Height = 130, IsVisible = false, BorderBrush = Br("#3d3e47"), BorderThickness = new Thickness(0, 0, 0, 1), Child = BuildLog() };
         Border Last(Control c) { var b = Section(c); b.BorderThickness = default; return b; }
-        _robotTop = Section(BuildEmergencyButton()); _robotTop.Background = PanelB;
-        var left = _robotCol = new StackPanel { Children = { BuildArmStatusRow(), _robotTop, Section(move, 8), Last(BuildVoiceRow()) } };   // the slider has space of its own below
-        _playCells = new[] { Section(BuildEmergencyButton()), _bakeBox, Section(play), Last(repeat) };   // MatchPanels spaces them
-        _playCells[0].Background = PanelB;   // it is dragged by the space around the button
-        var right = new StackPanel { Children = { _playCells[0], _bakeBox, _playLog, _playCells[2], _playCells[3] } };
-        Border Scroll(Control c) => new() { Background = PanelB, Child = new ScrollViewer { Content = c, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled } };
-        _playPanel = Scroll(right); _playPanel.SizeChanged += (_, _) => MatchPanels();
+        var left = _robotCol = new StackPanel { Children = { BuildArmStatusRow(), Section(move, 8), Last(BuildVoiceRow()) } };   // the slider has space of its own below
+        _playCells = new[] { _bakeBox, Section(play), Last(repeat) };   // MatchPanels spaces them
+        var right = new StackPanel { Children = { _bakeBox, _playLog, _playCells[1], _playCells[2] } };
+        ScrollViewer Scroll(Control c) => new() { Background = PanelB, Content = c, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
+        _playScroll = Scroll(right); _playScroll.SizeChanged += (_, _) => MatchPanels();
+        _playPanel = Headed(PanelBar("play", "Play Control"), _playScroll);
         left.SizeChanged += (_, _) => MatchPanels(); foreach (var c in _playCells) ((Control)c.Child).SizeChanged += (_, _) => MatchPanels();
-        return Scroll(left);
+        return Headed(PanelBar("robot", "Move Control"), Scroll(left));
     }
-    Border _bakeBox, _playLog, _robotTop; StackPanel _robotCol;
+    Border _bakeBox, _playLog; StackPanel _robotCol;
     Grid _playRow; bool _runIsRun, _holdingRun; CheckBox _previewChk;
     bool Preview => _previewChk?.IsChecked == true;
 
@@ -740,8 +745,11 @@ public sealed partial class MainWindow
     /// jog key when no safety key is set) or the controller is jogging.</summary>
     void SyncMoveBtn()
     {
+        foreach (var s in Sets) s.ShowMoveBtn(Main.KeyControlArmed || Main._padJogging);
+    }
+    void ShowMoveBtn(bool ctl)
+    {
         if (_moveBtn == null) return;
-        bool ctl = KeyControlArmed || _padJogging;
         _moveBtn.IsEnabled = _moveConnected && !ctl;
         var text = ctl ? "Controlling Robot" : "Move";
         if (_moveControlling != ctl || _moveBtn.Content as string != text) { _moveControlling = ctl; _moveBtn.Content = text; }
@@ -762,7 +770,7 @@ public sealed partial class MainWindow
     }
 
     // ------------------------------------------------------------------ Move to Pose speed (the teach pendant's speed %)
-    Slider _speedSlider; TextBlock _speedPct; bool _speedSync; DateTime _speedEdited; Avalonia.Threading.DispatcherTimer _speedSend;
+    Slider _speedSlider; TextBlock _speedPct; bool _speedSync; Avalonia.Threading.DispatcherTimer _speedSend;
 
     Control BuildSpeedSlider()
     {
@@ -785,8 +793,15 @@ public sealed partial class MainWindow
             _speedPct.Text = $"{Math.Round(_speedSlider.Value):0}%";
             if (_speedSync) return;
             _speedEdited = DateTime.UtcNow; _speedSend.Stop(); _speedSend.Start();
+            foreach (var s in Sets) if (s != this) s.ShowSpeed(_speedSlider.Value);
         };
         return new DockPanel { Children = { DockRight(_speedPct, new Thickness(6, 0, 0, 0)), _speedSlider } };
+    }
+
+    void ShowSpeed(double pct)
+    {
+        _speedSync = true; try { _speedSlider.Value = pct; } finally { _speedSync = false; }
+        _speedPct.Text = $"{Math.Round(pct):0}%";
     }
 
     /// <summary>Follow the pendant: the slider shows the controller's speed fraction unless the user just moved it.</summary>

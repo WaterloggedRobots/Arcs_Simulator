@@ -23,7 +23,7 @@ public sealed partial class MainWindow : Window
     public static readonly IBrush BgB = Br("#1c1d21"), PanelB = Br("#2a2b31"), MutedB = Br("#9a9aa3"), TextB = Br("#e8e8ea"), LineB = Br("#111111");
     public static SolidColorBrush Br(string c) => new(Color.Parse(c));
 
-    readonly Viewport3D _view = new();
+    readonly Viewport3D _view;
     readonly ViewCube _cube = new();
     readonly TimelineControl _tl = new();
     readonly SpeedGraph _spd = new();
@@ -33,13 +33,13 @@ public sealed partial class MainWindow : Window
     SceneBuilder.RobotModel _robot;
     int _robotVer = -1;
     long _sceneVer = -1;
-    bool _sceneDirty = true;
 
     public MainWindow()
     {
+        _sh = new(); _sets.Add(this); _view = new();
         Title = "AUBO ARCS Simulator"; Icon = App.Icon;
         Width = 1600; Height = 900; MinWidth = 1100; MinHeight = 700;
-        WindowState = WindowState.Maximized;
+        PlaceMainWindow();
         Content = WithKeyOverlay(BuildLayout());
         WireViewport();
         WireTimeline();
@@ -63,7 +63,7 @@ public sealed partial class MainWindow : Window
         new DispatcherTimer(TimeSpan.FromMilliseconds(8), DispatcherPriority.Background, (_, _) => PumpScene()).Start();
         new DispatcherTimer(TimeSpan.FromMilliseconds(250), DispatcherPriority.Background, async (_, _) => await PollStatus()).Start();
         new DispatcherTimer(TimeSpan.FromMilliseconds(50), DispatcherPriority.Background, async (_, _) => await PollClock()).Start();
-        new DispatcherTimer(TimeSpan.FromMilliseconds(100), DispatcherPriority.Background, (_, _) => SampleSpeed()).Start();
+        new DispatcherTimer(TimeSpan.FromMilliseconds(100), DispatcherPriority.Background, (_, _) => { foreach (var s in _sets) if (s.AnyShown) s.SampleSpeed(); }).Start();
         Opened += async (_, _) => await OfferAutosave();
         Closing += (_, _) => { try { lock (S.Lock) { S.StopHoldMove(); S.StopProgram(true); } } catch { } };
     }
@@ -73,22 +73,28 @@ public sealed partial class MainWindow : Window
     {
         var menu = BuildMenu(); menu.Height = 32;
         DockPanel.SetDock(menu, Dock.Top);
+        BuildBodies();
+        return new DockPanel { Children = { menu, BuildDock() } };
+    }
+
+    void BuildBodies()
+    {
         _bodies = new()
         {
             ["lists"] = BuildHierarchy(), ["robot"] = BuildSidebar(), ["play"] = _playPanel, ["view"] = BuildViewer(),
             ["props"] = BuildProps(), ["timeline"] = _tlPanel = BuildTimeline(), ["speed"] = BuildSpeedGraph(),
         };
         foreach (var b in _bodies.Values) b.ClipToBounds = true;
-        return new DockPanel { Children = { menu, BuildDock(_bodies) } };
     }
-    Dictionary<string, Control> _bodies; Border _playPanel, _viewBar, _listsBar, _propsBar, _tlBar, _spdBar;
+    Dictionary<string, Control> _bodies; Control _playPanel; ScrollViewer _playScroll;
+    readonly Dictionary<string, Control> _bars = new();   // each panel's header, by which it is dragged
     const double PlayPad = 14, PlayPadMax = 42;     // the least and the most space above and below a section of the play panel
 
     /// <summary>The play panel's sections share its height: the same space above and below each of them, down to the bottom
     /// edge. In less room than they need, it scrolls.</summary>
     void MatchPanels()
     {
-        if (_playCells == null || _dock == null) return;
+        if (_playCells == null || Main._dock == null) return;
         double need = 0;
         foreach (var c in _playCells)
         {
@@ -96,14 +102,14 @@ public sealed partial class MainWindow : Window
             need += (c.Tag as double? ?? 0) + c.BorderThickness.Bottom;
         }
         int n = _playCells.Length * 2;
-        double pad = Math.Clamp(Math.Floor((_playPanel.Bounds.Height - need) / n), PlayPad, PlayPadMax);
+        double pad = Math.Clamp(Math.Floor((_playScroll.Bounds.Height - need) / n), PlayPad, PlayPadMax);
         foreach (var c in _playCells) c.Padding = new Thickness(16, pad);
         _playLog.Height = (_bakeBox.Tag as double? ?? 78) + 2 * pad + _bakeBox.BorderThickness.Bottom;
-        _dock.SetNatural("play", need + n * PlayPad); _dock.SetNatural("robot", _robotCol.Bounds.Height);
+        Main._dock.SetNatural(IdOf("play"), need + n * PlayPad + BarH); Main._dock.SetNatural(IdOf("robot"), _robotCol.Bounds.Height + BarH);
     }
     Border[] _playCells;
 
-    MenuItem _spdMenu; Menu _menuBar; bool _altWheel;
+    MenuItem _spdMenu; Menu _menuBar;
 
     static TextBlock T(string text, double size = 13, IBrush fg = null, FontWeight w = FontWeight.Normal) =>
         new() { Text = text, FontSize = size, Foreground = fg ?? TextB, FontWeight = w, VerticalAlignment = VerticalAlignment.Center };
@@ -117,19 +123,11 @@ public sealed partial class MainWindow : Window
     }
 
     // ------------------------------------------------------------------ viewer
-    ToggleSwitch _axesSwitch; TextBlock _measure;
+    ToggleSwitch _axesSwitch, _pathWin; TextBlock _measure;
 
     Control BuildViewer()
     {
-        var centre = new Grid { RowDefinitions = new RowDefinitions("28,*") };
-        var bar = _viewBar = new Border
-        {
-            Background = Br("#121316"), BorderBrush = PanelB, BorderThickness = new Thickness(0, 0, 0, 1), Padding = new Thickness(8, 0),
-            Child = T("World view", 13),
-        };
-        centre.Children.Add(bar);
         var stage = new Panel();
-        Grid.SetRow(stage, 1);
         stage.Children.Add(_view);
 
         // HUD box, top right (Axes Mode / Path Window / robot link)
@@ -139,8 +137,9 @@ public sealed partial class MainWindow : Window
             if (_syncing) return;
             await Call("/api/gizmo_space", new JsonObject { ["space"] = _axesSwitch.IsChecked == true ? "world" : "local" });
         };
-        var pathWin = new ToggleSwitch { Margin = new Thickness(4, 0), IsChecked = Settings.Bool(Settings.Load(), "path_window_on", false) };
+        var pathWin = _pathWin = new ToggleSwitch { Margin = new Thickness(4, 0), IsChecked = Settings.Bool(Settings.Load(), "path_window_on", false) };
         ToolTip.SetTip(pathWin, "Path window");
+        Mirror(ToggleButton.IsCheckedProperty, s => s._pathWin);
         pathWin.IsCheckedChanged += async (_, _) => await Call("/api/path_window", new JsonObject { ["on"] = pathWin.IsChecked == true });
         Control HudRow(string label, string off, ToggleSwitch sw, string on) => new StackPanel
         {
@@ -161,6 +160,7 @@ public sealed partial class MainWindow : Window
         _cube.FacePicked += v => { _view.Camera.SetView(v); _view.RequestNextFrameRendering(); };
         _cube.CornerPicked += c => { _view.Camera.SetDirection(c); _view.RequestNextFrameRendering(); };
         stage.Children.Add(_cube);
+        stage.SizeChanged += (_, e) => _cube.IsVisible = e.NewSize.Height > 290;   // in a low panel it would lie on the switches
 
         // the page's #measureHud: bottom left of the 3D view, monospace, white
         _measure = new TextBlock { FontSize = 12, LineHeight = 17, FontFamily = new FontFamily("Consolas, Menlo, DejaVu Sans Mono, monospace"), Foreground = Brushes.White,
@@ -169,15 +169,16 @@ public sealed partial class MainWindow : Window
         _hover.Child = _hoverText;
         _hover.HorizontalAlignment = HorizontalAlignment.Left; _hover.VerticalAlignment = VerticalAlignment.Top;
         stage.Children.Add(_hover);
-        centre.Children.Add(stage);
-        return WrapWithCameraPane(centre);
+        return Headed(PanelBar("view", "Main View"), WrapWithCameraPane(stage));
     }
 
     void WireViewport()
     {
-        _view.CameraMoved += () =>
+        // one camera for every Main View
+        if (Copy) _view.CameraMoved += () => _main._view.Steer(_ => { });
+        else _view.CameraMoved += () =>
         {
-            _cube.InvalidateVisual();
+            foreach (var s in _sets) { s._cube.InvalidateVisual(); if (s != this) s._view.RequestNextFrameRendering(); }
             // keep /api/camera_state (and a browser's view cube) in step
             var yaw = _view.Camera.Yaw; var pitch = _view.Camera.Pitch;
             ThreadPool.QueueUserWorkItem(_ => { try { lock (S.Lock) S.ViewerInput(new JsonObject { ["type"] = "view", ["yaw"] = (double)yaw, ["pitch"] = (double)pitch }); } catch (Exception ex) { Log.Error("view", ex); } });
@@ -251,7 +252,7 @@ public sealed partial class MainWindow : Window
     void PumpScene()
     {
         // Preferences > App frame rate caps (lower while the window is in the background; nothing while minimised)
-        if (WindowState == WindowState.Minimized && !(_prog.Float?.Drawing == true && _panelWin is { IsVisible: true, WindowState: not WindowState.Minimized })) return;
+        if (WindowState == WindowState.Minimized && !_sets.Any(s => s._prog.Float?.Drawing == true && s.OwnTimeline is { IsVisible: true, WindowState: not WindowState.Minimized })) return;
         double fps = FrontWindow.IsActive ? AppLimits.Fps : AppLimits.BgFps;
         long nowT = System.Diagnostics.Stopwatch.GetTimestamp();
         if ((nowT - _lastPump) / (double)System.Diagnostics.Stopwatch.Frequency < 1.0 / fps - 0.002) return;
@@ -264,7 +265,11 @@ public sealed partial class MainWindow : Window
             if (s.Version != _sceneVer || _sceneDirty || desc != null) { frame = s.SceneFrame(); _sceneVer = s.Version; _sceneDirty = false; }
         });
         if (desc != null) _robot = SceneBuilder.LoadRobot(desc, () => Dispatcher.UIThread.Post(() => _sceneDirty = true));
-        if (frame != null) { _view.Scene = SceneBuilder.Build(frame, _robot, path => UserMesh(path), RobotFor); _prog.Float?.SyncScene(); UpdateCameraPoses(frame); }
+        if (frame != null)
+        {
+            _view.Scene = SceneBuilder.Build(frame, _robot, path => UserMesh(path), RobotFor);
+            foreach (var s in _sets) { if (s != this) s._view.Scene = _view.Scene; s._prog.Float?.SyncScene(); s.UpdateCameraPoses(frame); }
+        }
         PumpPreviews();
     }
 
@@ -297,15 +302,15 @@ public sealed partial class MainWindow : Window
         _tlReadout = T("", 12, MutedB);
         _snapBtn = Btn("⊓", "tiny on"); _snapBtn.Width = 32; _snapBtn.FontSize = 16;
         ToolTip.SetTip(_snapBtn, "Snap to grid");
-        _snapBtn.Click += (_, _) => { _tl.Snap = !_tl.Snap; _snapBtn.Classes.Set("on", _tl.Snap); UpdateReadout(); };
+        _snapBtn.Click += (_, _) => { bool on = !_tl.Snap; foreach (var s in Sets) { s._tl.Snap = on; s._snapBtn.Classes.Set("on", on); s.UpdateReadout(); } };
         var mirrorBtn = Btn("⇋", "tiny"); mirrorBtn.Width = 32; mirrorBtn.FontSize = 16;
         ToolTip.SetTip(mirrorBtn, "Mirror path");
         mirrorBtn.Click += async (_, _) => await TlAction("mirror", _tl.Playhead);
         _tlTitle = T("Timeline", 13);
-        var head = _tlBar = new Border
+        var head = _bars["timeline"] = new Border
         {
             Background = PanelB, BorderBrush = LineB, BorderThickness = new Thickness(0, 0, 0, 1), Padding = new Thickness(10, 6), Height = 45,   // the same in both modes
-            Child = new DockPanel { Children = { DockRight(BuildModeButton()), DockRight(BuildPopButton(), new Thickness(0, 0, 8, 0)), DockRight(BuildFloatButton(), new Thickness(0, 0, 8, 0)), DockRight(BuildLibsButton(), new Thickness(0, 0, 8, 0)), DockRight(BuildPyExportButton(), new Thickness(0, 0, 8, 0)), DockRight(_snapBtn, new Thickness(0, 0, 10, 0)), DockRight(mirrorBtn, new Thickness(0, 0, 6, 0)), DockRight(_tlReadout, new Thickness(0, 0, 12, 0)),
+            Child = new DockPanel { Children = { DockRight(CloseButton(IdOf("timeline")), new Thickness(8, 0, -4, 0)), DockRight(BuildModeButton()), DockRight(BuildPopButton(), new Thickness(0, 0, 8, 0)), DockRight(BuildFloatButton(), new Thickness(0, 0, 8, 0)), DockRight(BuildLibsButton(), new Thickness(0, 0, 8, 0)), DockRight(BuildPyExportButton(), new Thickness(0, 0, 8, 0)), DockRight(_snapBtn, new Thickness(0, 0, 10, 0)), DockRight(mirrorBtn, new Thickness(0, 0, 6, 0)), DockRight(_tlReadout, new Thickness(0, 0, 12, 0)),
                 BuildRunButtons(), _tlTitle } },
         };
         _tlTools = new() { _snapBtn, mirrorBtn, _tlReadout };
@@ -384,10 +389,10 @@ public sealed partial class MainWindow : Window
             Orientation = Orientation.Horizontal, Spacing = 6, Margin = new Thickness(0, 0, 10, 0), VerticalAlignment = VerticalAlignment.Center,
             Children = { T("Sim EE", 11.5, Br("#3aadc4"), FontWeight.SemiBold), T("·", 11.5, MutedB), T("Real EE", 11.5, Br("#e39a3c"), FontWeight.SemiBold) },
         };
-        var head = _spdBar = new Border
+        var head = _bars["speed"] = new Border
         {
             Background = PanelB, BorderBrush = LineB, BorderThickness = new Thickness(0, 0, 0, 1), Padding = new Thickness(10, 5),
-            Child = new DockPanel { Children = { DockRight(export), DockRight(legend), new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Children = { T("Speed Graph", 13), _spdNow } } } },
+            Child = new DockPanel { Children = { DockRight(CloseButton(IdOf("speed")), new Thickness(8, 0, -4, 0)), DockRight(export), DockRight(legend), new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Children = { T("Speed Graph", 13), _spdNow } } } },
         };
         var d = new DockPanel();
         DockPanel.SetDock(head, Dock.Top);
@@ -406,6 +411,7 @@ public sealed partial class MainWindow : Window
     /// <summary>Settings the window itself uses (timeline grid spacing); run at start and after Preferences.</summary>
     internal void ApplyPrefs()
     {
+        if (!Copy) foreach (var s in _sets.Skip(1)) s.ApplyPrefs();
         var st = Settings.Load();
         AppLimits.Apply(st);
         Keymap.Load(st);

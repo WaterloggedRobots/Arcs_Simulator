@@ -17,10 +17,6 @@ public sealed partial class MainWindow
 {
     StackPanel _propsBody;
     TextBlock _propName;
-    string _propKey;
-    bool _deg = true;
-    /// <summary>Object rotation fields: Euler (rx, ry, rz) or quaternion (w, x, y, z), and Euler in degrees or radians.</summary>
-    bool _rotEuler = true, _rotDeg = true;
     readonly Dictionary<string, TextBox> _fields = new();
     readonly Dictionary<string, TextBlock> _labels = new();
     bool _syncing;
@@ -29,10 +25,8 @@ public sealed partial class MainWindow
     {
         _propName = new TextBlock { Text = "Nothing selected", FontSize = 11, Foreground = MutedB, Margin = new Thickness(10, 6) };
         _propsBody = new StackPanel { Margin = new Thickness(0, 0, 0, 20) };
-        var head = _propsBar = new Border { Background = BgB, BorderBrush = LineB, BorderThickness = new Thickness(0, 0, 0, 1), Padding = new Thickness(10, 8, 10, 6), Child = T("Object Properties", 13, TextB, FontWeight.SemiBold) };
-        DockPanel.SetDock(head, Dock.Top);
         var sp = new StackPanel { Children = { _propName, _propsBody } };
-        return new DockPanel { Background = BgB, Children = { head, new ScrollViewer { Content = sp, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled } } };
+        return Headed(PanelBar("props", "Object Properties"), new ScrollViewer { Background = BgB, Content = sp, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled });
     }
 
     static string F4(double v) => v.ToString("0.0000", CultureInfo.InvariantCulture);
@@ -106,7 +100,7 @@ public sealed partial class MainWindow
         // the name sits in the Name field (or the panel's own heading): only say when nothing is selected
         _propName.Text = "Nothing selected"; _propName.IsVisible = kind == null;
         bool camera = obj?["camera"] is JsonObject;
-        string key = $"{kind}|{Str(obj?["id"])}|{Str(obj?["index"])}|{Str(obj?["seg"])}|{camera}|{Str(obj?["space"])}|{_deg}|{CompSig(obj)}|{(camera && RecAtPlayhead(Str(obj?["kind"]) == "sim" ? "sim" : Str(obj?["id"]) ?? ""))}";
+        string key = $"{kind}|{Str(obj?["id"])}|{Str(obj?["index"])}|{Str(obj?["seg"])}|{camera}|{Str(obj?["space"])}|{_deg}|{_rotEuler}|{_rotDeg}|{_toolPick != null}|{CompSig(obj)}|{(camera && RecAtPlayhead(Str(obj?["kind"]) == "sim" ? "sim" : Str(obj?["id"]) ?? ""))}";
         if (key != _propKey)
         {
             _propKey = key;

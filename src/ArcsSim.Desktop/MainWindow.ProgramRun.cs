@@ -19,7 +19,7 @@ public sealed partial class MainWindow
 {
     // ------------------------------------------------------------------ run buttons
     StackPanel _runBtns; string _playSig;
-    /// <summary>Step back, play, step forward and stop: once in the Program panel's header, once in the control panel.</summary>
+    /// <summary>Step back, play, step forward and stop: once in the Program panel's header, once in Play Control.</summary>
     sealed record RunSet(Button Back, Button Play, Button Step, Button Stop, double Zoom) { public Button[] All => new[] { Back, Play, Step, Stop }; }
     RunSet _headRun, _panelRun; IEnumerable<RunSet> RunSets => new[] { _headRun, _panelRun };
     // which arm the run buttons work on. A switch of its own, so that choosing the real arm here doesn't arm the jog keys
@@ -35,10 +35,10 @@ public sealed partial class MainWindow
         Width = 18, Height = 17, Stretch = Stretch.None, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
     };
 
-    /// <summary>At the top of the control panel and of the play panel, there in both modes.</summary>
+    /// <summary>The Emergency Stop panel: the button fills it.</summary>
     Button BuildEmergencyButton()
     {
-        var b = Btn("", "estop"); b.Focusable = false;
+        var b = Btn("", "estop"); b.Focusable = false; b.Height = double.NaN; b.MinHeight = 24; b.VerticalAlignment = VerticalAlignment.Stretch;
         b.Content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Children = { StopSign(), T("Emergency stop", 15, w: FontWeight.SemiBold) } };
         b.Click += async (_, _) => await EmergencyStop();
         return b;
@@ -56,9 +56,9 @@ public sealed partial class MainWindow
     };
 
     // ------------------------------------------------------------------ the arm that plays
-    // One Sim / Real choice for the timeline and for programs: the control panel's tabs and the Program panel's switch both
+    // One Sim / Real choice for the timeline and for programs: Play Control's tabs and the Program panel's switch both
     // show it. Jog Mode is a switch of its own (MainWindow.Pad).
-    bool _playReal, _playedReal, _playedSim; Button _simTab, _realTab; Border _playLine;
+    bool _playedReal, _playedSim; Button _simTab, _realTab; Border _playLine;
     bool RealConnected => B((_status?["real"] as JsonObject)?["connected"]);
 
     /// <summary>The two tabs (Preview at their right) and a line under them in the arm's colour, over the run buttons.</summary>
@@ -76,7 +76,7 @@ public sealed partial class MainWindow
         var tabs = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, VerticalAlignment = VerticalAlignment.Bottom, Children = { _simTab, _realTab } };
         DockPanel.SetDock(tabs, Dock.Left);
         preview.HorizontalAlignment = HorizontalAlignment.Right; preview.VerticalAlignment = VerticalAlignment.Center;
-        ShowPlayArm(false);
+        ShowPlayArmHere();
         return new StackPanel { Children = { new DockPanel { Children = { tabs, preview } }, _playLine, buttons } };
     }
 
@@ -91,12 +91,13 @@ public sealed partial class MainWindow
             return;
         }
         ShowPlayArm(real);
-        if (_status != null) SyncPlayButtons(_status);
+        foreach (var s in Sets) if (s._status != null) s.SyncPlayButtons(s._status);
     }
 
-    void ShowPlayArm(bool real)
+    void ShowPlayArm(bool real) { _playReal = real; foreach (var s in Sets) s.ShowPlayArmHere(); }
+    void ShowPlayArmHere()
     {
-        _playReal = real;
+        bool real = _playReal;
         _simTab.Classes.Set("on", !real); _realTab.Classes.Set("on", real);
         _playLine.Background = Br(real ? "#e39a3c" : "#3d6ebd");
         if (_progSwitch == null) return;
@@ -112,13 +113,14 @@ public sealed partial class MainWindow
         bool prog = B(run["active"]), single = B(run["active"]) && B(run["single"]) || B(real["single"]) || B((st["sim"] as JsonObject)?["single"]);
         bool onReal = !single && (prog ? B(run["real"]) : B(real["active"]) || B(real["uploading"]));
         bool onSim = !single && !onReal && (prog || B((st["sim"] as JsonObject)?["active"]));
-        if (onReal && !_playedReal) ShowPlayArm(true);
+        if (Copy) { }
+        else if (onReal && !_playedReal) ShowPlayArm(true);
         else if (onSim && !_playedSim && !_playedReal || _playReal && !onReal && !prog && !single && !B(real["connected"])) ShowPlayArm(false);
         _playedReal = onReal; _playedSim = onSim;
         _simTab.IsEnabled = _realTab.IsEnabled = _progSwitch.IsEnabled = !prog && !single && !onReal && !onSim;
     }
 
-    /// <summary>An icon made larger for the control panel's buttons.</summary>
+    /// <summary>An icon made larger for Play Control's buttons.</summary>
     static Control Zoomed(Control icon, double zoom) => zoom == 1 ? icon : new Viewbox { Width = 14 * zoom, Height = 14 * zoom, Child = icon };
 
     const string BackGlyph = "M3,2 L5,2 L5,12 L3,12 Z M12,2 L12,12 L6,7 Z", StepGlyph = "M9,2 L11,2 L11,12 L9,12 Z M2,2 L8,7 L2,12 Z", StopGlyph = "M3,3 L11,3 L11,11 L3,11 Z",
@@ -165,7 +167,7 @@ public sealed partial class MainWindow
 
     RunSet MakeRunSet(bool large)
     {
-        async Task Act(JsonObject body) { _prog.Commit(); await _progSending; var r = await Call("/api/program", body); if (Str(r["error"]) is string e && Str(body["act"]) == "step" && D(body["dir"]) < 0) SetNote(e); await PollStatus(); }
+        async Task Act(JsonObject body) { await CommitPrograms(); var r = await Call("/api/program", body); if (Str(r["error"]) is string e && Str(body["act"]) == "step" && D(body["dir"]) < 0) SetNote(e); await PollStatus(); }
         var back = RunButton(BackGlyph, "Step back", () => Act(new() { ["act"] = "step", ["dir"] = -1 }), large);
         var play = RunButton(null, "", () => _progRunning ? Act(new() { ["act"] = "pause" }) : _startPress ? Task.CompletedTask : RunProgram(_playReal), large);
         HoldToStart(play, () => _playReal);
@@ -225,7 +227,7 @@ public sealed partial class MainWindow
     /// starts the program, even when the arm has arrived by its release.</summary>
     void HoldToStart(Button b, Func<bool> real) => HoldButton(b, async () =>
     {
-        _prog.Commit(); await _progSending;
+        await CommitPrograms();
         await Call("/api/program", new JsonObject { ["act"] = "to_start" });   // why it doesn't move comes through the log
     }, () => _startPress = _progMode && !_progRunning && real() && !_progAtStart);
 
@@ -240,9 +242,9 @@ public sealed partial class MainWindow
 
     // ------------------------------------------------------------------ the log
     sealed record LogLine(string Kind, string Text, string Block, string At, int N, long Seq, string[] Before, bool Own);
-    Grid _progBody; List<ListBox> _logs = new(); Action _logSync; long _logSeq = -1, _logShown = -1; bool _logBusy, _progKeys; static bool _logTime = true, _logEach; List<LogLine> _logLines = new();
+    Grid _progBody; List<ListBox> _logs = new(); Action _logSync; long _logSeq = -1, _logShown = -1; bool _logBusy; static bool _logTime = true, _logEach; List<LogLine> _logLines = new();
 
-    /// <summary>The log with its header. There are two, showing the same: in the play panel, and in the popped-out program window.</summary>
+    /// <summary>The log with its header. There are two, showing the same: in Play Control, and in the popped-out program window.</summary>
     Control BuildLog()
     {
         var log = new ListBox
@@ -263,14 +265,15 @@ public sealed partial class MainWindow
         SyncTime(); _logSync += SyncTime;
         time.Click += (_, _) =>
         {
-            _logTime = !_logTime; _logSync(); Settings.Save(new JsonObject { ["log_time"] = _logTime });
-            ShowLog();   // every row again
+            _logTime = !_logTime; foreach (var s in Sets) s._logSync();
+            Settings.Save(new JsonObject { ["log_time"] = _logTime });
+            foreach (var s in Sets) s.ShowLog();   // every row again
         };
         _logEach = B(Settings.Load()["log_new_line"]);
         var each = Btn("", "tiny noi18n"); each.Content = "n/"; each.Width = double.NaN; each.Padding = new Thickness(8, 0); each.Height = 22; each.FontSize = 11; each.Margin = new Thickness(0, 0, 4, 0);
         void SyncEach() { each.Classes.Set("sim", _logEach); ToolTip.SetTip(each, _logEach ? "New line for repeats: on" : "New line for repeats: off"); }
         SyncEach(); _logSync += SyncEach;
-        each.Click += (_, _) => { _logEach = !_logEach; _logSync(); Settings.Save(new JsonObject { ["log_new_line"] = _logEach }); ShowLog(true); };
+        each.Click += (_, _) => { _logEach = !_logEach; Settings.Save(new JsonObject { ["log_new_line"] = _logEach }); foreach (var s in Sets) { s._logSync(); s.ShowLog(true); } };
         var head = new Border { Background = PanelB, BorderBrush = LineB, BorderThickness = new Thickness(0, 0, 0, 1), Padding = new Thickness(10, 4, 6, 4), Child = new DockPanel { Children = { DockRight(clear), DockRight(time), DockRight(each), T("Log", 12) } } };
         DockPanel.SetDock(head, Dock.Top);
         return new DockPanel { Children = { head, log } };
@@ -290,17 +293,17 @@ public sealed partial class MainWindow
         Grid.SetColumn(split, 1); Grid.SetColumn(side, 2);
         _progBody.Children.Add(_prog); _progBody.Children.Add(split); _progBody.Children.Add(side);
         // copy, cut, paste and delete go to the blocks unless the last click was outside the panel (an object, the 3D view)
-        AddHandler(PointerPressedEvent, (_, e) => _progKeys = e.Source is Visual v && (v == _progBody || Avalonia.VisualTree.VisualExtensions.GetVisualAncestors(v).Contains(_progBody)), RoutingStrategies.Tunnel, handledEventsToo: true);
-        _progBody.AddHandler(PointerPressedEvent, (_, _) => _progKeys = true, RoutingStrategies.Tunnel, handledEventsToo: true);   // in its own window
+        if (!Copy) AddHandler(PointerPressedEvent, (_, _) => _progKeys = false, RoutingStrategies.Tunnel, handledEventsToo: true);
+        _progBody.AddHandler(PointerPressedEvent, (_, _) => { _progKeys = true; _sh.ProgAt = this; }, RoutingStrategies.Tunnel, handledEventsToo: true);   // comes after the window's own
         return _progBody;
     }
 
-    /// <summary>In the main window the log is in the play panel, and the blocks have all the room here. In its own window: room
+    /// <summary>In the main window the log is in Play Control, and the blocks have all the room here. In its own window: room
     /// for some workspace beside the block list, the log gives way, down to 120 px.</summary>
     void FitLog()
     {
         var c = _progBody.ColumnDefinitions; double w = _progBody.Bounds.Width; if (w <= 0) return;
-        bool own = _panelWin != null;
+        bool own = OwnTimeline != null;
         c[1].Width = new GridLength(own ? 5 : 0); c[2].MinWidth = own ? 120 : 0;
         if (!own) { c[0].MinWidth = 0; c[2].Width = new GridLength(0); return; }
         double canvas = Math.Max(120, Math.Min(_prog.Canvas.PaletteW + 40, w - 5 - 120));
@@ -354,7 +357,7 @@ public sealed partial class MainWindow
             var lines = (r["lines"] as JsonArray ?? new()).OfType<JsonObject>().Select(l => new LogLine(Str(l["kind"]), Str(l["text"]) ?? "", Str(l["block"]), Str(l["at"]), (int)D(l["n"]), (long)D(l["seq"]), (l["before"] as JsonArray ?? new()).Select(t => Str(t)).ToArray(), B(l["own"]))).ToList();
             _logSeq = (long)D(r["seq"]);
             _logLines = lines; ShowLog();
-            if (_logShown >= 0)
+            if (_logShown >= 0 && !Copy)
                 foreach (var l in lines.Where(l => l.Seq > _logShown && l.Kind is "warning" or "error" && l.Seq > _logShown).TakeLast(ToastMax))
                 {
                     var text = I18n.T(LogHead(l.Kind)) + " " + LogText(l);
@@ -384,19 +387,18 @@ public sealed partial class MainWindow
     /// <summary>The row being dragged is over the workspace: it shows there as a block.</summary>
     bool ProgDragOver(string id, PixelPoint at)
     {
-        var c = _prog.Canvas;
         if (!_progMode || !IsProgObject(id)) return false;
-        bool over = !c.Locked && Over(c, at, out _);
-        Cursor = over ? new Cursor(StandardCursorType.DragCopy) : Cursor.Default;
-        if (over) { Over(c, at, out var p); c.ExternalDrag(p, ObjectBlock(id)); } else c.ExternalLeave();
-        return over;
+        var c = CanvasAt(at, out var p); if (c?.Locked == true) c = null;
+        DragCursor(c != null ? new Cursor(StandardCursorType.DragCopy) : Cursor.Default);
+        CanvasesLeave(c); c?.ExternalDrag(p, ObjectBlock(id));
+        return c != null;
     }
     bool ProgDragDrop(string id, PixelPoint at)
     {
-        var c = _prog.Canvas; bool over = _progMode && IsProgObject(id) && !c.Locked && Over(c, at, out _);
-        if (over) { Over(c, at, out var p); c.ExternalDrop(p, ObjectBlock(id)); } else if (_progMode) c.ExternalLeave();
+        Point p = default; var c = _progMode && IsProgObject(id) ? CanvasAt(at, out p) : null; if (c?.Locked == true) c = null;
+        if (c != null) c.ExternalDrop(p, ObjectBlock(id)); else if (_progMode) CanvasesLeave();
         _objBlock = null;
-        return over;
+        return c != null;
     }
 
     /// <summary>An object went into an input: the core knows whether it has the component. If not, the drop is undone.</summary>
@@ -429,7 +431,7 @@ public sealed partial class MainWindow
         if (files.FirstOrDefault()?.TryGetLocalPath() is string path) _prog.Canvas.SetFile(id, key, ProgBlocks.RelPath(path));
     }
 
-    Button _libsBtn, _camLibsBtn; bool _installing;   // in the program panel's header and in a camera's properties
+    Button _libsBtn, _camLibsBtn;   // in the program panel's header and in a camera's properties
 
     /// <summary>A book with the Python logo on its cover (the logo's outline is Simple Icons', CC0).</summary>
     static Control PyBookIcon()
@@ -459,17 +461,16 @@ public sealed partial class MainWindow
         return b;
     }
 
-    string _installText = "";
     void ShowLibsBusy(Button b, string text)
     {
         b.IsEnabled = !_installing; b.Width = _installing ? double.NaN : 32; b.Padding = new Thickness(_installing ? 8 : 0, 0);
         b.Content = _installing ? I18n.T("Installing…") : PyBookIcon();
         ToolTip.SetTip(b, _installing ? text ?? _installText : "Install script libraries");
     }
-    void SyncLibs() { ShowLibsBusy(_libsBtn, _installText); if (_camLibsBtn != null) ShowLibsBusy(_camLibsBtn, _installText); }
+    void SyncLibs() { foreach (var s in Sets) { ShowLibsBusy(s._libsBtn, _installText); if (s._camLibsBtn != null) ShowLibsBusy(s._camLibsBtn, _installText); } }
 
     // ------------------------------------------------------------ export as a Python program
-    Button _pyExportBtn; MenuItem _pyExportMenu; bool _exporting;
+    Button _pyExportBtn; MenuItem _pyExportMenu;
     const string PyExportTip = "Export as Python";
     const string ExportGlyph = "M7,0.5 L11,4.7 L8.2,4.7 L8.2,9.6 L5.8,9.6 L5.8,4.7 L3,4.7 Z M1,7.5 L3,7.5 L3,12 L11,12 L11,7.5 L13,7.5 L13,14 L1,14 Z";   // an arrow out of a tray
     Control BuildPyExportButton()
@@ -479,7 +480,8 @@ public sealed partial class MainWindow
         SyncPyExport();
         return _pyExportBtn;
     }
-    void SyncPyExport(string busy = null)
+    void SyncPyExport(string busy = null) { ShowPyExport(busy); foreach (var s in Sets) if (s != this) s.ShowPyExport(busy); }
+    void ShowPyExport(string busy)
     {
         _pyExportBtn.IsEnabled = busy == null; _pyExportBtn.Width = busy == null ? 32 : double.NaN; _pyExportBtn.Padding = new Thickness(busy == null ? 0 : 8, 0);
         _pyExportBtn.Content = busy != null ? busy : Glyph(ExportGlyph);
@@ -489,7 +491,7 @@ public sealed partial class MainWindow
     async Task ExportPython()
     {
         if (_exporting) return;
-        _prog.Commit(); await _progSending;
+        await CommitPrograms();
         if (!await Dialogs.Dialogs.Confirm(this, "Export with the robot's password?", "The exported program contains the robot's IP address, user name and password as plain text (at the top of part 2 in main.py), so that it can connect. Anyone who gets the file can read them and control the robot on the same network.\n\nOnly share it with people you trust, or clear them in main.py first.", "Export")) return;
         string title = null; await Locked(s => title = Str(s.Session["title"]));
         var f = await FrontWindow.StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions

@@ -76,7 +76,7 @@ open each other's work.
 |---|---|
 | `src/ArcsSim.Core` | Everything except the web layer: maths, URDF + FK / IK (`Robot/Kinematics.cs`), the ARCS RPC client (`Robot/ArcsRpcClient.cs`, `RobotArcs.cs`; talks the controller's JSON-RPC wire protocol directly, no `pyaubo_sdk`), path bake / timing (`Runtime/Sim.Bake.cs`), Simulate and real runs (`Sim.Play.cs`), scene objects, cameras, files, gimbals, the Python host (`Python/PyHost.cs`). |
 | `src/ArcsSim.Server` | ASP.NET Core minimal API with the same `/api/...` routes as the Python `webui.py` (`Routes.cs`) and the threads (`ServerHost.cs`). Routes not ported answer `{ok: false, not_ported: true}`. |
-| `src/ArcsSim.Desktop` | Avalonia window (`ArcsSimulator.exe`): `MainWindow*.cs` (layout, hierarchy, sidebar, properties, menus / actions), `Controls/` (timeline, speed graph, view cube), `Viewer/` (OpenGL viewport, orbit camera, gizmo, scene builder from `Sim.SceneFrame()`, Collada / STL / Assimp loaders), `Dialogs/` (confirm / prompt, Preferences, Console). The WinForms + WebView2 `ArcsSim.App` of branch `C-Sharp` is gone here. |
+| `src/ArcsSim.Desktop` | Avalonia window (`ArcsSimulator.exe`): `MainWindow*.cs` (layout, hierarchy, sidebar, properties, menus / actions; `MainWindow.Sets.cs`: duplicate panels, each kind's further copies are built by another `MainWindow` that never opens), `Controls/` (timeline, speed graph, view cube), `Viewer/` (OpenGL viewport, orbit camera, gizmo, scene builder from `Sim.SceneFrame()`, Collada / STL / Assimp loaders), `Dialogs/` (confirm / prompt, Preferences, Console). The WinForms + WebView2 `ArcsSim.App` of branch `C-Sharp` is gone here. |
 | `backend/python/` | `script_host.py` (runs one camera script or gimbal driver per process), `webcam_proc.py`, `func_host.py` and `run_script.py` (program mode scripts), `program_runtime.py` (the top of an exported program), `aubo_login_blob.py`, `requirements.txt`. |
 | `backend/robot/` | AUBO's description package (`aubo_description/urdf`, `meshes`): i5 and iS7. |
 | `backend/wwwroot/` | The web page (`index.html`, i18n, the three.js view `viewer.html` / `viewer.js`), served only with `--web`. |
@@ -107,7 +107,7 @@ existing API (`get_frame`, `set_target`, `set_box`, `primary_target`,
 
 ## Voice control
 
-The control panel has Voice control at its bottom, under Move Robot to Pose
+Move Control has Voice control at its bottom, under Move Robot to Pose
 (`MainWindow.Voice.cs`): the QR button for a phone, and under it the record button,
 the command box and an Enter button. Click the red dot, speak, click again; or
 hold it while you speak. The key or controller button for "Voice control: talk"
@@ -136,7 +136,7 @@ Mandarin and Cantonese all work without switching.
   moves the arm to its start pose. A voice move leaves the Sim / Real tabs of the
   arm that plays alone. Commands for the timeline (bake, load path, add waypoint) say so.
 
-Panel > Voice control has the settings: language, microphone, limits, the phone
+Preferences > Voice Control has the settings: language, microphone, limits, the phone
 and the command table.
 
 Speech to text runs on the PC, without internet or an LLM: the SenseVoice model
@@ -463,27 +463,26 @@ one, so saved points and paths still drag over, and shortcuts work in both. Code
 - **While editing**, conversion blocks show their result (the program is walked
   from its start pose), and picking a pose or joints block
   shows the sim arm there; picking something else puts it back.
-- **Running**: the play panel's buttons are step back, play / pause /
+- **Running**: Play Control's buttons are step back, play / pause /
   resume (grey), step forward and stop in program mode, in place of the timeline's. Popped out, the program window has the same four in
   its header, with the Sim / Real switch and a small emergency stop. A button that can't do anything now is dark, like step back before the first step. A step runs one block and
   pauses; stepping back undoes the last block (variables, IOs, and the arm
   drives back to where it was), but not a script, a recording or a log line.
   Stop ends the program and puts the sim arm back where it started; the real arm
   stays where it stopped.
-- **Sim / Real** picks the arm they work on, blue on Sim and orange on Real. It is the same choice as the
-  play panel's Sim / Real tabs (see "Sim / Real tabs"), and separate from Jog Mode. On Real the play button shows **M** until the
+- **Sim / Real** picks the arm they work on, blue on Sim and orange on Real. It is the same choice as
+  Play Control's Sim / Real tabs (see "Sim / Real tabs"), and separate from Jog Mode. On Real the play button shows **M** until the
   arm is at the start pose: hold it to move there (letting go stops, the pendant's
   speed % applies). It then turns into the play triangle, and a new press runs the
   program.
   The running block is outlined yellow. An unreachable pose, a singularity or
   limit on the straight line, a *wait until* that times out, a refused move or a
   lost connection stops the program and shows why on the block, in red.
-- **Emergency stop** (the red button with a stop sign at the top of the control
-  panel and of the play panel, in both modes, and the small one in the popped-out program window's header, `/api/estop`): ends the program, sends every connected
+- **Emergency stop** (the red button with a stop sign in the Emergency Stop panels, in both modes, and the small one in the popped-out program window's header, `/api/estop`): ends the program, sends every connected
   arm a quick stop whatever moves it (program, path, hold to move, jogging) and powers it off; power it on again from the teach pendant.
   It goes over the network, because AUBO's SDK has no call for the safety
   circuit, so it doesn't replace the pendant's red button.
-- **Log** (in the play panel, where the timeline has Bake; popped out, also at the right of the program window): *print*, *warning* and *error* blocks and the
+- **Log** (in Play Control, where the timeline has Bake; popped out, also at the right of the program window): *print*, *warning* and *error* blocks and the
   program's own messages, headed Log:, Warning: and Error:. Warnings (yellow
   text) and errors (red text) also show as a grey bubble at the top of the
   window. An *error* block stops the program, a *warning* block doesn't. "xx:xx" shows or hides each line's time. A
@@ -948,17 +947,16 @@ Arm Cursors (↳, "Robot Not Connected" while offline) and what rides on them, a
 reading, Real) Gimbal Cursor, and dragging a row onto another parents it to
 that row (onto empty space: no parent). Over the timeline the wheel scrolls sideways and Alt+wheel
 zooms; the bar under the lanes scrolls too. The bar between two panels
-gives one of them what the other loses; hiding the speed graph (Panel menu) gives its room to its neighbour. Timeline Mirror (⇋ in the timeline
+gives one of them what the other loses; hiding the speed graph (View menu) gives its room to its neighbour. Timeline Mirror (⇋ in the timeline
 header) appends the path, or the selected keyframes, played back from the
 playhead (`/api/mirror_path`; the copies bake again rather than carrying
 mirrored frames).
 
 **Moving panels** (`Controls/DockArea.cs`, `MainWindow.Dock.cs`): the window has three
-columns, each with any number of panels on top of each other: Path editor, World
-view, Object Properties, Timeline / Program, Speed Graph, Control panel (robot
-status, emergency stop, Move Robot to Pose, voice control) and Play panel. Drag a
-panel by its header, or the last two by the space around their emergency stop;
-dots at the top show the place. Blue shows where it will land:
+columns, each with any number of panels on top of each other: Scene List, Main
+View (with the camera pictures), Object Properties, Timeline / Program, Speed
+Graph, Move Control (robot status, Move Robot to Pose, voice control), Play
+Control and Emergency Stop. Drag a panel by its header. Blue shows where it will land:
 
 - on the upper or lower third of another panel: above or below it;
 - at the left or right edge of the window, or between the two other columns, when that column is empty: the column opens again;
@@ -966,15 +964,28 @@ dots at the top show the place. Blue shows where it will land:
   title bar) it snaps in again; closing it puts it back where it was. Shortcuts work there too.
 
 Esc cancels a drag. The bars between rows and the edges between columns resize;
-the World view's column takes the width the others leave. Panel > Reset layout
-puts everything back. The layout, with the separate windows, is kept in
-`settings.json` (`dock`).
+Main View's column takes the width the others leave.
 
-**Play panel** (by default at the bottom right): an emergency stop,
+**Adding and deleting panels**: the × at the right of a panel's header deletes it, after a
+question. Panel > Add panel brings a deleted one back where it was, or adds one
+more of a kind that is there already, up to nine. Panels of the same kind show the same: what
+is edited, typed or switched in one is in the others too, and all Main Views share one
+camera. Only the tab, zoom and scroll position are each panel's own
+(`MainWindow.Sets.cs`). View > Speed graph hides or shows the speed graph
+without asking. Panel > Reset layout puts everything back.
+
+**The layout is saved by itself** a moment after each change: places, sizes, duplicates,
+deleted panels, the panels' own windows and the main window's size and place
+(`settings.json`, `dock`).
+
+**Emergency Stop** (by default one on each side, over Move Control and over Play
+Control): the button fills its panel. Deleting the last one says so first.
+
+**Play Control** (by default at the bottom right):
 Bake (in program mode the log), the Sim / Real tabs with Preview, the play buttons, Repeat and Delay, spaced equally over
-its height. By default it and the control panel on the left reach up to the top of the timeline.
+its height. By default the emergency stops reach up to the top of the timeline.
 
-**Sim / Real tabs** (play panel, over the play buttons): the arm that plays,
+**Sim / Real tabs** (Play Control, over the play buttons): the arm that plays,
 for the timeline and for programs; the Program panel's switch shows the same
 choice. Jog Mode is separate: jogging can stay on the sim arm while the path runs
 on the real one, and the other way round. On Sim there are four: step back, play /
@@ -1016,8 +1027,8 @@ emergency_stop / collision / error / the robot mode). `/api/arm_manage {action}`
 calls `RobotManage`: `unlock` (`setUnlockProtectiveStop`, clears a collision or
 protective stop), `reset` (`restartInterfaceBoard`, after an e-stop / fault),
 `poweron`, `startup`, `release_brake`, `lock_brake`, `poweroff`; refused while a
-run or Move is active (no buttons for these yet). The row at the top of the
-control panel shows the state: green = OK (operational, or idle with a normal
+run or Move is active (no buttons for these yet). The row at the top of
+Move Control shows the state: green = OK (operational, or idle with a normal
 safety mode), red = emergency stop, orange = anything else (collision /
 protective stop, fault, powered off, booting...), grey = not connected; the robot
 and safety modes are on its right. It replaces the old "Robot not connected"

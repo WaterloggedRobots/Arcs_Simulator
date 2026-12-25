@@ -38,6 +38,7 @@ public sealed class DockArea : Panel
     sealed class Pane { public string Title; public Control Body; public double Min, Natural; public int Rank; }
     readonly Dictionary<string, Pane> _panes = new();
     readonly Dictionary<string, (int col, int row, double h)> _back = new();   // where the ones outside go back to
+    readonly HashSet<string> _gone = new();   // of those, the deleted ones
     readonly List<(Border bar, int col, int row)> _bars = new();
     readonly Border _mark = new() { IsVisible = false, IsHitTestVisible = false, Background = new SolidColorBrush(Color.Parse("#903d7be0")), BorderBrush = new SolidColorBrush(Color.Parse("#7fa6ec")), BorderThickness = new Thickness(2), CornerRadius = new CornerRadius(4), ZIndex = 20 };
     readonly TextBlock _markText = new() { FontSize = 14, FontWeight = FontWeight.SemiBold, Foreground = Brushes.White, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, TextAlignment = TextAlignment.Center };
@@ -67,11 +68,13 @@ public sealed class DockArea : Panel
     // ------------------------------------------------------------------ panels
     /// <summary>rank: in a column, the panel with the lowest one takes what the others leave.</summary>
     public void Add(string id, string title, Control body, int rank, double min) { _panes[id] = new Pane { Title = title, Body = body, Rank = rank, Min = min }; }
+    public bool Has(string id) => _panes.ContainsKey(id);
+    public IEnumerable<string> Ids => _l.Cols.SelectMany(c => c);
+    static string Kind(string id) => id.Split('#')[0];
     public bool Docked(string id) => _l.Find(id).col >= 0;
     public Size SizeOf(string id) => Rects(_l, _size).TryGetValue(id, out var r) ? r.Size : default;
     /// <summary>The height a panel's content asks for: dropped somewhere, it gets that if there is room.</summary>
-    public void SetNatural(string id, double h) => _panes[id].Natural = h;
-    public void SetTitle(string id, string title) => _panes[id].Title = title;
+    public void SetNatural(string id, double h) { if (_panes.TryGetValue(id, out var p)) p.Natural = h; }
 
     public DockLayout Layout
     {
@@ -89,7 +92,7 @@ public sealed class DockArea : Panel
             foreach (var (id, p) in _panes)
             {
                 bool docked = Docked(id);
-                if (docked) _back.Remove(id);
+                if (docked) { _back.Remove(id); _gone.Remove(id); }
                 if (docked && p.Body.Parent == null) Children.Add(p.Body);
                 else if (!docked && p.Body.Parent == this) Children.Remove(p.Body);
             }
@@ -113,6 +116,27 @@ public sealed class DockArea : Panel
         Remove(l, id); Layout = l; _back[id] = (c, r, h);
     }
 
+    /// <summary>Taken out for good, until it is put back.</summary>
+    public void Delete(string id) { Take(id); _gone.Add(id); }
+    /// <summary>Nothing outside is remembered any more.</summary>
+    public void Forget() { _back.Clear(); _gone.Clear(); }
+    /// <summary>It was here before, so PutBack knows its place.</summary>
+    public bool Remembers(string id) => _back.ContainsKey(id);
+
+    /// <summary>A new panel in a column, from this row on down: the column's tallest panel makes room, at most half of its own.</summary>
+    public void Insert(string id, int c, int row, double want)
+    {
+        var l = Frozen(_l); if (l.Find(id).col >= 0) return;
+        var col = l.Cols[c]; double min = _panes[id].Min;
+        if (col.Count > 0)
+        {
+            var tall = col.MaxBy(x => l.H[x]);
+            want = Math.Clamp(want, min, Math.Max(min, Math.Min(l.H[tall] / 2, l.H[tall] - _panes[tall].Min) - Gap));
+            l.H[tall] -= want + Gap;
+        }
+        l.H[id] = want; col.Insert(Math.Clamp(row, 0, col.Count), id); Layout = l;
+    }
+
     public void PutBack(string id) => Layout = WithBack(Frozen(_l), id);
 
     DockLayout WithBack(DockLayout l, string id)
@@ -130,29 +154,30 @@ public sealed class DockArea : Panel
     {
         var (c, r) = l.Find(id); if (c < 0) return;
         var col = l.Cols[c]; col.RemoveAt(r);
-        if (col.Count > 0) l.H[col[Math.Max(0, r - 1)]] += l.H[id] + Gap;
+        if (col.Count > 0 && col[Math.Max(0, r - 1)] is var near && Kind(near) != "estop") l.H[near] += l.H[id] + Gap;   // else the column's main panel takes it
     }
 
     // ------------------------------------------------------------------ saved with the settings
     public JsonObject Save()
     {
         var l = Frozen(_l);
-        foreach (var id in _back.Keys.Reverse().ToList()) l = WithBack(l, id);   // as if everything was in
+        foreach (var id in _back.Keys.Where(k => !_gone.Contains(k)).Reverse().ToList()) l = WithBack(l, id);   // as if everything was in, but for the deleted ones
         return new JsonObject
         {
-            ["cols"] = new JsonArray(l.Cols.Select(c => (JsonNode)new JsonArray(c.Select(x => (JsonNode)x).ToArray())).ToArray()),
+            ["v"] = 2, ["cols"] = new JsonArray(l.Cols.Select(c => (JsonNode)new JsonArray(c.Select(x => (JsonNode)x).ToArray())).ToArray()),
             ["h"] = new JsonObject(l.H.Where(kv => double.IsFinite(kv.Value)).Select(kv => KeyValuePair.Create(kv.Key, (JsonNode)Math.Round(kv.Value)))),
             ["w"] = new JsonArray(l.W.Select(x => (JsonNode)Math.Round(x)).ToArray()),
         };
     }
 
-    /// <summary>A saved layout over the default one: every panel is in it exactly once, whatever the file says.</summary>
+    /// <summary>A saved layout over the default one: no panel is in it twice, whatever the file says. One it doesn't have was deleted,
+    /// but in a file of the first version (no "v"), where every panel was always there.</summary>
     public DockLayout Read(JsonObject o, DockLayout def)
     {
         if (o?["cols"] is not JsonArray { Count: 3 } cols) return def;
         var l = def.Clone(); var seen = new HashSet<string>();
         for (int c = 0; c < 3; c++) l.Cols[c] = (cols[c] as JsonArray ?? new()).Select(x => x?.ToString()).Where(x => x != null && _panes.ContainsKey(x) && seen.Add(x)).ToList();
-        for (int c = 0; c < 3; c++) foreach (var id in def.Cols[c]) if (seen.Add(id)) l.Cols[c].Add(id);
+        if (o["v"] == null) for (int c = 0; c < 3; c++) foreach (var id in def.Cols[c]) if (seen.Add(id)) l.Cols[c].Add(id);
         if (o["h"] is JsonObject h) foreach (var id in _panes.Keys) if (Runtime.Sim.Num(h[id]) is double v && v > 0) l.H[id] = v;
         if (o["w"] is JsonArray { Count: 3 } w) for (int c = 0; c < 3; c++) if (Runtime.Sim.Num(w[c]) is double v && v > 0) l.W[c] = v;
         return l;
@@ -162,7 +187,7 @@ public sealed class DockArea : Panel
     /// <summary>The column that takes the width the others leave: the 3D view's, else the timeline's, else the middle.</summary>
     int Star(DockLayout l)
     {
-        foreach (var id in new[] { "view", "timeline" }) if (l.Find(id).col is var c and >= 0) return c;
+        foreach (var id in new[] { "view", "timeline" }) for (int c = 0; c < 3; c++) if (l.Cols[c].Any(x => Kind(x) == id)) return c;
         return l.Cols[1].Count > 0 ? 1 : l.Cols[2].Count > 0 ? 2 : 0;
     }
 
@@ -362,6 +387,7 @@ public sealed class DockArea : Panel
     int EdgeColumn(double x)
     {
         bool Empty(int c) => _l.Cols[c].Count == 0;
+        if (Empty(0) && Empty(1) && Empty(2)) return 1;
         if (Empty(0) && x < EdgeZone) return 0;
         if (Empty(2) && x > _size.Width - EdgeZone) return 2;
         if (Empty(1) && !Empty(0) && !Empty(2) && Math.Abs(x - Widths(_l, _size.Width)[0]) < EdgeZone / 2) return 1;

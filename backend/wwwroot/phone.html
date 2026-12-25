@@ -99,7 +99,7 @@ function draw() {
   $('yes').textContent = T('Confirm') + (ask ? ` (${Math.ceil(cmd.left_s)})` : '');
   const bot = cmd && cmd.bot ? '  ·  ' + T(cmd.bot === 'real' ? 'real arm' : 'sim arm') : '', name = cmd && cmd.title ? (T(cmd.title) + ' ' + (cmd.detail || '')).trim() + bot : '';
   const say = (t, c) => { $('what').textContent = t; $('what').style.color = c; };
-  if (!paired) say(T('Scan the code in the app: Panel > Voice control > Phone'), '#e8e8ea');
+  if (!paired) say(T('Scan the code in the app: Preferences > Voice Control > Phone'), '#e8e8ea');
   else if (busy) say(T('Recognising…'), '#9a9aa3');
   else if (!cmd) say(T('Hold the button and say a command'), '#9a9aa3');
   else if (st === 'ask') say(name + '?', cmd.bot === 'real' ? '#f0b060' : '#e8e8ea');

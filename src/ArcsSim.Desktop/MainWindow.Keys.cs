@@ -174,7 +174,7 @@ public partial class MainWindow
     [System.Runtime.InteropServices.DllImport("winmm.dll", EntryPoint = "timeBeginPeriod")] static extern uint TimeBeginPeriod(uint ms);
 
     // ------------------------------------------------------------------ speed override (hold)
-    bool _override; double _overrideSaved;
+    double _overrideSaved;
 
     void SetSpeedColour(string colour)
     {
@@ -189,12 +189,9 @@ public partial class MainWindow
     {
         if (on == _override || _speedSlider == null) return;
         _override = on;
-        _speedSend.Stop();
         double pct = on ? Keymap.SpeedOverridePct : _overrideSaved;
         if (on) _overrideSaved = _speedSlider.Value;
-        SetSpeedColour(on ? "#e04848" : "#3d7be0");
-        _speedSync = true; try { _speedSlider.Value = pct; } finally { _speedSync = false; }
-        _speedPct.Text = $"{pct:0}%";
+        foreach (var s in Sets) { s._speedSend.Stop(); s.SetSpeedColour(on ? "#e04848" : "#3d7be0"); s.ShowSpeed(pct); }
         _speedEdited = DateTime.UtcNow;
         _ = Call("/api/speed_fraction", new JsonObject { ["percent"] = Math.Round(pct) });
     }

@@ -112,9 +112,6 @@ public sealed partial class MainWindow
         return objs;
     }
 
-    /// <summary>Look At's ○ tool pick in progress: the next object clicked (3D view or list) becomes the tool.</summary>
-    Func<string, Task<bool>> _toolPick;
-
     /// <summary>A click while ○ is waiting for a tool: true when it was taken as the tool pick.</summary>
     async Task<bool> TakeToolPick(string id)
     {
