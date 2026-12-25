@@ -52,6 +52,10 @@
     <Style Selector="Button.outline-orange /template/ ContentPresenter#PART_ContentPresenter">
       <Setter Property="Background" Value="Transparent" /><Setter Property="BorderBrush" Value="#e39a3c" /><Setter Property="BorderThickness" Value="1.5" />
     </Style>
+    <Style Selector="Button.outline-red /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="#3a2224" /><Setter Property="BorderBrush" Value="#d24b43" /><Setter Property="BorderThickness" Value="1.5" />
+    </Style>
+    <Style Selector="Button.outline-red"><Setter Property="Foreground" Value="#ff9b93" /></Style>
     <Style Selector="Button.outline-orange"><Setter Property="Foreground" Value="#e39a3c" /></Style>
     <Style Selector="Button.move /template/ ContentPresenter#PART_ContentPresenter">
       <Setter Property="Background" Value="#2b2024" /><Setter Property="BorderBrush" Value="#a12a2a" /><Setter Property="BorderThickness" Value="2" />

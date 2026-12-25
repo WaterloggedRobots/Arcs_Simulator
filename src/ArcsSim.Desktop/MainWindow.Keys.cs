@@ -102,6 +102,7 @@ public partial class MainWindow
         if (k == "None") return;
         bool fresh = !_held.Contains(k);
         if (fresh) _held.Add(k);
+        if (VoiceKey(e, fresh)) { e.Handled = true; return; }
         if (k != "Alt" && _held.Contains("Alt")) _altWheel = true;   // Alt used with another key (the jog safety key): its release must not open the menu bar
         UpdateKeyJog();
         if (Typing) return;

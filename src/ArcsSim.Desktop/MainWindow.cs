@@ -114,7 +114,7 @@ public sealed partial class MainWindow : Window
     bool _tlAuto = true;   // the timeline and the speed graph share TlTotal until the timeline's bar is dragged
     const double TlTotal = 477;
 
-    const double PanelFoot = 72;   // empty space under the control panel, about three rows
+    const double PanelFoot = 50;   // empty space under the control panel, with the voice line that is mostly empty about three rows
     const double PlayPad = 14;     // the least space above and below a section of the play panel
 
     /// <summary>The control panel and the play panel are equally tall. The play panel's sections share its height: the same

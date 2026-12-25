@@ -114,16 +114,18 @@ hold it while you speak. The key or controller button for "Voice control: talk"
 (Preferences > Keymapping, none by default) works as holding does. English,
 Mandarin and Cantonese all work without switching.
 
-- What was said appears in the box and is done 1 second later, what it was taken
-  for beside the label. Enter does it at once. Editing the text, clicking into it
-  or Esc holds it back; Enter then does what the box says.
-- A command can also be typed; Enter, the key or the button, does it at once.
+- What was said appears in the box and is done 1 second later, or 2 seconds if it
+  moves the real arm. The box fills up meanwhile, blue for the sim arm and orange
+  for the real one; what the words were taken for is beside the label, and the
+  line under the box says which arm and how many seconds are left. Enter, the key
+  wherever the keyboard is (but in another text box), does it at once. Editing
+  the text, clicking into it or Esc holds it back; Enter then does what the box says.
+- A command can also be typed; Enter, the key or the button, does it at once, but
+  on the real arm it counts down like a spoken one.
 - From the start of a recording until its command is done, the Enter button is a
-  red X: it drops the recording or cancels the command.
+  red Cancel: it drops the recording or takes the command back.
+- For 3 seconds the box is green with a tick once it is done, or grey when it was cancelled.
 - A bubble at the top tells when it is done. What isn't understood shows an error bubble and stays in the box to be put right.
-- **Real arm**: a command that moves it, spoken or typed, starts by itself after
-  2 seconds. Meanwhile a light orange bar runs round the box, and the red X
-  cancels it. The Enter key does it at once.
 - A command whose row has "Ask first" ticked waits up to 15 s for Confirm or
   Cancel in a card above the row, or by saying so ("confirm", "确认", "確認"),
   on either arm.
