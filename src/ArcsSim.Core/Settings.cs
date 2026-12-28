@@ -33,7 +33,7 @@ public static class Settings
         ["language"] = "en",
         ["voice_language"] = "auto", ["voice_mic"] = "", ["voice_unit"] = "cm", ["voice_max_move_mm"] = 300, ["voice_max_turn_deg"] = 90, ["phone_on"] = false,   // voice input: auto / zh / en / ja / ko / yue; "" = the system's default microphone; what a distance without a unit is in; the longest step / turn a voice command makes
         ["grid_spacing"] = 0.01,
-        ["burner_duration"] = 2.0,
+        ["afterburner"] = "none",
         ["auto_sample"] = false,
         ["jog_lin_acc"] = 0.5,
         ["jog_rot_acc"] = 90.0,

@@ -729,7 +729,9 @@ Ported with those settings (`Sim.Dense.cs`, `Sim.Pad.cs`, `Sim.Live.cs`,
   10 ms along the same timing profile (`JointDense`), not a curve through them.
 - **Path Window** (switch in the 3D view, radius in Simulator): hides the
   waypoints, spans and sample dots within that many seconds of the playhead.
-  **Afterburner**: the real tool's trail (purple) over the last Burner duration.
+  **Afterburner** (Simulator): the real tool's recent trail (purple) as one of
+  three profiles: None (default), Weak (last 2 s, thin line) or Strong (last
+  4 s, thicker and brighter line).
 - **Keymapping** (`Keymap.cs`, `MainWindow.Keys.cs`, `Dialogs/PreferencesWindow.Keymap.cs`):
   every shortcut except Ctrl+C / X / V / Z / Y, Ctrl+O / S / Shift+S (file),
   F11 (fullscreen), Backspace and Esc is an action

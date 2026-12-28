@@ -2075,9 +2075,13 @@
               <div class="pref-head">Path Window</div>
               <label class="field">Path window radius (s)</label>
               <input id="pathWinRad" type="number" min="0" step="0.1" value="1" />
-              <label class="field">Afterburner</label>
-              <label class="field tight">Burner duration (s)</label>
-              <input id="burnerDur" type="number" min="0.05" step="0.1" value="2" />
+              <div class="pref-head">Afterburner</div>
+              <label class="field">Trail behind the real tool</label>
+              <select id="afterburner" style="width:100%;background:#1c1d21;color:#e8e8ea;border:1px solid #111;border-radius:6px;padding:6px;margin-bottom:8px;">
+                <option value="none">None</option>
+                <option value="weak">Weak</option>
+                <option value="strong">Strong</option>
+              </select>
               <div class="pref-head">Offline Mode</div>
               <label class="field">Offline IK</label>
               <select id="ikPref" style="width:100%;background:#1c1d21;color:#e8e8ea;border:1px solid #111;border-radius:6px;padding:6px;margin-bottom:8px;">
@@ -9617,8 +9621,8 @@
       if (s && s.live_tuning) fillRtm(s.live_tuning, s.live_tuning_defaults);
       const ikp = document.getElementById("ikPref");
       if (ikp && s && s.ik_pref) ikp.value = s.ik_pref === "always_aubo" ? "always_aubo" : "backup";
-      const bd = document.getElementById("burnerDur");
-      if (bd && s && s.burner_duration != null) bd.value = s.burner_duration;
+      const ab = document.getElementById("afterburner");
+      if (ab && s) ab.value = s.afterburner === "weak" || s.afterburner === "strong" ? s.afterburner : "none";
       const tg = document.getElementById("tlGrid");
       if (tg && s && s.grid_spacing != null) {
         gridSpacing = Math.max(0.001, Number(s.grid_spacing) || 0.01);
@@ -9703,7 +9707,7 @@
         joint_acc_deg: acc,
         spacing: Number(document.getElementById("spacing").value || 0.05),
         path_window_radius: Number(document.getElementById("pathWinRad").value || 1),
-        burner_duration: Number(document.getElementById("burnerDur").value || 2),
+        afterburner: document.getElementById("afterburner").value || "none",
         path_window_on: !!pathWinOn,
         auto_sample: !!autoSampleOn,
         hold_lin_mps: Number(document.getElementById("holdLinMps").value || 0.05),

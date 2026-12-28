@@ -103,7 +103,7 @@ public sealed partial class Sim
         RealGhosts = Settings.Bool(st, "real_ghosts", true);
         PathWinOn = Settings.Bool(st, "path_window_on", false);
         PathWinR = Math.Max(0, Settings.Num(st, "path_window_radius", 1.0));
-        BurnerDuration = Math.Max(0.05, Settings.Num(st, "burner_duration", 2.0));
+        SetAfterburner(Settings.Str(st, "afterburner", "none"));
         Version++;
         bool auto = Settings.Bool(st, "auto_sample", false);
         if (auto != AutoSample) { AutoSample = auto; InvalidateFrom(0); }   // the next bake resamples every span

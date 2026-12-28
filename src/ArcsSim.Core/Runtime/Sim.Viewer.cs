@@ -65,20 +65,29 @@ public sealed partial class Sim
         return Math.Abs(t.Value - ph) <= PathWinR + 1e-9;
     }
 
-    // ---- Afterburner (robot_runtime.tick_afterburner): the real tool's trail over the last BurnerDuration seconds
-    public double BurnerDuration = 2.0;
+    // ---- Afterburner (robot_runtime.tick_afterburner): the real tool's recent trail, in one of three strengths
+    // (Preferences > Simulator): none, weak (2 s, thin) or strong (4 s, thicker and brighter; SceneBuilder has the looks)
+    public string Afterburner { get; private set; } = "none";
+    double BurnerSeconds => Afterburner == "strong" ? 4.0 : 2.0;
+    void SetAfterburner(string v)
+    {
+        Afterburner = v is "weak" or "strong" ? v : "none";
+        if (Afterburner == "none") _burn.Clear();
+    }
     List<(double t, Vec3 p)> _burn = new();
     void AfterburnerPush(Vec3 p)
     {
+        if (Afterburner == "none") return;
         double now = Now;
         _burn.Add((now, p));
-        double cut = now - Math.Max(0.05, BurnerDuration);
+        double cut = now - BurnerSeconds;
         int k = 0; while (k < _burn.Count && _burn[k].t < cut) k++;
         if (k > 0) _burn.RemoveRange(0, k);
     }
     JsonArray AfterburnerPts()
     {
-        double cut = Now - Math.Max(0.05, BurnerDuration);
+        if (Afterburner == "none") return new JsonArray();
+        double cut = Now - BurnerSeconds;
         return new JsonArray(_burn.Where(b => b.t >= cut).SelectMany(b => new[] { b.p.X, b.p.Y, b.p.Z }).Select(v => (JsonNode)v).ToArray());
     }
 
@@ -180,6 +189,7 @@ public sealed partial class Sim
             ["cam_view"] = new JsonObject { ["view"] = CamView, ["seq"] = CamViewSeq },
             ["base"] = P(ArmBase),
             ["afterburner"] = RealQ == null ? new JsonArray() : AfterburnerPts(),
+            ["afterburner_strength"] = Afterburner,
             ["arms"] = _armList.Count > 1 ? OtherArmsFrame() : new JsonArray(), ["arm_id"] = _activeArm,
             ["anim"] = AnimFrame(),
         };

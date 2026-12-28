@@ -18,6 +18,7 @@ public sealed class LineBatch
 {
     public float[] Pts;          // x y z per vertex, GL_LINES pairs
     public Vector4 Color;
+    public float Width = 1;      // screen pixels (before display scaling); above 1 is drawn as a camera-facing ribbon
     public string Owner;         // pick id of the thing it belongs to (a camera view hides its own frustum)
     public bool NoPov;           // left out of camera views (paths, frustums, axes, outlines)
 }
@@ -183,13 +184,14 @@ public static class SceneBuilder
             for (int i = 0; i + 5 < pts.Length; i += 3) seg.AddRange(new[] { pts[i], pts[i + 1], pts[i + 2], pts[i + 3], pts[i + 4], pts[i + 5] });
             s.Lines.Add(new LineBatch { Pts = seg.ToArray(), Color = Css(p["color"]?.ToString()), Owner = "path" });
         }
-        // afterburner: the real tool's recent trail (robot_runtime: colour 180, 80, 180)
+        // afterburner: the real tool's recent trail (weak = robot_runtime's colour 180, 80, 180; strong = thicker and brighter)
         if (f["afterburner"] is JsonArray ab && ab.Count >= 6)
         {
             var pts = ab.Select(x => (float)N(x)).ToArray();
             var seg = new List<float>();
             for (int i = 0; i + 5 < pts.Length; i += 3) seg.AddRange(new[] { pts[i], pts[i + 1], pts[i + 2], pts[i + 3], pts[i + 4], pts[i + 5] });
-            s.Lines.Add(new LineBatch { Pts = seg.ToArray(), Color = Css("#b450b4"), Owner = "path" });
+            bool strong = f["afterburner_strength"]?.ToString() == "strong";
+            s.Lines.Add(new LineBatch { Pts = seg.ToArray(), Color = Css(strong ? "#ff8cff" : "#b450b4"), Width = strong ? 5 : 1, Owner = "path" });
         }
         // sample dots
         foreach (var d in (f["dots"] as JsonArray ?? new()).OfType<JsonArray>())

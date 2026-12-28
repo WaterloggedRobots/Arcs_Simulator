@@ -180,7 +180,42 @@ void main() {
         _gl.DrawArrays(PrimitiveType.Triangles, 0, (uint)g.n);
     }
 
-    unsafe void DrawLines(float[] pts, Vector4 col)
+    float _scale = 1;   // display scaling of the last frame
+
+    /// <summary>Lines `px` pixels wide: a camera-facing quad per segment with a round join at each end.
+    /// (glLineWidth above 1 is not supported by core profile contexts or ANGLE.)</summary>
+    void DrawThick(float[] pts, Vector4 col, float px, Matrix4x4 vp, Vector3 eye, int h)
+    {
+        const int Sides = 8;
+        float yScale = new Vector3(vp.M12, vp.M22, vp.M32).Length();
+        var tri = new List<float>();
+        void V(Vector3 v) { tri.Add(v.X); tri.Add(v.Y); tri.Add(v.Z); }
+        // half the width in metres at p, so the line keeps its pixel width at any distance
+        float Half(Vector3 p) => px * MathF.Max(1e-4f, Vector4.Transform(new Vector4(p, 1), vp).W) / (h * yScale);
+        void Disc(Vector3 p, float r)
+        {
+            var n = Vector3.Normalize(eye - p);
+            var u = Vector3.Normalize(Vector3.Cross(n, MathF.Abs(n.Z) < 0.9f ? Vector3.UnitZ : Vector3.UnitX));
+            var v = Vector3.Cross(n, u);
+            Vector3 At(int i) { var (sn, cs) = MathF.SinCos(i * MathF.Tau / Sides); return p + (u * cs + v * sn) * r; }
+            for (int i = 0; i < Sides; i++) { V(p); V(At(i)); V(At(i + 1)); }
+        }
+        for (int i = 0; i + 5 < pts.Length; i += 6)
+        {
+            var a = new Vector3(pts[i], pts[i + 1], pts[i + 2]); var b = new Vector3(pts[i + 3], pts[i + 4], pts[i + 5]);
+            if (Vector3.DistanceSquared(a, b) < 1e-12f) continue;   // the tool stood still
+            float ra = Half(a), rb = Half(b);
+            Disc(a, ra); Disc(b, rb);
+            var side = Vector3.Cross(b - a, eye - a);
+            if (side.LengthSquared() < 1e-16f) continue;            // seen end-on: the discs cover it
+            side = Vector3.Normalize(side);
+            V(a - side * ra); V(a + side * ra); V(b + side * rb);
+            V(a - side * ra); V(b + side * rb); V(b - side * rb);
+        }
+        DrawLines(tri.ToArray(), col, PrimitiveType.Triangles);
+    }
+
+    unsafe void DrawLines(float[] pts, Vector4 col, PrimitiveType type = PrimitiveType.Lines)
     {
         if (pts == null || pts.Length < 6) return;
         SetMat(_uModel, Matrix4x4.Identity);
@@ -189,7 +224,7 @@ void main() {
         _gl.BindVertexArray(_lineVao);
         _gl.BindBuffer(BufferTargetARB.ArrayBuffer, _lineVbo);
         fixed (float* p = pts) _gl.BufferData(BufferTargetARB.ArrayBuffer, (nuint)(pts.Length * 4), p, BufferUsageARB.StreamDraw);
-        _gl.DrawArrays(PrimitiveType.Lines, 0, (uint)(pts.Length / 3));
+        _gl.DrawArrays(type, 0, (uint)(pts.Length / 3));
     }
 
     // ================================================================== offscreen captures (saved path previews)
@@ -265,6 +300,7 @@ void main() {
         if (_gl == null) return;
         if (_captures.Count > 0) RunCaptures(fb);
         double scale = VisualRoot?.RenderScaling ?? 1;
+        _scale = (float)scale;
         int w = Math.Max(1, (int)(Bounds.Width * scale)), h = Math.Max(1, (int)(Bounds.Height * scale));
         Camera.Aspect = (float)w / h;
         if (Follow != null) Camera.Copy(Follow.Camera);
@@ -316,7 +352,7 @@ void main() {
         if (s != null)
         {
             foreach (var it in s.Opaque) if (!Hidden(it.Pick) && !(povMode && it.NoPov)) Draw(it);
-            foreach (var l in s.Lines) if (!Hidden(l.Owner) && !(povMode && l.NoPov)) DrawLines(l.Pts, l.Color);
+            foreach (var l in s.Lines) if (!Hidden(l.Owner) && !(povMode && l.NoPov)) { if (l.Width > 1) DrawThick(l.Pts, l.Color, l.Width * _scale, vp, eye, h); else DrawLines(l.Pts, l.Color); }
             // see-through things last, back to front
             foreach (var it in s.Transparent.OrderByDescending(i => Vector3.DistanceSquared(i.Model.Translation, eye)))
             {

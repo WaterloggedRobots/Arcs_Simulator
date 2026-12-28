@@ -168,9 +168,13 @@ public sealed partial class PreferencesWindow : Window
         var sp = new StackPanel();
         sp.Children.Add(Head("Path Window"));
         sp.Children.Add(Label("Path window radius (s)")); sp.Children.Add(Num("path_window_radius", 1));
-        sp.Children.Add(Label("Afterburner"));
-        sp.Children.Add(Label("Burner duration (s)")); sp.Children.Add(Num("burner_duration", 2));
-        sp.Children.Add(Note("Path Window (the switch in the 3D view) hides the path within this many seconds of the playhead. Afterburner: the real tool's trail over the last Burner duration seconds."));
+        sp.Children.Add(Note("Path Window (the switch in the 3D view) hides the path within this many seconds of the playhead."));
+        sp.Children.Add(Head("Afterburner"));
+        var burns = new[] { ("none", "None"), ("weak", "Weak"), ("strong", "Strong") };
+        var burn = new ComboBox { ItemsSource = burns.Select(o => o.Item2).ToList(), HorizontalAlignment = HorizontalAlignment.Stretch };
+        burn.SelectedIndex = Math.Max(0, Array.FindIndex(burns, o => o.Item1 == Str(_st["afterburner"])));
+        burn.SelectionChanged += async (_, _) => await Save(new JsonObject { ["afterburner"] = burns[Math.Max(0, burn.SelectedIndex)].Item1 });
+        sp.Children.Add(Label("Trail behind the real tool")); sp.Children.Add(burn);
         sp.Children.Add(Head("Offline Mode"));
         var opts = new[] { ("backup", "Use Backup IK"), ("always_aubo", "Always use Aubo IK") };
         var ik = new ComboBox { ItemsSource = opts.Select(o => o.Item2).ToList(), HorizontalAlignment = HorizontalAlignment.Stretch };
