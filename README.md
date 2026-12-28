@@ -198,9 +198,10 @@ Control > Phone has its on / off switch, Copy link and New code. Commands go thr
 limits as on the PC. It is off until switched on, and then stays on at the next
 start. The page (`backend/wwwroot/phone.html`), from the top:
 
-- The robot status bar as in Move Control, grey when the phone has lost the PC, and under it the arm
-  that voice moves go to: blue for sim, orange for real.
-- **History**: the last 30 commands, from the PC and all phones, since the app was started. Swipe left for **Common commands**: a tap does one, like
+- The robot status bar as in Move Control, grey when the phone has lost the PC.
+- The arm that voice moves go to, blue for sim, orange for real, drawn as it stands now from its joint angles, with
+  its flange's X / Y / Z from the arm's base. While a move counts down, an arrow shows which way it will go.
+- **History**: the last 30 commands, from the PC and all phones, since the app was started, with the time and in the colour of the arm they went to. Swipe left for **Common commands**: a tap does one, like
   typing it. It lists only what the command table understands, then up to 4 saved points and 6 saved paths.
 - One block for the sound while you record and then the command it was. It fills up while the command
   counts down (1 second, 2 for the real arm). Confirm is here when a row asks first.

@@ -22,7 +22,7 @@ public static class VoiceCommands
     {
         public long Id; public VoiceMatch M; public bool Real; public string Arm;
         public string State, Error = "", Text = "";   // ask / auto (done when `Until` comes) / running / done / failed / cancelled / expired / none
-        public DateTime Until;
+        public DateTime Until; public readonly long At = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
     }
     static readonly object _lock = new();   // never held while Sim.Lock is taken
     static Cmd _cmd; static long _next = 1;
@@ -193,7 +193,7 @@ public static class VoiceCommands
 
     static JsonObject Json(Cmd c) => new()
     {
-        ["id"] = c.Id, ["state"] = c.State, ["heard"] = c.Text, ["action"] = c.M?.Action.Id, ["title"] = c.M?.Action.Title, ["detail"] = Detail(c.M),
+        ["id"] = c.Id, ["at"] = c.At, ["state"] = c.State, ["heard"] = c.Text, ["action"] = c.M?.Action.Id, ["title"] = c.M?.Action.Title, ["detail"] = Detail(c.M),
         ["bot"] = c.M == null ? null : c.Real ? "real" : c.M.Action.Real ? "sim" : null, ["error"] = c.Error,
         ["left_s"] = c.State is "ask" or "auto" ? Math.Round(Math.Max(0, (c.Until - DateTime.UtcNow).TotalSeconds), 2) : null,
         ["wait_s"] = c.State == "auto" ? c.Real ? RealSeconds : AutoSeconds : null,
