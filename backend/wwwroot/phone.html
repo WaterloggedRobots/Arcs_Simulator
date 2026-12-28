@@ -10,10 +10,12 @@
 <style>
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   html, body { height: 100%; margin: 0; overscroll-behavior: none; }
-  /* black, white and the two arms' own colours: blue for sim, orange for real. --t is the same colour for text on black, --deep for large dark areas. */
-  body { --c: #3d6ebd; --t: #7fa6f2; --deep: #0f2350; --side: #1f3f78; --line: #6d7180; --soft: #d3d6e0; background: #000; color: #fff; font: 16px/1.35 -apple-system, "Segoe UI", Roboto, "Noto Sans SC", sans-serif; display: flex; flex-direction: column; height: 100dvh;
+  /* the main program's blue for sim and orange for real. All shading is a darker step of the same colour: --side, --dim, --deep, --dark. --on: text on the colour itself. */
+  body, .sim { --c: #3d6ebd; --t: #8fb3f7; --soft: #c9d9fb; --on: #fff; --side: #27497f; --dim: #1c3766; --deep: #172d57; --dark: #101d38; --run: #3d6ebd; }
+  body.real, .arm { --c: #e39a3c; --t: #f3b566; --soft: #fbe2bf; --on: #1f1101; --side: #9c6117; --dim: #6b410c; --deep: #462b09; --dark: #2b1b08; --run: #a5671a; }
+  .bad { --c: #e01b1b; --on: #fff; --deep: #3d0909; --dark: #1f0404; }
+  body { background: #26272c; color: #fff; font: 16px/1.35 -apple-system, "Segoe UI", Roboto, "Noto Sans SC", sans-serif; display: flex; flex-direction: column; height: 100dvh;
          -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
-  body.real { --c: #c97f22; --t: #f0b060; --deep: #452604; --side: #7a4708; }
   button { font: inherit; font-weight: 600; color: #fff; border: 0; border-radius: 12px; padding: 0; touch-action: manipulation; }
   button:focus-visible, input:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
   svg { fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; }
@@ -21,60 +23,61 @@
 
   #robot { flex: none; display: flex; align-items: center; gap: 9px; min-height: 46px; padding: env(safe-area-inset-top) 16px 0; background: #4a4a52; }
   #robot svg { flex: none; width: 22px; height: 22px; stroke-width: 2.4; } #robot b { font-weight: 700; flex: none; max-width: calc(100% - 32px); margin-right: auto; } #robot span { font-size: 14px; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  #mode { flex: none; display: flex; align-items: center; justify-content: center; height: 46px; font-size: 20px; font-weight: 700; background: var(--c); border-top: 2px solid #000; transition: background .2s; } .lost #mode { background: #000; }
+  #mode { flex: none; display: flex; align-items: center; justify-content: center; height: 46px; font-size: 20px; font-weight: 700; color: var(--on); background: var(--c); border-bottom: 4px solid var(--side); } .lost #mode { color: var(--soft); background: var(--deep); }
 
-  /* the casing: black carbon weave */
+  /* the casing: dark grey carbon weave */
   main { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 12px; padding: 14px 14px calc(12px + env(safe-area-inset-bottom));
-         background: linear-gradient(45deg, #26282f 25%, transparent 25% 75%, #26282f 75%) 0 0 / 6px 6px, linear-gradient(45deg, #26282f 25%, transparent 25% 75%, #26282f 75%) 3px 3px / 6px 6px, #000; }
+         background: linear-gradient(45deg, #303138 25%, transparent 25% 75%, #303138 75%) 0 0 / 6px 6px, linear-gradient(45deg, #303138 25%, transparent 25% 75%, #303138 75%) 3px 3px / 6px 6px, #26272c; }
 
   /* past commands and, a swipe to the left, common ones */
-  #cell { flex: 1 1 0; min-height: 120px; display: flex; flex-direction: column; background: #000; border: 2px solid var(--c); border-radius: 12px; overflow: hidden; }
+  #cell { flex: 1 1 0; min-height: 120px; display: flex; flex-direction: column; background: linear-gradient(var(--deep), var(--dark)); border: 2px solid var(--c); border-radius: 12px; overflow: hidden; }
   #tabs { flex: none; display: flex; border-bottom: 2px solid var(--c); }
-  #tabs button { flex: 1 1 auto; height: 42px; padding: 0 8px; display: flex; align-items: center; justify-content: center; gap: 7px; white-space: nowrap; background: #000; border-radius: 0; font-size: 15px; }
-  #tabs svg { width: 18px; height: 18px; stroke-width: 2.2; } #tabs button[aria-selected=true] { background: var(--c); }
+  #tabs button { flex: 1 1 auto; height: 42px; padding: 0 8px; display: flex; align-items: center; justify-content: center; gap: 7px; white-space: nowrap; background: var(--dim); border-radius: 0; font-size: 15px; }
+  #tabs svg { width: 18px; height: 18px; stroke-width: 2.2; } #tabs button[aria-selected=true] { background: var(--c); color: var(--on); }
   #pages { flex: 1; min-height: 0; display: flex; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; scrollbar-width: none; overscroll-behavior: contain; }
   #pages::-webkit-scrollbar { display: none; }
-  #pages > div { flex: 0 0 100%; min-width: 0; overflow-y: auto; overscroll-behavior-y: contain; scroll-snap-align: start; scroll-snap-stop: always; scrollbar-width: thin; scrollbar-color: var(--c) #000; }
+  #pages > div { flex: 0 0 100%; min-width: 0; overflow-y: auto; overscroll-behavior-y: contain; scroll-snap-align: start; scroll-snap-stop: always; scrollbar-width: thin; scrollbar-color: var(--c) transparent; }
   #past { display: flex; flex-direction: column; padding: 8px 14px; } #past > :first-child { margin-top: auto; }
   .row { position: relative; display: flex; align-items: center; gap: 12px; padding: 6px 0; }
-  .row + .row::before, .row:not(:last-child)::after { content: ""; position: absolute; left: 19px; height: 6px; border-left: 2px solid var(--line); } .row + .row::before { top: 0; } .row:not(:last-child)::after { bottom: 0; }   /* one line through all of them */
-  .disc { flex: none; width: 40px; height: 40px; border-radius: 50%; background: #000; border: 2px solid #fff; display: flex; align-items: center; justify-content: center; }
-  .disc svg { width: 22px; height: 22px; stroke-width: 2.5; } .sim .disc { background: #3d6ebd; border-color: #3d6ebd; } .arm .disc { background: #c97f22; border-color: #c97f22; } .bad .disc { background: #e01b1b; border-color: #e01b1b; }
+  .row + .row::before, .row:not(:last-child)::after { content: ""; position: absolute; left: 19px; height: 6px; border-left: 2px solid var(--side); } .row + .row::before { top: 0; } .row:not(:last-child)::after { bottom: 0; }   /* one line through all of them */
+  .disc { flex: none; width: 40px; height: 40px; border-radius: 50%; color: var(--on); background: var(--c); border: 2px solid var(--c); display: flex; align-items: center; justify-content: center; }
+  .disc svg { width: 22px; height: 22px; stroke-width: 2.5; } .row:not(.sim, .arm, .bad) .disc { color: #fff; background: none; border-color: var(--t); }
   .words { flex: 1; min-width: 0; } .words b, .words small { display: block; overflow-wrap: anywhere; } .words b { font-weight: 600; } .words small { font-size: 13px; color: var(--soft); }
   .end { flex: none; font-size: 14px; color: var(--soft); text-align: right; } .end small { display: block; font-size: 12px; color: var(--soft); font-variant-numeric: tabular-nums; } .row .end > svg { width: 19px; height: 19px; stroke-width: 3; vertical-align: middle; } .done .end { color: #35e08a; } .bad .end, .bad small { color: #ff7a70; }
   .none { margin: auto; color: var(--soft); padding: 20px; text-align: center; }
-  /* one command per row, the group's name stays on top of its rows */
-  #common h2 { position: sticky; top: 0; z-index: 1; margin: 0; padding: 5px 14px; font-size: 13px; font-weight: 700; color: var(--t); background: #000; border-bottom: 1px solid var(--c); } #common button ~ h2 { border-top: 1px solid var(--c); }
-  #common button { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 56px; padding: 7px 14px; text-align: left; background: #000; border-radius: 0; font-size: 17px; line-height: 1.2; } #common button + button { border-top: 1px solid #3c3f4a; } #common button:active:not(:disabled) { background: var(--c); }
-  #common i { flex: none; width: 40px; height: 40px; border-radius: 9px; background: var(--c); display: flex; align-items: center; justify-content: center; } #common button:active i { background: #000; }
-  #common svg { width: 24px; height: 24px; stroke-width: 2.6; } #common span { min-width: 0; overflow-wrap: anywhere; } #common button:disabled { color: #9a9dab; } #common button:disabled i { background: #000; box-shadow: inset 0 0 0 2px var(--line); }
+  /* one key per row, the group's name stays on top of its keys */
+  #common h2 { position: sticky; top: 0; z-index: 1; margin: 0 0 8px; padding: 5px 14px; font-size: 13px; font-weight: 700; color: var(--t); background: var(--dim); }
+  #common button { position: relative; display: flex; align-items: center; gap: 14px; width: calc(100% - 20px); min-height: 58px; margin: 0 10px 12px; padding: 7px 10px; text-align: left; background: linear-gradient(var(--side), var(--dim)); border: 1px solid var(--c); border-radius: 11px; box-shadow: 0 4px 0 var(--edge); --edge: color-mix(in srgb, var(--dark) 60%, #000); font-size: 17px; line-height: 1.2; }
+  #common button:active:not(:disabled) { transform: translateY(3px); box-shadow: 0 1px 0 var(--edge); background: var(--side); }
+  #common i { flex: none; width: 40px; height: 40px; border-radius: 9px; color: var(--on); background: var(--c); display: flex; align-items: center; justify-content: center; }
+  #common svg { width: 24px; height: 24px; stroke-width: 2.6; } #common span { min-width: 0; overflow-wrap: anywhere; } #common button:disabled { color: var(--t); background: var(--deep); border-color: var(--side); } #common button:disabled i { color: var(--t); background: var(--dim); box-shadow: none; }
 
   /* the recording, then the command it was: one place for both */
-  #now { flex: none; position: relative; height: 92px; display: flex; align-items: center; gap: 14px; padding: 0 12px 8px; background: #000; border: 2px solid var(--line); border-radius: 12px; overflow: hidden; }
-  #now.sim { background: #0f2350; border-color: #3d6ebd; } #now.arm { background: #452604; border-color: #c97f22; } #now.bad { background: #000; border-color: #f01e1e; } #now.rec { background: #000; border-color: #f01e1e; } #now.done { border-color: #35e08a; }
-  #fill { position: absolute; inset: 0; transform-origin: left; transform: scaleX(0); background: #3d6ebd; } .arm #fill { background: #c97f22; }
+  #now { flex: none; position: relative; height: 92px; display: flex; align-items: center; gap: 14px; padding: 0 12px 8px; background: linear-gradient(var(--deep), var(--dark)); border: 2px solid var(--side); border-radius: 12px; overflow: hidden; }
+  #now.sim, #now.arm, #now.bad, #now.rec { border-color: var(--c); } #now.done { border-color: #35e08a; }
+  #fill { position: absolute; inset: 0; transform-origin: left; transform: scaleX(0); background: var(--run); }
   /* a ruler along the bottom edge: it lights up with the countdown */
-  .rule { position: absolute; left: 12px; right: 12px; bottom: 0; height: 9px; --tick: #858998; background: repeating-linear-gradient(90deg, var(--tick) 0 2px, transparent 2px 10%) left bottom / 100% 9px no-repeat, repeating-linear-gradient(90deg, var(--tick) 0 1px, transparent 1px 2%) left bottom / 100% 5px no-repeat; }
+  .rule { position: absolute; left: 12px; right: 12px; bottom: 0; height: 9px; --tick: var(--t); background: repeating-linear-gradient(90deg, var(--tick) 0 2px, transparent 2px 10%) left bottom / 100% 9px no-repeat, repeating-linear-gradient(90deg, var(--tick) 0 1px, transparent 1px 2%) left bottom / 100% 5px no-repeat; }
   #lit { --tick: #fff; clip-path: inset(0 100% 0 0); }
-  #now > :not(#fill, .rule) { position: relative; } #now .disc { width: 56px; height: 56px; } #now .disc svg { width: 32px; height: 32px; stroke-width: 2.8; } #now.sim .disc, #now.arm .disc { background: #fff; border-color: #fff; color: #3d6ebd; } #now.arm .disc { color: #b56a0c; }
+  #now > :not(#fill, .rule) { position: relative; } #now .disc { width: 56px; height: 56px; } #now .disc svg { width: 32px; height: 32px; stroke-width: 2.8; } #now.sim .disc, #now.arm .disc { background: #fff; border-color: #fff; color: var(--side); }
   #now .words b { font-size: 19px; line-height: 1.2; max-height: 2.4em; overflow: hidden; } #now .words small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } #now.idle .words b { font-size: 17px; } #now.sim small, #now.arm small { color: #fff; }
   #now .end { font-weight: 700; color: #fff; } #now.done .end { color: #35e08a; }
-  #yes { flex: none; height: 56px; padding: 0 16px; background: #fff; color: #000; }
-  #wave { width: 100%; height: 56px; display: none; stroke: none; fill: #ff2d2d; } #now.rec #wave { display: block; } #now.rec > :not(#wave, #base) { display: none; }
+  #yes { flex: none; height: 56px; padding: 0 16px; background: #fff; color: var(--deep); }
+  #wave { width: 100%; height: 56px; display: none; stroke: none; fill: #fff; } #now.rec #wave { display: block; } #now.rec > :not(#wave, #base) { display: none; }
 
   form { flex: none; display: flex; gap: 10px; margin: 0; }
-  input { flex: 1; min-width: 0; height: 48px; font: inherit; color: #fff; background: #000; border: 2px solid var(--line); border-radius: 10px; padding: 0 12px; -webkit-user-select: text; user-select: text; } input::placeholder { color: #b4b8c5; opacity: 1; } input:focus { border-color: #fff; outline: 0; }
-  #send { width: 58px; height: 48px; border-radius: 10px; background: #fff; color: #000; } #send svg { width: 22px; height: 20px; stroke-width: 2.3; vertical-align: middle; } #send:active:not(:disabled) { background: var(--t); }
-  input:disabled { opacity: 1; border-color: #3c3f4a; } input:disabled::placeholder { color: #7d808d; } #send:disabled { background: #000; border: 2px solid #3c3f4a; color: #7d808d; }
+  input { flex: 1; min-width: 0; height: 48px; font: inherit; color: #fff; background: var(--dark); border: 2px solid var(--side); border-radius: 10px; padding: 0 12px; -webkit-user-select: text; user-select: text; } input::placeholder { color: var(--t); opacity: 1; } input:focus { border-color: #fff; outline: 0; }
+  #send { width: 58px; height: 48px; border-radius: 10px; background: var(--c); color: var(--on); } #send svg { width: 22px; height: 20px; stroke-width: 2.3; vertical-align: middle; } #send:active:not(:disabled) { background: var(--side); }
+  input:disabled { opacity: 1; border-color: var(--dim); } input:disabled::placeholder { color: var(--side); } #send:disabled { background: var(--dim); color: var(--side); }
 
   /* keys with a hard lower edge, which goes when pressed */
   #keys { flex: none; display: flex; gap: 12px; height: 104px; } #keys button { position: relative; margin-bottom: 6px; box-shadow: 0 6px 0 var(--edge); transition: transform .06s, box-shadow .06s; } #keys button:active:not(:disabled), #talk.on { transform: translateY(5px); box-shadow: 0 1px 0 var(--edge); }
-  #talk { --edge: var(--side); flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; background: var(--c); overflow: hidden; touch-action: none; } #talk span { position: relative; line-height: 1.15; }
+  #talk { --edge: var(--side); flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; color: var(--on); background: var(--c); overflow: hidden; touch-action: none; } #talk span { position: relative; line-height: 1.15; }
   #talk svg { position: relative; width: 46px; height: 46px; stroke-width: 2; pointer-events: none; } #talk .x { stroke-width: 3.2; } #talk .slash, #talk .x, #talk.cancel .mic { display: none; } #talk.cancel .x, #talk:disabled .slash { display: block; }
   #ping { position: absolute; left: 50%; top: 36px; width: 56px; height: 56px; margin: -28px; border-radius: 50%; border: 3px solid #fff; opacity: 0; pointer-events: none; } #talk.on #ping { opacity: .7; }
-  #talk.on { background: #f01e1e; --edge: #8a0808; } #talk.cancel { background: #fff; color: #000; --edge: #9a9dab; } #talk:disabled { background: #000; color: #b4b8c5; box-shadow: inset 0 0 0 2px var(--line); }
+  #talk.on { color: #fff; background: var(--dim); --edge: var(--dark); outline: 3px solid var(--c); outline-offset: -3px; } #talk.cancel { color: #fff; background: linear-gradient(#4a4b54, #35363d); --edge: #17181b; } #talk:disabled { background: var(--deep); color: var(--t); box-shadow: inset 0 0 0 2px var(--side); }
   #stop { --edge: #8a0808; flex: none; width: 104px; background: #f01e1e; display: flex; align-items: center; justify-content: center; } #stop i { width: 34px; height: 34px; background: #fff; }
-  #stop.far { background: #000; box-shadow: inset 0 0 0 2px var(--line) !important; } #stop.far i { background: #b4b8c5; }
+  #stop.far { background: var(--deep); box-shadow: inset 0 0 0 2px var(--side) !important; } #stop.far i { background: var(--t); }
   #foot { flex: none; font-size: 12px; color: var(--soft); text-align: center; margin: -3px 0; }
 
   @media (max-width: 359px) { #tabs svg { display: none; } #talk { font-size: 15px; } }
@@ -96,7 +99,7 @@
 <div id="now" class="idle"><div id="fill"></div><div id="base" class="rule"></div><div id="lit" class="rule"></div><svg id="wave" viewBox="0 0 330 56" preserveAspectRatio="none"></svg><div class="disc"></div><div class="words" aria-live="polite"><b></b><small></small></div><div class="end"></div><button id="yes" type="button" hidden></button></div>
 <form id="say"><input id="text" autocomplete="off" autocapitalize="off" enterkeyhint="send" maxlength="300"><button id="send"><svg viewBox="0 0 18 16"><path d="M16,2 V7.5 A2.5,2.5 0 0 1 13.5,10 H2.5 M6.5,6 L2.5,10 L6.5,14"/></svg></button></form>
 <div id="keys">
-  <button id="talk" type="button" aria-labelledby="talkText"><i id="ping"></i><svg class="mic" viewBox="0 0 24 24"><rect x="8.5" y="2" width="7" height="12.5" rx="3.5" fill="currentColor" stroke="none"/><path d="M5 11.5a7 7 0 0 0 14 0M12 18.5V22M8.5 22h7"/><g class="slash"><path d="M3 3L21 21" stroke="#000" stroke-width="5"/><path d="M3 3L21 21"/></g></svg><svg class="x" viewBox="0 0 24 24"><path d="M5 5l14 14M19 5L5 19"/></svg><span id="talkText"></span></button>
+  <button id="talk" type="button" aria-labelledby="talkText"><i id="ping"></i><svg class="mic" viewBox="0 0 24 24"><rect x="8.5" y="2" width="7" height="12.5" rx="3.5" fill="currentColor" stroke="none"/><path d="M5 11.5a7 7 0 0 0 14 0M12 18.5V22M8.5 22h7"/><g class="slash"><path d="M3 3L21 21" stroke="var(--deep)" stroke-width="5"/><path d="M3 3L21 21"/></g></svg><svg class="x" viewBox="0 0 24 24"><path d="M5 5l14 14M19 5L5 19"/></svg><span id="talkText"></span></button>
   <button id="stop" type="button"><i></i></button>
 </div>
 <div id="foot"></div>
