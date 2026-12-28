@@ -77,6 +77,7 @@ robocopy "%ROOT%backend\python" "%OUT%\backend\python" /MIR /XD __pycache__ /NFL
 robocopy "%ROOT%backend\wwwroot" "%OUT%\backend\wwwroot" /MIR /NFL /NDL /NJH /NJS /NP >nul
 robocopy "%ROOT%backend\robot\aubo-i5-full-master\aubo_description\urdf" "%OUT%\backend\robot\aubo-i5-full-master\aubo_description\urdf" /MIR /NFL /NDL /NJH /NJS /NP >nul
 robocopy "%ROOT%backend\robot\aubo-i5-full-master\aubo_description\meshes" "%OUT%\backend\robot\aubo-i5-full-master\aubo_description\meshes" /MIR /NFL /NDL /NJH /NJS /NP >nul
+copy /y "%ROOT%backend\layouts.json" "%OUT%\backend\layouts.json" >nul
 if not exist "%OUT%\backend\state" mkdir "%OUT%\backend\state"
 
 echo.

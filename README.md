@@ -1003,12 +1003,12 @@ Esc cancels a drag. The bars between rows and between the panels in a row resize
 edges between the columns (white while dragged) always resize the whole column.
 Main View's column takes the width the others leave.
 
-**3 columns or 3 rows**: Layout > "3 rows" turns the layout into its transposed form: three
+**3 columns or 3 rows**: Layout > Format > "3 rows" turns the layout into its transposed form: three
 rows from top to bottom, each with any number of panels side by side, and there with any number on
 top of each other. The edges between the rows then always resize the whole row. "3 columns" turns it back. Every
 panel stays as near its place as the other base allows (`DockArea.OnBase` tries every way to cut the window and
 takes the one that moves the panels least); a layout that only fits one of them doesn't come back exactly. The
-lit entry is the base in use. A saved layout keeps its base, shown by the icon before its name.
+ticked entry is the format in use. A saved layout keeps its base, shown by the icon before its name.
 
 **Adding and deleting panels**: the × at the right of a panel's header deletes it, after a
 question. Layout > Add panel brings a deleted one back where it was, or adds one
@@ -1016,9 +1016,13 @@ more of a kind that is there already, up to nine (a Main View or Camera View bes
 is edited, typed or switched in one is in the others too, and all Main Views share one
 camera. Only the tab, zoom and scroll position are each panel's own
 (`MainWindow.Sets.cs`). View > Speed graph hides or shows the speed graph
-without asking. Layout > Reset layout goes back to the default layout, on the base in use.
+without asking. Layout > Reset layout goes back to the chosen layout, as it was shipped or saved.
 
-**Saved layouts** (`MainWindow.Layouts.cs`): Layout > Save layout… keeps the panels' places, sizes, duplicates and own windows
+**Default layouts**: Default, Program, Align Left, Align Right, Z and Z Reverse come with the app
+(`backend/layouts.json`, replaced by each build; to add one, copy its entry there from `layouts` in a `settings.json`). They
+can't be deleted or saved over. The tick shows the layout chosen last (`settings.json`, `layout`).
+
+**Saved layouts** (`MainWindow.Layouts.cs`), under a line below the default ones: Layout > Save layout… keeps the panels' places, sizes, duplicates and own windows
 under a name (`settings.json`, `layouts`). Click the name in the menu to use it, or the "-" beside it to delete it.
 The main window itself stays where it is.
 

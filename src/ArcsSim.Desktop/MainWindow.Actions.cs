@@ -68,7 +68,7 @@ public sealed partial class MainWindow
         foreach (var v in new[] { "front", "back", "left", "right", "top", "iso" })
             view.Items.Add(Item("Camera: " + char.ToUpper(v[0]) + v[1..], () => { _view.Camera.SetView(v); _view.RequestNextFrameRendering(); }));
         if (Program.WebUrl != null) view.Items.Add(Item("Open the web page", () => System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Program.WebUrl) { UseShellExecute = true })));
-        _layoutMenu = new MenuItem { Header = "Layout" }; FillLayoutMenu(); _layoutMenu.SubmenuOpened += (_, _) => SyncBase();
+        _layoutMenu = new MenuItem { Header = "Layout" }; FillLayoutMenu(); _layoutMenu.SubmenuOpened += (_, _) => SyncLayoutMenu();
         // Language: the wireframe globe, always the last (rightmost) item of the bar
         var lang = new MenuItem { Header = Dialogs.LanguageWindow.Globe(16) };
         ToolTip.SetTip(lang, "Language");
@@ -254,7 +254,12 @@ public sealed partial class MainWindow
         };
         // the speed graph uses the timeline's time axis, so the two playheads line up
         Controls.TimelineControl Axis() => !Copy || Shown("timeline") ? _tl : _main._tl;   // a second graph alone goes with the first timeline
-        double SpdDx() => Axis().TranslatePoint(new Point(0, 0), _spd)?.X ?? 0;
+        // beside the timeline instead of over or under it, the graph has the same zoom and scroll from its own left edge
+        double SpdDx()
+        {
+            double dx = Axis().TranslatePoint(new Point(0, 0), _spd)?.X ?? 0, names = Axis().NamesW + Controls.TimelineControl.LeftPad;
+            return Math.Abs(dx) < 200 && dx + names < _spd.Bounds.Width * 0.6 ? dx : 44 - names;
+        }
         _spd.MapX = t => Axis().TimeToX(t) + SpdDx();
         _spd.MapT = x => Axis().XToTime(x - SpdDx());
         _spd.MapLeft = () => Axis().NamesW + Controls.TimelineControl.LeftPad + SpdDx();

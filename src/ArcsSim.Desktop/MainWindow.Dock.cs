@@ -344,14 +344,6 @@ public sealed partial class MainWindow
     /// <summary>A 3D view's GL context is new after it changed windows.</summary>
     void RedrawView() => DispatcherTimer.RunOnce(() => { _sceneDirty = true; foreach (var s in _sets) s._view.RequestNextFrameRendering(); }, TimeSpan.FromMilliseconds(150));
 
-    void ResetDock()
-    {
-        CloseOwnWindows();
-        _dock.Layout = _dock.OnBase(DefaultDock(), _dock.Layout.ByRows); _dock.Forget(); SyncSpeedMenu();
-        foreach (var s in _sets) { s._camOpen = false; s.SyncCamThin(); }
-        RedrawView(); SaveDock();
-    }
-
     /// <summary>The layout on three columns or three rows, the panels as near their places as it goes.</summary>
     void SetBase(bool rows) { _dock.Rebase(rows); RedrawView(); SaveDock(); }
 
