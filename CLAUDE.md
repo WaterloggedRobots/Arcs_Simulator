@@ -31,4 +31,5 @@ Branch `c-sharp-avalonia`: the C# (.NET 8) edition of the AUBO ARCS Simulator, a
 - Commit titles: short, sentence-style, describing the behaviour change. British spelling in UI text and docs ("colour", "centre").
 - Hover hints say what the item is in a few words ("Emergency stop"), never how it works or what it does in detail; that goes in the README.
 - A save (`.arcspath`) that is changed or added in `user_files/paths` always gets the time in its file name and title ("Block demo 2026-12-24 1010", Hong Kong time), never the old name again, so a build adds it to dist as a new save. Other than "Block demo*" they are git-ignored: `git add -f`.
+- Default camera scripts: `user_files/cam_scripts/Face track|Click track <camera>.py`, listed in `Core/Runtime/CamScripts.cs` (a renamed one goes in `Old` there), shared code in `cam_scripts/tracking/`. No cameras here: test with drawn pictures (a stand-in `cv2.VideoCapture` / `pyrealsense2`; `ARCS_PYTHON` can point to a wrapper that sets them up).
 - Do not commit `bin/`, `obj/`, `dist/`, `build/`, `backend/state/`, `user_files/exports/`.

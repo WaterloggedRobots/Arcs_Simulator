@@ -81,6 +81,7 @@ public sealed partial class Sim
             var skip = new List<string>();
             if (!Uses("cv2")) skip.AddRange(new[] { "Lib/site-packages/cv2/", "Lib/site-packages/opencv_python" });
             if (!scripts.Any(s => s.Contains("pyorbbecsdk"))) skip.AddRange(new[] { "Lib/site-packages/pyorbbecsdk" });
+            if (!scripts.Any(s => s.Contains("pyrealsense2"))) skip.AddRange(new[] { "Lib/site-packages/pyrealsense2" });
             foreach (var f in Directory.EnumerateFiles(py, "*", SearchOption.AllDirectories))
             {
                 var rel = System.IO.Path.GetRelativePath(py, f).Replace('\\', '/');
@@ -322,8 +323,14 @@ public sealed partial class Sim
             string script = kind == "opencv" ? _s.ResolveScript(cam) : "";
             if (script == null) _pk.Note($"{name}: its camera script wasn't found");
             bool on = cam["enabled"] is not JsonNode en || Truthy(en);
-            _cams[_s.Objects.IndexOf(o)] = $"{v} = Camera({Q(name)}, \"{kind}\"" + (kind == "sim" ? "" : $", device={dev}") + (string.IsNullOrEmpty(script) ? "" : $", script={Q(Script(script, "cam_scripts"))}") + (on ? "" : ", enabled=False") + ")";
+            _cams[_s.Objects.IndexOf(o)] = $"{v} = Camera({Q(name)}, \"{kind}\"" + (kind == "sim" ? "" : $", device={dev}") + (string.IsNullOrEmpty(script) ? "" : $", script={Q(Script(script, "cam_scripts"))}") + (on ? "" : ", enabled=False") + Inputs() + ")";
             return v;
+
+            string Inputs()
+            {
+                var typed = kind == "opencv" ? (cam["inputs"] as JsonObject ?? new()).Select(k => $"{Q(k.Key)}: {ProgBlocks.PyArg(k.Value?.ToString())}").ToList() : new();
+                return typed.Count == 0 ? "" : ", inputs={" + string.Join(", ", typed) + "}";
+            }
         }
 
         /// <summary>The object's name in data/objects.json.</summary>

@@ -100,7 +100,7 @@ open each other's work.
 
 Python bridge: commands go to the process as JSON lines on stdin; replies come
 back on stdout as a type byte + 4-byte big-endian length + body (`F` JPEG frame,
-`T` targets JSON, `R` reply, `L` log, `E` error). Camera scripts keep their
+`T` targets JSON, `I` input fields, `A` asked inputs, `R` reply, `L` log, `E` error). Camera scripts keep their
 existing API (`get_frame`, `set_target`, `set_box`, `primary_target`,
 `targets`, `close`); gimbal drivers keep theirs (`connect`, `get_angles`,
 `move_to`, `track_*`, `close`).
@@ -633,7 +633,7 @@ OpenCV camera has the same list with "Auto" first (Index -1): its script gets
 the Index as `camera_index` (and `ARCS_CAM_INDEX` while it loads), and a new
 Device or Index restarts the script.
 
-The book button beside a camera's *Script…* installs a requirements.txt for its script, like the one in program mode;
+The book button beside a camera's *Script* list installs a requirements.txt for its script, like the one in program mode;
 cameras that failed are then opened again (`RetryCameras`). Camera types in the Camera component: Sim, USB, OpenCV. USB (stored as
 `webcam`) is any DirectShow video device: webcams, HDMI-to-USB dongles and
 capture cards (Elgato, Magewell, and Blackmagic with Desktop Video, which ship
@@ -877,24 +877,41 @@ Repeat and Delay (under Simulate / Run) are saved in the `.arcspath`
 (`"repeat": {"loops": -1, "delay": 0}`, -1 = ∞) and set again when the file is
 opened; files without them open with 0 / 0.
 
-**Face tracking example**: `docs/examples/cam_scripts/orbbec_face_track.py`
-(copy in `user_files/cam_scripts/` with its YuNet model) finds faces with an
-Orbbec depth camera (Gemini 335 and the rest of pyorbbecsdk's cameras),
-publishes the followed face as the primary target and the others as targets;
-click a face in the camera pane to follow it. It opens the Device picked on
-the Camera object: an Orbbec / Gemini entry through OpenCV's own Orbbec
-backend (`CAP_OBSENSOR`, colour and depth), then pyorbbecsdk if that fails
-(with the SDK loaded, the script froze after its first frame on the owner's
-Gemini 335), else as a plain webcam (colour only; formats are tried
-until one isn't black); any other camera as a plain webcam; Auto takes the
-Orbbec. The camera opens in a thread of its own, so the pane shows what it is
-trying meanwhile. The pane shows which camera is open; with no picture for 2 s it
-shows a grey card saying why (the error, the device, whether pyorbbecsdk is
-installed in the Python the app runs), and an all-black picture is flagged. `user_files/paths/Face track
-home.arcspath` uses it: two Home-pose keyframes with Look At Live on the
-Primary target from an Empty at the cursor (local 0, 0, 0), Repeat ∞, Delay
-0, and the Orbbec as a free Camera object right of the arm base (move it to
-where the real camera stands).
+### Camera scripts
+
+An OpenCV camera's *Script* list has the scripts in `user_files/cam_scripts`: the six default ones first, then your own, then
+*Open file…* (copies a script there). Defaults (`CamScripts.cs`), named after what they do and the camera they need:
+
+| | Webcam | Orbbec 330 | RealSense D400 |
+|---|---|---|---|
+| **Face track**: follows a face (click one to follow that one; the others are plain targets) | distance from the face's size | depth | depth |
+| **Click track**: follows whatever you click or drag a box around | typed distance, corrected while the arm moves the camera | depth | depth |
+
+What is followed is the primary target (Look At > Primary target). Each is a few lines around the `tracking/` folder beside it:
+`camera.py` (opens the camera in a thread of its own and says in the picture what it is trying or why there is none),
+`faces.py` (YuNet), `clicks.py` (optical flow, held to the picture of the box as it was clicked, which also finds the object
+again after it was hidden), `place.py` (3D).
+
+- **Which camera**: Device; "Auto" is the first Orbbec / RealSense, or webcam 0. An Orbbec (330 series, also Gemini 2, Femto,
+  Astra) is opened with OpenCV's own Orbbec backend, then pyorbbecsdk (loaded first, the script froze after one frame on the
+  owner's Gemini 335), then as a plain webcam. A RealSense needs `pyrealsense2`, which `build.bat` installs.
+- **Field of view (deg)**: how wide a webcam's picture is, from its data sheet; depth cameras tell it themselves.
+- **Webcam faces**: the distance comes from *Face width*. Type how far your face is in *Real distance (m)* once, and the
+  width is worked out from it (the field empties itself).
+- **Webcam clicks**: a click asks how far the object is. When the arm carries the camera (make the Camera object a child of the
+  arm's cursor) and the object stands still, it is seen from several places and its real distance comes out of that; when the
+  object itself moves, its size in the picture tells how much nearer or farther it went.
+
+Checked with drawn pictures and stand-ins for the cameras' libraries only. With the drawn pictures, a distance typed 0.3 to 0.4 m
+wrong at 0.9 m came down to about 3 mm once the camera had moved around, and to 30 to 40 mm with a field of view 8 to 10 degrees off.
+
+**Writing one**: `user_files/cam_scripts/README.md`. A script's `inputs` show as fields under it in the Camera component,
+read like the inputs of program blocks (`12` a number, `cup` or `'12'` a text, `[1, 2]` a list; empty = the default), kept in the
+camera object by name (`camera.inputs`), so scripts with the same field share it. `ask` opens them in a pop-up. `app` tells every script where
+its camera is, what the arms do and the time. Programs exported to Python pass both on as well; nobody clicks there, so use Face track in them.
+`orbbec_face_track.py` is now "Face track Orbbec 330": saves with the old name open the new one. `user_files/paths/Face track home.arcspath`
+uses it: two Home-pose keyframes with Look At Live on the Primary target from an Empty at the cursor, Repeat ∞, and the Orbbec as
+a free Camera object right of the arm base (move it to where the real camera stands). More examples: `docs/examples/cam_scripts/`.
 
 The bar of Saved Paths is the handle between the two lists of Bookmarks: drag it up or down to share the height
 (`bookmarks_split`). Bookmarks › Saved Points always starts with two built-in points that can't be

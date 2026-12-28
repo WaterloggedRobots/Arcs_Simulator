@@ -139,7 +139,7 @@ public sealed partial class Sim
             ["gimbal_speed"] = Gimbals.SpeedStatus(), ["real_side"] = new JsonObject { ["rows"] = new JsonArray(RealGhostFrame().OfType<JsonObject>().Select(g => (JsonNode)new JsonObject { ["id"] = g["id"]?.DeepClone(), ["arm"] = g["arm"]?.DeepClone(), ["name"] = g["name"]?.DeepClone() }).ToArray()) }, ["gimbal_speed_note"] = Gimbals.SpeedSummary(),
             ["out_of_span_note"] = BakeNote(),
             ["arms"] = ArmsListing(), ["active_arm"] = _activeArm, ["arm_rows"] = ArmRows(),
-            ["object"] = SelectedProps(), ["move"] = HoldMoveStatus(), ["clipboard"] = new JsonObject { ["can_paste"] = Clipboard.Count > 0 },
+            ["object"] = SelectedProps(), ["cam_ask"] = CamAskStatus(), ["move"] = HoldMoveStatus(), ["clipboard"] = new JsonObject { ["can_paste"] = Clipboard.Count > 0 },
             ["playhead"] = Playhead, ["scene_objects"] = SceneObjectsPayload(), ["sim_camera"] = SimCamera?.DeepClone(),
             ["look_bars"] = LookBarsNow(), ["dev_mode"] = DevMode, ["smooth_blocks"] = SmoothBlocks, ["doc_title"] = Session["title"]?.DeepClone(),
             ["repeat"] = new JsonObject { ["loops"] = PlayLoops, ["delay"] = PlayDelay, ["version"] = PlayRepeatVersion },

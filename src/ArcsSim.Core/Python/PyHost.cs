@@ -173,8 +173,46 @@ public sealed class CameraScriptHost : IDisposable
         {
             if (k == 'F') LastJpeg = b;
             else if (k == 'T') { try { LastInfo = JsonNode.Parse(b) as JsonObject; } catch { } }
+            else if (k == 'I')
+            {
+                try
+                {
+                    var o = JsonNode.Parse(b) as JsonObject;
+                    if (o["set"] is JsonObject set) Changed.Enqueue(set);
+                    Inputs = o["inputs"] as JsonArray;
+                }
+                catch { }
+            }
+            else if (k == 'A') { try { Ask = JsonNode.Parse(b) as JsonArray; } catch { } }
         };
     }
+
+    /// <summary>The input fields the script has, [{name, text}] with their defaults; null until it is loaded.</summary>
+    public volatile JsonArray Inputs;
+    /// <summary>Inputs the script changed itself, {name: text}.</summary>
+    public readonly System.Collections.Concurrent.ConcurrentQueue<JsonObject> Changed = new();
+    /// <summary>Names of inputs the script asks for in a pop-up.</summary>
+    public volatile JsonArray Ask;
+
+    string _sentInputs; JsonObject _toldAt;
+    /// <summary>What is typed in the fields, sent when it changed: {name: a Python value as text}.</summary>
+    public void SendInputs(JsonObject values)
+    {
+        var t = values.ToJsonString();
+        if (Inputs == null || t == (_sentInputs ?? "{}")) return;
+        _sentInputs = t;
+        _h.Send(new JsonObject { ["cmd"] = "inputs", ["values"] = values });
+    }
+    /// <summary>What the app knows about the robot (the script's `app`). Only after the script answered the last one, so one that
+    /// hangs can't fill the pipe and hold up the app.</summary>
+    public void SendApp(Func<JsonObject> app)
+    {
+        var got = LastInfo;
+        if (Inputs == null || got == _toldAt && got != null || got == null && _toldFirst) return;
+        _toldAt = got; _toldFirst = true;
+        _h.Send(new JsonObject { ["cmd"] = "app", ["app"] = app() });
+    }
+    bool _toldFirst;
 
     public void Click(double u, double v) => _h.Send(new JsonObject { ["cmd"] = "click", ["u"] = u, ["v"] = v });
     public void Box(double[] b) => _h.Send(new JsonObject { ["cmd"] = "box", ["box"] = new JsonArray(b.Select(x => (JsonNode)x).ToArray()) });

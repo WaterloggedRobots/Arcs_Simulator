@@ -24,7 +24,7 @@ public sealed partial class MainWindow
         var keys = (obj["anim"] as JsonObject)?["keys"] as JsonArray;
         return string.Join("|", obj["track"]?.ToJsonString() is string t && Added(obj["track"]) ? t : "", Added(obj["collider"]) ? obj["collider"].ToJsonString() : "",
             keys?.ToJsonString() ?? (Added(obj["anim"]) ? "anim" : ""), Added((obj["gimbal"] as JsonObject)?["look"]) ? (obj["gimbal"] as JsonObject)["look"].ToJsonString() : "",
-            B(obj["collision"]), Str(obj["gimbal_part"]), (_lastObjNames ?? ""));
+            B(obj["collision"]), Str(obj["gimbal_part"]), Str((obj["camera"] as JsonObject)?["script"]), string.Join(",", (obj["cam_inputs"] as JsonArray ?? new()).Select(f => Str(f["name"]))), (_lastObjNames ?? ""));
     }
     static string _lastObjNames;
 

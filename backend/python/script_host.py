@@ -15,8 +15,12 @@ stdout: binary messages, 1 type byte + 4-byte big-endian length + payload
         R  JSON: reply to a call {id, ok, result | error} (gimbal)
         L  text: a log line for the app's console
         E  text: fatal error (the host exits after it)
+        I  JSON: the script's input fields {inputs: [{name, text}], set: {name: text}} (camera): once when it is
+           loaded, and again with "set" when the script changed one of them itself
+        A  JSON: the names of inputs the script asks for now, in a pop-up (camera)
 Anything the script prints goes to stderr, never into the message stream.
 """
+import ast
 import importlib.util
 import json
 import os
@@ -91,6 +95,61 @@ def _jsonable(v):
     return str(v)
 
 
+def _text(v):
+    """An input's value as it is typed: numbers and lists as they are, a text without quotes unless it would read as
+    something else."""
+    if v is None:
+        return ""
+    if not isinstance(v, str):
+        return repr(v)
+    try:
+        ast.literal_eval(v.strip())
+        return repr(v)
+    except Exception:
+        return v if v.strip() == v and v else repr(v)
+
+
+class Inputs:
+    """The script's `inputs = {"Distance (m)": 1.0}`: fields the app shows in the Camera component. What is typed there
+    comes into the same dict; the script may change it too (then the field changes)."""
+
+    def __init__(self, mod):
+        self.mod = mod
+        self.default = dict(getattr(mod, "inputs", None) or {})
+        self.known = dict(self.default)
+        self.tell()
+
+    def tell(self, **more):
+        fields = [{"name": str(k), "text": _text(v)} for k, v in self.default.items()]
+        send(b"I", json.dumps(dict({"inputs": fields}, **more)))
+
+    def typed(self, values):
+        """{name: a Python value as text}; fields left out have their default."""
+        if not self.default:
+            return
+        for k, v in self.default.items():
+            if k in values:
+                try:
+                    v = ast.literal_eval(values[k])
+                except Exception:
+                    v = values[k]
+            self.mod.inputs[k] = self.known[k] = v
+
+    def look(self):
+        """Tell the app what the script changed, and what it asks for."""
+        now = {k: self.mod.inputs.get(k) for k in self.default} if self.default else {}
+        new = {k: _text(v) for k, v in now.items() if _text(v) != _text(self.known[k])}
+        if new:
+            self.known = now
+            self.tell(set=new)
+        ask = getattr(self.mod, "ask", None)
+        if ask:
+            self.mod.ask = None
+            names = [n for n in ([ask] if isinstance(ask, str) else ask) if n in self.default]
+            if names:
+                send(b"A", json.dumps(names))
+
+
 def run_camera(path, index=-1):
     log("python %s, loading OpenCV" % sys.version.split()[0])
     import cv2
@@ -101,6 +160,7 @@ def run_camera(path, index=-1):
     os.environ["ARCS_CAM_INDEX"] = str(index)
     mod = load(path)
     mod.camera_index = index
+    inputs = Inputs(mod)
     log("script loaded, asking it for frames")
     cmds = []
     stop = threading.Event()
@@ -132,6 +192,10 @@ def run_camera(path, index=-1):
                     last_click = [float(c.get("u")), float(c.get("v"))]
                 elif k == "clear_click":
                     last_click = None
+                elif k == "inputs":
+                    inputs.typed(c.get("values") or {})
+                elif k == "app":
+                    mod.app = c.get("app")
                 elif k == "close":
                     stop.set()
             except Exception as e:
@@ -149,6 +213,7 @@ def run_camera(path, index=-1):
                 frame = mod.get_frame()
         except Exception as e:
             err = "get_frame failed: %s" % e
+        inputs.look()
         w, h = 640, 480
         if frame is not None:
             try:

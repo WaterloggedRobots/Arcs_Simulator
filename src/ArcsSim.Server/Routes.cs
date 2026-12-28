@@ -374,6 +374,14 @@ public static partial class Routes
             var box = Arr(b["box"]);
             return Ok(S.SetCameraClick(Str(b["id"]), D(b["u"]), D(b["v"]), box != null && box.Length >= 4 ? box : null));
         });
+        // what is typed in a camera script's input fields: {id, inputs: {name: text}}; without inputs its pop-up was closed
+        Post(app, "/api/cam_inputs", b =>
+        {
+            if (b["inputs"] is not JsonObject set) { S.CamAsk = null; return Ok(); }
+            var ok = S.SetCameraInputs(Str(b["id"]), set);
+            S.Commit();
+            return Ok(ok);
+        });
         app.MapPost("/api/cam_script", async (HttpRequest r) =>
         {
             if (!r.HasFormContentType) return Json(new JsonObject { ["ok"] = false, ["error"] = "no file" }, 400);

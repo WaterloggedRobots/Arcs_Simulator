@@ -83,7 +83,7 @@ echo.
 echo [3/5] user_files (only files the dist folder does not have yet)...
 robocopy "%ROOT%user_files" "%OUT%\user_files" /E /XC /XN /XO /XD __pycache__ /NFL /NDL /NJH /NJS /NP >nul
 rem the camera scripts shipped in user_files\cam_scripts are updated when the repo's copy is newer (your own scripts stay)
-robocopy "%ROOT%user_files\cam_scripts" "%OUT%\user_files\cam_scripts" /XO /XD __pycache__ /NFL /NDL /NJH /NJS /NP >nul
+robocopy "%ROOT%user_files\cam_scripts" "%OUT%\user_files\cam_scripts" /E /XO /XD __pycache__ /NFL /NDL /NJH /NJS /NP >nul
 rem the same for the shipped block demo and its script
 robocopy "%ROOT%user_files\paths" "%OUT%\user_files\paths" "Block demo*.arcspath" /XO /NFL /NDL /NJH /NJS /NP >nul
 robocopy "%ROOT%user_files\scripts" "%OUT%\user_files\scripts" block_demo.py /XO /NFL /NDL /NJH /NJS /NP >nul
@@ -113,6 +113,9 @@ if errorlevel 1 echo Some Python packages did not install; camera scripts that n
 rem Orbbec depth cameras (Gemini 335...) for the face / box tracking scripts; optional: without it they use OpenCV's Orbbec support
 "%PYDIR%\python.exe" -m pip install --no-warn-script-location --upgrade pyorbbecsdk2
 if errorlevel 1 echo pyorbbecsdk2 did not install; the Orbbec scripts fall back to OpenCV's Orbbec support.
+rem Intel RealSense D400 cameras; optional too
+"%PYDIR%\python.exe" -m pip install --no-warn-script-location --upgrade pyrealsense2
+if errorlevel 1 echo pyrealsense2 did not install; the RealSense scripts won't work.
 rem optional: only for robot passwords other than the default
 "%PYDIR%\python.exe" -m pip install --no-warn-script-location pyaubo-sdk >nul 2>nul
 

@@ -4,6 +4,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Layout;
+using Avalonia.LogicalTree;
 using Avalonia.Media;
 using ArcsSim.MathUtil;
 using ArcsSim.Python;
@@ -112,7 +113,7 @@ public sealed partial class MainWindow
             else if (kind != null) BuildPoseProps(obj, true, false);
         }
         FillProps(obj, kind);
-        if (camera) ShowCamError(Str(obj["id"]), (JsonObject)obj["camera"]);
+        if (camera) { ShowCamError(Str(obj["id"]), (JsonObject)obj["camera"]); FillCamInputs(obj); }
         if (kind == "gimbal" && obj["gimbal"] is JsonObject gst) FillGimbal(gst, Str(obj["gimbal_part"]));
     }
 
@@ -225,17 +226,81 @@ public sealed partial class MainWindow
         bool isScript = Str(cam["type"]) == "opencv";
         SetFieldNow(idx, Str(cam["cv_index"]) ?? (isScript ? "-1" : "0"));
         if (isScript) ToolTip.SetTip(idx, "Camera number (-1 = automatic)");
-        var script = new TextBlock { Text = System.IO.Path.GetFileName(Str(cam["script"]) ?? "") is { Length: > 0 } s ? s : "no script", FontSize = 12, Foreground = MutedB, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 170 };
-        var pick = Btn("Script…", "tiny"); pick.Width = 64;
-        pick.Click += async (_, _) => await PickCamScript(oid);
         _propsBody.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(10, 4), Children = { T("Index", 12, MutedB), idx } });
         if (Str(cam["type"]) is "webcam" or "opencv") AddWebcamDevice(cam, oid, isScript);
-        _camLibsBtn = MakeLibsButton();
-        _propsBody.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(10, 4), Children = { T("Script", 12, MutedB), script, pick, _camLibsBtn } });
+        if (isScript) AddCamScript(cam, oid);
         if (B(cam["rec_on"]))
             _propsBody.Children.Add(new TextBlock { Text = "● Recording in the camera", FontSize = 11, Foreground = Br("#e05555"), Margin = new Thickness(10, 2) });
         _camErr = (oid, new TextBlock { Classes = { "noi18n" }, FontSize = 11, Foreground = Br("#e05555"), Margin = new Thickness(10, 4), TextWrapping = TextWrapping.Wrap });
         ShowCamError(oid, cam); _propsBody.Children.Add(_camErr.text);
+    }
+
+    /// <summary>Script: the ones in user_files/cam_scripts, or a file; under it the fields the script asks for (its `inputs`).</summary>
+    void AddCamScript(JsonObject cam, string oid)
+    {
+        var paths = Runtime.CamScripts.List();
+        var now = B(cam["no_script"]) ? null : System.IO.Path.GetFileName((Str(cam["script"]) ?? "").Replace('\\', '/'));
+        now = System.IO.Path.GetFileName(Runtime.CamScripts.Renamed(now) ?? now);
+        int cur = string.IsNullOrEmpty(now) ? -1 : paths.FindIndex(p => System.IO.Path.GetFileName(p) == now);
+        if (cur < 0 && !string.IsNullOrEmpty(now)) { paths.Insert(0, Str(cam["script"])); cur = 0; }
+        var items = paths.Select(p => I18n.T(System.IO.Path.GetFileNameWithoutExtension(p.Replace('\\', '/')))).Append(I18n.T("Open file…")).ToList();
+        var box = new ComboBox { ItemsSource = items, SelectedIndex = cur, Width = 190, PlaceholderText = I18n.T("no script") };
+        ToolTip.SetTip(box, "Camera script");
+        bool back = false;
+        box.SelectionChanged += async (_, _) =>
+        {
+            int i = box.SelectedIndex;
+            if (_syncing || back || i < 0 || i == cur) return;
+            if (i == paths.Count) { back = true; box.SelectedIndex = cur; back = false; await PickCamScript(oid); return; }
+            await Call("/api/object_props", new JsonObject { ["id"] = oid, ["camera"] = new JsonObject { ["script"] = paths[i], ["no_script"] = false, ["click"] = null } });
+            _propKey = null; await PollStatus();
+        };
+        _camLibsBtn = MakeLibsButton();
+        _propsBody.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(10, 4), Children = { T("Script", 12, MutedB), box, _camLibsBtn } });
+        foreach (var f in ((_status["object"] as JsonObject)?["cam_inputs"] as JsonArray ?? new()).OfType<JsonObject>())
+        {
+            var name = Str(f["name"]); var key = "in:" + name;
+            var g = new Grid { ColumnDefinitions = new ColumnDefinitions("130,*"), Margin = new Thickness(10, 3) };
+            var tb = Field(key, true, () => { _fields[key].Tag = false; _ = Call("/api/cam_inputs", new JsonObject { ["id"] = oid, ["inputs"] = new JsonObject { [name] = _fields[key].Text } }); });
+            Grid.SetColumn(tb, 1); SetFieldNow(tb, Str(f["text"]));
+            g.Children.Add(T(I18n.T(name), 12, MutedB)); g.Children.Add(tb);
+            _propsBody.Children.Add(g);
+        }
+    }
+
+    /// <summary>What is typed for a script counts at once in every place it shows.</summary>
+    void FillCamInputs(JsonObject obj)
+    {
+        foreach (var f in (obj["cam_inputs"] as JsonArray ?? new()).OfType<JsonObject>()) SetField("in:" + Str(f["name"]), Str(f["text"]) ?? "");
+    }
+
+    int _camAsked; Window _camAskWin;
+    /// <summary>The pop-up of a script that asks for some of its inputs (Click track: how far the clicked object is). It doesn't
+    /// block the window: the emergency stop stays in reach, and the script goes on with the old values meanwhile.</summary>
+    void ShowCamAsk(JsonObject ask)
+    {
+        int no = ask == null ? 0 : (int)D(ask["no"]);
+        if (ask == null) { if (_camAskWin != null) { var w0 = _camAskWin; _camAskWin = null; w0.Close(); } return; }
+        if (no == _camAsked) return;
+        _camAsked = no;
+        _camAskWin?.Close();
+        var oid = Str(ask["id"]);
+        var body = new StackPanel { Spacing = 8, MinWidth = 260 }; var boxes = new Dictionary<string, TextBox>();
+        foreach (var f in (ask["inputs"] as JsonArray ?? new()).OfType<JsonObject>())
+        {
+            var g = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*") };
+            var tb = boxes[Str(f["name"])] = new TextBox { Text = Str(f["text"]), Margin = new Thickness(12, 0, 0, 0), MinWidth = 120 };
+            Grid.SetColumn(tb, 1); g.Children.Add(T(I18n.T(Str(f["name"])), 13, TextB)); g.Children.Add(tb); body.Children.Add(g);
+        }
+        if (boxes.Count == 0) return;
+        var w = _camAskWin = Dialogs.Dialogs.Card(Str(ask["name"]) ?? "", body, ("Cancel", "outline", null), ("OK", "play", "ok"));
+        bool sent = false;
+        void Send() { if (sent) return; sent = true; _ = Call("/api/cam_inputs", new JsonObject { ["id"] = oid, ["inputs"] = new JsonObject(boxes.Select(b => KeyValuePair.Create(b.Key, (JsonNode)b.Value.Text))) }); }
+        foreach (var b in boxes.Values) b.KeyDown += (_, e) => { if (e.Key == Key.Enter) { Send(); w.Close(); e.Handled = true; } else if (e.Key == Key.Escape) w.Close(); };
+        w.Opened += (_, _) => { var b = boxes.Values.First(); b.Focus(); b.SelectAll(); };
+        foreach (var b in w.GetLogicalDescendants().OfType<Button>().Where(b => b.Classes.Contains("play"))) b.Click += (_, _) => Send();
+        w.Closed += (_, _) => { if (_camAskWin != w) return; _camAskWin = null; Dispatcher.UIThread.Post(() => { if (!sent) _ = Call("/api/cam_inputs", new JsonObject { ["id"] = oid }); }); };
+        w.Show(FrontWindow);
     }
 
     /// <summary>The camera's error under its script: gone once it works.</summary>

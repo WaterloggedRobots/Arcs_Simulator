@@ -229,7 +229,7 @@ public sealed partial class Sim
                 ["pos"] = (local ? o["local_pos"] : o["pos"])?.DeepClone(), ["wxyz"] = (local ? o["local_wxyz"] : o["wxyz"])?.DeepClone(),
                 ["scale"] = o["scale"]?.DeepClone(), ["parent_id"] = o["parent_id"]?.DeepClone(), ["space"] = o["space"]?.DeepClone() ?? "world",
                 ["local_pos"] = o["local_pos"]?.DeepClone(), ["local_wxyz"] = o["local_wxyz"]?.DeepClone(),
-                ["camera"] = o["camera"]?.DeepClone(), ["offset"] = new JsonObject { ["added"] = false },
+                ["camera"] = o["camera"]?.DeepClone(), ["cam_inputs"] = CamInputs(o["camera"] as JsonObject), ["offset"] = new JsonObject { ["added"] = false },
                 ["collider"] = ColliderView(o) ?? new JsonObject { ["added"] = false }, ["parent_offset"] = false,
                 ["comp_order"] = o["comp_order"]?.DeepClone() ?? new JsonArray(),
                 ["gimbal"] = o["kind"]?.ToString() == "gimbal" ? Gimbals.Status(o["id"].ToString()) : null,

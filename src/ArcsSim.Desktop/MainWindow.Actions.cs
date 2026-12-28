@@ -167,6 +167,7 @@ public sealed partial class MainWindow
             SyncProgram(st["program"] as JsonObject);
             RenderHierarchy(st);
             RenderProps(st["object"] as JsonObject);
+            if (!Copy) ShowCamAsk(st["cam_ask"] as JsonObject);
             SyncCameraPane(st);
             SyncPlayButtons(st);
             UpdateBakeHint(st);

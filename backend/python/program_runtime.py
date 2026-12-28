@@ -1088,8 +1088,10 @@ class Camera:
     A "sim" camera is one of the app's simulated views: it has no picture here until it is set up as another kind."""
     all = []
 
-    def __init__(self, name, kind, device=-1, script=None, enabled=True):
-        self.name, self.kind, self.device, self.script, self.enabled = name, kind, device, script, enabled
+    def __init__(self, name, kind, device=-1, script=None, enabled=True, inputs=None):
+        """inputs: what the script's input fields hold, {"Distance (m)": 1.0}."""
+        self.name, self.kind, self.device, self.script, self.enabled, self.inputs = name, kind, device, script, enabled, inputs or {}
+        self._stdin_lock, self._told, self._was, self._still_since = threading.Lock(), 0.0, None, 0.0
         self.frame = self.info = self._process = self._film = None
         self.error = ""
         Camera.all.append(self)
@@ -1133,16 +1135,39 @@ class Camera:
                 self.frame = body
             elif kind == b"T":
                 self.info = json.loads(body)
+                self._tell_app()
+            elif kind == b"I" and "set" not in json.loads(body):     # the script is loaded
+                self._tell(cmd="inputs", values={k: repr(v) for k, v in self.inputs.items()})
             elif kind == b"E":
                 self.error = body.decode("utf-8", "replace")
                 log("%s: %s" % (self.name, self.error), kind="Camera")
 
     def _tell(self, **what):
         try:
-            self._process.stdin.write((json.dumps(what) + "\n").encode())
-            self._process.stdin.flush()
-        except (OSError, AttributeError):
+            with self._stdin_lock:
+                self._process.stdin.write((json.dumps(what) + "\n").encode())
+                self._process.stdin.flush()
+        except (OSError, AttributeError, ValueError):
             pass
+
+    def _tell_app(self):
+        """What the app tells its camera scripts too (`app`): where the camera is, the arm's joints and the time."""
+        now = time.perf_counter()
+        if now - self._told < 0.05 or self.name not in OBJECTS:
+            return
+        self._told = now
+        try:
+            q = robot.read_joints() if OBJECTS[self.name]["on_arm"] else None
+        except Exception:
+            return                              # the program itself says when the arm doesn't answer
+        at = time.time()
+        m = object_place(self.name, None if q is None else robot.arm.flange(q)) @ np.diag([1.0, -1.0, -1.0, 1.0])   # z forward, y down
+        if self._was is None or np.abs(m - self._was).max() > 0.0004:
+            self._still_since, self._was = (now if self._was is not None else 0.0), m
+        moving = self._still_since > 0 and now - self._still_since < 0.25
+        arm = None if q is None else {"joints": list(q), "moving": moving}
+        self._tell(cmd="app", app={"time": at, "camera": m.tolist(), "camera_moving": moving, "sim": arm if SIMULATE else None,
+                                   "real": None if SIMULATE else arm, "playing": True, "playhead": None})
 
     def enable(self):
         self.enabled = True
