@@ -179,7 +179,53 @@ public sealed partial class MainWindow
         v.Marks = new Controls.CameraMarkers();
         if (v.Img != null) { var img = v.Img; v.Marks.Content = () => img.Source?.Size; }
         v.Root.Children.Add(v.Marks);
+        if (type is "opencv" or "cv") v.Root.Children.Add(ClickLayer(v));
         return v;
+    }
+
+    /// <summary>Over a script camera's picture: a click, or a box dragged, goes to the script in the picture's pixels.</summary>
+    Control ClickLayer(CamView v)
+    {
+        var box = new Avalonia.Controls.Shapes.Rectangle { Stroke = Br("#e05555"), StrokeThickness = 2, IsVisible = false, IsHitTestVisible = false };
+        var layer = new Canvas { Background = Brushes.Transparent, Cursor = new Cursor(StandardCursorType.Cross), Children = { box } };
+        Point? from = null;
+        // where the picture sits in the layer (Stretch.Uniform)
+        (Rect at, PixelSize px)? Picture()
+        {
+            if (v.Img.Source is not Bitmap b || b.PixelSize.Width < 1 || b.PixelSize.Height < 1) return null;
+            double s = Math.Min(layer.Bounds.Width / b.PixelSize.Width, layer.Bounds.Height / b.PixelSize.Height);
+            if (s <= 0) return null;
+            var size = new Size(b.PixelSize.Width * s, b.PixelSize.Height * s);
+            return (new Rect(new Point((layer.Bounds.Width - size.Width) / 2, (layer.Bounds.Height - size.Height) / 2), size), b.PixelSize);
+        }
+        Point In(Rect r, Point p) => new(Math.Clamp(p.X, r.X, r.Right), Math.Clamp(p.Y, r.Y, r.Bottom));
+        static bool Drag(Point a, Point b) => Math.Abs(a.X - b.X) > 5 && Math.Abs(a.Y - b.Y) > 5;
+        layer.PointerPressed += (_, e) =>
+        {
+            if (!e.GetCurrentPoint(layer).Properties.IsLeftButtonPressed || Picture() is not var (at, _) || !at.Contains(e.GetPosition(layer))) return;
+            from = e.GetPosition(layer); e.Pointer.Capture(layer); e.Handled = true;
+        };
+        layer.PointerMoved += (_, e) =>
+        {
+            if (from is not Point a || Picture() is not var (at, _)) return;
+            var b = In(at, e.GetPosition(layer)); var r = new Rect(a, b).Normalize();
+            box.IsVisible = Drag(a, b);
+            Canvas.SetLeft(box, r.X); Canvas.SetTop(box, r.Y); box.Width = r.Width; box.Height = r.Height;
+        };
+        layer.PointerCaptureLost += (_, _) => { from = null; box.IsVisible = false; };
+        layer.PointerReleased += (_, e) =>
+        {
+            var start = from; from = null; box.IsVisible = false; e.Pointer.Capture(null);
+            if (start is not Point a || Picture() is not var (at, px)) return;
+            var b = In(at, e.GetPosition(layer));
+            double U(Point p) => (p.X - at.X) / at.Width * px.Width;
+            double V(Point p) => (p.Y - at.Y) / at.Height * px.Height;
+            var msg = new JsonObject { ["id"] = v.Id };
+            if (Drag(a, b)) msg["box"] = new JsonArray(U(a), V(a), U(b), V(b));
+            else { msg["u"] = U(a); msg["v"] = V(a); }
+            _ = Call("/api/cam_click", msg);
+        };
+        return layer;
     }
 
     /// <summary>Scene frame: where each sim camera is (y up; camera objects look along their -z like the frustum and the Python preview).</summary>
