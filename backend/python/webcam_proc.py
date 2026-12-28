@@ -1,6 +1,7 @@
 """One webcam, read in its own process (started by webcam.py).
 
-`python webcam_proc.py <index>`: opens the camera (DirectShow first on Windows)
+`python webcam_proc.py <index>`: opens the camera (DirectShow first on Windows;
+-1 = "Auto", the first one that gives a picture)
 and writes messages to stdout, each a type byte, a 4-byte big-endian length
 and the payload: b"F" + JPEG (a frame), b"E" + UTF-8 text (an error / state).
 `python webcam_proc.py --list`: prints the DirectShow video device names, one
@@ -76,6 +77,17 @@ def _open(cv2, index):
     return _size(cv2, cap) if cap is not None else None
 
 
+def _first(cv2):
+    """(index, camera) of the first one that gives a picture (one in use elsewhere doesn't), or (-1, None)."""
+    for i in range(len(list_devices()) or 5):
+        cap = _open(cv2, i)
+        if cap is not None:
+            if cap.read()[0]:
+                return i, cap
+            cap.release()
+    return -1, None
+
+
 def _open_raw(cv2, index):
     if os.name == "nt":
         cap = cv2.VideoCapture(index, cv2.CAP_DSHOW)
@@ -97,7 +109,7 @@ def main():
         sys.stdout.flush()
         return
     global MAX_FPS
-    index = int(sys.argv[1])
+    want = int(sys.argv[1])
     if len(sys.argv) > 2:
         try:
             MAX_FPS = max(1.0, min(120.0, float(sys.argv[2])))   # Preferences > App: camera frame rate cap
@@ -111,10 +123,10 @@ def main():
     cap = None
     while True:
         if cap is None:
-            _err("opening webcam %d" % index)
-            cap = _open(cv2, index)
+            _err("opening webcam %d" % want if want >= 0 else "looking for a webcam")
+            index, cap = (want, _open(cv2, want)) if want >= 0 else _first(cv2)
             if cap is None:
-                _err("no webcam at index %d" % index)
+                _err("no webcam at index %d" % want if want >= 0 else "no webcam found")
                 time.sleep(OPEN_RETRY_S)
                 continue
         t0 = time.perf_counter()

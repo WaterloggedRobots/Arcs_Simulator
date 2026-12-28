@@ -350,22 +350,22 @@ public sealed partial class MainWindow
 
     static JsonArray _webcamNames; static bool _webcamListing;
     /// <summary>Device: Sim, or a real camera by the name Windows lists, or by its number with "Enter index…" (then the list shows
-    /// the number, "index_typed" in the camera); ↻ lists them again. Under it: whether an OpenCV script runs on a real camera (with
-    /// one, "Auto", index -1, lets the script pick). Stored as before: type sim / webcam / opencv, and sony on cameras that have it.</summary>
+    /// the number, "index_typed" in the camera), or "Auto" (index -1, what a new camera has): the first one that works, or the
+    /// script's pick; ↻ lists them again. Under it: whether an OpenCV script runs on a real camera. Stored as before: type sim / webcam / opencv, and sony on cameras that have it.</summary>
     void AddCamDevice(JsonObject cam, string oid)
     {
         var type = Str(cam["type"]) ?? "sim"; bool script = type is "opencv" or "cv";
         var names = (_webcamNames ?? new JsonArray()).Select(n => n?.ToString() ?? "").ToList();
         int now = cam["cv_index"] is JsonNode ci ? (int)D(ci) : -1;
-        if (now < 0) now = script ? -1 : 0;
+        if (cam["cv_index"] == null && type == "webcam") now = 0;     // older saves
+        now = Math.Max(-1, now);
         // what each row sets (type, index); null = the row that asks
-        var rows = new List<((string type, int index)? to, string text)> { (("sim", now), I18n.T("Sim")) };
         // from Sim, a camera goes back to its script if it had one switched on
         var live = script || type != "webcam" && B(cam["use_script"]) ? "opencv" : "webcam";
+        var rows = new List<((string type, int index)? to, string text)> { ((live, -1), I18n.T("Auto")), (("sim", now), I18n.T("Sim")) };
         if (type == "sony") rows.Add((("sony", now), "Sony"));
-        if (live == "opencv") rows.Add(((live, -1), I18n.T("Auto")));
         rows.AddRange(names.Select((n, i) => (((string, int)?)(live, i), $"{i}: {n}")));
-        int cur = type == "sim" ? 0 : type == "sony" ? 1 : B(cam["index_typed"]) && now >= 0 ? -1 : rows.FindIndex(r => r.to is (string t, int i) && t != "sim" && i == now);
+        int cur = type == "sim" ? 1 : type == "sony" ? 2 : B(cam["index_typed"]) && now >= 0 ? -1 : rows.FindIndex(r => r.to is (string t, int i) && t != "sim" && i == now);
         if (cur < 0) { cur = rows.Count; rows.Add(((live, now), now.ToString(CultureInfo.InvariantCulture))); }
         rows.Add((null, I18n.T("Enter index…")));
         var box = new ComboBox { Classes = { "noi18n" }, ItemsSource = rows.Select(r => r.text).ToList(), SelectedIndex = cur, Width = 190 };
@@ -401,9 +401,7 @@ public sealed partial class MainWindow
             {
                 if (_syncing) return;
                 bool on = use.IsChecked == true;
-                var c = new JsonObject { ["type"] = on ? "opencv" : "webcam", ["use_script"] = on };
-                if (!on && now < 0) c["cv_index"] = 0;     // a plain stream has no "Auto"
-                await Set(c);
+                await Set(new JsonObject { ["type"] = on ? "opencv" : "webcam", ["use_script"] = on });
             };
             _propsBody.Children.Add(use);
         }

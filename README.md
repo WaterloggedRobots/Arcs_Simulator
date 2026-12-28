@@ -627,13 +627,14 @@ the ruler.
 Properties: an object's rotation shows as Euler (rad or deg) or as a
 quaternion (w, x, y, z), and ↻ at the end of the position and rotation rows
 sets them back to 0. Look At's ○ beside Tool waits for a click on the tool in
-the 3D view or the object list (Esc cancels). A Camera's Device list has "Sim" (the
-scene as this camera sees it) and the cameras Windows lists (↻ lists them again); *Enter
-index…* at its bottom asks for a number instead, for a camera that isn't listed, and
-Device then shows that number. A real camera's picture is shown as it comes, or, with
-*Use OpenCV script* ticked, goes through a script: its list and input fields then show
-underneath. With a script the list also has "Auto" (index -1): the script gets the index
-as `camera_index` (and `ARCS_CAM_INDEX` while it loads), and a new Device restarts it.
+the 3D view or the object list (Esc cancels). A Camera's Device list has "Auto" (what a
+new camera starts with: the first real camera that gives a picture), "Sim" (the scene as
+this camera sees it) and the cameras Windows lists (↻ lists them again); *Enter index…* at
+its bottom asks for a number instead, for a camera that isn't listed, and Device then shows
+that number. A real camera's picture is shown as it comes, or, with *Use OpenCV script*
+ticked, goes through a script: its list and input fields then show underneath. The script
+gets the index as `camera_index` (and `ARCS_CAM_INDEX` while it loads; -1 with "Auto": it
+picks the camera itself), and a new Device restarts it.
 
 The book button beside a camera's *Script* list installs a requirements.txt for its script, like the one in program mode;
 cameras that failed are then opened again (`RetryCameras`). The camera record's `type` is `sim`, `webcam`

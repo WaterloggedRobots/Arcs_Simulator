@@ -1115,7 +1115,7 @@ class Camera:
         if self.kind == "opencv" and not self.script:
             return warn("%s has no script" % self.name)
         host = {"opencv": ["script_host.py", "camera", os.path.join(HERE, self.script or ""), str(self.device)],
-                "webcam": ["webcam_proc.py", str(max(0, self.device)), "30"], "sony": ["sony_proc.py", str(self.device)]}[self.kind]
+                "webcam": ["webcam_proc.py", str(self.device), "30"], "sony": ["sony_proc.py", str(self.device)]}[self.kind]
         self.frame = self.info = None
         self.error = ""
         p = self._process = subprocess.Popen([sys.executable, "-u", os.path.join(HERE, "runtime", host[0])] + host[1:], cwd=os.path.join(HERE, "runtime"),

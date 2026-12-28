@@ -753,7 +753,7 @@ public sealed partial class Sim
                 {
                     var to = b["kind"]?.ToString() switch { "Sony" => "sony", "OpenCV script" => "opencv", _ => "webcam" };
                     if (to != kind) StopRec();
-                    Set(("type", to), ("cv_index", (int)(to == "webcam" ? Math.Max(0, n) : Math.Max(-1, n))));
+                    Set(("type", to), ("cv_index", (int)Math.Max(-1, n)));
                     break;
                 }
                 case "rec_start":

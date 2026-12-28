@@ -122,7 +122,7 @@ public sealed partial class Sim
             ["gimbal"] = kind == "gimbal" ? Gimbals.CleanGimbal(null) : null,
         };
         Objects.Add(o);
-        if (cam) o["camera"] = DefaultCamera();
+        if (cam) o["camera"] = NewCamera();
         SelectObject(oid);
         if (kind == "gimbal") { Gimbals.Ensure(this, o); Gimbals.AddGimbalCamera(this, o); SelectObject(oid); }
         Log.Info($"added object {kind} {oid}");
@@ -131,13 +131,16 @@ public sealed partial class Sim
 
     static JsonObject DefaultCamera() => new() { ["type"] = "sim", ["enabled"] = true, ["fov"] = 60.0, ["vfov"] = 60.0, ["hfov"] = 90.0, ["record"] = false };
 
+    /// <summary>What an object's camera starts with: Device "Auto", the first real camera that works (the sim arm's own stays Sim).</summary>
+    static JsonObject NewCamera() { var c = DefaultCamera(); c["type"] = "webcam"; c["cv_index"] = -1; return c; }
+
     public JsonObject AddCameraComponent(string oid)
     {
         if (oid == "sim") { SimCamera ??= DefaultCamera(); return SimCamera; }
         var o = FindObject(oid);
         if (o == null) return null;
         PushHistory();
-        o["camera"] ??= DefaultCamera();
+        o["camera"] ??= NewCamera();
         return o["camera"] as JsonObject;
     }
 
