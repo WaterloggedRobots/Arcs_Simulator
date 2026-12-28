@@ -32,9 +32,14 @@
 
   /* past commands and, a swipe to the left, common ones */
   #cell { flex: 1 1 0; min-height: 120px; display: flex; flex-direction: column; background: var(--cell); border: 2px solid var(--c); border-radius: 12px; overflow: hidden; }
-  #tabs { flex: none; display: flex; background: var(--key); border-bottom: 1px solid var(--edge); }
-  #tabs button { flex: 1 1 auto; height: 42px; padding: 0 8px; display: flex; align-items: center; justify-content: center; gap: 7px; white-space: nowrap; color: var(--soft); background: none; border-radius: 0; border-bottom: 3px solid transparent; font-size: 15px; }
-  #tabs svg { width: 18px; height: 18px; stroke-width: 2.2; } #tabs button[aria-selected=true] { color: #fff; border-color: var(--c); }
+  /* folder tabs: the raised one (#mark) belongs to the page below and slides over the two others with the finger, its underscore stretching on the way */
+  #tabs { flex: none; position: relative; display: flex; gap: 6px; padding: 7px 12px 0; background: linear-gradient(#0e0f12, #191a1f); box-shadow: inset 0 -1px var(--line); }
+  #tabs button { flex: 1 1 auto; height: 41px; padding: 0 8px; margin-top: 4px; border-radius: 11px 11px 0 0; background: linear-gradient(#2c2d34, #222329); box-shadow: inset 0 1px #ffffff1a, inset 0 -1px var(--line), inset 0 -7px 7px -5px #0000008c; font-size: 15px; }
+  #tabs span { position: relative; z-index: 2; top: -2px; display: flex; align-items: center; justify-content: center; gap: 7px; white-space: nowrap; color: color-mix(in srgb, #fff calc(var(--on, 0) * 100%), #a5a6b0); }
+  #tabs svg { width: 18px; height: 18px; stroke-width: 2.2; }
+  #mark { position: absolute; z-index: 1; left: 0; top: 7px; bottom: 0; border-radius: 12px 12px 0 0; background: linear-gradient(#474852, var(--cell)); box-shadow: inset 0 1.5px #ffffff4d, 0 -2px 7px #00000080; pointer-events: none; }
+  #mark::before, #mark::after { content: ""; position: absolute; bottom: 0; width: 10px; height: 10px; } #mark::before { right: 100%; background: radial-gradient(circle at 0 0, transparent 9.5px, var(--cell) 10px); } #mark::after { left: 100%; background: radial-gradient(circle at 100% 0, transparent 9.5px, var(--cell) 10px); }
+  #mark i { position: absolute; left: 50%; bottom: 4px; width: 44px; height: 4px; margin-left: -22px; border-radius: 2px; background: var(--c); }
   #pages { flex: 1; min-height: 0; display: flex; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; scrollbar-width: none; overscroll-behavior: contain; }
   #pages::-webkit-scrollbar { display: none; }
   #pages > div { flex: 0 0 100%; min-width: 0; overflow-y: auto; overscroll-behavior-y: contain; scroll-snap-align: start; scroll-snap-stop: always; scrollbar-width: thin; scrollbar-color: var(--c) transparent; }
@@ -93,7 +98,7 @@
 <div id="mode" role="status"></div>
 <main>
 <section id="cell">
-  <div id="tabs" role="tablist"><button type="button" role="tab" aria-selected="true"></button><button type="button" role="tab" aria-selected="false"></button></div>
+  <div id="tabs" role="tablist"><button type="button" role="tab" aria-selected="true"></button><button type="button" role="tab" aria-selected="false"></button><div id="mark"><i></i></div></div>
   <div id="pages"><div id="past" role="tabpanel"></div><div id="common" role="tabpanel"></div></div>
 </section>
 <div id="now" class="idle"><div id="fill"></div><div id="base" class="rule"></div><div id="lit" class="rule"></div><svg id="wave" viewBox="0 0 330 56" preserveAspectRatio="none"></svg><div class="disc"></div><div class="words" aria-live="polite"><b></b><small></small></div><div class="end"></div><button id="yes" type="button" hidden></button></div>
@@ -243,10 +248,17 @@ async function common() {
   })]));
   draw();
 }
-const pages = $('pages'), tabs = [...$('tabs').children]; let page = 0;
-pages.addEventListener('scroll', () => { const n = Math.round(pages.scrollLeft / pages.clientWidth); if (n === page) return; page = n; tabs.forEach((t, i) => t.setAttribute('aria-selected', i === n)); if (n === 1) common().catch(() => {}); }, { passive: true });
+const pages = $('pages'), tabs = [...$('tabs').querySelectorAll('button')], mark = $('mark'); let page = 0;
+/* the raised tab stands where the pages stand: also halfway, under the finger */
+function slide() {
+  const u = Math.max(0, Math.min(1, pages.scrollLeft / (pages.clientWidth || 1))), [a, b] = tabs, mix = (x, y) => x + (y - x) * u;
+  mark.style.width = mix(a.offsetWidth, b.offsetWidth) + 'px'; mark.style.transform = `translateX(${mix(a.offsetLeft, b.offsetLeft)}px)`;
+  mark.firstChild.style.transform = `scaleX(${1 + 1.6 * Math.sin(Math.PI * u)})`; a.style.setProperty('--on', 1 - u); b.style.setProperty('--on', u);
+}
+new ResizeObserver(slide).observe(tabs[0]);
+pages.addEventListener('scroll', () => { slide(); const n = Math.round(pages.scrollLeft / pages.clientWidth); if (n === page) return; page = n; tabs.forEach((t, i) => t.setAttribute('aria-selected', i === n)); if (n === 1) common().catch(() => {}); }, { passive: true });
 tabs.forEach((t, i) => t.onclick = () => pages.scrollTo({ left: i * pages.clientWidth, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }));
-addEventListener('resize', () => { pages.scrollLeft = page * pages.clientWidth; $('past').scrollTop = 1e6; });
+addEventListener('resize', () => { pages.scrollLeft = page * pages.clientWidth; $('past').scrollTop = 1e6; slide(); });
 let turn = 0;
 /** Newest answer wins: a slow status must not put an older command back. */
 async function ask(path, body, ms) { const n = ++turn; const r = await api(path, body, ms); if (n === turn && 'command' in r) take(r.command); if (r.state) state = r.state; draw(); return r; }
@@ -347,7 +359,7 @@ $('say').onsubmit = e => { e.preventDefault(); const t = $('text').value.trim();
 async function awake() { try { await navigator.wakeLock.request('screen'); } catch {} }
 document.addEventListener('visibilitychange', () => { if (document.hidden) { finger = false; closeMic(); } else awake(); });
 
-document.title = T('Voice Control'); $('stop').setAttribute('aria-label', T('Stop')); $('send').setAttribute('aria-label', T('Send')); tabs[0].append(shape('M12 3a9 9 0 1 0 .01 0M12 7.5V12l3 2'), T('History')); tabs[1].append(shape('M4 5h6v6H4ZM14 5h6v6h-6ZM4 15h6v5H4ZM14 15h6v5h-6Z'), T('Common commands'));
+document.title = T('Voice Control'); $('stop').setAttribute('aria-label', T('Stop')); $('send').setAttribute('aria-label', T('Send')); [['History', 'M12 3a9 9 0 1 0 .01 0M12 7.5V12l3 2'], ['Common commands', 'M4 5h6v6H4ZM14 5h6v6h-6ZM4 15h6v5H4ZM14 15h6v5h-6Z']].forEach(([t, d], i) => { const e = el('span'); e.append(shape(d), T(t)); tabs[i].append(e); }); slide();
 $('text').placeholder = T('Or type a command');
 $('foot').textContent = T('Stop works over Wi-Fi: keep the emergency stop within reach');
 link(); awake(); if (m) api('/pair', {}).catch(() => {}); poll();   // just scanned: the code's window on the PC can close
