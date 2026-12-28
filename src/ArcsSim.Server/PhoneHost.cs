@@ -76,9 +76,11 @@ public static class PhoneHost
         return new JsonObject
         {
             ["ok"] = true, ["on"] = on, ["error"] = _error, ["addresses"] = a, ["key"] = on ? Key() : null,
-            ["phones"] = _seen.Count(s => Here(s.Value)), ["joined"] = _joined, ["reached"] = (DateTime.UtcNow - _reached).TotalMinutes < 2,
+            ["phones"] = Phones, ["joined"] = _joined, ["reached"] = (DateTime.UtcNow - _reached).TotalMinutes < 2,
         };
     }
+    /// <summary>How many phones have the page open.</summary>
+    public static int Phones => _app == null ? 0 : _seen.Count(s => Here(s.Value));
     static bool Here(DateTime seen) => (DateTime.UtcNow - seen).TotalSeconds < 8;
 
     /// <summary>A phone has just connected: one that wasn't here, or one that scanned the code again (it says so).</summary>

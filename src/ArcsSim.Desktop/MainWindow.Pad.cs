@@ -42,7 +42,7 @@ public partial class MainWindow
         return _padRow;
     }
 
-    string _padErr = ""; bool _padOn, _padIkFail;
+    JsonObject _padDevice; string _padErr = ""; bool _padOn, _padIkFail;
     /// <summary>Controller connected / disconnected, its errors and "No IK solution" drop down as bubbles (Toast).</summary>
     void SyncPadHud()
     {
@@ -51,7 +51,8 @@ public partial class MainWindow
         var c = d["controller"] as JsonObject ?? new();
         bool on = B(c["connected"]), real = Str(d["target"]) == "real";
         _padSync = true; _padSwitch.IsChecked = real; _padSync = false;
-        if (Copy) return;
+        if (Copy) { ShowDevices(); return; }
+        _padDevice = c; ShowDevices();
         if (on != _padOn)
         {
             _padOn = on;

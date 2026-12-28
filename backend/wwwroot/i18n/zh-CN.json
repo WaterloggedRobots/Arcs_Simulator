@@ -1016,7 +1016,6 @@
     "For the arm jog keys and the game controller. Top speed is the Move to Pose speed % (the blue slider under Move) of 0.25 m/s and 60°/s; a key or button goes at the top speed, a stick from 0 to it with how far it is pushed. The speed changes no faster than these accelerations (a stick moved more gently is followed as it is). The Jog Mode switch in the 3D view picks the bot they move.": "用于机械臂点动按键和游戏手柄。最高速度为“移动到姿态”速度 %(移动按钮下的蓝色滑块)乘以 0.25 m/s 和 60°/s;按键或按钮以最高速度移动,摇杆按推动幅度从 0 到最高速度。速度变化不超过这些加速度(摇杆推得更缓时按原样跟随)。3D 视图中的点动模式开关决定移动哪个机器人。",
     "Jog Mode:": "点动模式:",
     "Auto level (Hold)": "自动调平(按住)",
-    "Controlling Robot": "正在控制机器人",
     "Controller connected:": "手柄已连接:",
     "Reset Path Curve": "重置路径曲线",
     "Path curve reset": "路径曲线已重置",
@@ -1690,7 +1689,15 @@
     "Delete layout": "删除布局",
     "Delete layout?": "删除布局？",
     "{0} is deleted. The panels on the screen stay as they are.": "“{0}”将被删除。屏幕上的面板保持不变。",
-    "{0} is taken off the screen. You can add it again under Layout.": "“{0}”将从屏幕上移除。可在“布局”菜单中重新添加。"
+    "{0} is taken off the screen. You can add it again under Layout.": "“{0}”将从屏幕上移除。可在“布局”菜单中重新添加。",
+    "Phone": "手机",
+    "Safety key": "安全键",
+    "Held": "按住中",
+    "Not held": "未按住",
+    "Jogging": "点动中",
+    "Xbox controller": "Xbox 手柄",
+    "PlayStation controller": "PlayStation 手柄",
+    "Nintendo controller": "任天堂手柄"
   },
   "skip": []
 }

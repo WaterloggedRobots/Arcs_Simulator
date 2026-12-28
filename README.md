@@ -757,10 +757,13 @@ Ported with those settings (`Sim.Dense.cs`, `Sim.Pad.cs`, `Sim.Live.cs`,
   the top middle of the window and fades after about 4 s. A new bubble drops in
   at the top and pushes the others down (they slide); clicking one fades it at
   once and the ones below rise. At most five show (orange edge: a warning).
-- **Controlling Robot**: while the jog safety key is held (with none set: while a
-  jog key is held) or the controller is jogging, Move to Pose greys out and reads
-  "Controlling Robot"; it comes back when they are let go. The controller has no
+- **Which device is jogging** (`MainWindow.Devices.cs`): while the jog safety key is held (with none set: while a
+  jog key is held) or the controller is jogging, the Move button is off and shows that
+  device's icon and name, orange on the real arm and blue on the sim arm; it comes back when they are let go. The controller has no
   safety button yet, so only its actual jogging counts.
+- **Connected devices** (top left of the 3D view): the arm, the game controller, the
+  jog safety key (green while held) and the phone. One that isn't connected isn't listed, and a fault of the
+  arm is named in its colour. The one that is jogging is framed. A narrow view shows only the icons, a very narrow one nothing.
 - **Jog Mode** (the Sim / Real switch in the 3D view, always shown, Tab): which bot the jog keys
   and the controller move. Keys and controller feed one jog loop
   (`Sim.PadStep`, 100 Hz on a steady clock): the sim cursor along base axes, or the real arm

@@ -656,6 +656,8 @@ public sealed partial class MainWindow
             if (ok && key == "idle") label = "OK (idle)"; else if (ok) label = "OK";
             detail = $"{Str(state["robot_mode"])} · {Str(state["safety_mode"])}";
         }
+        _armLink = !connected ? ("Not connected", DevOff) : bg == "#2e8b57" ? ("Connected", DevOn) : (label, bg == "#c0392b" ? "#ff7b70" : bg == "#d9822b" ? "#e39a3c" : DevOff);
+        ShowDevices();
         _armRowText.Text = "Robot: " + label;
         if (_armRowDetail.Text != detail) { _armRowDetail.Text = detail; ToolTip.SetTip(_armRow, detail.Length > 0 ? "Robot mode · safety mode: " + detail : null); }
         if ((_armRow.Background as ISolidColorBrush)?.Color.ToString() != Color.Parse(bg).ToString()) _armRow.Background = Br(bg);
@@ -745,21 +747,7 @@ public sealed partial class MainWindow
     bool Preview => _previewChk?.IsChecked == true;
 
     Button _levelBtn;
-    bool _moveConnected, _moveControlling;
-
-    /// <summary>Move to Pose greys out as "Controlling Robot" while the keyboard jog is armed (safety key held, or a
-    /// jog key when no safety key is set) or the controller is jogging.</summary>
-    void SyncMoveBtn()
-    {
-        foreach (var s in Sets) s.ShowMoveBtn(Main.KeyControlArmed || Main._padJogging);
-    }
-    void ShowMoveBtn(bool ctl)
-    {
-        if (_moveBtn == null) return;
-        _moveBtn.IsEnabled = _moveConnected && !ctl;
-        var text = ctl ? "Controlling Robot" : "Move";
-        if (_moveControlling != ctl || _moveBtn.Content as string != text) { _moveControlling = ctl; _moveBtn.Content = text; }
-    }
+    bool _moveConnected;
 
     /// <summary>A short message in the status line, kept for 8 s over the status polls.</summary>
     void SetNote(string text) => Toast(text);

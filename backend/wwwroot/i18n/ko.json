@@ -1016,7 +1016,6 @@
     "For the arm jog keys and the game controller. Top speed is the Move to Pose speed % (the blue slider under Move) of 0.25 m/s and 60°/s; a key or button goes at the top speed, a stick from 0 to it with how far it is pushed. The speed changes no faster than these accelerations (a stick moved more gently is followed as it is). The Jog Mode switch in the 3D view picks the bot they move.": "암 조그 키와 게임 컨트롤러용. 최고 속도는 자세로 이동 속도 %(이동 아래 파란 슬라이더) × 0.25 m/s, 60°/s입니다. 키나 버튼은 최고 속도로, 스틱은 민 정도에 따라 0부터 최고 속도까지 움직입니다. 속도는 이 가속도보다 빠르게 바뀌지 않습니다(더 천천히 민 스틱은 그대로 따라감). 3D 뷰의 조그 모드 스위치로 움직일 로봇을 고릅니다.",
     "Jog Mode:": "조그 모드:",
     "Auto level (Hold)": "자동 수평(누르고 있기)",
-    "Controlling Robot": "로봇 제어 중",
     "Controller connected:": "컨트롤러 연결됨:",
     "Reset Path Curve": "경로 곡선 초기화",
     "Path curve reset": "경로 곡선을 초기화했습니다",
@@ -1690,7 +1689,15 @@
     "Delete layout": "레이아웃 삭제",
     "Delete layout?": "레이아웃을 삭제할까요?",
     "{0} is deleted. The panels on the screen stay as they are.": "{0}을(를) 삭제합니다. 화면의 패널은 그대로 유지됩니다.",
-    "{0} is taken off the screen. You can add it again under Layout.": "{0} 패널을 화면에서 제거합니다. '레이아웃' 메뉴에서 다시 추가할 수 있습니다."
+    "{0} is taken off the screen. You can add it again under Layout.": "{0} 패널을 화면에서 제거합니다. '레이아웃' 메뉴에서 다시 추가할 수 있습니다.",
+    "Phone": "휴대폰",
+    "Safety key": "안전 키",
+    "Held": "누름",
+    "Not held": "안 누름",
+    "Jogging": "조그 중",
+    "Xbox controller": "Xbox 컨트롤러",
+    "PlayStation controller": "PlayStation 컨트롤러",
+    "Nintendo controller": "Nintendo 컨트롤러"
   },
   "skip": []
 }

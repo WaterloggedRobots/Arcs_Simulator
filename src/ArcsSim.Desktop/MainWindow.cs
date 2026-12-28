@@ -153,6 +153,7 @@ public sealed partial class MainWindow : Window
             Child = new StackPanel { Spacing = 2, Children = { HudRow("Axes Mode", "Local", _axesSwitch, "Global"), HudRow("Path Window", "Off", pathWin, "On"), BuildPadHud(HudRow) } },
         };
         stage.Children.Add(hud);
+        stage.Children.Add(BuildDevicePanel(stage));
 
         _cube.Camera = _view.Camera;
         _cube.HorizontalAlignment = HorizontalAlignment.Right; _cube.VerticalAlignment = VerticalAlignment.Bottom;
