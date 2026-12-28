@@ -73,7 +73,7 @@ public sealed partial class MainWindow
         if (SavedLayouts().FirstOrDefault(o => Str(o["name"]) == name)?["dock"] is not JsonObject saved) return;
         CloseOwnWindows();
         foreach (var id in PanelsIn(saved)) EnsurePanel(id);
-        _dock.Forget(); _dock.Layout = _dock.Read(saved, DefaultDock());
+        _dock.Forget(); _dock.Layout = ReadDock(saved); foreach (var s in _sets) s.SyncCamThin();
         OpenOwnWindows(saved);
         if (_status.Count > 0) foreach (var s in _sets) s.TakeStatus(_status);
         foreach (var s in _sets) s.SyncOwn();

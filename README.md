@@ -586,8 +586,11 @@ camera views (sim, webcam, OpenCV) to video files; the Steam Deck edition
 (kept on its own branch). The page shows these controls but the server answers "not
 ported".
 
-Camera views: while any Camera component is enabled, a pane left of the world
-view shows it (drag the bar between them to resize). Tabs pick All (every
+Camera views: the panel Camera View shows the pictures of the enabled Camera
+components. Without one it is as thin as a drag bar; with one it opens to a third of the
+window's height in a row of its own, or to an equal share of its row beside others. Once a bar beside
+it is dragged it keeps that size. Click the thin bar and tick Expand to open the panel without a camera and
+arrange it beforehand; unticked, it goes thin again and opens in that size later. Tabs pick All (every
 camera stacked) or one camera. Sim cameras render only the 3D objects (arms, cubes, spheres, cylinders,
 imported meshes, gimbals) and the floor: no cursors, waypoints, path curves, sample dots, Bezier handles,
 Animate paths, saved points, gizmos, camera frustums, axes, measure line or collider outlines
@@ -985,22 +988,24 @@ playhead (`/api/mirror_path`; the copies bake again rather than carrying
 mirrored frames).
 
 **Moving panels** (`Controls/DockArea.cs`, `MainWindow.Dock.cs`): the window has three
-columns, each with any number of panels on top of each other: Scene List, Main
-View (with the camera pictures), Object Properties, Timeline / Program, Speed
+columns, each with any number of rows, and each row with one or more panels side by side: Scene List, Camera View,
+Main View, Object Properties, Timeline / Program, Speed
 Graph, Move Control (robot status, Move Robot to Pose, voice control), Play
-Control and Emergency Stop. Drag a panel by its header. Blue shows where it will land:
+Control and Emergency Stop. Drag a panel by its header. Blue shows where it will land, and white borders show the three columns, the one it lands in thicker:
 
-- on the upper or lower third of another panel: above or below it;
+- near the top or bottom of another panel: a row of its own above or below that row;
+- near the left or right side of another panel: beside it, in the same row;
 - at the left or right edge of the window, or between the two other columns, when that column is empty: the column opens again;
-- on the middle third of a panel, or outside the window: a window of its own. Dragged by its header (not its
+- on the middle of a panel, or outside the window: a window of its own. Dragged by its header (not its
   title bar) it snaps in again; closing it puts it back where it was. Shortcuts work there too.
 
-Esc cancels a drag. The bars between rows and the edges between columns resize;
+Esc cancels a drag. The bars between rows and between the panels in a row resize those; the
+edges between the columns (white while dragged) always resize the whole column.
 Main View's column takes the width the others leave.
 
 **Adding and deleting panels**: the × at the right of a panel's header deletes it, after a
 question. Layout > Add panel brings a deleted one back where it was, or adds one
-more of a kind that is there already, up to nine. Panels of the same kind show the same: what
+more of a kind that is there already, up to nine (a Main View or Camera View beside the one there, others under it). Panels of the same kind show the same: what
 is edited, typed or switched in one is in the others too, and all Main Views share one
 camera. Only the tab, zoom and scroll position are each panel's own
 (`MainWindow.Sets.cs`). View > Speed graph hides or shows the speed graph

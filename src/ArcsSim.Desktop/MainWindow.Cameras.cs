@@ -12,14 +12,12 @@ using static ArcsSim.Desktop.Backend;
 
 namespace ArcsSim.Desktop;
 
-/// <summary>Camera view pane left of the world view (index.html #camPane): shown while any camera component is
-/// enabled, with tabs All + one per camera. Sim cameras render the scene from the camera; webcam / OpenCV / Sony
-/// cameras show their latest frame.</summary>
+/// <summary>The Camera View panel (index.html #camPane): tabs All + one per enabled camera. Sim cameras render the scene from the
+/// camera; webcam / OpenCV / Sony cameras show their latest frame. Without a camera the dock shows it only as thick as a bar.</summary>
 public sealed partial class MainWindow
 {
-    Grid _viewSplit; Border _camSplit; StackPanel _camTabs; Grid _camBody; Control _camCol;
+    StackPanel _camTabs; Grid _camBody; Border _camBar; TextBlock _noCams; bool _camShow, _camOpen; CheckBox _camKeep;
     string _camTab = "all", _camSig = "";
-    double _camW = -1;   // pane width in px once dragged (-1: 42 % of the view)
     readonly Dictionary<string, CamView> _camViews = new();
     volatile Dictionary<string, (Vector3 eye, Vector3 fwd, Vector3 up, float vfov)> _camPoses = new();
 
@@ -33,40 +31,48 @@ public sealed partial class MainWindow
 
     static bool IsLive(string type) => type is "webcam" or "opencv" or "sony";
 
-    /// <summary>Wraps the world view: [camera pane | splitter | world view].</summary>
-    Control WrapWithCameraPane(Control world)
+    Control BuildCameraView()
     {
-        _camW = Settings.Num(Settings.Load(), "cam_pane_w", -1);
-        _viewSplit = new Grid { ColumnDefinitions = new ColumnDefinitions("0,0,*") };
         _camTabs = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2, VerticalAlignment = VerticalAlignment.Bottom };
-        var bar = new Border
+        _camBar = new Border
         {
-            Background = Br("#121316"), BorderBrush = PanelB, BorderThickness = new Thickness(0, 0, 0, 1), Padding = new Thickness(6, 0), ClipToBounds = true,
+            Background = Br("#121316"), BorderBrush = PanelB, BorderThickness = new Thickness(0, 0, 0, 1), Padding = new Thickness(6, 0), ClipToBounds = true, IsVisible = false,
             Child = new ScrollViewer { Content = _camTabs, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Hidden, VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled },
         };
-        _camBody = new Grid { Background = Br("#2a2a2a") };
-        var col = new Grid { RowDefinitions = new RowDefinitions("28,*"), IsVisible = false };
-        col.Children.Add(bar);
-        Grid.SetRow(_camBody, 1); col.Children.Add(_camBody);
-        _camCol = col;
-        _viewSplit.Children.Add(col);
-
-        _camSplit = new Border { Background = Br("#16171b"), Cursor = new Cursor(StandardCursorType.SizeWestEast), IsVisible = false };
-        ToolTip.SetTip(_camSplit, "Drag to resize camera / world views");
-        double startX = 0, startW = 0; bool drag = false;
-        _camSplit.PointerPressed += (_, e) => { drag = true; startX = e.GetPosition(_viewSplit).X; startW = _viewSplit.ColumnDefinitions[0].ActualWidth; e.Pointer.Capture(_camSplit); e.Handled = true; };
-        _camSplit.PointerMoved += (_, e) =>
-        {
-            if (!drag) return;
-            _camW = Math.Clamp(startW + e.GetPosition(_viewSplit).X - startX, 160, Math.Max(160, _viewSplit.Bounds.Width - 240));
-            _viewSplit.ColumnDefinitions[0].Width = new GridLength(_camW);
-        };
-        _camSplit.PointerReleased += (_, e) => { if (drag) Settings.Save(new JsonObject { ["cam_pane_w"] = Math.Round(_camW) }); drag = false; e.Pointer.Capture(null); };
-        Grid.SetColumn(_camSplit, 1); _viewSplit.Children.Add(_camSplit);
-        Grid.SetColumn(world, 2); _viewSplit.Children.Add(world);
-
+        _camBody = new Grid();
+        _noCams = new TextBlock { Text = "No cameras", Foreground = MutedB, FontSize = 13, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };   // in a window of its own
+        var body = new Panel { Background = Br("#2a2a2a"), Children = { _noCams, _camBody } };
+        var col = new Grid { RowDefinitions = new RowDefinitions("Auto,*") };
+        _camBar.Height = 28; col.Children.Add(_camBar);
+        Grid.SetRow(body, 1); col.Children.Add(body);
         new DispatcherTimer(TimeSpan.FromMilliseconds(80), DispatcherPriority.Background, (_, _) => PumpLiveFrames()).Start();
-        return _viewSplit;
+        // without a camera: open all the same, to give it its size
+        _camKeep = ExpandBox(); _camKeep.VerticalAlignment = VerticalAlignment.Center; _camKeep.Margin = new Thickness(12, 0, 0, 0); _camKeep.HorizontalAlignment = HorizontalAlignment.Left; _camKeep.IsVisible = false;
+        return Headed(PanelBar("cams", "Camera View", _camKeep), col);
+    }
+
+    CheckBox ExpandBox()
+    {
+        var c = new CheckBox { Content = "Expand", FontSize = 12, MinHeight = 0, IsChecked = _camOpen };
+        c.IsCheckedChanged += (_, _) => { if (_syncing || c.IsChecked == _camOpen) return; _camOpen = c.IsChecked == true; SyncCamThin(); Main.SaveDock(); };
+        return c;
+    }
+
+    /// <summary>Camera View is open while there is a camera, or its Expand is ticked.</summary>
+    void SyncCamThin()
+    {
+        _camBar.IsVisible = _camShow; _noCams.IsVisible = !_camShow; _camKeep.IsChecked = _camOpen;
+        _camKeep.IsVisible = !_camShow && Main._dock?.Docked(IdOf("cams")) == true;
+        Main._dock?.SetThin(IdOf("cams"), !_camShow && !_camOpen);
+    }
+
+    /// <summary>The empty Camera View was clicked: it lights up, with the checkbox that opens it beside it.</summary>
+    void PickThin(string id, Border strip)
+    {
+        var box = SetOf(id).ExpandBox(); var fly = new Flyout { Content = new StackPanel { Spacing = 4, Children = { T("Camera View", 12, MutedB), box } }, Placement = PlacementMode.Pointer };
+        box.IsCheckedChanged += (_, _) => fly.Hide();
+        fly.Closed += (_, _) => strip.Classes.Remove("on");
+        strip.Classes.Add("on"); fly.ShowAt(strip);
     }
 
     /// <summary>Enabled cameras, Sim Arm Cursor first: (id, type, name, record).</summary>
@@ -85,17 +91,14 @@ public sealed partial class MainWindow
         return o;
     }
 
-    /// <summary>Status poll: show / hide the pane, tabs, which views.</summary>
+    /// <summary>Status poll: open the panel or make it thin, tabs, which views.</summary>
     void SyncCameraPane(JsonObject st)
     {
         var cams = EnabledCameras(st);
         bool show = cams.Count > 0;
-        if (_camCol.IsVisible != show)
+        if (_camShow != show)
         {
-            _camCol.IsVisible = show; _camSplit.IsVisible = show;
-            _viewSplit.ColumnDefinitions[0].Width = !show ? new GridLength(0) : _camW > 0 ? new GridLength(_camW) : new GridLength(42, GridUnitType.Star);
-            _viewSplit.ColumnDefinitions[1].Width = new GridLength(show ? 5 : 0);
-            _viewSplit.ColumnDefinitions[2].Width = new GridLength(show && _camW <= 0 ? 58 : 1, GridUnitType.Star);
+            _camShow = show; SyncCamThin();
         }
         if (!show) { if (_camViews.Count > 0) { _camBody.Children.Clear(); _camViews.Clear(); _camSig = ""; } return; }
         if (_camTab != "all" && !cams.Any(c => c.id == _camTab)) _camTab = "all";
@@ -252,7 +255,7 @@ public sealed partial class MainWindow
 
     void PumpLiveFrames()
     {
-        if (!Shown("view")) return;
+        if (!Shown("cams")) return;
         foreach (var v in _camViews.Values)
         {
             if (v.Img == null) continue;

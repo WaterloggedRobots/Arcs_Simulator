@@ -50,7 +50,7 @@ public sealed partial class MainWindow
     }
 
     /// <summary>A panel of this set went into a window of its own, or back.</summary>
-    void SyncOwn() { SyncPopButton(); SyncPopNote(); SyncFloat(); }
+    void SyncOwn() { SyncPopButton(); SyncPopNote(); SyncFloat(); SyncCamThin(); }
 
     string PanelTitle => _progMode ? "Program" : "Timeline";
 

@@ -8,7 +8,7 @@ using static ArcsSim.Desktop.Backend;
 
 namespace ArcsSim.Desktop;
 
-/// <summary>The panels' places: snapped into the main window's three columns (Controls/DockArea) or in windows of their own.
+/// <summary>The panels' places: snapped into the main window's three columns, side by side in a row or above each other (Controls/DockArea), or in windows of their own.
 /// The layout is kept in settings.json ("dock"). The timeline's own window is the pop-out one (MainWindow.PanelWindow).</summary>
 public sealed partial class MainWindow
 {
@@ -17,16 +17,16 @@ public sealed partial class MainWindow
     // rank: in a column, the lowest one takes the room the others leave
     static readonly (string id, string title, int rank, double min)[] DockPanels =
     {
-        ("view", "Main View", 0, 120), ("lists", "Scene List", 1, 100), ("props", "Object Properties", 2, 100), ("timeline", "Timeline", 3, 60),
+        ("view", "Main View", 0, 120), ("cams", "Camera View", 8, 100), ("lists", "Scene List", 1, 100), ("props", "Object Properties", 2, 100), ("timeline", "Timeline", 3, 60),
         ("robot", "Move Control", 4, 120), ("play", "Play Control", 5, 120), ("speed", "Speed Graph", 6, 60), ("estop", "Emergency Stop", 7, StopH),   // always this high
     };
-    static readonly string[] PanelMenu = { "lists", "props", "view", "timeline", "speed", "robot", "play", "estop" };
+    static readonly string[] PanelMenu = { "lists", "props", "view", "cams", "timeline", "speed", "robot", "play", "estop" };
     const double StopH = 88, SideH = 477, BarH = 27; const int MostPanels = 9;
 
     /// <summary>An emergency stop on each side. It and the panel under it are together as high as timeline and speed graph.</summary>
     static DockLayout DefaultDock() => new()
     {
-        Cols = new List<string>[] { new() { "lists", "estop", "robot" }, new() { "view", "timeline", "speed" }, new() { "props", "estop#2", "play" } },
+        Cols = DockLayout.Rows(new[] { "lists", "estop", "robot" }, new[] { "cams view", "timeline", "speed" }, new[] { "props", "estop#2", "play" }), Auto = new() { "cams" },
         H = new() { ["estop"] = StopH, ["estop#2"] = StopH, ["robot"] = SideH - StopH - DockArea.Gap, ["play"] = SideH - StopH - DockArea.Gap, ["timeline"] = 303, ["speed"] = 168, ["view"] = 400, ["lists"] = 400, ["props"] = 400 },
     };
 
@@ -80,7 +80,8 @@ public sealed partial class MainWindow
             if (kind == "robot") more = s._armRow;
             _bodies[id] = body;
         }
-        _dock.Add(id, title, body, rank, min, kind == "estop");
+        _dock.Add(id, title, body, rank, min, kind == "estop", kind == "cams");
+        if (kind == "cams") SetNo(NoOf(id)).SyncCamThin();
         _dock.Handle(id, bar); if (more != null) _dock.Handle(id, more);
     }
 
@@ -91,13 +92,12 @@ public sealed partial class MainWindow
     {
         _dock = new DockArea(LineB);
         var saved = Settings.Load()["dock"] as JsonObject; var def = DefaultDock();
-        foreach (var id in def.Cols.SelectMany(c => c)) EnsurePanel(id);
+        foreach (var id in def.Cols.SelectMany(c => c).SelectMany(r => r)) EnsurePanel(id);
         foreach (var id in PanelsIn(saved)) EnsurePanel(id);
-        var l = _dock.Read(saved, def);
-        if (saved?["cols"] != null && saved["v"] == null) AddStops(l);
-        _dock.Layout = l;
+        _dock.Layout = ReadDock(saved);
         _dock.Dropped += OnPanelDropped;
-        _dock.Resized += SaveDock;
+        _dock.Resized += SaveDock; _dock.Picked += PickThin;
+        foreach (var s in _sets) s.SyncCamThin();
         Opened += (_, _) => Dispatcher.UIThread.Post(() =>
         {
             OpenOwnWindows(saved);
@@ -108,7 +108,22 @@ public sealed partial class MainWindow
         return _dock;
     }
 
-    static List<string> PanelsIn(JsonObject saved) => (saved?["cols"] as JsonArray ?? new()).OfType<JsonArray>().SelectMany(c => c).Select(x => x?.ToString()).Where(IsPanel).ToList();
+    static List<string> PanelsIn(JsonObject saved) => (saved?["cols"] as JsonArray ?? new()).OfType<JsonArray>().SelectMany(c => c).SelectMany(DockArea.InRow).Where(IsPanel).ToList();
+
+    /// <summary>A saved layout; one from before gets the panels that were still part of others then.</summary>
+    DockLayout ReadDock(JsonObject saved)
+    {
+        foreach (var s in _sets) s._camOpen = saved?["open"] is JsonArray open && open.Any(x => x?.ToString() == s.IdOf("cams"));
+        var l = _dock.Read(saved, DefaultDock()); if (saved?["cols"] == null) return l;
+        if (saved["v"] == null) AddStops(l);
+        if (Runtime.Sim.Num(saved["v"]) is not >= 3)   // the camera pictures were in Main View
+        {
+            foreach (var r in l.Cols.SelectMany(c => c)) r.Remove("cams");
+            foreach (var c in l.Cols) c.RemoveAll(r => r.Count == 0);
+            if (l.RowOf("view") is { } row) row.Insert(row.IndexOf("view"), "cams"); else l.Cols[1].Insert(0, new() { "cams" });
+        }
+        return l;
+    }
 
     /// <summary>The panels a saved layout has in windows of their own.</summary>
     void OpenOwnWindows(JsonObject saved)
@@ -133,9 +148,9 @@ public sealed partial class MainWindow
     {
         foreach (var (stop, on) in new[] { ("estop", "robot"), ("estop#2", "play") })
         {
-            foreach (var c in l.Cols) c.Remove(stop);
-            var (col, row) = l.Find(on); if (col < 0) continue;
-            l.Cols[col].Insert(row, stop); l.H[stop] = StopH; l.H[on] = Math.Max(120, l.H[on] - StopH - DockArea.Gap);
+            foreach (var c in l.Cols) c.RemoveAll(r => r.Contains(stop));
+            var (col, row, _) = l.Find(on); if (col < 0) continue;
+            l.Cols[col].Insert(row, new() { stop }); l.H[stop] = StopH; l.H[on] = Math.Max(120, l.H[on] - StopH - DockArea.Gap);
         }
     }
 
@@ -180,7 +195,7 @@ public sealed partial class MainWindow
         void Put(string id, Window w, bool note = false) { var p = PlaceOf(w); if (p["x"] == null) { p["x"] = w.Position.X; p["y"] = w.Position.Y; p["w"] = Math.Round(w.Width); p["h"] = Math.Round(w.Height); } if (note) p["note"] = true; own[id] = p; }
         foreach (var (id, w) in _ownWins) Put(id, w);
         if (_panelWin != null) Put("timeline", _panelWin, _dock.Docked("timeline"));
-        o["own"] = own; o["window"] = PlaceOf(this);
+        o["own"] = own; o["open"] = new JsonArray(_sets.Where(s => s._camOpen).Select(s => (JsonNode)s.IdOf("cams")).ToArray()); o["window"] = PlaceOf(this);
         return o;
     }
 
@@ -202,7 +217,7 @@ public sealed partial class MainWindow
     }
 
     // ------------------------------------------------------------------ adding and deleting
-    /// <summary>Layout › Add panel: a deleted one comes back where it was, else it is one more of its kind, under the one that is there.</summary>
+    /// <summary>Layout › Add panel: a deleted one comes back where it was, else it is one more of its kind, under the one that is there (a picture beside it).</summary>
     void AddPanel(string kind)
     {
         bool There(string x) => _dock.Docked(x) || WindowOf(x) != null;
@@ -211,14 +226,16 @@ public sealed partial class MainWindow
         var like = _dock.Ids.Where(x => KindOf(x) == kind).ToList();
         EnsurePanel(id);
         if (like.Count == 0 && _dock.Remembers(id)) _dock.PutBack(id);
+        else if (id == "cams" && _dock.Docked("view")) _dock.InsertBeside(id, "view", false);
+        else if (like.Count > 0 && (kind is "view" or "cams")) _dock.InsertBeside(id, like[^1], true);
         else
         {
             var def = DefaultDock();
-            if (like.Count > 0) { var (c, r) = _dock.Layout.Find(like[^1]); _dock.Insert(id, c, r + 1, kind == "estop" ? StopH : _dock.SizeOf(like[^1]).Height); }
+            if (like.Count > 0) { var (c, r, _) = _dock.Layout.Find(like[^1]); _dock.Insert(id, c, r + 1, kind == "estop" ? StopH : _dock.SizeOf(like[^1]).Height); }
             else
             {
-                var (c, r) = def.Find(kind); var above = def.Cols[c].Take(r).LastOrDefault(_dock.Docked);
-                _dock.Insert(id, c, above == null ? 0 : _dock.Layout.Find(above).row + 1, def.H[kind]);
+                var (c, r, _) = def.Find(kind); var above = def.Cols[c].Take(r).SelectMany(x => x).LastOrDefault(_dock.Docked);
+                _dock.Insert(id, c, above == null ? 0 : _dock.Layout.Find(above).row + 1, def.H.GetValueOrDefault(kind, 200));
             }
         }
         if (_status.Count > 0) SetOf(id).TakeStatus(_status);
@@ -315,6 +332,7 @@ public sealed partial class MainWindow
     {
         CloseOwnWindows();
         _dock.Layout = DefaultDock(); _dock.Forget(); SyncSpeedMenu();
+        foreach (var s in _sets) { s._camOpen = false; s.SyncCamThin(); }
         RedrawView(); SaveDock();
     }
 

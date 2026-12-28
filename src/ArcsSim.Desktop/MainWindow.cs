@@ -81,7 +81,7 @@ public sealed partial class MainWindow : Window
     {
         _bodies = new()
         {
-            ["lists"] = BuildHierarchy(), ["robot"] = BuildSidebar(), ["play"] = _playPanel, ["view"] = BuildViewer(),
+            ["lists"] = BuildHierarchy(), ["robot"] = BuildSidebar(), ["play"] = _playPanel, ["view"] = BuildViewer(), ["cams"] = BuildCameraView(),
             ["props"] = BuildProps(), ["timeline"] = _tlPanel = BuildTimeline(), ["speed"] = BuildSpeedGraph(),
         };
         foreach (var b in _bodies.Values) b.ClipToBounds = true;
@@ -181,7 +181,7 @@ public sealed partial class MainWindow : Window
         _hover.Child = _hoverText;
         _hover.HorizontalAlignment = HorizontalAlignment.Left; _hover.VerticalAlignment = VerticalAlignment.Top;
         stage.Children.Add(_hover);
-        return Headed(PanelBar("view", "Main View"), WrapWithCameraPane(stage));
+        return Headed(PanelBar("view", "Main View"), stage);
     }
 
     void WireViewport()

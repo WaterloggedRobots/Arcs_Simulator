@@ -8,41 +8,51 @@ using Avalonia.Media;
 
 namespace ArcsSim.Desktop.Controls;
 
-/// <summary>Which panel is in which of the three columns, from top to bottom, and how high and wide they are.</summary>
+/// <summary>Which panels are in which of the three columns: a column is rows from top to bottom, a row is panels side by side.</summary>
 public sealed class DockLayout
 {
-    public List<string>[] Cols = { new(), new(), new() };
-    public Dictionary<string, double> H = new();
+    public List<List<string>>[] Cols = { new(), new(), new() };
+    /// <summary>How high a panel's row is, and which share of its row's width it has (any unit).</summary>
+    public Dictionary<string, double> H = new(), S = new();
     public double[] W = { 319, 800, 377 };
+    /// <summary>Panels that size themselves (<see cref="DockArea.Add"/>), until a bar beside them is dragged.</summary>
+    public HashSet<string> Auto = new();
 
-    public DockLayout Clone() => new() { Cols = Cols.Select(c => c.ToList()).ToArray(), H = new(H), W = W.ToArray() };
-    public (int col, int row) Find(string id)
+    /// <summary>Columns of rows with one panel each.</summary>
+    public static List<List<string>>[] Rows(params string[][] cols) => cols.Select(c => c.Select(r => r.Split(' ').ToList()).ToList()).ToArray();
+    public DockLayout Clone() => new() { Cols = Cols.Select(c => c.Select(r => r.ToList()).ToList()).ToArray(), H = new(H), S = new(S), W = W.ToArray(), Auto = new(Auto) };
+    public (int col, int row, int at) Find(string id)
     {
-        for (int c = 0; c < 3; c++) if (Cols[c].IndexOf(id) is var i and >= 0) return (c, i);
-        return (-1, -1);
+        for (int c = 0; c < 3; c++) for (int r = 0; r < Cols[c].Count; r++) if (Cols[c][r].IndexOf(id) is var i and >= 0) return (c, r, i);
+        return (-1, -1, -1);
     }
-    public bool SamePlaces(DockLayout o) => Cols.Zip(o.Cols).All(p => p.First.SequenceEqual(p.Second));
+    public List<string> RowOf(string id) => Find(id) is var (c, r, _) && c >= 0 ? Cols[c][r] : null;
+    public bool SamePlaces(DockLayout o) => Cols.Zip(o.Cols).All(p => p.First.Count == p.Second.Count && p.First.Zip(p.Second).All(q => q.First.SequenceEqual(q.Second)));
 }
 
 /// <summary>
-/// The panels of the main window in three columns of any number of rows. A panel is dragged by its header: onto the upper or
-/// lower third of another panel it goes above or below it, onto the edge of the window it opens an empty column again, onto the
-/// middle of a panel or out of the window it gets a window of its own (<see cref="Dropped"/>). Bars between rows and the edges
-/// between columns resize. The panels are all direct children, so the 3D view keeps its GL context when it moves inside.
+/// The panels of the main window in three columns of any number of rows, and any number of panels side by side in a row. A panel
+/// is dragged by its header: near the top or bottom of another panel it goes above or below that one's row, near its left or right
+/// edge beside it into the row, onto the edge of the window it opens an empty column again, onto the middle of a panel or out of
+/// the window it gets a window of its own (<see cref="Dropped"/>). Bars between rows, the edges between the columns (always the
+/// whole column) and the bars inside a row resize. A panel that is <see cref="SetThin"/> is only as thick as a bar. The panels are all direct children, so the 3D view keeps its GL context when it moves inside.
 /// </summary>
 public sealed class DockArea : Panel
 {
     public const double Gap = 6;          // the bar between two rows
-    const double Line = 1, EdgeZone = 70, ColMin = 240, Useful = 200;
+    const double Line = 1, EdgeZone = 70, ColMin = 240, CellMin = 120, Useful = 200;
 
-    sealed class Pane { public string Title; public Control Body; public double Min, Natural; public int Rank; public bool Fixed; }
+    sealed class Pane { public string Title; public Control Body; public double Min, Natural; public int Rank; public bool Fixed, Self, Thin; public Border Strip; }
     readonly Dictionary<string, Pane> _panes = new();
-    readonly Dictionary<string, (int col, int row, double h)> _back = new();   // where the ones outside go back to
+    readonly Dictionary<string, (int col, int row, int at, double h, double share, List<string> mates)> _back = new();   // where the ones outside go back to
     readonly HashSet<string> _gone = new();   // of those, the deleted ones
-    readonly List<(Border bar, int col, int row)> _bars = new();
+    readonly List<(Border bar, int col, int row, int at)> _bars = new();
     readonly Border _mark = new() { IsVisible = false, IsHitTestVisible = false, Background = new SolidColorBrush(Color.Parse("#903d7be0")), BorderBrush = new SolidColorBrush(Color.Parse("#7fa6ec")), BorderThickness = new Thickness(2), CornerRadius = new CornerRadius(4), ZIndex = 20 };
     readonly TextBlock _markText = new() { FontSize = 14, FontWeight = FontWeight.SemiBold, Foreground = Brushes.White, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, TextAlignment = TextAlignment.Center };
     readonly Control _grip;
+    // the three big columns' borders, while something is dragged
+    readonly Border[] _frames = Enumerable.Range(0, 3).Select(_ => new Border { IsVisible = false, IsHitTestVisible = false, ZIndex = 18, CornerRadius = new CornerRadius(3) }).ToArray();
+    static readonly IBrush FrameB = new SolidColorBrush(Color.Parse("#ffffffff")), FrameDimB = new SolidColorBrush(Color.Parse("#80ffffff"));
     Rect _markAt, _gripAt;
     DockLayout _l = new(); Size _size;
 
@@ -55,22 +65,56 @@ public sealed class DockArea : Panel
             Data = Geometry.Parse(string.Join(" ", Enumerable.Range(0, 10).Select(i => FormattableString.Invariant($"M{i % 5 * 6},{i / 5 * 5} h2 v2 h-2 Z")))), Fill = new SolidColorBrush(Color.Parse("#90ffffff")),
             Width = 26, Height = 7, Stretch = Stretch.None, IsVisible = false, IsHitTestVisible = false, ZIndex = 19,
         };
-        Children.Add(_grip); Children.Add(_mark);
+        Children.Add(_grip); Children.Add(_mark); Children.AddRange(_frames);
         AddHandler(PointerMovedEvent, (_, e) => ShowGrip(e.GetPosition(this)), RoutingStrategies.Tunnel, handledEventsToo: true);
         PointerExited += (_, _) => _grip.IsVisible = false;
     }
 
     /// <summary>A panel released over this area or outside it: the layout it asked for, or null for a window of its own.</summary>
     public event Action<string, DockLayout, PixelPoint> Dropped;
+    /// <summary>A thin panel was clicked: its id, and the strip that stands for it.</summary>
+    public event Action<string, Border> Picked;
     /// <summary>A bar was dragged.</summary>
     public event Action Resized;
 
     // ------------------------------------------------------------------ panels
-    /// <summary>rank: in a column, the panel with the lowest one takes what the others leave. A fixed one is always min high.</summary>
-    public void Add(string id, string title, Control body, int rank, double min, bool isFixed = false) { _panes[id] = new Pane { Title = title, Body = body, Rank = rank, Min = min, Fixed = isFixed }; }
+    /// <summary>rank: in a column, the panel with the lowest one takes what the others leave. A fixed one is always min high.
+    /// One that sizes itself (self) has its share of the row, one n-th, or alone in a row a third of the height, until it is resized by hand.</summary>
+    public void Add(string id, string title, Control body, int rank, double min, bool isFixed = false, bool self = false)
+    {
+        var p = _panes[id] = new Pane { Title = title, Body = body, Rank = rank, Min = min, Fixed = isFixed, Self = self };
+        body.ClipToBounds = true; if (!self) return;
+        p.Strip = new Border { Background = BarB, Cursor = new Cursor(StandardCursorType.SizeAll) };
+        ToolTip.SetTip(p.Strip, title);
+        void Shade(bool over) => p.Strip.Background = p.Strip.Classes.Contains("on") ? StripOnB : over ? StripB : BarB;   // on: selected
+        p.Strip.PointerEntered += (_, _) => Shade(true); p.Strip.PointerExited += (_, _) => Shade(false); p.Strip.Classes.CollectionChanged += (_, _) => Shade(false);
+        Handle(id, p.Strip); p.Strip.Tapped += (_, _) => Picked?.Invoke(id, p.Strip);
+    }
+    static readonly IBrush BarB = new SolidColorBrush(Color.Parse("#16171b")), StripB = new SolidColorBrush(Color.Parse("#3d5a8f")), StripOnB = new SolidColorBrush(Color.Parse("#5b8def"));
+
+    /// <summary>Nothing to show in it: only as thick as a bar, by which it can still be dragged. When it opens again it sizes itself,
+    /// or has the size it was given by hand.</summary>
+    public void SetThin(string id, bool on)
+    {
+        if (!_panes.TryGetValue(id, out var p) || p.Strip == null || p.Thin == on) return;
+        if (on && _size.Width > 0) _l = Frozen(_l);
+        p.Thin = on; Layout = _l;
+    }
     public bool Has(string id) => _panes.ContainsKey(id);
-    public IEnumerable<string> Ids => _l.Cols.SelectMany(c => c);
-    bool Stretches(string id) => !_panes[id].Fixed;
+    public IEnumerable<string> Ids => _l.Cols.SelectMany(c => c).SelectMany(r => r);
+    bool Thin(string id) => _panes[id].Thin;
+    bool Stretches(string id) => !_panes[id].Fixed && !Thin(id);
+    bool Stretches(List<string> row) => row.Any(Stretches);
+    bool Thin(List<string> row) => row.All(Thin);
+    bool Thin(List<List<string>> col) => col.All(Thin);
+    double MinOf(List<string> row) => Thin(row) ? Gap : row.Where(x => !Thin(x)).Max(x => _panes[x].Min);
+    int RankOf(List<string> row) => row.Where(Stretches).Min(x => _panes[x].Rank);
+    /// <summary>The panel a row's height is kept with.</summary>
+    string Lead(List<string> row) => row.OrderBy(x => Thin(x) ? 1 : 0).ThenBy(x => _panes[x].Fixed ? 1 : 0).ThenBy(x => _panes[x].Rank).First();
+    double High(DockLayout l, List<string> row) => l.H.TryGetValue(Lead(row), out var h) && double.IsFinite(h) ? h : 200;
+    void High(DockLayout l, List<string> row, double h) { foreach (var id in row) l.H[id] = h; }
+    /// <summary>The space after each of these: a bar, but beside a thin one, which is a bar itself.</summary>
+    static double[] Gaps(IEnumerable<bool> thin) { var t = thin.ToList(); return t.Select((x, i) => !x && t.Skip(i + 1).Contains(false) ? Gap : 0).ToArray(); }
     static string Kind(string id) => id.Split('#')[0];
     public bool Docked(string id) => _l.Find(id).col >= 0;
     public Size SizeOf(string id) => Rects(_l, _size).TryGetValue(id, out var r) ? r.Size : default;
@@ -83,12 +127,17 @@ public sealed class DockArea : Panel
         set
         {
             _l = value;
-            foreach (var (b, _, _) in _bars) Children.Remove(b);
+            foreach (var (b, _, _, _) in _bars) Children.Remove(b);
             _bars.Clear();
             for (int c = 0; c < 3; c++)
             {
-                for (int r = 0; r + 1 < _l.Cols[c].Count; r++) AddBar(c, r, _l.Cols[c].Take(r + 1).Any(Stretches) && _l.Cols[c].Skip(r + 1).Any(Stretches));
-                if (_l.Cols[c].Count > 0 && _l.Cols.Skip(c + 1).Any(x => x.Count > 0)) AddBar(c, -1, true);
+                var col = _l.Cols[c]; var gaps = Gaps(col.Select(Thin));
+                for (int r = 0; r < col.Count; r++)
+                {
+                    if (gaps[r] > 0) AddBar(c, r, -1, col.Take(r + 1).Any(Stretches) && col.Skip(r + 1).Any(Stretches));
+                    var side = Gaps(col[r].Select(Thin)); for (int i = 0; i < side.Length; i++) if (side[i] > 0) AddBar(c, r, i, true);
+                }
+                if (!Thin(col) && _l.Cols.Skip(c + 1).Any(x => !Thin(x))) AddBar(c, -1, -1, true);
             }
             foreach (var (id, p) in _panes)
             {
@@ -96,6 +145,8 @@ public sealed class DockArea : Panel
                 if (docked) { _back.Remove(id); _gone.Remove(id); }
                 if (docked && p.Body.Parent == null) Children.Add(p.Body);
                 else if (!docked && p.Body.Parent == this) Children.Remove(p.Body);
+                bool strip = docked && p.Thin; p.Body.IsVisible = !strip;
+                if (strip && p.Strip.Parent == null) Children.Add(p.Strip); else if (!strip && p.Strip?.Parent == this) Children.Remove(p.Strip);
             }
             InvalidateMeasure(); InvalidateArrange();
         }
@@ -106,15 +157,16 @@ public sealed class DockArea : Panel
     {
         var p = _panes[id];
         if (p.Body.Parent == this) Children.Remove(p.Body);
-        p.Body = body; Layout = _l;
+        p.Body = body; body.ClipToBounds = true; Layout = _l;
     }
 
     /// <summary>Takes a panel out; its neighbour gets the room, and it is remembered where it was.</summary>
     public void Take(string id)
     {
-        var l = Frozen(_l); var (c, r) = l.Find(id); if (c < 0) return;
-        double h = l.H[id];
-        Remove(l, id); Layout = l; _back[id] = (c, r, h);
+        var l = Frozen(_l); var (c, r, i) = l.Find(id); if (c < 0) return;
+        var mates = l.Cols[c][r].Where(x => x != id).ToList(); double all = l.Cols[c][r].Sum(x => l.S.GetValueOrDefault(x));
+        double h = l.H[id], share = mates.Count > 0 && all > 0 ? l.S.GetValueOrDefault(id) / all : 0;
+        Remove(l, id); Layout = l; _back[id] = (c, r, i, h, share, mates);
     }
 
     /// <summary>Taken out for good, until it is put back.</summary>
@@ -128,13 +180,29 @@ public sealed class DockArea : Panel
     public void Insert(string id, int c, int row, double want)
     {
         var l = Frozen(_l); if (l.Find(id).col >= 0) return;
-        var col = l.Cols[c]; double min = _panes[id].Min;
-        if (col.Where(Stretches).MaxBy(x => l.H[x]) is { } tall)
+        var col = l.Cols[c]; double min = _panes[id].Min; l.S.Remove(id); if (_panes[id].Self) l.Auto.Add(id);
+        if (!Thin(id) && col.Where(Stretches).MaxBy(x => High(l, x)) is { } tall)
         {
-            want = Math.Clamp(want, min, Math.Max(min, Math.Min(l.H[tall] / 2, l.H[tall] - _panes[tall].Min) - Gap));
-            l.H[tall] -= want + Gap;
+            want = Math.Clamp(want, min, Math.Max(min, Math.Min(High(l, tall) / 2, High(l, tall) - MinOf(tall)) - Gap));
+            High(l, tall, High(l, tall) - want - Gap);
         }
-        l.H[id] = want; col.Insert(Math.Clamp(row, 0, col.Count), id); Layout = l;
+        l.H[id] = want; col.Insert(Math.Clamp(row, 0, col.Count), new() { id }); Layout = l;
+    }
+
+    /// <summary>A new panel in the row of another, left or right of it.</summary>
+    public void InsertBeside(string id, string on, bool after)
+    {
+        var l = Frozen(_l); if (l.Find(id).col >= 0 || l.Find(on).col < 0) return;
+        Beside(l, id, on, after); Layout = l;
+    }
+
+    /// <summary>Puts a panel that isn't in l beside another one, which gives it half of its width.</summary>
+    void Beside(DockLayout l, string id, string on, bool after)
+    {
+        var row = l.RowOf(on); double h = Thin(row) && l.H.TryGetValue(id, out var own) ? own : High(l, row), mean = row.Where(x => l.S.ContainsKey(x)).Select(x => l.S[x]).DefaultIfEmpty(100).Average();
+        double half = !Thin(on) && !l.Auto.Contains(on) && l.S.TryGetValue(on, out var s) ? l.S[on] = s / 2 : mean;
+        l.S[id] = half; if (_panes[id].Self) l.Auto.Add(id);
+        row.Insert(row.IndexOf(on) + (after ? 1 : 0), id); High(l, row, h);
     }
 
     public void PutBack(string id) => Layout = WithBack(Frozen(_l), id);
@@ -142,20 +210,33 @@ public sealed class DockArea : Panel
     DockLayout WithBack(DockLayout l, string id)
     {
         if (!_back.TryGetValue(id, out var b) || l.Find(id).col >= 0) return l;
+        if (b.mates.Select(l.RowOf).FirstOrDefault(x => x != null) is { } mates)   // its row is still there
+        {
+            double h = High(l, mates); l.S[id] = b.share is > 0 and < 1 ? b.share / (1 - b.share) * mates.Sum(x => l.S.GetValueOrDefault(x)) : 0;
+            if (l.S[id] <= 0) l.S[id] = mates.Select(x => l.S.GetValueOrDefault(x)).Where(x => x > 0).DefaultIfEmpty(1).Average();
+            if (Thin(mates) && !Thin(id)) h = Room(l, id, l.Cols[l.Find(mates[0]).col], l.Find(mates[0]).row, b.h);
+            mates.Insert(Math.Min(b.at, mates.Count), id); High(l, mates, h);
+            return l;
+        }
         var col = l.Cols[b.col]; int row = Math.Min(b.row, col.Count);
-        if (col.Count == 0) { col.Add(id); l.H[id] = b.h; return l; }
-        string near = col.Take(row).LastOrDefault(Stretches) ?? col.Skip(row).FirstOrDefault(Stretches);
-        if (near == null) { l.H[id] = b.h; col.Insert(row, id); return l; }
-        l.H[id] = Math.Max(_panes[id].Min, Math.Min(b.h, l.H[near] - _panes[near].Min - Gap));
-        l.H[near] -= l.H[id] + Gap; col.Insert(row, id);
+        l.H[id] = Room(l, id, col, row, b.h); col.Insert(row, new() { id });
         return l;
+    }
+
+    /// <summary>The height a panel gets back at this row, up to h: a neighbour gives it.</summary>
+    double Room(DockLayout l, string id, List<List<string>> col, int row, double h)
+    {
+        var near = Thin(id) ? null : col.Take(row).LastOrDefault(Stretches) ?? col.Skip(row).FirstOrDefault(Stretches); if (near == null) return h;
+        h = Math.Max(_panes[id].Min, Math.Min(h, High(l, near) - MinOf(near) - Gap)); High(l, near, High(l, near) - h - Gap);
+        return h;
     }
 
     void Remove(DockLayout l, string id)
     {
-        var (c, r) = l.Find(id); if (c < 0) return;
-        var col = l.Cols[c]; col.RemoveAt(r);
-        if (col.Count > 0 && col[Math.Max(0, r - 1)] is var near && Stretches(near)) l.H[near] += l.H[id] + Gap;   // else the column's main panel takes it
+        var (c, r, i) = l.Find(id); if (c < 0) return;
+        var col = l.Cols[c]; col[r].RemoveAt(i); if (!Thin(col[r])) return;   // the others in the row share its width
+        int next = r > 0 ? r - 1 : col[r].Count > 0 ? 1 : 0; if (col[r].Count == 0) col.RemoveAt(r);
+        if (!Thin(id) && next < col.Count && col[next] is var near && Stretches(near)) High(l, near, High(l, near) + l.H[id] + Gap);   // else the column's main panel takes it
     }
 
     // ------------------------------------------------------------------ saved with the settings
@@ -165,38 +246,45 @@ public sealed class DockArea : Panel
         foreach (var id in _back.Keys.Where(k => !_gone.Contains(k)).Reverse().ToList()) l = WithBack(l, id);   // as if everything was in, but for the deleted ones
         return new JsonObject
         {
-            ["v"] = 2, ["cols"] = new JsonArray(l.Cols.Select(c => (JsonNode)new JsonArray(c.Select(x => (JsonNode)x).ToArray())).ToArray()),
+            ["v"] = 3, ["cols"] = new JsonArray(l.Cols.Select(c => (JsonNode)new JsonArray(c.Select(r => r.Count == 1 ? (JsonNode)r[0] : new JsonArray(r.Select(x => (JsonNode)x).ToArray())).ToArray())).ToArray()),
             ["h"] = new JsonObject(l.H.Where(kv => double.IsFinite(kv.Value)).Select(kv => KeyValuePair.Create(kv.Key, (JsonNode)Math.Round(kv.Value)))),
+            ["s"] = new JsonObject(l.Cols.SelectMany(c => c).Where(r => r.Count > 1).SelectMany(r => r).Where(l.S.ContainsKey).Select(x => KeyValuePair.Create(x, (JsonNode)Math.Round(l.S[x], 1)))),
+            ["auto"] = new JsonArray(l.Auto.Select(x => (JsonNode)x).ToArray()),
             ["w"] = new JsonArray(l.W.Select(x => (JsonNode)Math.Round(x)).ToArray()),
         };
     }
 
     /// <summary>A saved layout over the default one: no panel is in it twice, whatever the file says. One it doesn't have was deleted,
-    /// but in a file of the first version (no "v"), where every panel was always there.</summary>
+    /// but in a file of the first version (no "v"), where every panel was always there. A row is a name or, side by side, a list of names.</summary>
     public DockLayout Read(JsonObject o, DockLayout def)
     {
         if (o?["cols"] is not JsonArray { Count: 3 } cols) return def;
         var l = def.Clone(); var seen = new HashSet<string>();
-        for (int c = 0; c < 3; c++) l.Cols[c] = (cols[c] as JsonArray ?? new()).Select(x => x?.ToString()).Where(x => x != null && _panes.ContainsKey(x) && seen.Add(x)).ToList();
-        if (o["v"] == null) for (int c = 0; c < 3; c++) foreach (var id in def.Cols[c]) if (seen.Add(id)) l.Cols[c].Add(id);
+        for (int c = 0; c < 3; c++) l.Cols[c] = (cols[c] as JsonArray ?? new()).Select(r => InRow(r).Where(x => _panes.ContainsKey(x) && seen.Add(x)).ToList()).Where(r => r.Count > 0).ToList();
+        if (o["v"] == null) for (int c = 0; c < 3; c++) foreach (var id in def.Cols[c].SelectMany(r => r)) if (seen.Add(id)) l.Cols[c].Add(new() { id });
         if (o["h"] is JsonObject h) foreach (var id in _panes.Keys) if (Runtime.Sim.Num(h[id]) is double v && v > 0) l.H[id] = v;
+        if (o["s"] is JsonObject s) foreach (var id in _panes.Keys) if (Runtime.Sim.Num(s[id]) is double v && v > 0) l.S[id] = v;
+        l.Auto = _panes.Where(p => p.Value.Self && (o["auto"] is not JsonArray a || a.Any(x => x?.ToString() == p.Key))).Select(p => p.Key).ToHashSet();
         if (o["w"] is JsonArray { Count: 3 } w) for (int c = 0; c < 3; c++) if (Runtime.Sim.Num(w[c]) is double v && v > 0) l.W[c] = v;
         return l;
     }
+
+    /// <summary>The panels of one saved row.</summary>
+    public static IEnumerable<string> InRow(JsonNode row) => (row as JsonArray ?? new JsonArray(row?.DeepClone())).Select(x => x?.ToString()).Where(x => x != null);
 
     // ------------------------------------------------------------------ sizes
     /// <summary>The column that takes the width the others leave: the 3D view's, else the timeline's, else the middle.</summary>
     int Star(DockLayout l)
     {
-        foreach (var id in new[] { "view", "timeline" }) for (int c = 0; c < 3; c++) if (l.Cols[c].Any(x => Kind(x) == id)) return c;
-        return l.Cols[1].Count > 0 ? 1 : l.Cols[2].Count > 0 ? 2 : 0;
+        foreach (var id in new[] { "view", "timeline" }) for (int c = 0; c < 3; c++) if (l.Cols[c].Any(r => r.Any(x => Kind(x) == id))) return c;
+        return !Thin(l.Cols[1]) ? 1 : !Thin(l.Cols[2]) ? 2 : !Thin(l.Cols[0]) ? 0 : Math.Max(0, Array.FindIndex(l.Cols, c => c.Count > 0));
     }
 
     double[] Widths(DockLayout l, double total)
     {
         var w = new double[3]; var on = Enumerable.Range(0, 3).Where(c => l.Cols[c].Count > 0).ToList(); if (on.Count == 0) return w;
         int star = Star(l); total -= Line * (on.Count - 1);
-        foreach (var c in on) w[c] = Math.Max(ColMin, l.W[c]);
+        foreach (var c in on) w[c] = Thin(l.Cols[c]) ? Gap : Math.Max(ColMin, l.W[c]);
         double rest = total - on.Where(c => c != star).Sum(c => w[c]);
         if (rest < ColMin && on.Count > 1)
         {
@@ -210,81 +298,119 @@ public sealed class DockArea : Panel
 
     double[] Heights(DockLayout l, int c, double total)
     {
-        var ids = l.Cols[c]; int n = ids.Count; total = Math.Max(0, total - Gap * (n - 1));
-        var h = ids.Select(id => Math.Max(_panes[id].Min, l.H.TryGetValue(id, out var v) && double.IsFinite(v) ? v : 200)).ToArray();
-        var min = ids.Select(id => _panes[id].Min).ToArray();
-        for (int i = 0; i < n; i++) if (!Stretches(ids[i])) h[i] = min[i];
-        double stiff = ids.Where(id => !Stretches(id)).Sum(id => _panes[id].Min);
-        if (!ids.Any(Stretches)) { if (stiff > total) for (int i = 0; i < n; i++) h[i] *= total / stiff; return h; }   // only fixed ones: the rest of the column stays empty
-        int flex = Enumerable.Range(0, n).Where(i => Stretches(ids[i])).MinBy(i => _panes[ids[i]].Rank);
+        var rows = l.Cols[c]; int n = rows.Count; double all = total; total = Math.Max(0, total - Gaps(rows.Select(Thin)).Sum());
+        var min = rows.Select(MinOf).ToArray();
+        var h = rows.Select((r, i) => !Stretches(r) ? min[i] : Math.Max(min[i], r.Where(x => !Thin(x)).All(l.Auto.Contains) ? all / 3 : High(l, r))).ToArray();
+        double stiff = Enumerable.Range(0, n).Where(i => !Stretches(rows[i])).Sum(i => min[i]);
+        if (!rows.Any(Stretches)) { if (stiff > total) for (int i = 0; i < n; i++) h[i] *= total / stiff; return h; }   // only fixed ones: the rest of the column stays empty
+        int flex = Enumerable.Range(0, n).Where(i => Stretches(rows[i])).MinBy(i => RankOf(rows[i]));
         h[flex] = total - (h.Sum() - h[flex]);
         double lack = min[flex] - h[flex];
         if (lack > 0)   // the others give way, down to their least
         {
             h[flex] = min[flex];
             for (int i = n - 1; i >= 0 && lack > 0; i--) if (i != flex) { double d = Math.Min(lack, h[i] - min[i]); h[i] -= d; lack -= d; }
-            if (lack > 0) { double k = Math.Max(0, total - stiff) / (h.Sum() - stiff); for (int i = 0; i < n; i++) if (Stretches(ids[i])) h[i] *= k; }
+            if (lack > 0) { double k = Math.Max(0, total - stiff) / (h.Sum() - stiff); for (int i = 0; i < n; i++) if (Stretches(rows[i])) h[i] *= k; }
         }
         return h;
     }
 
-    Dictionary<string, Rect> Rects(DockLayout l, Size s)
+    /// <summary>The widths of the panels in a row that is this wide.</summary>
+    double[] Across(DockLayout l, List<string> row, double total)
     {
-        var o = new Dictionary<string, Rect>(); var w = Widths(l, s.Width); double x = 0;
+        var w = row.Select(x => Thin(x) ? Gap : 0).ToArray(); var on = Enumerable.Range(0, row.Count).Where(i => !Thin(row[i])).ToList(); if (on.Count == 0) { w[0] = total; for (int i = 1; i < w.Length; i++) w[i] = 0; return w; }
+        total = Math.Max(0, total - w.Sum() - Gaps(row.Select(Thin)).Sum());
+        var self = on.Where(i => l.Auto.Contains(row[i])).ToList(); var rest = on.Except(self).ToList();
+        foreach (var i in self) w[i] = total / on.Count;
+        double mean = rest.Where(i => l.S.ContainsKey(row[i])).Select(i => l.S[row[i]]).DefaultIfEmpty(1).Average();
+        double Share(int i) => l.S.TryGetValue(row[i], out var s) && s > 0 ? s : Math.Max(mean, 0.001);
+        double shares = rest.Sum(Share), left = total - self.Sum(i => w[i]); foreach (var i in rest) w[i] = left * Share(i) / shares;
+        double least = Math.Min(CellMin, total / on.Count);
+        for (int k = 0; k < on.Count; k++)   // too narrow ones get theirs from the widest
+        {
+            int a = on.MinBy(i => w[i]); double d = least - w[a]; if (d < 0.01) break;
+            w[a] += d; foreach (var i in on.OrderByDescending(i => w[i])) { double t = Math.Min(d, Math.Max(0, w[i] - least)); w[i] -= t; d -= t; }
+        }
+        return w;
+    }
+
+    /// <summary>Where everything is: the panels, the rows and the columns.</summary>
+    (Dictionary<string, Rect> panels, Dictionary<(int, int), Rect> rows, Dictionary<int, Rect> cols) Places(DockLayout l, Size s)
+    {
+        var o = new Dictionary<string, Rect>(); var rows = new Dictionary<(int, int), Rect>(); var cols = new Dictionary<int, Rect>(); var w = Widths(l, s.Width); double x = 0;
         for (int c = 0; c < 3; c++)
         {
             if (l.Cols[c].Count == 0) continue;
-            var h = Heights(l, c, s.Height); double y = 0;
-            for (int r = 0; r < h.Length; r++) { o[l.Cols[c][r]] = new Rect(x, y, w[c], h[r]); y += h[r] + Gap; }
-            x += w[c] + Line;
+            var h = Heights(l, c, s.Height); var under = Gaps(l.Cols[c].Select(Thin)); double y = 0;
+            for (int r = 0; r < h.Length; r++)
+            {
+                var row = l.Cols[c][r]; var a = Across(l, row, w[c]); var after = Gaps(row.Select(Thin)); double at = x;
+                for (int i = 0; i < a.Length; i++) { o[row[i]] = new Rect(at, y, a[i], _panes[row[i]].Fixed ? Math.Min(h[r], _panes[row[i]].Min) : h[r]); at += a[i] + after[i]; }
+                rows[(c, r)] = new Rect(x, y, w[c], h[r]); y += h[r] + under[r];
+            }
+            cols[c] = new Rect(x, 0, w[c], s.Height); x += w[c] + Line;
         }
-        return o;
+        return (o, rows, cols);
     }
+    Dictionary<string, Rect> Rects(DockLayout l, Size s) => Places(l, s).panels;
 
     /// <summary>A copy with the sizes on screen written into it, but for the width of the column that only takes what is left.</summary>
     DockLayout Frozen(DockLayout l)
     {
         var o = l.Clone(); if (_size.Width <= 0) return o;
-        foreach (var (id, r) in Rects(l, _size)) o.H[id] = r.Height;
-        var w = Widths(l, _size.Width); for (int c = 0; c < 3; c++) if (l.Cols[c].Count > 0 && c != Star(l)) o.W[c] = w[c];
+        var (at, rows, _) = Places(l, _size);
+        foreach (var ((c, r), box) in rows) if (!Thin(l.Cols[c][r])) High(o, o.Cols[c][r], box.Height);
+        foreach (var row in o.Cols.SelectMany(c => c))
+        {
+            double was = row.Where(x => !Thin(x)).Sum(x => l.S.GetValueOrDefault(x)), now = 0;
+            foreach (var id in row) if (!Thin(id)) now += o.S[id] = at[id].Width;
+            foreach (var id in row) if (Thin(id) && was > 0 && now > 0 && l.S.TryGetValue(id, out var s)) o.S[id] = s / was * now;   // the share it opens with again
+        }
+        var w = Widths(l, _size.Width); for (int c = 0; c < 3; c++) if (!Thin(l.Cols[c]) && c != Star(l)) o.W[c] = w[c];
         return o;
     }
 
     protected override Size MeasureOverride(Size s)
     {
         if (!double.IsFinite(s.Width) || !double.IsFinite(s.Height)) s = new Size(1100, 640);
-        foreach (var (id, r) in Rects(_l, s)) _panes[id].Body.Measure(r.Size);
-        foreach (var (b, _, _) in _bars) b.Measure(s);
-        _mark.Measure(s); _grip.Measure(s);
+        foreach (var (id, r) in Rects(_l, s)) (_panes[id].Thin ? _panes[id].Strip : _panes[id].Body).Measure(r.Size);
+        foreach (var (b, _, _, _) in _bars) b.Measure(s);
+        _mark.Measure(s); _grip.Measure(s); foreach (var f in _frames) f.Measure(s);
         return s;
     }
 
     protected override Size ArrangeOverride(Size s)
     {
         _size = s;
-        var rects = Rects(_l, s);
-        foreach (var (id, r) in rects) _panes[id].Body.Arrange(r);
-        foreach (var (b, c, r) in _bars)
+        var (panels, rows, cols) = Places(_l, s);
+        foreach (var (id, r) in panels) (_panes[id].Thin ? _panes[id].Strip : _panes[id].Body).Arrange(r);
+        foreach (var (b, c, r, i) in _bars)
         {
-            var at = rects[_l.Cols[c][Math.Max(0, r)]];
-            b.Arrange(r >= 0 ? new Rect(at.X, at.Bottom, at.Width, Gap) : new Rect(at.Right - 2, 0, 5, s.Height));
+            if (r < 0) { b.Arrange(new Rect(cols[c].Right - 2, 0, 5, s.Height)); continue; }
+            var row = rows[(c, r)];
+            // a thin panel after it is part of the line, so the bar is right after its panel or row
+            b.Arrange(i < 0 ? new Rect(row.X, row.Bottom, row.Width, Gap) : new Rect(panels[_l.Cols[c][r][i]].Right, row.Y, Gap, row.Height));
         }
         _mark.Arrange(_markAt); _grip.Arrange(_gripAt);
+        for (int c = 0; c < 3; c++) _frames[c].Arrange(cols.TryGetValue(c, out var col) ? col : default);
         return s;
     }
 
-    /// <summary>A bar under row <paramref name="row"/>, or (-1) the edge right of the column. What one side gets the other loses;
-    /// a neighbour at its least, or of a fixed height, passes the bar's push on to the next. Not live: only fixed ones on a side.</summary>
-    void AddBar(int col, int row, bool live)
+    /// <summary>A bar under row <paramref name="row"/>, right of the panel <paramref name="at"/> in that row (at >= 0), or (row -1) the
+    /// edge right of the column. What one side gets the other loses; a neighbour at its least, or of a fixed height, passes the
+    /// bar's push on to the next. Not live: only fixed ones on a side.</summary>
+    void AddBar(int col, int row, int at, bool live)
     {
-        bool rows = row >= 0;
-        var bar = new Border { Background = rows ? new SolidColorBrush(Color.Parse("#16171b")) : Brushes.Transparent, Cursor = !live ? null : new Cursor(rows ? StandardCursorType.SizeNorthSouth : StandardCursorType.SizeWestEast), ZIndex = rows ? 0 : 5 };
-        _bars.Add((bar, col, row)); Children.Add(bar); if (!live) return;
+        bool rows = row >= 0 && at < 0, side = at >= 0;
+        var bar = new Border { Background = rows || side ? BarB : Brushes.Transparent, Cursor = !live ? null : new Cursor(rows ? StandardCursorType.SizeNorthSouth : StandardCursorType.SizeWestEast), ZIndex = rows || side ? 0 : 5 };
+        _bars.Add((bar, col, row, at)); Children.Add(bar); if (!live) return;
         DockLayout from = null; Point start = default;
+        void Plain() { if (rows || side) return; bar.Background = Brushes.Transparent; bar.Opacity = 1; }
         bar.PointerPressed += (_, e) =>
         {
             if (!e.GetCurrentPoint(bar).Properties.IsLeftButtonPressed) return;
-            from = Frozen(_l); if (!rows) from.W[Star(_l)] = Widths(_l, _size.Width)[Star(_l)]; start = e.GetPosition(this); e.Pointer.Capture(bar); e.Handled = true;
+            from = Frozen(_l); if (!rows && !side) { bar.Background = FrameB; bar.Opacity = 0.75; }
+            if (!rows && !side) from.W[Star(_l)] = Widths(_l, _size.Width)[Star(_l)]; start = e.GetPosition(this); e.Pointer.Capture(bar); e.Handled = true;
         };
         bar.PointerMoved += (_, e) =>
         {
@@ -292,20 +418,29 @@ public sealed class DockArea : Panel
             var d = e.GetPosition(this) - start; var l = from.Clone();
             if (rows)
             {
-                var ids = l.Cols[col]; var h = ids.Select(id => l.H[id]).ToArray();
-                Push(h, ids.Select(id => _panes[id].Min).ToArray(), ids.Select(id => !Stretches(id)).ToArray(), row, d.Y);
-                for (int i = 0; i < h.Length; i++) l.H[ids[i]] = h[i];
+                var all = l.Cols[col]; var h = all.Select(r => Thin(r) ? Gap : High(l, r)).ToArray(); var was = h.ToArray();
+                Push(h, all.Select(MinOf).ToArray(), all.Select(r => !Stretches(r)).ToArray(), row, d.Y);
+                for (int i = 0; i < h.Length; i++) if (h[i] != was[i]) { High(l, all[i], h[i]); if (all[i].Where(x => !Thin(x)).All(l.Auto.Contains)) l.Auto.ExceptWith(all[i]); }
+            }
+            else if (side)
+            {
+                var ids = l.Cols[col][row]; var w = ids.Select(x => Thin(x) ? Gap : l.S[x]).ToArray();
+                Push(w, ids.Select(x => Math.Min(CellMin, l.S.GetValueOrDefault(x))).ToArray(), ids.Select(Thin).ToArray(), at, d.X);
+                for (int i = 0; i < w.Length; i++) if (!Thin(ids[i])) { l.S[ids[i]] = w[i]; if (d.X != 0) l.Auto.Remove(ids[i]); }
             }
             else
             {
-                var on = Enumerable.Range(0, 3).Where(c => l.Cols[c].Count > 0).ToList(); var w = on.Select(c => l.W[c]).ToArray();
-                Push(w, on.Select(_ => ColMin).ToArray(), new bool[on.Count], on.IndexOf(col), d.X);
-                for (int i = 0; i < w.Length; i++) l.W[on[i]] = w[i];
+                var on = Enumerable.Range(0, 3).Where(c => l.Cols[c].Count > 0).ToList(); var w = on.Select(c => Thin(l.Cols[c]) ? Gap : l.W[c]).ToArray();
+                Push(w, on.Select(_ => ColMin).ToArray(), on.Select(c => Thin(l.Cols[c])).ToArray(), on.IndexOf(col), d.X);
+                for (int i = 0; i < w.Length; i++) if (!Thin(l.Cols[on[i]])) l.W[on[i]] = w[i];
             }
-            _l.H = l.H; _l.W = l.W; InvalidateMeasure(); InvalidateArrange();
+            _l.H = l.H; _l.W = l.W; _l.S = l.S; _l.Auto = l.Auto; InvalidateMeasure(); InvalidateArrange();
         };
-        bar.PointerReleased += (_, e) => { if (from == null) return; from = null; e.Pointer.Capture(null); Resized?.Invoke(); };
-        bar.PointerCaptureLost += (_, _) => from = null;
+        bar.PointerReleased += (_, e) => { if (from == null) return; from = null; e.Pointer.Capture(null); Plain(); Resized?.Invoke(); };
+        bar.PointerCaptureLost += (_, _) => { from = null; Plain(); };
+        if (rows || side) return;
+        bar.PointerEntered += (_, _) => { if (_drag == null && from == null) { bar.Background = FrameB; bar.Opacity = 0.4; } };
+        bar.PointerExited += (_, _) => { if (from == null) Plain(); };
     }
 
     static void Push(double[] v, double[] min, bool[] stiff, int at, double d)
@@ -347,7 +482,17 @@ public sealed class DockArea : Panel
     }
 
     public bool Dragging => _drag != null;
-    public void CancelDrag() { _drag = null; _to = null; _own = false; _mark.IsVisible = false; }
+    public void CancelDrag() { _drag = null; _to = null; _own = false; _mark.IsVisible = false; ShowFrames(-2); }
+
+    /// <summary>The borders of the three big columns: strong on the one a panel would land in. -1: none of them, -2: no drag.</summary>
+    void ShowFrames(int on)
+    {
+        for (int c = 0; c < 3; c++)
+        {
+            var f = _frames[c]; f.IsVisible = on > -2 && !Thin(_l.Cols[c]);
+            f.BorderBrush = c == on ? FrameB : FrameDimB; f.BorderThickness = new Thickness(c == on ? 4 : 1.5);
+        }
+    }
 
     void DragTo(PixelPoint screen)
     {
@@ -359,23 +504,40 @@ public sealed class DockArea : Panel
             var l = Frozen(_l); int edge = EdgeColumn(p.X);
             if (edge >= 0)
             {
-                Remove(l, _drag); l.Cols[edge].Add(_drag); l.H.TryAdd(_drag, 300); _to = l;
+                Remove(l, _drag); l.Cols[edge].Add(new() { _drag }); l.H.TryAdd(_drag, 300); l.S.Remove(_drag); if (_panes[_drag].Self) l.Auto.Add(_drag); _to = l;
             }
             else
             {
-                var (on, r) = Rects(_l, _size).FirstOrDefault(kv => kv.Value.Inflate(new Thickness(0, 0, Line, Gap)).Contains(p));
-                if (on == null && ColumnAt(p.X) is var under and >= 0) { on = _l.Cols[under][^1]; r = new Rect(0, p.Y - 1, 1, 1); }   // the empty rest of a column
-                double f = on == null ? 0.5 : (p.Y - r.Y) / Math.Max(1, r.Height);
+                var (panels, rows, _) = Places(_l, _size);
+                var (on, r) = panels.OrderBy(kv => Thin(kv.Key) ? 0 : 1).FirstOrDefault(kv => kv.Value.Inflate(Thin(kv.Key) ? new Thickness(4) : new Thickness(0, 0, Gap, Gap)).Contains(p));
+                if (on == null && ColumnAt(p.X) is var under and >= 0)
+                {
+                    var (row, box) = rows.FirstOrDefault(kv => kv.Value.Contains(p));
+                    on = _l.Cols[under][box == default ? ^1 : row.Item2][^1]; r = new Rect(p.X - 1, p.Y - 1, 2, box == default ? 1 : 3);   // the empty rest of a column, or under a low panel in its row
+                }
+                double fx = on == null ? 0.5 : (p.X - r.X) / Math.Max(1, r.Width), fy = on == null ? 0.5 : (p.Y - r.Y) / Math.Max(1, r.Height);
+                double dx = Math.Min(fx, 1 - fx), dy = Math.Min(fy, 1 - fy); bool side = dx < dy;
+                if (on != null && Thin(on)) { side = _l.RowOf(on).Count > 1; dx = dy = 0; }
+                // its own row, above or below: out of a split row, into a new one
+                if (on == _drag && !side && _l.RowOf(on)?.FirstOrDefault(x => x != _drag) is { } mate && Math.Min(dx, dy) < 1 / 3.0) on = mate;
                 if (on == _drag && _outside) _to = l;   // onto the note in its place
-                else if (f is > 1 / 3.0 and < 2 / 3.0) _own = true;
+                else if (Math.Min(dx, dy) > 1 / 3.0) _own = true;
+                else if (on != _drag && side)
+                {
+                    l.H.TryAdd(_drag, 300); Remove(l, _drag); Beside(l, _drag, on, fx >= 0.5); _to = l;
+                }
                 else if (on != _drag)
                 {
                     if (l.Find(_drag).col < 0 && !l.H.ContainsKey(_drag)) l.H[_drag] = 300;
-                    double h = l.H[_drag]; Remove(l, _drag);
-                    var (c, row) = l.Find(on); double has = l.H[on];
-                    double get = Math.Min(h, Math.Max((has - Gap) / 2, Math.Min(_panes[_drag].Natural, has - Gap - _panes[on].Min)));
-                    l.H[_drag] = get = Math.Max(get, Math.Min(h, Useful)); l.H[on] = Math.Max(has - get - Gap, Math.Min(has, Useful * 0.6));   // beside a low panel the column's tallest gives the rest
-                    l.Cols[c].Insert(f < 0.5 ? row : row + 1, _drag); _to = l;
+                    double h = l.H[_drag]; Remove(l, _drag); l.S.Remove(_drag); if (_panes[_drag].Self) l.Auto.Add(_drag);
+                    var (c, row, _) = l.Find(on); var to = l.Cols[c][row]; double has = High(l, to);
+                    if (!Thin(_drag) && Stretches(to))
+                    {
+                        double get = Math.Min(h, Math.Max((has - Gap) / 2, Math.Min(_panes[_drag].Natural, has - Gap - MinOf(to))));
+                        l.H[_drag] = get = Math.Max(get, Math.Min(h, Useful)); High(l, to, Math.Max(has - get - Gap, Math.Min(has, Useful * 0.6)));   // beside a low panel the column's tallest gives the rest
+                    }
+                    int at0 = fy < 0.5 ? row : row + 1; if (Thin(to)) l.H[_drag] = Room(l, _drag, l.Cols[c], at0, h);
+                    l.Cols[c].Insert(at0, new() { _drag }); _to = l;
                 }
             }
             // the column that took the spare width doesn't any more: a share of it stays, the rest goes to the new one
@@ -384,6 +546,7 @@ public sealed class DockArea : Panel
             if (_to != null) show = Rects(_to, _size)[_drag];
             else if (_own) show = new Rect(p.X - 130, p.Y - 20, 260, 160);
         }
+        ShowFrames(_to?.Find(_drag).col ?? -1);
         _mark.IsVisible = show != null; _grip.IsVisible = false;
         if (show is not Rect at) return;
         _markText.Text = _own ? I18n.T(_panes[_drag].Title) + "\n" + I18n.T("Own window") : _panes[_drag].Title;
@@ -401,7 +564,7 @@ public sealed class DockArea : Panel
     /// <summary>An empty column whose edge the pointer is at, else -1. The dragged panel's own column counts as empty when it is alone there.</summary>
     int EdgeColumn(double x)
     {
-        bool Empty(int c) => _l.Cols[c].Count == 0;
+        bool Empty(int c) => Thin(_l.Cols[c]);
         if (Empty(0) && Empty(1) && Empty(2)) return 1;
         if (Empty(0) && x < EdgeZone) return 0;
         if (Empty(2) && x > _size.Width - EdgeZone) return 2;
@@ -413,7 +576,7 @@ public sealed class DockArea : Panel
     void ShowGrip(Point p)
     {
         if (_drag != null) return;
-        var (id, r) = Rects(_l, _size).FirstOrDefault(kv => kv.Value.Contains(p));
+        var (id, r) = Rects(_l, _size).FirstOrDefault(kv => kv.Value.Contains(p) && !Thin(kv.Key));
         _grip.IsVisible = id != null; if (id == null) return;
         var at = new Rect(r.Center.X - 13, r.Y + 4, 26, 7);
         if (at != _gripAt) { _gripAt = at; InvalidateArrange(); }
