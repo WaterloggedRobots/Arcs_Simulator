@@ -1,7 +1,6 @@
-"""From the picture to the world: the camera's lens, where it was when a picture was taken, and how far a clicked thing is.
+"""The camera's lens, where it was when a picture was taken, and how far a clicked thing is.
 
-The app tells every script where the camera is (`app`, see README.md), so targets are given in the world with the pose the
-camera had when the picture was taken. An arm that carries the camera then doesn't shake the target while it moves.
+The app tells every script where the camera is (`app`, see README.md): a webcam's distances come out better with it.
 """
 import math
 import time
@@ -19,11 +18,20 @@ def number(v, default, low, high):
     return min(high, max(low, float(v)))
 
 
-def lens_from_view(size, degrees):
-    """(fx, fy, cx, cy) in pixels of a camera whose picture is this many degrees wide."""
+def lens_from_view(size, hfov, vfov):
+    """(fx, fy, cx, cy) in pixels of a camera whose picture is this many degrees wide and high."""
     w, h = size
-    f = w / 2.0 / math.tan(math.radians(degrees) / 2.0)
-    return f, f, w / 2.0, h / 2.0
+    return w / 2.0 / math.tan(math.radians(hfov) / 2.0), h / 2.0 / math.tan(math.radians(vfov) / 2.0), w / 2.0, h / 2.0
+
+
+def view_of(size, lens):
+    """(HFOV, VFOV) in degrees of a lens (fx, fy, cx, cy)."""
+    return tuple(math.degrees(2.0 * math.atan(s / 2.0 / f)) for s, f in zip(size, lens))
+
+
+def other_view(degrees, along_it, other):
+    """The field of view the other way, for square pixels: other_view(HFOV, width, height) is VFOV."""
+    return math.degrees(2.0 * math.atan(math.tan(math.radians(degrees) / 2.0) * other / along_it))
 
 
 def along(lens, u, v, z):

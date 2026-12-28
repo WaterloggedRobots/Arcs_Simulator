@@ -78,7 +78,7 @@ public sealed partial class Sim
                 if (h.LastJpeg is byte[] jpg) CamFrames[id] = jpg;
                 own["error"] = h.Error;
                 TickScript(id, o, own, cam, h);
-                if (h.LastInfo is JsonObject info) SetTargets(id, ScriptTargets(o, info));
+                if (h.LastInfo is JsonObject info) SetTargets(id, ScriptTargets(id, o, cam, info));
             }
             else if (t == "webcam")
             {
@@ -119,6 +119,8 @@ public sealed partial class Sim
     // ------------------------------------------------------------ what scripts and the app tell each other
     /// <summary>The input fields of each script that ran, [{name, text}] with their defaults, by path.</summary>
     readonly Dictionary<string, JsonArray> _scriptInputs = new();
+    /// <summary>The fields for the camera's field of view (script_host.py adds them); what is typed is for one script's camera.</summary>
+    static readonly string[] ViewInputs = { "HFOV (deg)", "VFOV (deg)" };
     /// <summary>What a script asks for in a pop-up: (camera, names of inputs, a number that is new each time).</summary>
     public (string id, string[] names, int no)? CamAsk;
     int _askNo;
@@ -132,20 +134,33 @@ public sealed partial class Sim
             h.Ask = null;
             CamAsk = (id, ask.Select(n => n.ToString()).ToArray(), ++_askNo);
         }
-        h.SendInputs(new JsonObject((own["inputs"] as JsonObject ?? new()).Where(k => Blocks.ProgBlocks.PyArg(k.Value?.ToString()) != "")
+        bool same = ResolveScript(own) == h.Path;      // else a program runs another script: another camera's field of view
+        h.SendInputs(new JsonObject((own["inputs"] as JsonObject ?? new()).Where(k => Blocks.ProgBlocks.PyArg(k.Value?.ToString()) != "" && (same || !ViewInputs.Contains(k.Key)))
             .Select(k => KeyValuePair.Create(k.Key, (JsonNode)Blocks.ProgBlocks.PyArg(k.Value.ToString()))).ToArray()));
         h.SendApp(() => AppForScript(id, o));
+        if (!_camPlaces.TryGetValue(id, out var places)) _camPlaces[id] = places = new();
+        double at = UnixNow;
+        places.Enqueue((at, ScriptFrame(o)));
+        while (at - places.Peek().t > 3) places.Dequeue();
     }
 
     /// <summary>The Camera component's input fields: [{name, default, text}], text = what counts now.</summary>
     public JsonArray CamInputs(JsonObject cam)
     {
         if (cam == null || CamType(cam) is not ("cv" or "opencv") || ResolveScript(cam) is not { Length: > 0 } path || !_scriptInputs.TryGetValue(path, out var fields)) return new();
+        // two cameras with one script can have different lenses
+        if (Objects.FirstOrDefault(o => ReferenceEquals(o["camera"], cam))?["id"]?.ToString() is string id && _camHosts.TryGetValue(id, out var h) && h.Path == path && h.Inputs is JsonArray its) fields = its;
+        string Default(JsonObject f)
+        {
+            int view = Array.IndexOf(ViewInputs, f["name"].ToString());     // neither the script nor the picture says: the camera's
+            return f["text"].ToString() is { Length: > 0 } d || view < 0 ? f["text"].ToString()
+                : (Num(cam[view == 0 ? "hfov" : "vfov"]) ?? (view == 0 ? 90 : 60)).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
+        }
         var typed = cam["inputs"] as JsonObject;
         return new(fields.OfType<JsonObject>().Select(f => (JsonNode)new JsonObject
         {
-            ["name"] = f["name"].ToString(), ["default"] = f["text"].ToString(),
-            ["text"] = typed?[f["name"].ToString()]?.ToString() is { Length: > 0 } t ? t : f["text"].ToString(),
+            ["name"] = f["name"].ToString(), ["default"] = Default(f),
+            ["text"] = typed?[f["name"].ToString()]?.ToString() is { Length: > 0 } t ? t : Default(f),
         }).ToArray());
     }
 
@@ -161,6 +176,14 @@ public sealed partial class Sim
         }
         if (typed.Count == 0) cam.Remove("inputs"); else cam["inputs"] = typed;
         Version++;
+    }
+
+    /// <summary>Another script means another camera: the field of view typed for the old one goes.</summary>
+    static void ForgetView(JsonObject cam)
+    {
+        if (cam["inputs"] is not JsonObject typed) return;
+        foreach (var k in ViewInputs) typed.Remove(k);
+        if (typed.Count == 0) cam.Remove("inputs");
     }
 
     public bool SetCameraInputs(string id, JsonObject set)
@@ -213,7 +236,7 @@ public sealed partial class Sim
         };
         return new JsonObject
         {
-            ["time"] = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() / 1000.0,
+            ["time"] = UnixNow,
             ["camera"] = new JsonArray(m.Chunk(4).Select(row => (JsonNode)new JsonArray(row.Select(v => (JsonNode)v).ToArray())).ToArray()),
             ["camera_moving"] = MovingNow("cam " + id, m, 0.0004),
             ["sim"] = Arm("sim", SimQ), ["real"] = Arm("real", RealQ),
@@ -224,14 +247,35 @@ public sealed partial class Sim
     /// <summary>A camera's frame as scripts use it (z forward, y down); Camera objects look along their -z with y up.</summary>
     Pose ScriptFrame(JsonObject camObj) => ObjWorld(camObj) * new Pose(Vec3.Zero, Quat.AxisAngle(Vec3.UnitX, Math.PI));
 
-    (Vec3? primary, List<Vec3> targets) ScriptTargets(JsonObject camObj, JsonObject info)
+    static double UnixNow => (DateTime.UtcNow - DateTime.UnixEpoch).TotalSeconds;
+    /// <summary>Where each camera was in the last 3 seconds (its frame as scripts use it).</summary>
+    readonly Dictionary<string, Queue<(double t, Pose p)>> _camPlaces = new();
+    /// <summary>What a script said last, and its targets in the scene: worked out once, so they stay while the camera moves on
+    /// before the next picture.</summary>
+    readonly Dictionary<string, (JsonObject info, (Vec3? primary, List<Vec3> targets) at)> _placed = new();
+
+    /// <summary>A script's targets in the scene, with the camera's place when the picture was taken. `target_space` says what they
+    /// are: "pixel" (or nothing): [x px, y px, depth m], with HFOV and VFOV; "camera": metres, x right, y down, z forward; "world".</summary>
+    (Vec3? primary, List<Vec3> targets) ScriptTargets(string id, JsonObject camObj, JsonObject cam, JsonObject info)
     {
-        bool camSpace = info["space"]?.ToString() == "camera";
-        var camPose = ScriptFrame(camObj);
-        Vec3 Map(double[] p) { var v = new Vec3(p[0], p[1], p[2]); return camSpace ? camPose.Apply(v) : v; }
-        Vec3? prim = Arr(info["primary"]) is double[] pa ? Map(pa) : null;
-        var tg = (info["targets"] as JsonArray)?.Select(n => Map(Arr(n))).ToList() ?? new List<Vec3>();
-        return (prim, tg);
+        if (_placed.TryGetValue(id, out var old) && (ReferenceEquals(old.info, info) || JsonNode.DeepEquals(old.info, info))) return old.at;
+        var space = info["space"]?.ToString().ToLowerInvariant();
+        double taken = Num(info["at"]) ?? UnixNow;
+        var pose = _camPlaces.TryGetValue(id, out var places) && places.Count > 0 ? places.MinBy(p => Math.Abs(p.t - taken)).p : ScriptFrame(camObj);
+        var size = Arr(info["size"]); var view = info["view"] as JsonArray;
+        double Half(int i, string key, double none) => Math.Tan((Num(view?[i]) ?? Num(cam[key]) ?? none) * Math.PI / 360);
+        double kx = Half(0, "hfov", 90), ky = Half(1, "vfov", 60);
+        Vec3? Map(double[] p)
+        {
+            if (p == null || p.Length < 3 || p.Any(v => !double.IsFinite(v))) return null;
+            if (space == "world") return new Vec3(p[0], p[1], p[2]);
+            if (p[2] <= 0) return null;                    // no depth there
+            return pose.Apply(space is "camera" or "cam" or "m" or "metric" ? new Vec3(p[0], p[1], p[2])
+                : new Vec3((p[0] / size[0] - 0.5) * 2 * kx * p[2], (p[1] / size[1] - 0.5) * 2 * ky * p[2], p[2]));
+        }
+        var now = (Map(Arr(info["primary"])), (info["targets"] as JsonArray)?.Select(n => Map(Arr(n))).OfType<Vec3>().ToList() ?? new List<Vec3>());
+        _placed[id] = (info, now);
+        return now;
     }
 
     /// <summary>The targets as the 3D view last drew them.</summary>
@@ -253,7 +297,7 @@ public sealed partial class Sim
         if (_camHosts.Remove(id, out var h)) h.Dispose();
         CamFrames.TryRemove(id, out _);
         if (CamTargets.Remove(id)) Version++;
-        _drawnTargets.Remove(id); _watches.Remove("cam " + id);
+        _drawnTargets.Remove(id); _camPlaces.Remove(id); _placed.Remove(id); _watches.Remove("cam " + id);
         if (CamAsk?.id == id) CamAsk = null;
     }
 

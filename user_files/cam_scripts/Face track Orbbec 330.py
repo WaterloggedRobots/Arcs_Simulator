@@ -6,8 +6,11 @@ from tracking.faces import FaceTrack
 
 inputs = {}
 
-# read by the app
-primary_target, targets, target_space, last_error, ask = None, [], "camera", "", None
+# the Gemini 335's field of view in degrees (colour picture, 16:9; data sheet), until the open camera tells its own
+HFOV, VFOV = 86, 55
+
+# read by the app; a target is [x px, y px, depth m]
+primary_target, targets, target_space, target_time, last_error, ask = None, [], "pixel", None, "", None
 
 _track = FaceTrack("orbbec", globals())
 get_frame, set_target, set_box, close = _track.get_frame, _track.set_target, _track.set_box, _track.close

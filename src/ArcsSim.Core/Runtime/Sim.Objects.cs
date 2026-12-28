@@ -167,6 +167,7 @@ public sealed partial class Sim
         else if (camera != null)
         {
             var cam = o["camera"] as JsonObject ?? DefaultCamera();
+            if (camera["script"] is JsonNode to && System.IO.Path.GetFileName(to.ToString()) != System.IO.Path.GetFileName(cam["script"]?.ToString() ?? "")) ForgetView(cam);
             foreach (var kv in camera) cam[kv.Key] = kv.Value?.DeepClone();
             o["camera"] = cam;
         }

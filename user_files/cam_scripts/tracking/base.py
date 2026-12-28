@@ -3,8 +3,9 @@ from . import camera, place
 
 
 class Tracker:
-    """`script` is the camera script's globals(): the app reads primary_target, targets, target_space, last_error and ask
-    there, and writes inputs and app."""
+    """`script` is the camera script's globals(): the app reads primary_target, targets, target_time, HFOV, VFOV,
+    last_error and ask there, and writes inputs, app and the field of view that was typed. Targets are pixels and depth: the
+    app knows where the camera was at target_time and places them in the scene."""
 
     def __init__(self, kind, script):
         self.script = script
@@ -35,7 +36,14 @@ class Tracker:
             return None
         img, depth, taken = got
         self.size = (img.shape[1], img.shape[0])
-        self.lens = camera.lens or place.lens_from_view(self.size, self.input("Field of view (deg)", 70.0, 20.0, 170.0))
+        s["target_time"] = taken
+        if camera.lens:                      # it tells its lens itself
+            self.lens = camera.lens
+            s["HFOV"], s["VFOV"] = place.view_of(self.size, camera.lens)
+        else:
+            self.lens = place.lens_from_view(self.size, s["HFOV"], s["VFOV"])
+            if camera.KIND == "webcam":      # a typed VFOV comes back before the next picture
+                s["VFOV"] = place.other_view(s["HFOV"], self.size[0], self.size[1])
         self.pose = self.poses.at(taken)
         s["last_error"] = ""
         try:
@@ -46,13 +54,15 @@ class Tracker:
         return img
 
     def give(self, primary, others=()):
-        """Hand over targets (camera's frame): in the world where the app says where the camera was, else as they are."""
-        def there(p):
-            return [float(x) for x in (p if self.pose is None else self.pose[0][:3, :3] @ p + self.pose[0][:3, 3])]
-        s = self.script
-        s["target_space"] = "camera" if self.pose is None else "world"
-        s["primary_target"] = None if primary is None else there(primary)
-        s["targets"] = [there(p) for p in others]
+        """Hand over targets (points in the camera's frame) as [x px, y px, depth m]. The app takes the picture's middle for the
+        lens's: the few pixels between them are taken off here."""
+        w, h = self.size
+        fx, fy = self.lens[:2]
+
+        def pixel(p):
+            return [float(p[0] / p[2] * fx + w / 2.0), float(p[1] / p[2] * fy + h / 2.0), float(p[2])]
+        self.script["primary_target"] = None if primary is None else pixel(primary)
+        self.script["targets"] = [pixel(p) for p in others]
 
     def close(self):
         camera.close()

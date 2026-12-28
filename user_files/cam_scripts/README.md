@@ -9,9 +9,9 @@ the `tracking/` folder they share. To change one, save it under another name. Th
 
 ```python
 inputs = {"Distance (m)": 1.0, "Colour": "red"}    # fields in the Camera component, with their defaults
-primary_target = None                              # [x, y, z] or None
+HFOV, VFOV = 69.4, 42.5                            # the picture's field of view in degrees (the camera's data sheet)
+primary_target = None                              # [x px, y px, depth m] in the picture get_frame returns, or None
 targets = []                                       # more of them
-target_space = "world"                             # or "camera": metres, x right, y down, z forward
 app = None                                         # filled by the app
 
 def get_frame():                                   # called over and over; returns the picture (BGR) or None
@@ -21,8 +21,17 @@ def set_box(x0, y0, x1, y1): ...                   # a dragged box
 def close(): ...                                   # let go of the camera
 ```
 
-Only `get_frame` is needed. More names the app reads: `last_error` (a text shown under the script). It sets `camera_index`
+Only `get_frame` is needed. More names the app reads: `last_error` (a text shown under the script), `target_time`
+(`time.time()` when the picture was taken, for scripts that read the camera in a thread of their own). It sets `camera_index`
 (Device, -1 = Auto; also in `ARCS_CAM_INDEX` while the script loads). A changed script is loaded again on its own.
+
+**Targets** are pixels and depth: the app turns them into places in the scene with the field of view and with where the
+Camera object was when the picture was taken. A depth of 0 is no target. `target_space = "camera"` is for points in metres from
+the lens (x right, y down, z forward), `target_space = "world"` for metres in the scene.
+
+**HFOV, VFOV** show as fields in the Camera component, filled with the script's values, also when it changes them later (say,
+once the open camera told its lens). A typed value wins, and is what the script then finds in them. With only one of them the
+other is worked out from the picture's shape; with neither they are 90 and 60.
 
 **inputs**: what is typed comes into the same dict: `12` is a number, `cup` a text, `'12'` a text, `[1, 2]` a list. An empty
 field has the default. The script may change a value; the field follows. `ask = "Distance (m)"` (or a list of names) opens

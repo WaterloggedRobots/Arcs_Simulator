@@ -5,13 +5,15 @@ from tracking.base import standalone
 from tracking.faces import FaceTrack
 
 inputs = {
-    "Field of view (deg)": 70,       # how wide the picture is, from the camera's data sheet
     "Face width (cm)": 16,           # its distance comes from its size in the picture
     "Real distance (m)": None,       # type how far the face is now: the face width above is worked out from it
 }
 
-# read by the app
-primary_target, targets, target_space, last_error, ask = None, [], "camera", "", None
+# the picture's field of view in degrees, from the camera's data sheet; VFOV follows HFOV
+HFOV, VFOV = 70, 43
+
+# read by the app; a target is [x px, y px, depth m]
+primary_target, targets, target_space, target_time, last_error, ask = None, [], "pixel", None, "", None
 
 _track = FaceTrack("webcam", globals())
 get_frame, set_target, set_box, close = _track.get_frame, _track.set_target, _track.set_box, _track.close

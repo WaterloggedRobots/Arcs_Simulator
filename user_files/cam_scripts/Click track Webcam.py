@@ -6,11 +6,13 @@ from tracking.clicks import ClickTrack
 
 inputs = {
     "Distance (m)": 1.0,             # how far the object is when it is clicked
-    "Field of view (deg)": 70,       # how wide the picture is, from the camera's data sheet
 }
 
-# read by the app
-primary_target, targets, target_space, last_error, ask = None, [], "camera", "", None
+# the picture's field of view in degrees, from the camera's data sheet; VFOV follows HFOV
+HFOV, VFOV = 70, 43
+
+# read by the app; a target is [x px, y px, depth m]
+primary_target, targets, target_space, target_time, last_error, ask = None, [], "pixel", None, "", None
 
 _track = ClickTrack("webcam", globals())
 get_frame, set_target, set_box, close = _track.get_frame, _track.set_target, _track.set_box, _track.close

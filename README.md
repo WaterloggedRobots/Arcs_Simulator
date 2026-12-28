@@ -898,7 +898,10 @@ again after it was hidden), `place.py` (3D).
 - **Which camera**: Device; "Auto" is the first Orbbec / RealSense, or webcam 0. An Orbbec (330 series, also Gemini 2, Femto,
   Astra) is opened with OpenCV's own Orbbec backend, then pyorbbecsdk (loaded first, the script froze after one frame on the
   owner's Gemini 335), then as a plain webcam. A RealSense needs `pyrealsense2`, which `build.bat` installs.
-- **Field of view (deg)**: how wide a webcam's picture is, from its data sheet; depth cameras tell it themselves.
+- **HFOV / VFOV (deg)**: the picture's field of view, which turns pixels and depth into places in the scene. Filled in from the
+  script's own `HFOV` and `VFOV`: 86 x 55 for the Orbbec scripts (Gemini 335), 69.4 x 42.5 for the RealSense ones (D435i), both
+  the data sheets' for the 16:9 colour picture, and once the camera is open the values it tells itself; 70 for webcams (type
+  yours), where VFOV follows HFOV. What is typed wins; an emptied field takes the script's again; another script starts afresh.
 - **Webcam faces**: the distance comes from *Face width*. Type how far your face is in *Real distance (m)* once, and the
   width is worked out from it (the field empties itself).
 - **Webcam clicks**: a click asks how far the object is. When the arm carries the camera (make the Camera object a child of the
@@ -910,7 +913,9 @@ wrong at 0.9 m came down to about 3 mm once the camera had moved around, and to 
 
 **Writing one**: `user_files/cam_scripts/README.md`. A script's `inputs` show as fields under it in the Camera component,
 read like the inputs of program blocks (`12` a number, `cup` or `'12'` a text, `[1, 2]` a list; empty = the default), kept in the
-camera object by name (`camera.inputs`), so scripts with the same field share it. `ask` opens them in a pop-up. `app` tells every script where
+camera object by name (`camera.inputs`), so scripts with the same field share it (not HFOV / VFOV). A target is `[x px, y px, depth m]` unless
+`target_space` says "camera" or "world" (metres); the app places it with HFOV, VFOV and where the camera was when the picture was taken
+(`Sim.ScriptTargets`; `Camera._place` in exported programs), so an arm that carries the camera doesn't shake it. `ask` opens them in a pop-up. `app` tells every script where
 its camera is, what the arms do and the time. Programs exported to Python pass both on as well; nobody clicks there, so use Face track in them.
 `orbbec_face_track.py` is now "Face track Orbbec 330": saves with the old name open the new one. `user_files/paths/Face track home.arcspath`
 uses it: two Home-pose keyframes with Look At Live on the Primary target from an Empty at the cursor, Repeat ∞, and the Orbbec as

@@ -23,12 +23,15 @@ Anything the script prints goes to stderr, never into the message stream.
 import ast
 import importlib.util
 import json
+import math
 import os
 import struct
 import sys
 import threading
 import time
 import traceback
+
+CAMERA_DELAY_S = 0.06        # a picture reaches a script about this long after it was taken
 
 _out = sys.stdout.buffer
 _out_lock = threading.Lock()
@@ -109,24 +112,73 @@ def _text(v):
         return v if v.strip() == v and v else repr(v)
 
 
+def _degrees(v):
+    """A field of view, or None."""
+    try:
+        return float(v) if not isinstance(v, (bool, str)) and 1.0 <= float(v) <= 179.0 else None
+    except (TypeError, ValueError):
+        return None
+
+
+def _short(v):
+    return "" if v is None else "%g" % round(v, 2)
+
+
 class Inputs:
     """The script's `inputs = {"Distance (m)": 1.0}`: fields the app shows in the Camera component. What is typed there
-    comes into the same dict; the script may change it too (then the field changes)."""
+    comes into the same dict; the script may change it too (then the field changes).
+
+    The camera's field of view is two more fields, for targets in pixels. Their defaults are the script's own HFOV and VFOV
+    (degrees), also when it changes them later; what is typed wins, and is what the script finds in HFOV and VFOV."""
+    VIEW = ("HFOV (deg)", "VFOV (deg)")
 
     def __init__(self, mod):
         self.mod = mod
         self.default = dict(getattr(mod, "inputs", None) or {})
         self.known = dict(self.default)
+        self.names = [next((n for n in (k, k.lower()) if hasattr(mod, n)), k) for k in ("HFOV", "VFOV")]
+        self.given = [_degrees(getattr(mod, n, None)) for n in self.names]     # by the script (or worked out)
+        self.own = [g is not None for g in self.given]
+        self.typed_view = [None, None]
+        self.has_view = any(self.own) or str(getattr(mod, "target_space", None) or "pixel") not in ("world", "camera")
         self.tell()
+
+    def view(self, size=None):
+        """[HFOV, VFOV] that count now, None for one nobody gave. `size`: the picture's, to work one out from the other."""
+        if not self.has_view:
+            return None
+        before = [_short(g) for g in self.given]
+        now = [t or g for t, g in zip(self.typed_view, self.given)]
+        for i, n in enumerate(self.names):
+            v = _degrees(getattr(self.mod, n, None))
+            if v is not None and v != now[i]:        # the script changed it
+                self.given[i], self.own[i] = v, True
+            if self.typed_view[i]:
+                setattr(self.mod, n, self.typed_view[i])
+        for i in (0, 1):
+            other = self.typed_view[1 - i] or (self.given[1 - i] if self.own[1 - i] else None)
+            if size and not self.own[i]:
+                self.given[i] = other and math.degrees(2 * math.atan(math.tan(math.radians(other / 2)) * size[i] / size[1 - i]))
+        if [_short(g) for g in self.given] != before:
+            self.tell()
+        return [t or g for t, g in zip(self.typed_view, self.given)]
 
     def tell(self, **more):
         fields = [{"name": str(k), "text": _text(v)} for k, v in self.default.items()]
+        if self.has_view:
+            fields += [{"name": k, "text": _short(g)} for k, g in zip(self.VIEW, self.given)]
         send(b"I", json.dumps(dict({"inputs": fields}, **more)))
 
     def typed(self, values):
         """{name: a Python value as text}; fields left out have their default."""
-        if not self.default:
-            return
+        for i, n in enumerate(self.names if self.has_view else ()):
+            try:
+                self.typed_view[i] = _degrees(ast.literal_eval(values.get(self.VIEW[i], "")))
+            except Exception:
+                self.typed_view[i] = None
+            v = self.typed_view[i] or (self.given[i] if self.own[i] else None)
+            if v or hasattr(self.mod, n):
+                setattr(self.mod, n, v)
         for k, v in self.default.items():
             if k in values:
                 try:
@@ -176,6 +228,7 @@ def run_camera(path, index=-1):
     threading.Thread(target=reader, daemon=True).start()
     last_click = None
     sent_any = False
+    size, taken = None, time.time()      # of the last picture
     while not stop.is_set():
         t0 = time.time()
         while cmds:
@@ -214,7 +267,6 @@ def run_camera(path, index=-1):
         except Exception as e:
             err = "get_frame failed: %s" % e
         inputs.look()
-        w, h = 640, 480
         if frame is not None:
             try:
                 arr = np.asarray(frame)
@@ -228,7 +280,10 @@ def run_camera(path, index=-1):
                     if not sent_any:
                         sent_any = True
                         log("first frame sent to the app")
-                h, w = int(arr.shape[0]), int(arr.shape[1])
+                size = [int(arr.shape[1]), int(arr.shape[0])]
+                # when it was taken: as the script says, else when it was asked for one (targets wait for its work)
+                at = getattr(mod, "target_time", None)
+                taken = float(at) - CAMERA_DELAY_S if isinstance(at, (int, float)) else t0
             except Exception as e:
                 err = "jpeg failed: %s" % e
         err = str(getattr(mod, "last_error", "") or err or "")
@@ -240,7 +295,9 @@ def run_camera(path, index=-1):
             "primary": _point(getattr(mod, "primary_target", None)),
             "targets": targets,
             "space": getattr(mod, "target_space", None),
-            "size": [w, h],
+            "size": size or [640, 480],
+            "view": inputs.view(size),
+            "at": taken,
             "error": err,
         }))
         time.sleep(max(0.01, 0.01 - (time.time() - t0)))

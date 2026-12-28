@@ -4,6 +4,7 @@
 #    Poses are lists of 6 numbers [x, y, z, rx, ry, rz] in metres and radians in the arm's base frame,
 #    joints are lists of 6 angles in radians.
 # ======================================================================================================
+import collections
 import datetime
 import importlib.util
 import json
@@ -1052,18 +1053,13 @@ def point(name):
 def primary_place(flange=None):
     """The primary tracking target's position in the world, or None. Of several
     cameras the one added to the scene first has it (Camera.all is in that order), the next one while that one sees nothing.
-    A script's target is in the world, or, with target_space = "camera", in its camera's frame (z forward, y down): then the
-    camera object's place turns it into the world's."""
+    A script's target in pixels or in its camera's frame was turned into the world's when it came (Camera._place)."""
     for cam in Camera.all:
         info = cam.info
-        p = info.get("primary") if info else None
+        p = info.get("world") if info else None
         if p is None or not cam.running():
             continue
-        p = np.array(p, float)
-        if info.get("space") == "camera":
-            m = object_place(cam.name, flange)
-            p = m[:3, :3] @ (p * [1, -1, -1]) + m[:3, 3]    # camera objects look along their -z with y up
-        return p
+        return np.array(p, float)
     return None
 
 
@@ -1092,7 +1088,8 @@ class Camera:
         """inputs: what the script's input fields hold, {"Distance (m)": 1.0}."""
         self.name, self.kind, self.device, self.script, self.enabled, self.inputs = name, kind, device, script, enabled, inputs or {}
         self._stdin_lock, self._told, self._was, self._still_since = threading.Lock(), 0.0, None, 0.0
-        self.frame = self.info = self._process = self._film = None
+        self.frame = self.info = self._process = self._film = self._placed = None
+        self._places = collections.deque(maxlen=60)       # (time, its matrix with z forward and y down)
         self.error = ""
         Camera.all.append(self)
 
@@ -1134,13 +1131,33 @@ class Camera:
             if kind == b"F":
                 self.frame = body
             elif kind == b"T":
-                self.info = json.loads(body)
+                info = json.loads(body)
                 self._tell_app()
+                self._place(info)
+                self.info = info
             elif kind == b"I" and "set" not in json.loads(body):     # the script is loaded
                 self._tell(cmd="inputs", values={k: repr(v) for k, v in self.inputs.items()})
             elif kind == b"E":
                 self.error = body.decode("utf-8", "replace")
                 log("%s: %s" % (self.name, self.error), kind="Camera")
+
+    def _place(self, info):
+        """info["world"]: the script's primary target in the world, with the camera's place when the picture was taken.
+        target_space "pixel" (or none): [x px, y px, depth m], with HFOV and VFOV; "camera": metres, x right, y down, z forward."""
+        was, p, space = self._placed, info.get("primary"), str(info.get("space") or "pixel")
+        if was and was["world"] is not None and all(was.get(k) == info.get(k) for k in ("primary", "at", "view", "space")):
+            info["world"] = was["world"]             # the same picture as before
+        elif p is None or space == "world":
+            info["world"] = p
+        elif p[2] <= 0 or not self._places:
+            info["world"] = None                     # no depth there
+        else:
+            if space not in ("camera", "cam", "m", "metric"):
+                view = info.get("view") or [None, None]
+                p = [(p[i] / info["size"][i] - 0.5) * 2 * math.tan(math.radians((view[i] or (90, 60)[i]) / 2)) * p[2] for i in (0, 1)] + [p[2]]
+            m = min(self._places, key=lambda q: abs(q[0] - info["at"]))[1]
+            info["world"] = [float(x) for x in m[:3, :3] @ np.array(p, float) + m[:3, 3]]
+        self._placed = info
 
     def _tell(self, **what):
         try:
@@ -1162,6 +1179,7 @@ class Camera:
             return                              # the program itself says when the arm doesn't answer
         at = time.time()
         m = object_place(self.name, None if q is None else robot.arm.flange(q)) @ np.diag([1.0, -1.0, -1.0, 1.0])   # z forward, y down
+        self._places.append((at, m))
         if self._was is None or np.abs(m - self._was).max() > 0.0004:
             self._still_since, self._was = (now if self._was is not None else 0.0), m
         moving = self._still_since > 0 and now - self._still_since < 0.25
