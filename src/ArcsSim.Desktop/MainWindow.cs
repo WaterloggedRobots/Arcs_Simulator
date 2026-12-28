@@ -109,12 +109,15 @@ public sealed partial class MainWindow : Window
         // Move Control the same way; the slider and the voice line have some space of their own below, which counts
         double have = _armRow.Height; foreach (var c in _robotCells) have += c.Child.Bounds.Height + c.BorderThickness.Bottom - OwnSpace(c);
         n = _robotCells.Length * 2;
-        pad = Math.Clamp(Math.Floor((_robotScroll.Bounds.Height - have) / n), RobotPad, PlayPadMax);
-        foreach (var c in _robotCells) c.Padding = new Thickness(16, pad, 16, pad - OwnSpace(c));
-        Main._dock.SetNatural(IdOf("robot"), have + n * RobotPad + BarH);
+        double own = _robotCells.Sum(OwnSpace), room = _robotScroll.Bounds.Height - have;
+        pad = Math.Floor(room / n);
+        if (pad < own / 2) pad = Math.Floor((room - own) / (n - 2));   // less than the slider and the voice line have themselves: nothing more under those two
+        pad = Math.Clamp(pad, RobotPad, PlayPadMax);
+        foreach (var c in _robotCells) c.Padding = new Thickness(16, pad, 16, Math.Max(0, pad - OwnSpace(c)));
+        Main._dock.SetNatural(IdOf("robot"), have + own + (n - 2) * RobotPad + BarH);
     }
     Border[] _playCells, _robotCells; ScrollViewer _robotScroll;
-    const double RobotPad = 11;
+    const double RobotPad = 4;
     double OwnSpace(Border cell) => cell == _robotCells[^1] ? 0 : 10;
 
     MenuItem _spdMenu; Menu _menuBar;

@@ -80,7 +80,7 @@ public partial class MainWindow
         // over the box: the countdown filling it, and its edge in the colour of what is going on
         _voiceBar = new Border { CornerRadius = new CornerRadius(4), HorizontalAlignment = HorizontalAlignment.Left, IsHitTestVisible = false, IsVisible = false };
         _voiceFrame = new Border { CornerRadius = new CornerRadius(4), BorderThickness = new Thickness(2), IsHitTestVisible = false, IsVisible = false };
-        _voiceHint = new TextBlock { FontSize = 12, Height = 16, Margin = new Thickness(0, 6, 0, 0), Foreground = Br("#a5a6b0"), TextTrimming = TextTrimming.CharacterEllipsis, Classes = { "noi18n" } };
+        _voiceHint = new TextBlock { FontSize = 12, Height = 16, Margin = new Thickness(0, 3, 0, 0), Foreground = Br("#a5a6b0"), TextTrimming = TextTrimming.CharacterEllipsis, Classes = { "noi18n" } };
         _voiceRun = new DispatcherTimer(TimeSpan.FromMilliseconds(25), DispatcherPriority.Render, (_, _) => VoiceLook()); _voiceRun.Stop();
         var row = new DockPanel { Children = { _voiceRec, DockRight(_voiceGo, new Thickness(8, 0, 0, 0)), new Panel { Children = { _voiceBox, _voiceBar, _voiceFrame } } } };
         // over what is above, so nothing jumps and it stays in the window

@@ -690,7 +690,7 @@ public sealed partial class MainWindow
             else if (!B(r["moved"])) SetNote("Auto level: already at the End Effector Level");
             else SetNote($"Auto level: tool {D(r["turn_deg"]):0.0}° to the End Effector Level (J4 {D(r["j4_deg"]):0.#}°), tip moves {D(r["shift_mm"]):0.0} mm");
         });
-        var move = new StackPanel { Children = { new DockPanel { Margin = new Thickness(0, 0, 0, 12), Children = { DockRight(_levelBtn, new Thickness(8, 0, 0, 0)), _moveBtn } }, BuildSpeedSlider() } };
+        var move = new StackPanel { Children = { new DockPanel { Margin = new Thickness(0, 0, 0, 6), Children = { DockRight(_levelBtn, new Thickness(8, 0, 0, 0)), _moveBtn } }, BuildSpeedSlider() } };
         move.Children.Insert(0, new TextBlock { Text = "Move Robot to Pose:", Classes = { "field" } });
         var bake = new StackPanel { Children = { new TextBlock { Text = "Bake Movement Path", Classes = { "field" } } } };
         _bakeBtn = Btn("Bake path (Ctrl+B)", "act outline");
