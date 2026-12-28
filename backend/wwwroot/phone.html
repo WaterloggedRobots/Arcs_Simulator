@@ -215,7 +215,7 @@ let lock = null;
 async function awake() { try { lock = await navigator.wakeLock.request('screen'); } catch {} }
 document.addEventListener('visibilitychange', () => { if (document.hidden) { finger = false; closeMic(); } else awake(); });
 
-document.title = T('Voice control'); $('stop').textContent = T('Stop'); $('no').textContent = T('Cancel'); $('send').textContent = T('Send');
+document.title = T('Voice Control'); $('stop').textContent = T('Stop'); $('no').textContent = T('Cancel'); $('send').textContent = T('Send');
 $('text').placeholder = T('Or type a command');
 $('foot').textContent = T('Stop here is not a safety stop: it goes over the Wi-Fi. Keep the emergency stop within reach.');
 link(); awake(); if (m) api('/pair', {}).catch(() => {}); poll();   // just scanned: the code's window on the PC can close

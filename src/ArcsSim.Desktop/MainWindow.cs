@@ -90,7 +90,7 @@ public sealed partial class MainWindow : Window
     readonly Dictionary<string, Control> _bars = new();   // each panel's header, by which it is dragged
     const double PlayPad = 14, PlayPadMax = 42;     // the least and the most space above and below a section of the play panel
 
-    /// <summary>The play panel's sections share its height: the same space above and below each of them, down to the bottom
+    /// <summary>The sections of Play Control and Move Control share their panel's height: the same space above and below each of them, down to the bottom
     /// edge. In less room than they need, it scrolls.</summary>
     void MatchPanels()
     {
@@ -105,9 +105,17 @@ public sealed partial class MainWindow : Window
         double pad = Math.Clamp(Math.Floor((_playScroll.Bounds.Height - need) / n), PlayPad, PlayPadMax);
         foreach (var c in _playCells) c.Padding = new Thickness(16, pad);
         _playLog.Height = (_bakeBox.Tag as double? ?? 78) + 2 * pad + _bakeBox.BorderThickness.Bottom;
-        Main._dock.SetNatural(IdOf("play"), need + n * PlayPad + BarH); Main._dock.SetNatural(IdOf("robot"), _robotCol.Bounds.Height + BarH);
+        Main._dock.SetNatural(IdOf("play"), need + n * PlayPad + BarH);
+        // Move Control the same way; the slider and the voice line have some space of their own below, which counts
+        double have = _armRow.Height; foreach (var c in _robotCells) have += c.Child.Bounds.Height + c.BorderThickness.Bottom - OwnSpace(c);
+        n = _robotCells.Length * 2;
+        pad = Math.Clamp(Math.Floor((_robotScroll.Bounds.Height - have) / n), RobotPad, PlayPadMax);
+        foreach (var c in _robotCells) c.Padding = new Thickness(16, pad, 16, pad - OwnSpace(c));
+        Main._dock.SetNatural(IdOf("robot"), have + n * RobotPad + BarH);
     }
-    Border[] _playCells;
+    Border[] _playCells, _robotCells; ScrollViewer _robotScroll;
+    const double RobotPad = 11;
+    double OwnSpace(Border cell) => cell == _robotCells[^1] ? 0 : 10;
 
     MenuItem _spdMenu; Menu _menuBar;
 

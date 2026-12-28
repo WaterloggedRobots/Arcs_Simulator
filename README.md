@@ -105,12 +105,12 @@ existing API (`get_frame`, `set_target`, `set_box`, `primary_target`,
 `targets`, `close`); gimbal drivers keep theirs (`connect`, `get_angles`,
 `move_to`, `track_*`, `close`).
 
-## Voice control
+## Voice Control
 
-Move Control has Voice control at its bottom, under Move Robot to Pose
+Move Control has Voice Control under Move Robot to Pose, and Phone Control under that
 (`MainWindow.Voice.cs`): the record button,
-the command box and an Enter button. Click the red dot, speak, click again; or
-hold it while you speak. The key or controller button for "Voice control: talk"
+the command box and an Enter button (the ↵ symbol). Click the red dot, speak, click again; or
+hold it while you speak. The key or controller button for "Voice Control: talk"
 (Preferences > Keymapping, none by default) works as holding does. English,
 Mandarin and Cantonese all work without switching.
 
@@ -179,7 +179,7 @@ at once, also in the middle of a sentence. **It is not a safety stop**: it takes
 moment to be recognised and may be misheard. Keep the emergency stop within
 reach.
 
-**Phone as the microphone**: click the QR button at the right of the robot status bar (top of Move Control) and scan
+**Phone as the microphone**: click Connect a phone (Phone Control, at the bottom of Move Control) and scan
 the code with a phone on the same network. The window closes once the phone is
 connected; closed before that, the phone microphone is off again. Preferences > Voice
 Control > Phone has its on / off switch, Copy link and New code. The phone gets a page with hold to talk,
@@ -991,6 +991,9 @@ deleted panels, the panels' own windows and the main window's size and place
 **Emergency Stop** (by default one on each side, over Move Control and over Play
 Control): always the same height. Dragging a bar beside it resizes the panels above and below and moves it along;
 its own window only gets wider. Deleting the last one says so first.
+
+**Move Control** (by default at the bottom left): the robot status, Move Robot to Pose, Voice Control and Phone Control,
+spaced equally over its height.
 
 **Play Control** (by default at the bottom right):
 Bake (in program mode the log), the Sim / Real tabs with Preview, the play buttons, Repeat and Delay, spaced equally over

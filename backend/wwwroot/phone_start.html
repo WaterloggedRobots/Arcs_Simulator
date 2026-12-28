@@ -40,7 +40,7 @@ var inApp = /; wv\)|MicroMessenger|QQ\/|Weibo|AlipayClient|DingTalk|Lark|Line\/|
 var real = android ? 'intent://' + host + '/' + (key ? '?k=' + key : '') + '#Intent;scheme=https;action=android.intent.action.VIEW;category=android.intent.category.BROWSABLE;end'
          : apple ? 'x-safari-' + page : '';
 
-document.title = T('Voice control'); $('title').textContent = T('Voice control');
+document.title = T('Voice Control'); $('title').textContent = T('Voice Control');
 $('about').textContent = T('The browser will warn that the connection is not private. Choose Advanced (Android) or Show Details (iPhone), then go on to the page.');
 $('open').textContent = T('Open voice control'); $('open').href = page;
 $('blank').textContent = T(inApp ? 'This is the built-in browser of another app, where the page may stay black. Open it in Chrome or Safari instead.' : 'Page stays black or empty? Open it in Chrome or Safari instead.');

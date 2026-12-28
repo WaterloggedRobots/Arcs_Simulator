@@ -51,7 +51,7 @@ public static class Keymap
 
         new("view_front", "3D view: front", "View", false, "F", null),
 
-        new("voice_talk", "Voice control: talk (hold)", "Voice", true, "", ""),
+        new("voice_talk", "Voice Control: talk (hold)", "Voice", true, "", ""),
     };
     public static readonly Dictionary<string, Act> ById = Actions.ToDictionary(a => a.Id);
 

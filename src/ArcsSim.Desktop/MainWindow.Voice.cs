@@ -12,7 +12,7 @@ using static ArcsSim.Desktop.Backend;
 namespace ArcsSim.Desktop;
 
 /// <summary>
-/// Move Control's voice rows: the phone's QR button above; under it a record button, a command box and an Enter button.
+/// Move Control's voice section: a record button, a command box and an Enter button.
 /// What was said is shown in the box and done a second later, two on the real arm (Server/VoiceCommands.cs counts it down),
 /// unless the text is touched first; Enter does what the box says at once. The box fills up meanwhile, the line under it says
 /// which arm and how long, and the Enter button is Cancel while something is recorded or about to be done.
@@ -50,7 +50,7 @@ public partial class MainWindow
             e.Handled = true;
             await VoiceEnter();
         };
-        _voiceGo = Btn("Enter", "act"); _voiceGo.Padding = new Thickness(10, 0); _voiceGo.FontSize = 13; _voiceGo.Focusable = false;
+        _voiceGo = Btn("", "act"); _voiceGo.MinWidth = 44; _voiceGo.Padding = new Thickness(10, 0); _voiceGo.FontSize = 13; _voiceGo.Focusable = false;
         _voiceGo.Click += async (_, _) =>
         {
             if (_voiceCancels) await VoiceTakeBack();
@@ -64,7 +64,7 @@ public partial class MainWindow
         _voiceBox.AddHandler(PointerPressedEvent, (_, _) => _ = VoiceHold(), Avalonia.Interactivity.RoutingStrategies.Tunnel);
 
         _voiceInfo = new TextBlock { FontSize = 11, Foreground = Br("#7fa6ec"), TextTrimming = TextTrimming.CharacterEllipsis, TextAlignment = TextAlignment.Right, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0), Classes = { "noi18n" } };
-        var label = new TextBlock { Text = "Voice control", Classes = { "field" } };
+        var label = new TextBlock { Text = "Voice Control", Classes = { "field" } };
         DockPanel.SetDock(label, Dock.Left); DockPanel.SetDock(_voiceRec, Dock.Left); _voiceRec.Margin = new Thickness(0, 0, 8, 0);
 
         _voiceAskText = new TextBlock { FontSize = 14, FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap, Classes = { "noi18n" } };
@@ -99,7 +99,7 @@ public partial class MainWindow
         return new StackPanel { Children = { new DockPanel { Margin = new Thickness(0, 0, 0, 8), Children = { label, _voiceInfo } }, row, _voiceHint, _voiceAsk } };
     }
 
-    /// <summary>Start / finish recording (the button, or the key or controller button for "Voice control: talk").</summary>
+    /// <summary>Start / finish recording (the button, or the key or controller button for "Voice Control: talk").</summary>
     async Task VoiceTalk(bool on, bool drop = false)
     {
         if (on == _voiceOn) return;
@@ -165,8 +165,13 @@ public partial class MainWindow
     /// <summary>The button right of the box: Enter, or the X.</summary>
     void VoiceGoDraw()
     {
-        _voiceGo.Content = _voiceCancels ? "✕ " + I18n.T("Cancel") : "Enter"; _voiceGo.Classes.Set("outline-red", _voiceCancels);
-        _voiceGo.IsEnabled = _voiceCancels || !string.IsNullOrWhiteSpace(_voiceBox.Text);
+        _voiceGo.IsEnabled = _voiceCancels || !string.IsNullOrWhiteSpace(_voiceBox.Text); _voiceGo.Classes.Set("outline-red", _voiceCancels);
+        _voiceGo.Content = _voiceCancels ? "✕ " + I18n.T("Cancel") : new Avalonia.Controls.Shapes.Path
+        {
+            Data = Geometry.Parse("M16,2 V7.5 A2.5,2.5 0 0 1 13.5,10 H2.5 M6.5,6 L2.5,10 L6.5,14"), Width = 18, Height = 16, Stretch = Stretch.None, Stroke = Br(_voiceGo.IsEnabled ? "#ffffff" : "#6a6b72"),
+            StrokeThickness = 2, StrokeLineCap = PenLineCap.Round, StrokeJoin = PenLineJoin.Round, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
+        };
+        ToolTip.SetTip(_voiceGo, _voiceCancels ? null : "Enter");
     }
 
     /// <summary>The box's edge and fill, and the line under it: listening, counting down, under way, and for a moment how it ended.</summary>

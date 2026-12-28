@@ -618,19 +618,24 @@ public sealed partial class MainWindow
         _armRowText = new TextBlock { FontSize = 12.5, FontWeight = FontWeight.SemiBold, Foreground = Brushes.White, VerticalAlignment = VerticalAlignment.Center };
         _armRowDetail = new TextBlock { FontSize = 11, Foreground = Br("#e6ffffff"), VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, TextAlignment = TextAlignment.Right, Margin = new Thickness(8, 0, 0, 0) };
         DockPanel.SetDock(_armRowText, Dock.Left);
-        // the QR code a phone scans to connect
-        var phone = Btn("", "close"); phone.Width = 28; phone.Height = 26; phone.Focusable = false; phone.VerticalAlignment = VerticalAlignment.Center;
-        phone.Content = Glyph("M0,0 H7 V7 H0 Z M1.5,1.5 V5.5 H5.5 V1.5 Z M2.7,2.7 H4.3 V4.3 H2.7 Z M11,0 H18 V7 H11 Z M12.5,1.5 V5.5 H16.5 V1.5 Z M13.7,2.7 H15.3 V4.3 H13.7 Z M0,11 H7 V18 H0 Z M1.5,12.5 V16.5 H5.5 V12.5 Z M2.7,13.7 H4.3 V15.3 H2.7 Z " +
-            "M8.2,1 H9.8 V4 H8.2 Z M8.2,6 H9.8 V9.8 H6 V8.2 H8.2 Z M1,8.2 H4 V9.8 H1 Z M11,8.2 H13.5 V9.8 H11 Z M15.5,8.2 H18 V11 H15.5 Z M8.2,12 H9.8 V18 H8.2 Z M11,11 H13.5 V13.5 H11 Z M13.5,13.5 H16 V16 H13.5 Z M16,16 H18 V18 H16 Z M11,16 H13 V18 H11 Z", w: 18, h: 18);
-        ToolTip.SetTip(phone, "Connect a phone");
-        phone.Click += (_, _) => Dialogs.PhoneWindow.Pair(FrontWindow, () => Toast("✓ " + I18n.T("Phone connected")));
         _armRow = new Border
         {
-            Padding = new Thickness(16, 0, 11, 0), Height = 32, Background = Br("#4a4a52"),
-            Child = new DockPanel { Children = { _armRowText, DockRight(phone, new Thickness(8, 0, 0, 0)), _armRowDetail } },
+            Padding = new Thickness(16, 0), Height = 32, Background = Br("#4a4a52"),
+            Child = new DockPanel { Children = { _armRowText, _armRowDetail } },
         };
         SetArmRow(null, false);
         return _armRow;
+    }
+
+    /// <summary>Move Control's last section: the QR code a phone scans to connect.</summary>
+    Control BuildPhoneRow()
+    {
+        var qr = Glyph("M0,0 H7 V7 H0 Z M1.5,1.5 V5.5 H5.5 V1.5 Z M2.7,2.7 H4.3 V4.3 H2.7 Z M11,0 H18 V7 H11 Z M12.5,1.5 V5.5 H16.5 V1.5 Z M13.7,2.7 H15.3 V4.3 H13.7 Z M0,11 H7 V18 H0 Z M1.5,12.5 V16.5 H5.5 V12.5 Z M2.7,13.7 H4.3 V15.3 H2.7 Z " +
+            "M8.2,1 H9.8 V4 H8.2 Z M8.2,6 H9.8 V9.8 H6 V8.2 H8.2 Z M1,8.2 H4 V9.8 H1 Z M11,8.2 H13.5 V9.8 H11 Z M15.5,8.2 H18 V11 H15.5 Z M8.2,12 H9.8 V18 H8.2 Z M11,11 H13.5 V13.5 H11 Z M13.5,13.5 H16 V16 H13.5 Z M16,16 H18 V18 H16 Z M11,16 H13 V18 H11 Z", "#5b8def", 18, 18);
+        var b = Btn("", "act outline"); b.Focusable = false;
+        b.Content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Children = { qr, new TextBlock { Text = "Connect a phone", VerticalAlignment = VerticalAlignment.Center } } };
+        b.Click += (_, _) => Dialogs.PhoneWindow.Pair(FrontWindow, () => Toast("✓ " + I18n.T("Phone connected")));
+        return new StackPanel { Children = { new TextBlock { Text = "Phone Control", Classes = { "field" } }, b } };
     }
 
     static readonly Dictionary<string, string> ArmStateLabels = new()
@@ -667,7 +672,7 @@ public sealed partial class MainWindow
     Control BuildSidebar()
     {
         // a section of either panel, with a line under it
-        Border Section(Control c, double bottom = 18) => new() { Padding = new Thickness(16, 18, 16, bottom), BorderBrush = Br("#3d3e47"), BorderThickness = new Thickness(0, 0, 0, 1), Child = c };
+        Border Section(Control c) => new() { Padding = new Thickness(16, 18), BorderBrush = Br("#3d3e47"), BorderThickness = new Thickness(0, 0, 0, 1), Child = c };
 
         // what moves the real arm at once
         _moveBtn = Btn("Move", "act move big"); _moveBtn.IsEnabled = false;
@@ -733,16 +738,18 @@ public sealed partial class MainWindow
         // program mode has nothing to bake: the log takes that section's place and height
         _bakeBox = Section(bake); _playLog = new Border { Height = 130, IsVisible = false, BorderBrush = Br("#3d3e47"), BorderThickness = new Thickness(0, 0, 0, 1), Child = BuildLog() };
         Border Last(Control c) { var b = Section(c); b.BorderThickness = default; return b; }
-        var left = _robotCol = new StackPanel { Children = { BuildArmStatusRow(), Section(move, 8), Last(BuildVoiceRow()) } };   // the slider has space of its own below
-        _playCells = new[] { _bakeBox, Section(play), Last(repeat) };   // MatchPanels spaces them
+        _robotCells = new[] { Section(move), Section(BuildVoiceRow()), Last(BuildPhoneRow()) };   // MatchPanels spaces them
+        var left = new StackPanel { Children = { BuildArmStatusRow(), _robotCells[0], _robotCells[1], _robotCells[2] } };
+        _playCells = new[] { _bakeBox, Section(play), Last(repeat) };   // these too
         var right = new StackPanel { Children = { _bakeBox, _playLog, _playCells[1], _playCells[2] } };
         ScrollViewer Scroll(Control c) => new() { Background = PanelB, Content = c, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
         _playScroll = Scroll(right); _playScroll.SizeChanged += (_, _) => MatchPanels();
         _playPanel = Headed(PanelBar("play", "Play Control"), _playScroll);
-        left.SizeChanged += (_, _) => MatchPanels(); foreach (var c in _playCells) ((Control)c.Child).SizeChanged += (_, _) => MatchPanels();
-        return Headed(PanelBar("robot", "Move Control"), Scroll(left));
+        _robotScroll = Scroll(left); _robotScroll.SizeChanged += (_, _) => MatchPanels();
+        foreach (var c in _playCells.Concat(_robotCells)) ((Control)c.Child).SizeChanged += (_, _) => MatchPanels();
+        return Headed(PanelBar("robot", "Move Control"), _robotScroll);
     }
-    Border _bakeBox, _playLog; StackPanel _robotCol;
+    Border _bakeBox, _playLog;
     Grid _playRow; bool _runIsRun, _holdingRun; CheckBox _previewChk;
     bool Preview => _previewChk?.IsChecked == true;
 
