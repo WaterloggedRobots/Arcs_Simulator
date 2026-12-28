@@ -199,7 +199,7 @@ limits as on the PC. It is off until switched on, and then stays on at the next
 start. The page (`backend/wwwroot/phone.html`), from the top:
 
 - The robot status bar as in Move Control, grey when the phone has lost the PC.
-- The arm that voice moves go to: blue for sim, orange for real. The whole page takes that colour.
+- The colour of the whole page is the arm that voice moves go to: blue for sim, orange for real.
 - **History**: the last 30 commands, from the PC and all phones, since the app was started, with the time and in the colour of the arm they went to. Swipe left for **Common commands**: a tap does one, like
   typing it. It lists only what the command table understands, then up to 4 saved points and 6 saved paths.
 - One block for the sound while you record and then the command it was. It fills up while the command

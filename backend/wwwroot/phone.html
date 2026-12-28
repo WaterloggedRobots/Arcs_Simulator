@@ -24,23 +24,23 @@
 
   #robot { flex: none; display: flex; align-items: center; gap: 9px; min-height: 46px; padding: env(safe-area-inset-top) 16px 0; background: #4a4a52; }
   #robot svg { flex: none; width: 22px; height: 22px; stroke-width: 2.4; } #robot b { font-weight: 700; flex: none; max-width: calc(100% - 32px); margin-right: auto; } #robot span { font-size: 14px; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  #mode { flex: none; display: flex; align-items: center; justify-content: center; height: 46px; font-size: 20px; font-weight: 700; background: var(--c); } .lost #mode { color: var(--soft); background: var(--line); }
+  #mode { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }   /* the colours say it; this is for screen readers */
 
   /* the casing: dark grey carbon weave */
   main { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 12px; padding: 14px 14px calc(12px + env(safe-area-inset-bottom));
          background: linear-gradient(45deg, #303138 25%, transparent 25% 75%, #303138 75%) 0 0 / 6px 6px, linear-gradient(45deg, #303138 25%, transparent 25% 75%, #303138 75%) 3px 3px / 6px 6px, #26272c; }
 
   /* past commands and, a swipe to the left, common ones */
-  #cell { flex: 1 1 0; min-height: 120px; display: flex; flex-direction: column; background: var(--cell); border: 2px solid var(--c); border-radius: 12px; overflow: hidden; }
-  /* folder tabs: the raised one (#mark) belongs to the page below and slides over the two others with the finger, its underscore stretching on the way */
-  #tabs { flex: none; position: relative; display: flex; gap: 6px; padding: 7px 12px 0; background: linear-gradient(#0e0f12, #191a1f); box-shadow: inset 0 -1px var(--line); }
-  #tabs button { flex: 1 1 auto; height: 41px; padding: 0 8px; margin-top: 4px; border-radius: 11px 11px 0 0; background: linear-gradient(#2c2d34, #222329); box-shadow: inset 0 1px #ffffff1a, inset 0 -1px var(--line), inset 0 -7px 7px -5px #0000008c; font-size: 15px; }
+  #cell { flex: 1 1 0; min-height: 120px; display: flex; flex-direction: column; }
+  /* folder tabs on top of the block: the raised one (#mark) shares its outline with the page below and slides over the two others with the finger, its underscore stretching on the way */
+  #tabs { flex: none; position: relative; display: flex; z-index: 1; gap: 8px; padding: 0 22px; margin-bottom: -2px; }
+  #tabs button { flex: 1 1 auto; height: 41px; padding: 0 8px; margin: 5px 0 2px; border-radius: 11px 11px 0 0; background: linear-gradient(#34353d, #26272d); box-shadow: inset 0 1px #ffffff26, inset 0 -7px 7px -5px #0000008c; font-size: 15px; }
   #tabs span { position: relative; z-index: 2; top: -2px; display: flex; align-items: center; justify-content: center; gap: 7px; white-space: nowrap; color: color-mix(in srgb, #fff calc(var(--on, 0) * 100%), #a5a6b0); }
   #tabs svg { width: 18px; height: 18px; stroke-width: 2.2; }
-  #mark { position: absolute; z-index: 1; left: 0; top: 7px; bottom: 0; border-radius: 12px 12px 0 0; background: linear-gradient(#474852, var(--cell)); box-shadow: inset 0 1.5px #ffffff4d, 0 -2px 7px #00000080; pointer-events: none; }
-  #mark::before, #mark::after { content: ""; position: absolute; bottom: 0; width: 10px; height: 10px; } #mark::before { right: 100%; background: radial-gradient(circle at 0 0, transparent 9.5px, var(--cell) 10px); } #mark::after { left: 100%; background: radial-gradient(circle at 100% 0, transparent 9.5px, var(--cell) 10px); }
+  #mark { position: absolute; z-index: 1; left: 0; top: 0; bottom: 0; border: 2px solid var(--c); border-bottom: 0; border-radius: 13px 13px 0 0; background: linear-gradient(#41424c, var(--cell)); pointer-events: none; }
+  #mark::before, #mark::after { content: ""; position: absolute; bottom: 0; width: 10px; height: 10px; } #mark::before { right: 100%; background: radial-gradient(circle at 0 0, transparent 7.6px, var(--c) 8.1px 9.7px, var(--cell) 10.2px); } #mark::after { left: 100%; background: radial-gradient(circle at 100% 0, transparent 7.6px, var(--c) 8.1px 9.7px, var(--cell) 10.2px); }
   #mark i { position: absolute; left: 50%; bottom: 4px; width: 44px; height: 4px; margin-left: -22px; border-radius: 2px; background: var(--c); }
-  #pages { flex: 1; min-height: 0; display: flex; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; scrollbar-width: none; overscroll-behavior: contain; }
+  #pages { flex: 1; min-height: 0; background: var(--cell); border: 2px solid var(--c); border-radius: 12px; display: flex; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; scrollbar-width: none; overscroll-behavior: contain; }
   #pages::-webkit-scrollbar { display: none; }
   #pages > div { flex: 0 0 100%; min-width: 0; overflow-y: auto; overscroll-behavior-y: contain; scroll-snap-align: start; scroll-snap-stop: always; scrollbar-width: thin; scrollbar-color: var(--c) transparent; }
   #past { display: flex; flex-direction: column; padding: 8px 14px; } #past > :first-child { margin-top: auto; }
@@ -86,10 +86,10 @@
   #foot { flex: none; font-size: 12px; color: var(--soft); text-align: center; margin: -3px 0; }
 
   @media (max-width: 359px) { #tabs svg { display: none; } #talk { font-size: 15px; } }
-  @media (max-height: 600px) { #mode { height: 38px; font-size: 18px; } #keys { height: 88px; } #now { height: 80px; } #talk { gap: 0; } #talk svg { width: 36px; height: 36px; } #ping { top: 28px; } main { gap: 9px; padding-top: 9px; } }
+  @media (max-height: 600px) { #keys { height: 88px; } #now { height: 80px; } #talk { gap: 0; } #talk svg { width: 36px; height: 36px; } #ping { top: 28px; } main { gap: 9px; padding-top: 9px; } }
   @media (orientation: landscape) and (max-height: 500px) {
     main { display: grid; grid-template: "cell now" auto "cell say" auto "cell keys" 1fr "cell foot" auto / 1fr 1fr; padding-left: calc(14px + env(safe-area-inset-left)); padding-right: calc(14px + env(safe-area-inset-right)); }
-    #cell { grid-area: cell; min-height: 0; } #now { grid-area: now; } #say { grid-area: say; } #keys { grid-area: keys; height: auto; min-height: 64px; } #foot { grid-area: foot; } #robot { min-height: 34px; } #mode { height: 32px; font-size: 16px; } #talk { flex-direction: row; gap: 10px; } #ping { left: 15%; top: 50%; }
+    #cell { grid-area: cell; min-height: 0; } #now { grid-area: now; } #say { grid-area: say; } #keys { grid-area: keys; height: auto; min-height: 64px; } #foot { grid-area: foot; } #robot { min-height: 34px; } #talk { flex-direction: row; gap: 10px; } #ping { left: 15%; top: 50%; }
   }
 </style>
 </head>
