@@ -656,7 +656,7 @@ public sealed partial class MainWindow
             if (ok && key == "idle") label = "OK (idle)"; else if (ok) label = "OK";
             detail = $"{Str(state["robot_mode"])} · {Str(state["safety_mode"])}";
         }
-        _armLink = !connected ? ("Not connected", DevOff) : bg == "#2e8b57" ? ("Connected", DevOn) : (label, bg == "#c0392b" ? "#ff7b70" : bg == "#d9822b" ? "#e39a3c" : DevOff);
+        _armLink = !connected ? ("Not connected", DevOff) : bg == "#2e8b57" ? ("Connected", DevOn) : (label, bg == "#c0392b" ? "#ff7b70" : bg == "#d9822b" && key is not ("poweroff" or "poweroffing" or "disconnected" or "nocontroller" or "booting") ? "#e39a3c" : DevOff);
         ShowDevices();
         _armRowText.Text = "Robot: " + label;
         if (_armRowDetail.Text != detail) { _armRowDetail.Text = detail; ToolTip.SetTip(_armRow, detail.Length > 0 ? "Robot mode · safety mode: " + detail : null); }

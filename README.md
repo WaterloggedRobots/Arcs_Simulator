@@ -733,10 +733,12 @@ Ported with those settings (`Sim.Dense.cs`, `Sim.Pad.cs`, `Sim.Live.cs`,
   binds by group; click one and press the new key or keys (a combo, shown as
   `Ctrl + Shift + S`) under a dark "Press New Key Bind Button(s)" cover over the
   whole app; Esc alone cancels, × clears. Two actions on one combo are filled red. Defaults: arm jog Y / H (±x), G / J (±y), T / U (±z), O / L (±roll),
-  K / ; (±pitch), I / P (±yaw), only while the jog safety key M is held; R / E add a waypoint at the sim / real cursor;
+  K / ; (±pitch), I / P (±yaw), only while the keyboard's jog safety button M is held; R / E add a waypoint at the sim / real cursor;
   Delete; Ctrl+B bake; Space Simulate / Pause; Tab switches Jog Mode
-  between Sim and Real; F front view (the only View action). **Jog safety key** (M; when set, the
-  12 arm keys only jog while it is held; the controller needs none). Left empty
+  between Sim and Real; F front view (the only View action). **Jog safety button** (keyboard M, controller
+  LS = the left stick pressed in): a device jogs only while its own one is held, and not at all with none set.
+  Holding one device's button never lets another jog. If LS already had another action in your
+  settings, the controller's is RS. Left empty
   for now: **Speed override** (hold: the teach pendant's speed % and the jog
   speed go to Robot Settings > Speed override (%), the Move to Pose slider
   turns red at that value, letting go puts the old % back). Jog speed has no setting of its own: full input is the
@@ -757,13 +759,13 @@ Ported with those settings (`Sim.Dense.cs`, `Sim.Pad.cs`, `Sim.Live.cs`,
   the top middle of the window and fades after about 4 s. A new bubble drops in
   at the top and pushes the others down (they slide); clicking one fades it at
   once and the ones below rise. At most five show (orange edge: a warning).
-- **Which device is jogging** (`MainWindow.Devices.cs`): while the jog safety key is held (with none set: while a
-  jog key is held) or the controller is jogging, the Move button is off and shows that
-  device's icon and name, orange on the real arm and blue on the sim arm; it comes back when they are let go. The controller has no
-  safety button yet, so only its actual jogging counts.
+- **Which device is jogging** (`MainWindow.Devices.cs`): while a device's jog safety button is held, the
+  Move button is off and shows that device's icon and name in grey; it comes back when the button is let go.
 - **Connected devices** (top left of the 3D view): the arm, the game controller, the
-  jog safety key (green while held) and the phone. One that isn't connected isn't listed, and a fault of the
-  arm is named in its colour. The one that is jogging is framed. A narrow view shows only the icons, a very narrow one nothing.
+  keyboard (always there) and the phone. A green icon is on, a dark one off (arm powered off), orange or red a fault
+  of the arm. One that isn't connected isn't listed. The keyboard and the controller each show their own jog safety button,
+  filled green while held. The one that has the arm is framed, blue for the sim arm and orange for the real one.
+  A narrow view shows only icons and safety buttons, a very narrow one nothing.
 - **Jog Mode** (the Sim / Real switch in the 3D view, always shown, Tab): which bot the jog keys
   and the controller move. Keys and controller feed one jog loop
   (`Sim.PadStep`, 100 Hz on a steady clock): the sim cursor along base axes, or the real arm

@@ -69,8 +69,6 @@
     <Style Selector="Button.act:disabled /template/ ContentPresenter#PART_ContentPresenter">
       <Setter Property="Background" Value="#26272d" /><Setter Property="BorderBrush" Value="#26272d" /><Setter Property="Foreground" Value="#6a6b72" />
     </Style>
-    <Style Selector="Button.jogsim:disabled /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="#26272d" /><Setter Property="BorderBrush" Value="#5b8def" /></Style>
-    <Style Selector="Button.jogreal:disabled /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="#26272d" /><Setter Property="BorderBrush" Value="#e39a3c" /></Style>
 
     <!-- emergency stop -->
     <Style Selector="Button.estop">

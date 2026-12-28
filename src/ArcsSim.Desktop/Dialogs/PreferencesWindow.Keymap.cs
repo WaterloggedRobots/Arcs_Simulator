@@ -267,7 +267,7 @@ public sealed partial class PreferencesWindow
         type.SelectionChanged += (_, _) => Pick();
         host.Content = type.SelectedIndex == 1 ? ps4 : xbox;
         sp.Children.Add(host);
-        sp.Children.Add(Note("Left stick: move X / Y. Right stick: roll / pitch. Jog speeds are on the Keyboard tab. A button held on an arm jog action jogs while held; the controller needs no safety key. Changes take effect on Apply."));
+        sp.Children.Add(Note("Left stick: move X / Y. Right stick: roll / pitch. Jog speeds are on the Keyboard tab. The sticks and the arm jog buttons only work while the controller's own jog safety button is held. Changes take effect on Apply."));
         return sp;
     }
 
