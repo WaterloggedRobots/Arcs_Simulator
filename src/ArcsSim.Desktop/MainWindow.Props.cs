@@ -205,34 +205,17 @@ public sealed partial class MainWindow
         };
         _propsBody.Children.Add(new Border { Height = 1, Background = Br("#2a2b31"), Margin = new Thickness(10, 14, 10, 0) });
         _propsBody.Children.Add(Sec("Camera", rm));
-        // stored type ids stay as before ("webcam" = USB); Sony is hidden unless a camera already uses it
-        var curType = Str(cam["type"]) ?? "sim";
-        var typeIds = new List<string> { "sim", "webcam", "opencv" };
-        if (curType == "sony") typeIds.Add("sony");
-        string TypeLabel(string t) => t switch { "sim" => "Sim", "webcam" => "USB", "opencv" => "OpenCV", "sony" => "Sony", _ => t };
-        var type = new ComboBox { ItemsSource = typeIds.Select(TypeLabel).ToList(), SelectedIndex = Math.Max(0, typeIds.IndexOf(curType)), Width = 140 };
-        ToolTip.SetTip(type, "Camera type");
-        type.SelectionChanged += async (_, _) =>
+        if (oid != "sim")
         {
-            if (_syncing || oid == "sim" || type.SelectedIndex < 0) return;
-            await Call("/api/object_props", new JsonObject { ["id"] = oid, ["camera"] = new JsonObject { ["type"] = typeIds[type.SelectedIndex] } });
-        };
-        _propsBody.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(10, 4), Children = { T("Type", 12, MutedB), type } });
+            AddCamDevice(cam, oid);
+            if (Str(cam["type"]) is "opencv" or "cv") AddCamScript(cam, oid);
+            _camErr = (oid, new TextBlock { Classes = { "noi18n" }, FontSize = 11, Foreground = Br("#e05555"), Margin = new Thickness(10, 4), TextWrapping = TextWrapping.Wrap });
+            ShowCamError(oid, cam); _propsBody.Children.Add(_camErr.text);
+        }
         AddCamMarker(cam, oid);
         AddCamRecord(cam, oid);
-        if (oid == "sim") return;
-        var idx = Field("cv_index", true, () => _ = Call("/api/object_props", new JsonObject { ["id"] = oid, ["camera"] = new JsonObject { ["cv_index"] = (int)(Parse(_fields["cv_index"].Text) ?? 0) } }));
-        idx.Width = 60;
-        bool isScript = Str(cam["type"]) == "opencv";
-        SetFieldNow(idx, Str(cam["cv_index"]) ?? (isScript ? "-1" : "0"));
-        if (isScript) ToolTip.SetTip(idx, "Camera number (-1 = automatic)");
-        _propsBody.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(10, 4), Children = { T("Index", 12, MutedB), idx } });
-        if (Str(cam["type"]) is "webcam" or "opencv") AddWebcamDevice(cam, oid, isScript);
-        if (isScript) AddCamScript(cam, oid);
         if (B(cam["rec_on"]))
             _propsBody.Children.Add(new TextBlock { Text = "● Recording in the camera", FontSize = 11, Foreground = Br("#e05555"), Margin = new Thickness(10, 2) });
-        _camErr = (oid, new TextBlock { Classes = { "noi18n" }, FontSize = 11, Foreground = Br("#e05555"), Margin = new Thickness(10, 4), TextWrapping = TextWrapping.Wrap });
-        ShowCamError(oid, cam); _propsBody.Children.Add(_camErr.text);
     }
 
     /// <summary>Script: the ones in user_files/cam_scripts, or a file; under it the fields the script asks for (its `inputs`).</summary>
@@ -308,7 +291,7 @@ public sealed partial class MainWindow
     void ShowCamError(string id, JsonObject cam)
     {
         if (_camErr.id != id || cam == null) return;
-        var e = I18n.T(Str(cam["error"]) ?? "");
+        var e = Str(cam["type"]) is null or "sim" ? "" : I18n.T(Str(cam["error"]) ?? "");
         if (_camErr.text.Text != e) _camErr.text.Text = e;
         _camErr.text.IsVisible = e != "";
     }
@@ -366,27 +349,64 @@ public sealed partial class MainWindow
     }
 
     static JsonArray _webcamNames; static bool _webcamListing;
-    /// <summary>Webcam: pick the camera by the name Windows lists (sets the Index); ↻ lists them again.
-    /// An OpenCV script camera gets "Auto" first (Index -1: the script picks) and passes the Index to the script.</summary>
-    void AddWebcamDevice(JsonObject cam, string oid, bool script = false)
+    /// <summary>Device: Sim, or a real camera by the name Windows lists, or by its number with "Enter index…" (then the list shows
+    /// the number, "index_typed" in the camera); ↻ lists them again. Under it: whether an OpenCV script runs on a real camera (with
+    /// one, "Auto", index -1, lets the script pick). Stored as before: type sim / webcam / opencv, and sony on cameras that have it.</summary>
+    void AddCamDevice(JsonObject cam, string oid)
     {
+        var type = Str(cam["type"]) ?? "sim"; bool script = type is "opencv" or "cv";
         var names = (_webcamNames ?? new JsonArray()).Select(n => n?.ToString() ?? "").ToList();
-        int cur = cam["cv_index"] is JsonNode ci ? (int)D(ci) : script ? -1 : 0;
-        int off = script ? 1 : 0;   // the "Auto" row
-        var items = names.Select((n, i) => $"{i}: {n}").ToList();
-        if (script) items.Insert(0, "Auto");
-        if (names.Count == 0) items = new List<string> { _webcamListing ? "listing…" : "no cameras listed" };
-        var box = new ComboBox { ItemsSource = items, SelectedIndex = names.Count == 0 ? 0 : Math.Clamp(cur, -1, names.Count - 1) + off, Width = 190, IsEnabled = names.Count > 0 };
-        ToolTip.SetTip(box, script ? "Camera list" : "Camera list");
+        int now = cam["cv_index"] is JsonNode ci ? (int)D(ci) : -1;
+        if (now < 0) now = script ? -1 : 0;
+        // what each row sets (type, index); null = the row that asks
+        var rows = new List<((string type, int index)? to, string text)> { (("sim", now), I18n.T("Sim")) };
+        // from Sim, a camera goes back to its script if it had one switched on
+        var live = script || type != "webcam" && B(cam["use_script"]) ? "opencv" : "webcam";
+        if (type == "sony") rows.Add((("sony", now), "Sony"));
+        if (live == "opencv") rows.Add(((live, -1), I18n.T("Auto")));
+        rows.AddRange(names.Select((n, i) => (((string, int)?)(live, i), $"{i}: {n}")));
+        int cur = type == "sim" ? 0 : type == "sony" ? 1 : B(cam["index_typed"]) && now >= 0 ? -1 : rows.FindIndex(r => r.to is (string t, int i) && t != "sim" && i == now);
+        if (cur < 0) { cur = rows.Count; rows.Add(((live, now), now.ToString(CultureInfo.InvariantCulture))); }
+        rows.Add((null, I18n.T("Enter index…")));
+        var box = new ComboBox { Classes = { "noi18n" }, ItemsSource = rows.Select(r => r.text).ToList(), SelectedIndex = cur, Width = 190 };
+        ToolTip.SetTip(box, "Camera list");
+        async Task Set(JsonObject c)
+        {
+            await Call("/api/object_props", new JsonObject { ["id"] = oid, ["camera"] = c });
+            _propKey = null; await PollStatus();
+        }
+        bool back = false;
         box.SelectionChanged += async (_, _) =>
         {
-            if (_syncing || names.Count == 0 || box.SelectedIndex < 0) return;
-            await Call("/api/object_props", new JsonObject { ["id"] = oid, ["camera"] = new JsonObject { ["cv_index"] = box.SelectedIndex - off } });
-            _propKey = null; await PollStatus();
+            int i = box.SelectedIndex;
+            if (_syncing || back || i < 0 || i == cur) return;
+            if (rows[i].to is (string t, int index))
+            {
+                await Set(t == "sim" ? new JsonObject { ["type"] = t, ["use_script"] = script } : new JsonObject { ["type"] = t, ["cv_index"] = index, ["index_typed"] = false });
+                return;
+            }
+            back = true; box.SelectedIndex = cur; back = false;
+            var text = await Dialogs.Dialogs.Prompt(this, "Camera index", "Whole number, 0 = first camera", type != "sim" && now >= 0 ? now.ToString(CultureInfo.InvariantCulture) : "");
+            if (text == null) return;
+            if (int.TryParse(text.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out int n) && n < 1000) await Set(new JsonObject { ["type"] = live, ["cv_index"] = n, ["index_typed"] = true });
+            else Toast(I18n.T("The index must be a whole number from 0"), true);
         };
-        var again = Btn("↻", "tiny"); again.Width = 30; ToolTip.SetTip(again, "List the cameras again");
-        again.Click += (_, _) => ListWebcams(true);
+        var again = Btn("↻", "tiny"); again.Width = 30; again.IsEnabled = !_webcamListing; ToolTip.SetTip(again, "List the cameras again");
+        again.Click += (_, _) => { again.IsEnabled = false; ListWebcams(true); };
         _propsBody.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(10, 4), Children = { T("Device", 12, MutedB), box, again } });
+        if (type is not ("sim" or "sony"))
+        {
+            var use = new CheckBox { Content = "Use OpenCV script", IsChecked = script, FontSize = 12, Margin = new Thickness(10, 2) };
+            use.IsCheckedChanged += async (_, _) =>
+            {
+                if (_syncing) return;
+                bool on = use.IsChecked == true;
+                var c = new JsonObject { ["type"] = on ? "opencv" : "webcam", ["use_script"] = on };
+                if (!on && now < 0) c["cv_index"] = 0;     // a plain stream has no "Auto"
+                await Set(c);
+            };
+            _propsBody.Children.Add(use);
+        }
         if (_webcamNames == null) ListWebcams(false);
     }
 

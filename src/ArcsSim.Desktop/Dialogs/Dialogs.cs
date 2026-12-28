@@ -65,7 +65,7 @@ public static class Dialogs
         var body = new StackPanel { Spacing = 8, Children = { Note(text), box } };
         var w = Card(title, body, ("Cancel", "stop", null), ("OK", "play", "ok"));
         w.Opened += (_, _) => { box.Focus(); box.SelectAll(); };
-        box.KeyDown += (_, e) => { if (e.Key == Avalonia.Input.Key.Enter) w.Close("ok"); };
+        box.KeyDown += (_, e) => { if (e.Key == Avalonia.Input.Key.Enter) w.Close("ok"); else if (e.Key == Avalonia.Input.Key.Escape) w.Close(); };
         var r = await w.ShowDialog<object>(Front(owner));
         return r as string == "ok" ? box.Text : null;
     }

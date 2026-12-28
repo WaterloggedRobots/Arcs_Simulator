@@ -1,6 +1,6 @@
 # Camera scripts
 
-Scripts for a Camera object with Type = OpenCV. Everything ending in `.py` here is in its *Script* list.
+Scripts for a Camera object with *Use OpenCV script* ticked. Everything ending in `.py` here is in its *Script* list.
 
 "Face track ..." and "Click track ..." are the app's own and are updated by `build.bat` when newer ones come, together with
 the `tracking/` folder they share. To change one, save it under another name. The app's README says what they do.

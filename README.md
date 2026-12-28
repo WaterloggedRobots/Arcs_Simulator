@@ -627,20 +627,22 @@ the ruler.
 Properties: an object's rotation shows as Euler (rad or deg) or as a
 quaternion (w, x, y, z), and ↻ at the end of the position and rotation rows
 sets them back to 0. Look At's ○ beside Tool waits for a click on the tool in
-the 3D view or the object list (Esc cancels). A USB camera has a Device list
-(the cameras Windows lists; ↻ lists them again) that sets its Index. An
-OpenCV camera has the same list with "Auto" first (Index -1): its script gets
-the Index as `camera_index` (and `ARCS_CAM_INDEX` while it loads), and a new
-Device or Index restarts the script.
+the 3D view or the object list (Esc cancels). A Camera's Device list has "Sim" (the
+scene as this camera sees it) and the cameras Windows lists (↻ lists them again); *Enter
+index…* at its bottom asks for a number instead, for a camera that isn't listed, and
+Device then shows that number. A real camera's picture is shown as it comes, or, with
+*Use OpenCV script* ticked, goes through a script: its list and input fields then show
+underneath. With a script the list also has "Auto" (index -1): the script gets the index
+as `camera_index` (and `ARCS_CAM_INDEX` while it loads), and a new Device restarts it.
 
 The book button beside a camera's *Script* list installs a requirements.txt for its script, like the one in program mode;
-cameras that failed are then opened again (`RetryCameras`). Camera types in the Camera component: Sim, USB, OpenCV. USB (stored as
-`webcam`) is any DirectShow video device: webcams, HDMI-to-USB dongles and
+cameras that failed are then opened again (`RetryCameras`). The camera record's `type` is `sim`, `webcam`
+(a real camera without a script) or `opencv` (with one). `webcam` is any DirectShow video device: webcams, HDMI-to-USB dongles and
 capture cards (Elgato, Magewell, and Blackmagic with Desktop Video, which ship
 DirectShow drivers), so there is no separate Capture Card type. `webcam_proc.py`
 asks for 1920 x 1080 (MJPG first, then the device's raw format) instead of
 DirectShow's 640 x 480 default. Sony is hidden from the list (a camera that
-already uses it keeps it).
+already uses it keeps it until another Device is picked).
 
 Saved paths: only a baked path with a clear status can be stored (every span
 green: IK found, no hop over a joint's speed or acceleration limit, no frame
