@@ -1743,7 +1743,7 @@
     "Hold to jog": "누르고 있는 동안 조그",
     "Let go of the lock first": "먼저 잠금 버튼에서 손을 떼세요",
     "Let go of the lock and press it again": "잠금 버튼을 놓았다가 다시 누르세요",
-    "Another phone is jogging": "다른 휴대폰이 조그 중입니다",
+    "Occupied": "사용 중",
     "Jogging is off while a command runs": "명령 실행 중에는 조그할 수 없습니다",
     "Jogging is off during playback": "재생 중에는 조그할 수 없습니다",
     "Jogging is off until the robot is OK": "로봇이 정상으로 돌아올 때까지 조그할 수 없습니다",

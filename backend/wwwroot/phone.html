@@ -110,7 +110,7 @@
   #bot span { position: relative; width: 58px; text-align: center; color: #fff; transition: color .15s; } body:not(.real) #bot span:first-child, .real #bot span:last-child { color: #1b1c21; }
   #cam.on .slash { display: none; }
   #cams { display: flex; gap: 8px; } #cam, #next { height: 40px; min-width: 54px; padding: 0 12px; border-radius: 10px; display: flex; align-items: center; justify-content: center; gap: 7px; font-size: 14px; } #cams svg { width: 22px; height: 22px; stroke-width: 2; } #next { max-width: 130px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  #tell { position: absolute; left: 50%; bottom: calc(var(--pb) + var(--m) + 50px); transform: translateX(-50%); width: max-content; max-width: calc(var(--w) * .3); padding: 7px 12px; border-radius: 9px; font-size: 14px; font-weight: 600; line-height: 1.25; text-align: center; background: #1b1c21d9; } #tell.bad { background: #a5271f; }
+  #tell { position: absolute; left: 50%; bottom: calc(var(--pb) + var(--m) + 50px); transform: translateX(-50%); width: max-content; max-width: calc(var(--w) * .3); padding: 7px 12px; border-radius: 9px; font-size: 14px; font-weight: 600; line-height: 1.25; text-align: center; background: #1b1c21d9; } #tell.bad { background: #a5271f; } #tell.taken { background: #f08a3a; }
   #deck #leave { left: 50%; bottom: calc(var(--pb) + var(--m)); height: 38px; transform: translateX(-50%); display: flex; align-items: center; gap: 6px; padding: 0 14px 0 8px; border-radius: 10px; font-size: 14px; white-space: nowrap; } #leave svg { width: 18px; height: 18px; stroke-width: 2.6; }
 
   @media (max-width: 359px) { #tabs svg { display: none; } #talk { font-size: 15px; } }
@@ -423,8 +423,8 @@ function drawJog() {
   jog.classList.toggle('live', live); for (const b of deck.querySelectorAll('.lock')) b.classList.toggle('on', live && [...locks.values()].includes(b));
   $('bot').setAttribute('aria-checked', !!real); jog.classList.toggle('seen', camOn && $('view').hasAttribute('src'));
   if (jnote && performance.now() - jnoteAt > 4000) jnote = '';
-  const bad = !on ? !paired ? 'Not paired' : 'No connection to the PC' : jr.block || jnote || jr.error || (jr.again && held ? 'Let go of the lock and press it again' : '') || (jr.ik_fail ? 'No IK solution there: move back' : '');
-  $('tell').className = bad ? 'bad' : ''; put($('tell'), T(bad || (!held ? 'Hold a lock to jog' : axes.some(v => v) ? 'Jogging' : 'Unlocked')));
+  const bad = !on ? !paired ? 'Not paired' : 'No connection to the PC' : jr.block || jnote || (jr.occupied && held ? 'Occupied' : '') || (jr.again && held ? 'Let go of the lock and press it again' : '') || (jr.ik_fail ? 'No IK solution there: move back' : '');
+  $('tell').className = bad === 'Occupied' ? 'taken' : bad ? 'bad' : ''; put($('tell'), T(bad || (!held ? 'Hold a lock to jog' : axes.some(v => v) ? 'Jogging' : 'Unlocked')));
 }
 const jsay = t => { jnote = t; jnoteAt = performance.now(); drawJog(); };
 

@@ -1743,7 +1743,7 @@
     "Hold to jog": "押している間ジョグ",
     "Let go of the lock first": "先にロックボタンを離してください",
     "Let go of the lock and press it again": "ロックボタンを離して押し直してください",
-    "Another phone is jogging": "別のスマートフォンがジョグ中です",
+    "Occupied": "使用中",
     "Jogging is off while a command runs": "コマンドの実行中はジョグできません",
     "Jogging is off during playback": "再生中はジョグできません",
     "Jogging is off until the robot is OK": "ロボットが正常に戻るまでジョグできません",

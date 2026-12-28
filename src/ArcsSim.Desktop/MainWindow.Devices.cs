@@ -27,8 +27,8 @@ public sealed partial class MainWindow
     };
     static Viewbox Sized(Control c, double size) => new() { Width = size, Height = size, Child = c };
 
-    /// <summary>The device that has the arm now, or null: the one that moves it, else one whose safety button is held.</summary>
-    string JogDevice() => _keyJog.Any(x => x != 0) ? "keyboard" : _padJogging ? "controller" : _phoneJogging ? "phone" : KeyControlArmed ? "keyboard" : _padArmed ? "controller" : _phoneArmed ? "phone" : null;
+    /// <summary>The device that has the arm now, or null: its safety button is held, or it has none and moves the arm.</summary>
+    static string JogDevice() => Server.JogLock.Owner;
     bool JogsReal => Main._padSwitch?.IsChecked == true;
 
     // ------------------------------------------------------------------ the panel in the 3D view
@@ -73,7 +73,7 @@ public sealed partial class MainWindow
         var pad = Main._padDevice; bool padOn = B(pad?["connected"]); var family = Str(pad?["family"]);
         var padName = padOn ? family switch { "xbox" => "Xbox controller", "playstation" => "PlayStation controller", "nintendo" => "Nintendo controller", _ => "Controller" } : "Controller";
         int phones = Server.PhoneHost.Phones;
-        var jog = Main.JogDevice();
+        var jog = JogDevice();
         // one that isn't connected has no row
         void Row(string kind, string name, string state, string colour, bool there)
         {
@@ -85,17 +85,17 @@ public sealed partial class MainWindow
             bool off = colour == DevOff;
             r.Icon.Stroke = Br(colour); r.Name.Text = name; r.State.Text = state;
             r.Name.Foreground = Br(off ? "#7d7e88" : "#ffffff");
-            r.State.Foreground = Br(moves ? lit : state == "Unlocked" ? DevOn : off ? "#7d7e88" : colour == DevOn ? "#a9aab4" : colour);
-            r.State.FontWeight = moves || state == "Unlocked" ? FontWeight.Bold : FontWeight.Normal;
+            r.State.Foreground = Br(moves ? lit : state == "Unlocked" ? DevOn : state == "Occupied" ? JogReal : off ? "#7d7e88" : colour == DevOn ? "#a9aab4" : colour);
+            r.State.FontWeight = moves || state is "Unlocked" or "Occupied" ? FontWeight.Bold : FontWeight.Normal;
             r.Box.BorderBrush = on ? Br(lit) : Brushes.Transparent; r.Box.Background = on && moves ? Br("#40" + lit[1..]) : Brushes.Transparent;
             ToolTip.SetTip(r.Sign, name);
         }
-        // Connected: its safety button is not held. Unlocked: held, or it has none. Jogging: it moves the arm.
-        static string Jog(bool moving, bool unlocked) => moving ? "Jogging" : unlocked ? "Unlocked" : "Connected";
+        // Connected: its safety button is not held. Unlocked: held, or it has none. Occupied: the same, but another device has the arm. Jogging: it moves the arm.
+        string Jog(string kind, bool moving, bool ignored, bool free = false) => kind == jog ? moving ? "Jogging" : "Unlocked" : jog != null && (ignored || free) ? "Occupied" : free ? "Unlocked" : "Connected";
         Row("arm", "Aubo Arm", _armLink.text, _armLink.colour, _armLink.text != "Not connected");
-        Row("controller", padName, Jog(Main._padJogging, Main._padArmed || !PadSafetySet), DevOn, padOn);
-        Row("keyboard", "Keyboard", Jog(Main._keyJog.Any(x => x != 0), Main.KeyControlArmed || !KeySafetySet), DevOn, true);
-        Row("phone", "Phone", Jog(Main._phoneJogging, Main._phoneArmed), DevOn, phones > 0);
+        Row("controller", padName, Jog("controller", Main._padJogging, Server.JogLock.Occupied("controller"), !PadSafetySet), DevOn, padOn);
+        Row("keyboard", "Keyboard", Jog("keyboard", Main._keyJog.Any(x => x != 0), Server.JogLock.Occupied("keyboard"), !KeySafetySet), DevOn, true);
+        Row("phone", "Phone", Jog("phone", Main._phoneJogging, Server.PhoneJog.Occupied), DevOn, phones > 0);
         _deviceBox.IsVisible = _deviceRoom;
     }
 
@@ -103,7 +103,7 @@ public sealed partial class MainWindow
     /// <summary>Move to Pose is off while a device is jogging, and shows which one, all in grey: it can't be pressed.</summary>
     void SyncMoveBtn()
     {
-        var device = Server.VoiceCommands.JogDevice = Main.JogDevice();   // voice is off meanwhile
+        var device = Server.VoiceCommands.JogDevice = JogDevice();   // voice is off meanwhile
         foreach (var s in Sets) { s.ShowMoveBtn(device); s.ShowDevices(); }
     }
 

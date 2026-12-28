@@ -79,15 +79,15 @@ public partial class MainWindow
     }
 
     // Each device jogs only while its own safety button is held (or freely, when the user has taken its button away): the keyboard's
-    // says nothing about the controller's, nor the other way round. A new device needs a button and a check of its own here.
+    // says nothing about the controller's, nor the other way round. A new device needs a button and a check of its own here. Only one
+    // has the arm at a time: Server.JogLock.
     static bool KeySafetySet => Bind("jog_safety") != "";
     static bool PadSafetySet => !string.IsNullOrEmpty(Keymap.PadBinds.GetValueOrDefault("jog_safety"));
     /// <summary>The keyboard's safety key is held.</summary>
     bool KeyControlArmed => !Typing && Held("jog_safety");
-    /// <summary>The controller's safety button is held / it is moving the arm – set by the jog loop.</summary>
-    volatile bool _padArmed, _padJogging;
-    /// <summary>A lock button on the phone page is held / its sticks move the arm – set by the jog loop.</summary>
-    volatile bool _phoneArmed, _phoneJogging;
+    /// <summary>The controller / the phone is moving the arm – set by the jog loop.</summary>
+    volatile bool _padJogging, _phoneJogging;
+    string _jogShown;   // the jog loop's last word to the window
     static bool PadSafetyHeld => PadSafetySet && Gamepad.Held.Contains(Keymap.PadBinds["jog_safety"]);
 
     void UpdateKeyJog()
@@ -96,7 +96,7 @@ public partial class MainWindow
         if (!Typing && (!KeySafetySet || Held("jog_safety")))
             foreach (var (id, (axis, sign)) in JogAxes)
                 if (Held(id)) v[axis] += sign;
-        _keyJog = v;
+        _keyJog = Server.JogLock.Take("keyboard", KeySafetySet ? KeyControlArmed : v.Any(x => x != 0)) ? v : new double[6];
         SyncMoveBtn();
     }
 
@@ -135,7 +135,7 @@ public partial class MainWindow
     {
         _held.Clear();
         foreach (var id in _keyHolds.ToList()) { _keyHolds.Remove(id); _ = ActionUp(id); }
-        _keyJog = new double[6];
+        _keyJog = new double[6]; Server.JogLock.Take("keyboard", false);
         SyncMoveBtn();
     }
 
@@ -155,14 +155,17 @@ public partial class MainWindow
                 try
                 {
                     var v = new double[6];
-                    bool armed = PadSafetyHeld, may = armed || !PadSafetySet;
-                    var k = _keyJog; var p = may ? Gamepad.Sticks : new double[6];
+                    bool safety = PadSafetySet, may = !safety || PadSafetyHeld;
+                    var k = _keyJog; var p = may ? (double[])Gamepad.Sticks.Clone() : new double[6];
                     bool pad = p.Any(x => x != 0);
+                    if (may) foreach (var b in Gamepad.Held)
+                        if (Keymap.ActionForPad(b) is string id && JogAxes.TryGetValue(id, out var ax)) { p[ax.axis] += ax.sign; pad = true; }
+                    if (!Server.JogLock.Take("controller", safety ? may : pad)) { p = new double[6]; pad = false; }
                     var ph = Server.PhoneJog.Input(); bool phone = ph != null && ph.Any(x => x != 0);
                     for (int i = 0; i < 6; i++) v[i] = k[i] + p[i] + (ph?[i] ?? 0);
-                    if (may) foreach (var b in Gamepad.Held)
-                        if (Keymap.ActionForPad(b) is string id && JogAxes.TryGetValue(id, out var ax)) { v[ax.axis] += ax.sign; pad = true; }
-                    if (pad != _padJogging || armed != _padArmed || phone != _phoneJogging || ph != null != _phoneArmed) { _padJogging = pad; _padArmed = armed; _phoneJogging = phone; _phoneArmed = ph != null; Dispatcher.UIThread.Post(SyncMoveBtn); }
+                    _padJogging = pad; _phoneJogging = phone;
+                    var shown = $"{Server.JogLock.Owner} {pad} {phone} {Server.JogLock.Occupied("controller")} {Server.PhoneJog.Occupied}";
+                    if (shown != _jogShown) { _jogShown = shown; Dispatcher.UIThread.Post(SyncMoveBtn); }
                     for (int i = 0; i < 6; i++) v[i] = Math.Clamp(v[i], -1, 1);
                     // full input = the Move to Pose speed: the pendant's % (kept while a jog forces 100%), or the held override
                     S.PadFraction = _override ? (float)(Keymap.SpeedOverridePct / 100.0) : (float)(S.Robot?.Fraction ?? _lastFraction);

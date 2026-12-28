@@ -1743,7 +1743,7 @@
     "Hold to jog": "按住以点动",
     "Let go of the lock first": "请先松开锁键",
     "Let go of the lock and press it again": "请松开锁键后重新按下",
-    "Another phone is jogging": "另一部手机正在点动",
+    "Occupied": "被占用",
     "Jogging is off while a command runs": "指令执行期间，点动已关闭",
     "Jogging is off during playback": "播放期间，点动已关闭",
     "Jogging is off until the robot is OK": "机器人恢复正常前，点动已关闭",

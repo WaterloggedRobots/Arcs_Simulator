@@ -219,7 +219,7 @@ start. The page (`backend/wwwroot/phone.html`), from the top:
 - **Camera** shows a camera of the scene behind the controls, over Wi-Fi; with more than one, the button beside it goes to
   the next. Only real cameras that are running, not the Sim ones. The picture lags a little: watch the arm itself.
 - Swipe from the left, or tap Voice Control, to go back.
-- Jogging is off while the robot is not OK (real arm), a voice command runs, or a path or program plays, and only one phone jogs at a time.
+- Jogging is off while the robot is not OK (real arm), a voice command runs, or a path or program plays, and while another device or phone is unlocked ("Occupied").
 
 The page sends what is held about 20 times a second (`/api/jog`, `PhoneJog.cs`). When the PC hears nothing new for 0.3 s
 (Wi-Fi gone, page closed, phone asleep) the arm stops, and stays so until the lock is let go and pressed again; the same after a
@@ -809,10 +809,12 @@ Ported with those settings (`Sim.Dense.cs`, `Sim.Pad.cs`, `Sim.Live.cs`,
   once and the ones below rise. At most five show (orange edge: a warning).
 - **Which device is jogging** (`MainWindow.Devices.cs`): while the jog safety button of a device (keyboard, controller, phone) is held, the
   Move button is off and reads "Controlled by" with that device's icon and name in grey; it comes back when the button is let go.
+  Only one device can be unlocked at a time (`JogLock.cs`): the first one keeps the arm until its button is let go, and the others'
+  buttons do nothing meanwhile. One pressed too early has to be let go and pressed again.
 - **Connected devices** (top left of the 3D view): the arm, the game controller, the
   keyboard (always there) and the phone. A green icon is on, a dark one off (arm powered off), orange or red a fault
   of the arm. One that isn't connected isn't listed. **Connected**: its jog safety button is not held. **Unlocked**: it is held,
-  or the device has none. **Jogging**: it is moving the arm. The one that has the arm is framed, blue for the
+  or the device has none. **Occupied** (orange): the same, but another device has the arm. **Jogging**: it is moving the arm. The one that has the arm is framed, blue for the
   sim arm and orange for the real one. A narrow view shows only the icons, a very narrow one nothing.
 - **Jog Mode** (the Sim / Real switch in the 3D view, always shown, Tab): which bot the jog keys,
   the controller and the phone move. All three feed one jog loop
