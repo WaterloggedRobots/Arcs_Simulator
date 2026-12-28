@@ -152,14 +152,6 @@ public static partial class Routes
     }
 
     static volatile JsonObject _phoneRobot;
-    /// <summary>For the phone's drawing: where the joints are, base to flange, in metres from the arm's base.</summary>
-    static JsonArray ArmPoints(double[] q)
-    {
-        if (q == null) return null;
-        var kin = S.Kin; var at = kin.LinkPoses(q); var back = kin.Base.Q.Inverse();
-        return new JsonArray(kin.Chain.Select(j => at[j.Child].P).Prepend(kin.Base.P).Select(p => back.Rotate(p - kin.Base.P))
-            .Select(p => (JsonNode)new JsonArray(Math.Round(p.X, 4), Math.Round(p.Y, 4), Math.Round(p.Z, 4))).ToArray());
-    }
     /// <summary>Move Control's robot status bar and the arm voice moves go to. A bake holds the lock for long: then as it was.</summary>
     static void PhoneRobot(JsonObject o)
     {
@@ -167,7 +159,7 @@ public static partial class Routes
             try
             {
                 var (label, detail, colour, ok) = Sim.ArmLook(S.ArmState, S.RobotConnected);
-                _phoneRobot = new JsonObject { ["label"] = label, ["detail"] = detail, ["colour"] = colour, ["ok"] = ok, ["target"] = S.PadTarget, ["joints"] = ArmPoints(S.PadTarget == "real" ? S.RealQ : S.SimQ) };
+                _phoneRobot = new JsonObject { ["label"] = label, ["detail"] = detail, ["colour"] = colour, ["ok"] = ok, ["target"] = S.PadTarget };
             }
             finally { Monitor.Exit(S.Lock); }
         o["robot"] = _phoneRobot?.DeepClone();
