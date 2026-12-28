@@ -78,7 +78,7 @@ public sealed partial class Sim
                 if (h.LastJpeg is byte[] jpg) CamFrames[id] = jpg;
                 own["error"] = h.Error;
                 TickScript(id, o, own, cam, h);
-                if (h.LastInfo is JsonObject info) CamTargets[id] = ScriptTargets(o, info);
+                if (h.LastInfo is JsonObject info) SetTargets(id, ScriptTargets(o, info));
             }
             else if (t == "webcam")
             {
@@ -234,11 +234,26 @@ public sealed partial class Sim
         return (prim, tg);
     }
 
+    /// <summary>The targets as the 3D view last drew them.</summary>
+    readonly Dictionary<string, (Vec3? primary, List<Vec3> targets)> _drawnTargets = new();
+
+    /// <summary>A camera's targets now. The 3D view draws again when one came, went or moved half a millimetre.</summary>
+    void SetTargets(string id, (Vec3? primary, List<Vec3> targets) now)
+    {
+        CamTargets[id] = now;
+        static bool Moved(Vec3 a, Vec3 b) => (a - b).Length > 0.0005;
+        if (_drawnTargets.TryGetValue(id, out var was) && was.primary.HasValue == now.primary.HasValue && was.targets.Count == now.targets.Count
+            && !(now.primary is Vec3 p && Moved(p, was.primary.Value)) && !now.targets.Where((t, i) => Moved(t, was.targets[i])).Any()) return;
+        _drawnTargets[id] = now;
+        Version++;
+    }
+
     void DropCamera(string id)
     {
         if (_camHosts.Remove(id, out var h)) h.Dispose();
         CamFrames.TryRemove(id, out _);
-        CamTargets.Remove(id); _watches.Remove("cam " + id);
+        if (CamTargets.Remove(id)) Version++;
+        _drawnTargets.Remove(id); _watches.Remove("cam " + id);
         if (CamAsk?.id == id) CamAsk = null;
     }
 
