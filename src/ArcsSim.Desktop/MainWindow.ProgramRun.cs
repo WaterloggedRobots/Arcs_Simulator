@@ -431,6 +431,41 @@ public sealed partial class MainWindow
         if (files.FirstOrDefault()?.TryGetLocalPath() is string path) _prog.Canvas.SetFile(id, key, ProgBlocks.RelPath(path));
     }
 
+    /// <summary>The Python scripts among the files being dragged.</summary>
+    static List<string> DraggedScripts(DragEventArgs e) => !e.Data.Contains(DataFormats.Files) ? new() :
+        (e.Data.GetFiles() ?? Enumerable.Empty<IStorageItem>()).Select(f => f.TryGetLocalPath()).Where(p => p != null && p.EndsWith(".py", StringComparison.OrdinalIgnoreCase)).ToList();
+
+    /// <summary>Scripts dropped on the workspace: on a block with a script input the (first) script goes in there, anywhere else each becomes a run block.</summary>
+    void SetupScriptDrop()
+    {
+        var c = _prog.Canvas; JsonObject[] blocks = null;
+        void Leave() { blocks = null; c.ExternalLeave(); }
+        bool Show(DragEventArgs e, out List<string> scripts)
+        {
+            e.Handled = true; e.DragEffects = DragDropEffects.None;
+            var p = e.GetPosition(c); scripts = DraggedScripts(e);
+            if (scripts.Count == 0 || c.Locked || p.X < c.PaletteW) { Leave(); return false; }
+            e.DragEffects = DragDropEffects.Copy;
+            if (c.ScriptInputAt(p) is { } input) { Leave(); c.ScriptHint = input; return true; }
+            c.ScriptHint = null;
+            blocks ??= scripts.Select(s => { var b = ProgBlocks.New("run_py"); b["path"] = ProgBlocks.RelPath(s); return b; }).ToArray();
+            c.ExternalDrag(p, blocks);
+            return true;
+        }
+        DragDrop.SetAllowDrop(c, true);
+        c.AddHandler(DragDrop.DragEnterEvent, (_, e) => Show(e, out List<string> _));
+        c.AddHandler(DragDrop.DragOverEvent, (_, e) => Show(e, out List<string> _));
+        c.AddHandler(DragDrop.DragLeaveEvent, (_, _) => Leave());
+        c.AddHandler(DragDrop.DropEvent, (_, e) =>
+        {
+            if (!Show(e, out var scripts)) return;
+            _prog.Commit();
+            if (c.ScriptHint is var (id, key)) c.SetFile(id, key, ProgBlocks.RelPath(scripts[0]));
+            else c.ExternalDrop(e.GetPosition(c), blocks);
+            Leave();
+        });
+    }
+
     Button _libsBtn, _camLibsBtn;   // in the program panel's header and in a camera's properties
 
     /// <summary>A book with the Python logo on its cover (the logo's outline is Simple Icons', CC0).</summary>

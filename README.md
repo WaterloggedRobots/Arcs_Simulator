@@ -506,7 +506,10 @@ one, so saved points and paths still drag over, and shortcuts work in both. Code
   switch the script and record, and a condition tells whether one is on, sending pictures or recording. Webcam and OpenCV recordings go to
   `user_files/recordings` (.avi), a Sony camera records on its own card, and a
   simulated camera can't be recorded. Everything is put back after the program.
-- **Python scripts**: *run* opens a file browser on click. *Wait until program
+- **Python scripts**: *run* opens a file browser on click. A `.py` file dragged in from
+  the file manager and dropped on a block with a script input (run, a Python function,
+  a camera's script) goes into that input; dropped anywhere else on the workspace it becomes a *run* block, joined to a stack
+  that is close by (several files: one block each). *Wait until program
   finishes* (default) stops the program if the script fails; *run independently*
   goes on, and stopping the program ends the script too. What a script prints is
   in the log. The book button at the panel's top right installs a
@@ -888,7 +891,7 @@ opened; files without them open with 0 / 0.
 ### Camera scripts
 
 An OpenCV camera's *Script* list has the scripts in `user_files/cam_scripts`: the six default ones first, then your own, then
-*Open file…* (copies a script there). Defaults (`CamScripts.cs`), named after what they do and the camera they need:
+*Open file…* (copies a script there). A `.py` file dropped on *Script*, or on *Use OpenCV script* (which it switches on), does the same. Defaults (`CamScripts.cs`), named after what they do and the camera they need:
 
 | | Webcam | Orbbec 335 | RealSense D435i |
 |---|---|---|---|

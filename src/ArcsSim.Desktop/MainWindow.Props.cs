@@ -239,7 +239,8 @@ public sealed partial class MainWindow
             _propKey = null; await PollStatus();
         };
         _camLibsBtn = MakeLibsButton();
-        _propsBody.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(10, 4), Children = { T("Script", 12, MutedB), box, _camLibsBtn } });
+        var row = new Border { Child = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(8, 2), Children = { T("Script", 12, MutedB), box, _camLibsBtn } } };
+        CamScriptDrop(row, oid); _propsBody.Children.Add(row);
         foreach (var f in ((_status["object"] as JsonObject)?["cam_inputs"] as JsonArray ?? new()).OfType<JsonObject>())
         {
             var name = Str(f["name"]); var key = "in:" + name;
@@ -396,14 +397,15 @@ public sealed partial class MainWindow
         _propsBody.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(10, 4), Children = { T("Device", 12, MutedB), box, again } });
         if (type is not ("sim" or "sony"))
         {
-            var use = new CheckBox { Content = "Use OpenCV script", IsChecked = script, FontSize = 12, Margin = new Thickness(10, 2) };
+            var use = new CheckBox { Content = "Use OpenCV script", IsChecked = script, FontSize = 12, Margin = new Thickness(8, 0) };
             use.IsCheckedChanged += async (_, _) =>
             {
                 if (_syncing) return;
                 bool on = use.IsChecked == true;
                 await Set(new JsonObject { ["type"] = on ? "opencv" : "webcam", ["use_script"] = on });
             };
-            _propsBody.Children.Add(use);
+            var useRow = new Border { Child = use };
+            CamScriptDrop(useRow, oid); _propsBody.Children.Add(useRow);
         }
         if (_webcamNames == null) ListWebcams(false);
     }

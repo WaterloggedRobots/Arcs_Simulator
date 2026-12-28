@@ -201,6 +201,7 @@ public sealed partial class ProgramCanvas : Control
                 if (all2.FirstOrDefault(n => n.Sp.Out == "hat" && n.B["pair"].ToString() == a.B["pair"].ToString()) is Node to) DrawLink(g, a, to);
             // a stack's next block covers the tab of the one above it: draw from the bottom up so tabs stay visible
             foreach (var (_, nodes) in _stacks) foreach (var n in Enumerable.Reverse(nodes)) DrawNode(g, n);
+            if (_scriptHint is var (hid, hkey) && Find(hid)?.Pieces.FirstOrDefault(q => q.It.Key == hkey) is Piece hp) g.DrawRectangle(null, SnapPen, new Rect(hp.X, hp.Y, hp.W, hp.H).Inflate(2), 5, 5);
         }
 
         // the block list
@@ -657,19 +658,25 @@ public sealed partial class ProgramCanvas : Control
 
     void AddStack(JsonArray blocks, double x, double y) => ((JsonArray)Doc["stacks"]).Add(new JsonObject { ["x"] = x, ["y"] = y, ["blocks"] = blocks });
 
-    // ---- a saved point dragged in from Bookmarks
-    public void ExternalDrag(Point p, JsonObject block)
+    // ---- a saved point dragged in from Bookmarks, scripts dragged in from the file manager
+    public void ExternalDrag(Point p, params JsonObject[] blocks)
     {
         if (Locked || p.X < PaletteW) { ExternalLeave(); return; }
-        _drag ??= new Drag { New = true, Moving = true, Grab = new Vector(12, 10), Blocks = new JsonArray(block.DeepClone()) };
+        _drag ??= new Drag { New = true, Moving = true, Grab = new Vector(12, 10), Blocks = new JsonArray(blocks.Select(b => b.DeepClone()).ToArray()) };
         DragTo(p);
     }
     /// <summary>Is there an input for a saved path at this point?</summary>
     public bool PathInputAt(Point p) { var w = ToWorld(p); return p.X >= PaletteW && AllNodes.SelectMany(n => n.Pieces).Any(q => q.It.Accepts == "path" && new Rect(q.X, q.Y, q.W, q.H).Contains(w)); }
-    public void ExternalLeave() { _drag = null; InvalidateVisual(); }
-    public void ExternalDrop(Point p, JsonObject block)
+    /// <summary>The script input a dragged script would go into: of the block at this point, anywhere on it.</summary>
+    public (string id, string key)? ScriptInputAt(Point p) =>
+        !Locked && p.X >= PaletteW && Hit(ToWorld(p)) is Node n && n.Pieces.FirstOrDefault(q => q.It.Kind == "file") is Piece f ? (n.Id, f.It.Key) : null;
+    /// <summary>The script input lit up while a script is held over it.</summary>
+    public (string id, string key)? ScriptHint { get => _scriptHint; set { if (_scriptHint == value) return; _scriptHint = value; InvalidateVisual(); } }
+    (string id, string key)? _scriptHint;
+    public void ExternalLeave() { _drag = null; ScriptHint = null; InvalidateVisual(); }
+    public void ExternalDrop(Point p, params JsonObject[] blocks)
     {
-        ExternalDrag(p, block);
+        ExternalDrag(p, blocks);
         if (_drag is Drag d) { _drag = null; Drop(d); }
     }
 

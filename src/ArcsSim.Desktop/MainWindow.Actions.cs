@@ -3,6 +3,7 @@ using System.Text.Json.Nodes;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
+using Avalonia.Media;
 using Avalonia.Platform.Storage;
 using ArcsSim.Desktop.Dialogs;
 using static ArcsSim.Desktop.Backend;
@@ -446,7 +447,7 @@ public sealed partial class MainWindow
         };
         _tl.AddWaypoint += async src => await AddWaypoint(src);
         _tl.Changed += UpdateReadout;
-        SetupPathDrop(); SetupPoseDrag();
+        SetupPathDrop(); SetupPoseDrag(); SetupScriptDrop();
         // snapping (keyframes, frames, keys) goes to the grid the timeline draws at this zoom
         _tl.Changed += () => S.ViewGrid = _tl.SnapStep;
         if (!Copy) S.ViewGrid = _tl.SnapStep;
@@ -692,26 +693,40 @@ public sealed partial class MainWindow
             Title = "Camera script", AllowMultiple = false,
             FileTypeFilter = new[] { new FilePickerFileType("Python script") { Patterns = new[] { "*.py" } } },
         });
-        var src = files.FirstOrDefault()?.TryGetLocalPath();
-        if (src == null) return;
-        await Task.Run(() =>
-        {
-            // a copy in user_files/cam_scripts, as /api/cam_script makes
-            var dir = AppPaths.EnsureDir(AppPaths.CamScriptsDir);
-            var dest = System.IO.Path.Combine(dir, System.IO.Path.GetFileName(src));
-            if (!string.Equals(System.IO.Path.GetFullPath(src), System.IO.Path.GetFullPath(dest), StringComparison.OrdinalIgnoreCase)) File.Copy(src, dest, true);
-            lock (S.Lock)
-            {
-                var o = S.FindObject(oid);
-                if (o == null) return;
-                S.EnsureBase();
-                var cam = o["camera"] as JsonObject ?? new JsonObject();
-                cam["script"] = dest; cam["no_script"] = false; cam.Remove("click"); o["camera"] = cam; S.Version++;
-                S.Commit();
-            }
-        });
+        if (files.FirstOrDefault()?.TryGetLocalPath() is string src) await UseCamScript(oid, src);
+    }
+
+    /// <summary>This script file for a camera: a copy in user_files/cam_scripts, as /api/cam_script makes. A camera that ran without a script gets it switched on.</summary>
+    async Task UseCamScript(string oid, string src)
+    {
+        var dest = System.IO.Path.Combine(AppPaths.EnsureDir(AppPaths.CamScriptsDir), System.IO.Path.GetFileName(src));
+        try { if (!string.Equals(System.IO.Path.GetFullPath(src), System.IO.Path.GetFullPath(dest), StringComparison.OrdinalIgnoreCase)) await Task.Run(() => File.Copy(src, dest, true)); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { ToastError(e.Message); return; }
+        await Call("/api/object_props", new JsonObject { ["id"] = oid, ["camera"] = new JsonObject { ["type"] = "opencv", ["use_script"] = true, ["script"] = dest, ["no_script"] = false, ["click"] = null } });
         _propKey = null;
         await PollStatus();
+    }
+
+    /// <summary>A Python script dropped on this row of a camera's properties becomes the camera's script.</summary>
+    void CamScriptDrop(Border row, string oid)
+    {
+        bool Show(DragEventArgs e)
+        {
+            bool ok = DraggedScripts(e).Count > 0;
+            e.Handled = true; e.DragEffects = ok ? DragDropEffects.Copy : DragDropEffects.None;
+            row.BorderBrush = ok ? Brushes.White : Brushes.Transparent;
+            return ok;
+        }
+        row.Background = row.BorderBrush = Brushes.Transparent; row.BorderThickness = new Thickness(2); row.CornerRadius = new CornerRadius(5);
+        DragDrop.SetAllowDrop(row, true);
+        row.AddHandler(DragDrop.DragEnterEvent, (_, e) => Show(e));   // entering one of the row's parts comes with a leave of the last one
+        row.AddHandler(DragDrop.DragOverEvent, (_, e) => Show(e));
+        row.AddHandler(DragDrop.DragLeaveEvent, (_, _) => row.BorderBrush = Brushes.Transparent);
+        row.AddHandler(DragDrop.DropEvent, async (_, e) =>
+        {
+            bool ok = Show(e); row.BorderBrush = Brushes.Transparent;
+            if (ok) await UseCamScript(oid, DraggedScripts(e)[0]);
+        });
     }
 
     // =================================================================== bake / play
