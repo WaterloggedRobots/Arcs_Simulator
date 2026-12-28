@@ -108,7 +108,7 @@ existing API (`get_frame`, `set_target`, `set_box`, `primary_target`,
 ## Voice control
 
 Move Control has Voice control at its bottom, under Move Robot to Pose
-(`MainWindow.Voice.cs`): the QR button for a phone, and under it the record button,
+(`MainWindow.Voice.cs`): the record button,
 the command box and an Enter button. Click the red dot, speak, click again; or
 hold it while you speak. The key or controller button for "Voice control: talk"
 (Preferences > Keymapping, none by default) works as holding does. English,
@@ -179,10 +179,10 @@ at once, also in the middle of a sentence. **It is not a safety stop**: it takes
 moment to be recognised and may be misheard. Keep the emergency stop within
 reach.
 
-**Phone as the microphone**: click the QR button beside "Voice control" and scan
+**Phone as the microphone**: click the QR button at the right of the robot status bar (top of Move Control) and scan
 the code with a phone on the same network. The window closes once the phone is
-connected; closed before that, the phone microphone is off again. Panel > Voice
-control > Phone has its on / off switch, Copy link and New code. The phone gets a page with hold to talk,
+connected; closed before that, the phone microphone is off again. Preferences > Voice
+Control > Phone has its on / off switch, Copy link and New code. The phone gets a page with hold to talk,
 Stop, a text box, and Confirm / Cancel when a row asks first. While a command counts
 down (1 second, 2 for the real arm) a ring fills round the talk button, which is an X
 that cancels it. Commands go through the same table and
@@ -967,12 +967,16 @@ Esc cancels a drag. The bars between rows and the edges between columns resize;
 Main View's column takes the width the others leave.
 
 **Adding and deleting panels**: the × at the right of a panel's header deletes it, after a
-question. Panel > Add panel brings a deleted one back where it was, or adds one
+question. Layout > Add panel brings a deleted one back where it was, or adds one
 more of a kind that is there already, up to nine. Panels of the same kind show the same: what
 is edited, typed or switched in one is in the others too, and all Main Views share one
 camera. Only the tab, zoom and scroll position are each panel's own
 (`MainWindow.Sets.cs`). View > Speed graph hides or shows the speed graph
-without asking. Panel > Reset layout puts everything back.
+without asking. Layout > Reset layout always goes back to the default layout.
+
+**Saved layouts** (`MainWindow.Layouts.cs`): Layout > Save layout… keeps the panels' places, sizes, duplicates and own windows
+under a name (`settings.json`, `layouts`). Click the name in the menu to use it, or the "-" beside it to delete it.
+The main window itself stays where it is.
 
 **The layout is saved by itself** a moment after each change: places, sizes, duplicates,
 deleted panels, the panels' own windows and the main window's size and place

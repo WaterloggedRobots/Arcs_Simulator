@@ -77,11 +77,6 @@ public partial class MainWindow
             Background = Br("#33343c"), BorderBrush = Br("#e39a3c"), BorderThickness = new Thickness(1), Padding = new Thickness(12, 10),   // square: a popup's corners may not be see-through
             Child = new StackPanel { Children = { _voiceAskText, two } },
         };
-        var phone = Btn("", "act outline"); phone.Width = 36; phone.Padding = new Thickness(0); phone.Focusable = false;
-        phone.Content = Glyph("M0,0 H7 V7 H0 Z M1.5,1.5 V5.5 H5.5 V1.5 Z M2.7,2.7 H4.3 V4.3 H2.7 Z M11,0 H18 V7 H11 Z M12.5,1.5 V5.5 H16.5 V1.5 Z M13.7,2.7 H15.3 V4.3 H13.7 Z M0,11 H7 V18 H0 Z M1.5,12.5 V16.5 H5.5 V12.5 Z M2.7,13.7 H4.3 V15.3 H2.7 Z " +
-            "M8.2,1 H9.8 V4 H8.2 Z M8.2,6 H9.8 V9.8 H6 V8.2 H8.2 Z M1,8.2 H4 V9.8 H1 Z M11,8.2 H13.5 V9.8 H11 Z M15.5,8.2 H18 V11 H15.5 Z M8.2,12 H9.8 V18 H8.2 Z M11,11 H13.5 V13.5 H11 Z M13.5,13.5 H16 V16 H13.5 Z M16,16 H18 V18 H16 Z M11,16 H13 V18 H11 Z", w: 18, h: 18);
-        ToolTip.SetTip(phone, "Connect a phone");
-        phone.Click += (_, _) => Dialogs.PhoneWindow.Pair(FrontWindow, () => Toast("✓ " + I18n.T("Phone connected")));
         // over the box: the countdown filling it, and its edge in the colour of what is going on
         _voiceBar = new Border { CornerRadius = new CornerRadius(4), HorizontalAlignment = HorizontalAlignment.Left, IsHitTestVisible = false, IsVisible = false };
         _voiceFrame = new Border { CornerRadius = new CornerRadius(4), BorderThickness = new Thickness(2), IsHitTestVisible = false, IsVisible = false };
@@ -101,7 +96,7 @@ public partial class MainWindow
         Closed += (_, _) => _voiceTimer.Stop();
         VoiceDrawHere("");
         label.VerticalAlignment = VerticalAlignment.Center; label.Margin = new Thickness(0);
-        return new StackPanel { Children = { new DockPanel { Margin = new Thickness(0, 0, 0, 8), Children = { label, DockRight(phone, new Thickness(8, 0, 0, 0)), _voiceInfo } }, row, _voiceHint, _voiceAsk } };
+        return new StackPanel { Children = { new DockPanel { Margin = new Thickness(0, 0, 0, 8), Children = { label, _voiceInfo } }, row, _voiceHint, _voiceAsk } };
     }
 
     /// <summary>Start / finish recording (the button, or the key or controller button for "Voice control: talk").</summary>

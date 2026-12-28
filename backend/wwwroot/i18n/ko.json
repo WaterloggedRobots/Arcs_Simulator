@@ -1677,11 +1677,20 @@
     "Add panel": "패널 추가",
     "Delete panel": "패널 삭제",
     "Delete panel?": "패널을 삭제할까요?",
-    "{0} is taken off the screen. You can add it again under Panel.": "{0} 패널을 화면에서 제거합니다. '패널' 메뉴에서 다시 추가할 수 있습니다.",
     "It is the last emergency stop button.": "마지막 비상 정지 버튼입니다.",
     "{0} deleted": "{0} 삭제됨",
     "No more than {0} of a kind": "같은 종류의 패널은 {0}개까지입니다",
-    "Voice Control": "음성 제어"
+    "Voice Control": "음성 제어",
+    "Layout": "레이아웃",
+    "Save layout…": "레이아웃 저장…",
+    "Save layout": "레이아웃 저장",
+    "Replace layout?": "레이아웃을 바꿀까요?",
+    "{0} is saved already.": "{0}은(는) 이미 저장되어 있습니다.",
+    "{0} saved": "{0} 저장됨",
+    "Delete layout": "레이아웃 삭제",
+    "Delete layout?": "레이아웃을 삭제할까요?",
+    "{0} is deleted. The panels on the screen stay as they are.": "{0}을(를) 삭제합니다. 화면의 패널은 그대로 유지됩니다.",
+    "{0} is taken off the screen. You can add it again under Layout.": "{0} 패널을 화면에서 제거합니다. '레이아웃' 메뉴에서 다시 추가할 수 있습니다."
   },
   "skip": []
 }

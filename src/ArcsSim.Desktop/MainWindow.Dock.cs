@@ -92,7 +92,7 @@ public sealed partial class MainWindow
         _dock = new DockArea(LineB);
         var saved = Settings.Load()["dock"] as JsonObject; var def = DefaultDock();
         foreach (var id in def.Cols.SelectMany(c => c)) EnsurePanel(id);
-        foreach (var id in (saved?["cols"] as JsonArray ?? new()).OfType<JsonArray>().SelectMany(c => c).Select(x => x?.ToString()).Where(IsPanel)) EnsurePanel(id);
+        foreach (var id in PanelsIn(saved)) EnsurePanel(id);
         var l = _dock.Read(saved, def);
         if (saved?["cols"] != null && saved["v"] == null) AddStops(l);
         _dock.Layout = l;
@@ -100,18 +100,32 @@ public sealed partial class MainWindow
         _dock.Resized += SaveDock;
         Opened += (_, _) => Dispatcher.UIThread.Post(() =>
         {
-            foreach (var (id, v) in (saved?["own"] as JsonObject ?? new()).ToList())
-            {
-                if (!IsPanel(id) || !_dock.Docked(id)) continue;
-                var o = v is JsonArray { Count: 4 } a ? new JsonObject { ["x"] = D(a[0]), ["y"] = D(a[1]), ["w"] = D(a[2]), ["h"] = D(a[3]) } : v as JsonObject; if (o == null) continue;
-                PanelToWindow(id, new PixelPoint((int)D(o["x"]), (int)D(o["y"])), new Size(Math.Max(240, D(o["w"])), Math.Max(100, D(o["h"]))), B(o["note"]));
-                if (B(o["max"]) && WindowOf(id) is { } w) w.WindowState = WindowState.Maximized;
-            }
+            OpenOwnWindows(saved);
             _dockReady = true; SyncSpeedMenu();
         }, DispatcherPriority.Background);
         WatchWindow(this);
         Closing += (_, e) => { if (e.Cancel) return; SaveDock(); _shutting = true; };   // the panels' windows close with this one
         return _dock;
+    }
+
+    static List<string> PanelsIn(JsonObject saved) => (saved?["cols"] as JsonArray ?? new()).OfType<JsonArray>().SelectMany(c => c).Select(x => x?.ToString()).Where(IsPanel).ToList();
+
+    /// <summary>The panels a saved layout has in windows of their own.</summary>
+    void OpenOwnWindows(JsonObject saved)
+    {
+        foreach (var (id, v) in (saved?["own"] as JsonObject ?? new()).ToList())
+        {
+            if (!IsPanel(id) || !_dock.Docked(id)) continue;
+            var o = v is JsonArray { Count: 4 } a ? new JsonObject { ["x"] = D(a[0]), ["y"] = D(a[1]), ["w"] = D(a[2]), ["h"] = D(a[3]) } : v as JsonObject; if (o == null) continue;
+            PanelToWindow(id, new PixelPoint((int)D(o["x"]), (int)D(o["y"])), new Size(Math.Max(240, D(o["w"])), Math.Max(100, D(o["h"]))), B(o["note"]));
+            if (B(o["max"]) && WindowOf(id) is { } w) w.WindowState = WindowState.Maximized;
+        }
+    }
+
+    void CloseOwnWindows()
+    {
+        foreach (var w in _ownWins.Values.ToList()) w.Close();
+        _panelWin?.Close();
     }
 
     /// <summary>A layout saved when the emergency stops were still part of the panels under them.</summary>
@@ -156,12 +170,18 @@ public sealed partial class MainWindow
     void SaveDock()
     {
         if (_shutting || _dock == null || !_dockReady) return;
+        Settings.Save(new JsonObject { ["dock"] = DockNow() });
+    }
+
+    /// <summary>The layout on the screen as it is saved.</summary>
+    JsonObject DockNow()
+    {
         var o = _dock.Save(); var own = new JsonObject();
         void Put(string id, Window w, bool note = false) { var p = PlaceOf(w); if (p["x"] == null) { p["x"] = w.Position.X; p["y"] = w.Position.Y; p["w"] = Math.Round(w.Width); p["h"] = Math.Round(w.Height); } if (note) p["note"] = true; own[id] = p; }
         foreach (var (id, w) in _ownWins) Put(id, w);
         if (_panelWin != null) Put("timeline", _panelWin, _dock.Docked("timeline"));
         o["own"] = own; o["window"] = PlaceOf(this);
-        Settings.Save(new JsonObject { ["dock"] = o });
+        return o;
     }
 
     /// <summary>The main window where and as large as it was last time, if that screen is still there; maximised the first time.</summary>
@@ -182,7 +202,7 @@ public sealed partial class MainWindow
     }
 
     // ------------------------------------------------------------------ adding and deleting
-    /// <summary>Panel › Add panel: a deleted one comes back where it was, else it is one more of its kind, under the one that is there.</summary>
+    /// <summary>Layout › Add panel: a deleted one comes back where it was, else it is one more of its kind, under the one that is there.</summary>
     void AddPanel(string kind)
     {
         bool There(string x) => _dock.Docked(x) || WindowOf(x) != null;
@@ -210,7 +230,7 @@ public sealed partial class MainWindow
     {
         string name = I18n.T(id == "timeline" || KindOf(id) == "timeline" ? PanelTitle : TitleOf(id));
         bool last = KindOf(id) == "estop" && _dock.Ids.Concat(_ownWins.Keys).Count(x => KindOf(x) == "estop") <= 1;
-        var text = string.Format(I18n.T("{0} is taken off the screen. You can add it again under Panel."), name) + (last ? "\n\n" + I18n.T("It is the last emergency stop button.") : "");
+        var text = string.Format(I18n.T("{0} is taken off the screen. You can add it again under Layout."), name) + (last ? "\n\n" + I18n.T("It is the last emergency stop button.") : "");
         if (!await Dialogs.Dialogs.Confirm(this, "Delete panel?", text, "Delete")) return;
         DeletePanel(id);
         Toast(string.Format(I18n.T("{0} deleted"), name));
@@ -293,8 +313,7 @@ public sealed partial class MainWindow
 
     void ResetDock()
     {
-        foreach (var w in _ownWins.Values.ToList()) w.Close();
-        _panelWin?.Close();
+        CloseOwnWindows();
         _dock.Layout = DefaultDock(); _dock.Forget(); SyncSpeedMenu();
         RedrawView(); SaveDock();
     }

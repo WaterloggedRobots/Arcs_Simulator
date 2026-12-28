@@ -1677,11 +1677,20 @@
     "Add panel": "添加面板",
     "Delete panel": "删除面板",
     "Delete panel?": "删除面板？",
-    "{0} is taken off the screen. You can add it again under Panel.": "“{0}”将从屏幕上移除。可在“面板”菜单中重新添加。",
     "It is the last emergency stop button.": "这是最后一个急停按钮。",
     "{0} deleted": "已删除“{0}”",
     "No more than {0} of a kind": "同一种面板最多 {0} 个",
-    "Voice Control": "语音控制"
+    "Voice Control": "语音控制",
+    "Layout": "布局",
+    "Save layout…": "保存布局…",
+    "Save layout": "保存布局",
+    "Replace layout?": "替换布局？",
+    "{0} is saved already.": "“{0}”已保存过。",
+    "{0} saved": "已保存“{0}”",
+    "Delete layout": "删除布局",
+    "Delete layout?": "删除布局？",
+    "{0} is deleted. The panels on the screen stay as they are.": "“{0}”将被删除。屏幕上的面板保持不变。",
+    "{0} is taken off the screen. You can add it again under Layout.": "“{0}”将从屏幕上移除。可在“布局”菜单中重新添加。"
   },
   "skip": []
 }

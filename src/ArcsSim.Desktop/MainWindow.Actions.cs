@@ -68,16 +68,12 @@ public sealed partial class MainWindow
         foreach (var v in new[] { "front", "back", "left", "right", "top", "iso" })
             view.Items.Add(Item("Camera: " + char.ToUpper(v[0]) + v[1..], () => { _view.Camera.SetView(v); _view.RequestNextFrameRendering(); }));
         if (Program.WebUrl != null) view.Items.Add(Item("Open the web page", () => System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Program.WebUrl) { UseShellExecute = true })));
-        var panel = new MenuItem { Header = "Panel" };
-        var addPanel = new MenuItem { Header = "Add panel" };
-        foreach (var p in PanelMenu) addPanel.Items.Add(Item(DockPanels.First(d => d.id == p).title, () => AddPanel(p)));
-        panel.Items.Add(addPanel);
-        panel.Items.Add(Item("Reset layout", ResetDock));
+        _layoutMenu = new MenuItem { Header = "Layout" }; FillLayoutMenu();
         // Language: the wireframe globe, always the last (rightmost) item of the bar
         var lang = new MenuItem { Header = Dialogs.LanguageWindow.Globe(16) };
         ToolTip.SetTip(lang, "Language");
         lang.Click += async (_, _) => await new Dialogs.LanguageWindow().ShowDialog(this);
-        var menu = new Menu { Items = { file, edit, add, view, panel, lang } };
+        var menu = new Menu { Items = { file, edit, add, view, _layoutMenu, lang } };
         _menuBar = menu;
         menu.Classes.Add("bar");
         return new Border { Background = Br("#22232a"), BorderBrush = LineB, BorderThickness = new Thickness(0, 0, 0, 1), Child = menu };

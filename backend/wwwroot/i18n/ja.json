@@ -1677,11 +1677,20 @@
     "Add panel": "パネルを追加",
     "Delete panel": "パネルを削除",
     "Delete panel?": "パネルを削除しますか？",
-    "{0} is taken off the screen. You can add it again under Panel.": "「{0}」を画面から外します。「パネル」メニューからまた追加できます。",
     "It is the last emergency stop button.": "これが最後の非常停止ボタンです。",
     "{0} deleted": "「{0}」を削除しました",
     "No more than {0} of a kind": "同じ種類のパネルは{0}個までです",
-    "Voice Control": "音声操作"
+    "Voice Control": "音声操作",
+    "Layout": "レイアウト",
+    "Save layout…": "レイアウトを保存…",
+    "Save layout": "レイアウトを保存",
+    "Replace layout?": "レイアウトを置き換えますか？",
+    "{0} is saved already.": "「{0}」はすでに保存されています。",
+    "{0} saved": "「{0}」を保存しました",
+    "Delete layout": "レイアウトを削除",
+    "Delete layout?": "レイアウトを削除しますか？",
+    "{0} is deleted. The panels on the screen stay as they are.": "「{0}」を削除します。画面のパネルはそのままです。",
+    "{0} is taken off the screen. You can add it again under Layout.": "「{0}」を画面から外します。「レイアウト」メニューからまた追加できます。"
   },
   "skip": []
 }
