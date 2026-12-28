@@ -1,8 +1,8 @@
-"""Follows faces with an Intel RealSense D400 (D415, D435, D435i, D455...), distance from its depth picture.
-Click a face to follow that one.
+"""Follows the object you click (or drag a box around) with an Intel RealSense D435i (other D400 cameras open too),
+distance from its depth picture.
 """
 from tracking.base import standalone
-from tracking.faces import FaceTrack
+from tracking.clicks import ClickTrack
 
 inputs = {}
 
@@ -12,7 +12,7 @@ HFOV, VFOV = 69.4, 42.5
 # read by the app; a target is [x px, y px, depth m]
 primary_target, targets, target_space, target_time, last_error, ask = None, [], "pixel", None, "", None
 
-_track = FaceTrack("realsense", globals())
+_track = ClickTrack("realsense", globals())
 get_frame, set_target, set_box, close = _track.get_frame, _track.set_target, _track.set_box, _track.close
 
 if __name__ == "__main__":

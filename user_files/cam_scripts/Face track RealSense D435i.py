@@ -1,18 +1,18 @@
-"""Follows the object you click (or drag a box around) with an Orbbec Gemini 330 (335, 336...; also Gemini 2, Femto,
-Astra), distance from its depth picture.
+"""Follows faces with an Intel RealSense D435i (other D400 cameras open too), distance from its depth picture.
+Click a face to follow that one.
 """
 from tracking.base import standalone
-from tracking.clicks import ClickTrack
+from tracking.faces import FaceTrack
 
 inputs = {}
 
-# the Gemini 335's field of view in degrees (colour picture, 16:9; data sheet), until the open camera tells its own
-HFOV, VFOV = 86, 55
+# the D435i's field of view in degrees (colour picture, 16:9; data sheet), until the open camera tells its own
+HFOV, VFOV = 69.4, 42.5
 
 # read by the app; a target is [x px, y px, depth m]
 primary_target, targets, target_space, target_time, last_error, ask = None, [], "pixel", None, "", None
 
-_track = ClickTrack("orbbec", globals())
+_track = FaceTrack("realsense", globals())
 get_frame, set_target, set_box, close = _track.get_frame, _track.set_target, _track.set_box, _track.close
 
 if __name__ == "__main__":

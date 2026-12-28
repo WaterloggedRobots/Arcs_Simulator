@@ -5,11 +5,15 @@ public static class CamScripts
 {
     static readonly string[] Defaults =
     {
-        "Face track Webcam.py", "Face track Orbbec 330.py", "Face track RealSense D400.py",
-        "Click track Webcam.py", "Click track Orbbec 330.py", "Click track RealSense D400.py",
+        "Face track Webcam.py", "Face track Orbbec 335.py", "Face track RealSense D435i.py",
+        "Click track Webcam.py", "Click track Orbbec 335.py", "Click track RealSense D435i.py",
     };
     /// <summary>Scripts that have a new name; saves with the old one open the new one.</summary>
-    static readonly Dictionary<string, string> Old = new(StringComparer.OrdinalIgnoreCase) { ["orbbec_face_track.py"] = "Face track Orbbec 330.py" };
+    static readonly Dictionary<string, string> Old = new(StringComparer.OrdinalIgnoreCase) 
+    {
+        ["orbbec_face_track.py"] = "Face track Orbbec 335.py", ["Face track Orbbec 330.py"] = "Face track Orbbec 335.py", ["Click track Orbbec 330.py"] = "Click track Orbbec 335.py",
+        ["Face track RealSense D400.py"] = "Face track RealSense D435i.py", ["Click track RealSense D400.py"] = "Click track RealSense D435i.py",
+    };
 
     static string In(string name) => System.IO.Path.Combine(AppPaths.CamScriptsDir, name);
 

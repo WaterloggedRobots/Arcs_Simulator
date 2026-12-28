@@ -1,4 +1,4 @@
-"""Follows faces with an Orbbec Gemini 330 (335, 336...; also Gemini 2, Femto, Astra), distance from its depth picture.
+"""Follows faces with an Orbbec Gemini 335 (others open too: 330 series, Gemini 2, Femto, Astra), distance from its depth picture.
 Click a face to follow that one.
 """
 from tracking.base import standalone

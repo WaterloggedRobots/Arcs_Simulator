@@ -885,7 +885,7 @@ opened; files without them open with 0 / 0.
 An OpenCV camera's *Script* list has the scripts in `user_files/cam_scripts`: the six default ones first, then your own, then
 *Open file…* (copies a script there). Defaults (`CamScripts.cs`), named after what they do and the camera they need:
 
-| | Webcam | Orbbec 330 | RealSense D400 |
+| | Webcam | Orbbec 335 | RealSense D435i |
 |---|---|---|---|
 | **Face track**: follows a face (click one to follow that one; the others are plain targets) | distance from the face's size | depth | depth |
 | **Click track**: follows whatever you click or drag a box around | typed distance, corrected while the arm moves the camera | depth | depth |
@@ -895,7 +895,7 @@ What is followed is the primary target (Look At > Primary target). Each is a few
 `faces.py` (YuNet), `clicks.py` (optical flow, held to the picture of the box as it was clicked, which also finds the object
 again after it was hidden), `place.py` (3D).
 
-- **Which camera**: Device; "Auto" is the first Orbbec / RealSense, or webcam 0. An Orbbec (330 series, also Gemini 2, Femto,
+- **Which camera**: Device; "Auto" is the first Orbbec / RealSense, or webcam 0. An Orbbec (335 and the rest of the 330 series, Gemini 2, Femto,
   Astra) is opened with OpenCV's own Orbbec backend, then pyorbbecsdk (loaded first, the script froze after one frame on the
   owner's Gemini 335), then as a plain webcam. A RealSense needs `pyrealsense2`, which `build.bat` installs.
 - **HFOV / VFOV (deg)**: the picture's field of view, which turns pixels and depth into places in the scene. Filled in from the
@@ -917,7 +917,8 @@ camera object by name (`camera.inputs`), so scripts with the same field share it
 `target_space` says "camera" or "world" (metres); the app places it with HFOV, VFOV and where the camera was when the picture was taken
 (`Sim.ScriptTargets`; `Camera._place` in exported programs), so an arm that carries the camera doesn't shake it. `ask` opens them in a pop-up. `app` tells every script where
 its camera is, what the arms do and the time. Programs exported to Python pass both on as well; nobody clicks there, so use Face track in them.
-`orbbec_face_track.py` is now "Face track Orbbec 330": saves with the old name open the new one. `user_files/paths/Face track home.arcspath`
+`orbbec_face_track.py` is now "Face track Orbbec 335" ("... Orbbec 330" and "... RealSense D400" became 335 and D435i): saves with an old
+name open the new one, and old files left in a dist aren't listed. `user_files/paths/Face track home.arcspath`
 uses it: two Home-pose keyframes with Look At Live on the Primary target from an Empty at the cursor, Repeat ∞, and the Orbbec as
 a free Camera object right of the arm base (move it to where the real camera stands). More examples: `docs/examples/cam_scripts/`.
 
