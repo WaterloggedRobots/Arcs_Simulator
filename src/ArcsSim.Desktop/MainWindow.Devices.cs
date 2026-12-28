@@ -103,7 +103,8 @@ public sealed partial class MainWindow
     /// <summary>Move to Pose is off while a device is jogging, and shows which one, all in grey: it can't be pressed.</summary>
     void SyncMoveBtn()
     {
-        foreach (var s in Sets) { s.ShowMoveBtn(Main.JogDevice()); s.ShowDevices(); }
+        var device = Server.VoiceCommands.JogDevice = Main.JogDevice();   // voice is off meanwhile
+        foreach (var s in Sets) { s.ShowMoveBtn(device); s.ShowDevices(); }
     }
 
     string _moveShows = "";

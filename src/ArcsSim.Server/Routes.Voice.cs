@@ -24,8 +24,8 @@ public static partial class Routes
         {
             switch (Str(b["act"]) ?? "status")
             {
-                case "status": return VoiceHub.Status(after);
-                case "start": { var r = VoiceHub.Start(); return B(r["ok"]) ? VoiceHub.Status(after) : r; }
+                case "status": { var r = VoiceHub.Status(after); r["lock"] = VoiceCommands.Lock(); return r; }
+                case "start": { if (VoiceCommands.Lock() is string off) return new JsonObject { ["ok"] = false, ["error"] = off }; var r = VoiceHub.Start(); return B(r["ok"]) ? VoiceHub.Status(after) : r; }
                 case "stop":
                 {
                     var t = VoiceHub.Finish();
@@ -135,7 +135,13 @@ public static partial class Routes
     {
         // named one by one: what the window's /api/voice can change (the table, the limits, pairing) stays on the PC
         JsonObject Act(string act, JsonObject b) => VoiceAct(new JsonObject { ["act"] = act, ["id"] = b?["id"]?.DeepClone(), ["text"] = b?["text"]?.DeepClone(), ["after"] = b?["after"]?.DeepClone() });
-        app.MapGet("/api/voice", (HttpRequest r) => Json(Act("status", new JsonObject { ["after"] = double.TryParse(r.Query["after"], out var a) ? a : 0 })));
+        app.MapGet("/api/voice", (HttpRequest r) =>
+        {
+            var o = Act("status", new JsonObject { ["after"] = double.TryParse(r.Query["after"], out var a) ? a : 0 });
+            o["history"] = VoiceCommands.History(); PhoneRobot(o);
+            return Json(o);
+        });
+        app.MapGet("/api/voice/common", () => Json(new JsonObject { ["ok"] = true, ["commands"] = VoiceCommands.Common(Settings.Str(Settings.Load(), "language", "en")) }));
         app.MapPost("/api/voice/audio", VoiceAudio);
         app.MapPost("/api/voice/pair", () => { PhoneHost.Joined(); return Json(new JsonObject { ["ok"] = true }); });
         app.MapPost("/api/voice/warm", () => Json(Act("warm", null)));
@@ -143,6 +149,20 @@ public static partial class Routes
         app.MapPost("/api/voice/confirm", async (HttpRequest r) => Json(Act("confirm", await Body(r))));
         app.MapPost("/api/voice/cancel", async (HttpRequest r) => Json(Act("cancel_command", await Body(r))));
         app.MapPost("/api/voice/stop", () => Json(new JsonObject { ["ok"] = true, ["command"] = VoiceCommands.Stop("") }));
+    }
+
+    static volatile JsonObject _phoneRobot;
+    /// <summary>Move Control's robot status bar and the arm voice moves go to. A bake holds the lock for long: then as it was.</summary>
+    static void PhoneRobot(JsonObject o)
+    {
+        if (Monitor.TryEnter(S.Lock, 60))
+            try
+            {
+                var (label, detail, colour, ok) = Sim.ArmLook(S.ArmState, S.RobotConnected);
+                _phoneRobot = new JsonObject { ["label"] = label, ["detail"] = detail, ["colour"] = colour, ["ok"] = ok, ["target"] = S.PadTarget };
+            }
+            finally { Monitor.Exit(S.Lock); }
+        o["robot"] = _phoneRobot?.DeepClone();
     }
 
     /// <summary>The app's translations, for the phone page.</summary>

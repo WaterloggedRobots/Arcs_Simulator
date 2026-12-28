@@ -638,30 +638,11 @@ public sealed partial class MainWindow
         return new StackPanel { Children = { new TextBlock { Text = "Phone Control", Classes = { "field" } }, b } };
     }
 
-    static readonly Dictionary<string, string> ArmStateLabels = new()
-    {
-        ["operational"] = "Operational", ["emergency_stop"] = "Emergency stop", ["collision"] = "Collision / protective stop",
-        ["error"] = "Fault", ["poweroff"] = "Powered off", ["poweroffing"] = "Powering off", ["poweron"] = "Powered on (brakes on)",
-        ["idle"] = "Idle", ["booting"] = "Booting", ["brakereleasing"] = "Releasing brakes", ["backdrive"] = "Back drive",
-        ["confirmsafety"] = "Confirm safety", ["maintaince"] = "Maintenance", ["running"] = "Running",
-        ["disconnected"] = "Controller disconnected", ["nocontroller"] = "No controller",
-    };
-
     void SetArmRow(JsonObject state, bool connected)
     {
         if (_armRow == null) return;
-        string key = Str(state?["state"]), bg, label, detail = "";
-        if (!connected) { bg = "#4a4a52"; label = "Not connected"; }
-        else if (state == null) { bg = "#4a4a52"; label = "Reading the robot…"; }
-        else
-        {
-            label = ArmStateLabels.TryGetValue(key ?? "", out var l) ? l : (key ?? "Unknown");
-            bool ok = key == "operational" || (key == "idle" && Str(state["safety_mode"]) is "Normal" or "ReducedMode" && !B(state["collision"]));
-            bg = key == "emergency_stop" ? "#c0392b" : ok ? "#2e8b57" : "#d9822b";
-            if (ok && key == "idle") label = "OK (idle)"; else if (ok) label = "OK";
-            detail = $"{Str(state["robot_mode"])} · {Str(state["safety_mode"])}";
-        }
-        _armLink = !connected ? ("Not connected", DevOff) : bg == "#2e8b57" ? ("Connected", DevOn) : (label, bg == "#c0392b" ? "#ff7b70" : bg == "#d9822b" && key is not ("poweroff" or "poweroffing" or "disconnected" or "nocontroller" or "booting") ? "#e39a3c" : DevOff);
+        var (label, detail, bg, ok) = ArcsSim.Runtime.Sim.ArmLook(state, connected); string key = Str(state?["state"]);
+        _armLink = !connected ? ("Not connected", DevOff) : ok ? ("Connected", DevOn) : (label, bg == "#c0392b" ? "#ff7b70" : bg == "#d9822b" && key is not ("poweroff" or "poweroffing" or "disconnected" or "nocontroller" or "booting") ? "#e39a3c" : DevOff);
         ShowDevices();
         _armRowText.Text = "Robot: " + label;
         if (_armRowDetail.Text != detail) { _armRowDetail.Text = detail; ToolTip.SetTip(_armRow, detail.Length > 0 ? "Robot mode · safety mode: " + detail : null); }

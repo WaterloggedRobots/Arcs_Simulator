@@ -136,6 +136,18 @@ Mandarin and Cantonese all work without switching.
   moves the arm to its start pose. A voice move leaves the Sim / Real tabs of the
   arm that plays alone. Commands for the timeline (bake, load path, add waypoint) say so.
 
+- The arm the moves go to is shown at the right of the label, blue for sim and orange for real.
+
+**When voice is off** (`VoiceCommands.Lock`): no command is taken, spoken or typed, on the PC or a phone,
+
+- while a jog safety button is held or a device is jogging;
+- while a command runs, the arm moves to a pose, or a path uploads;
+- while a path or program plays, simulated or real, also when it is paused;
+- on the real arm, until the robot is OK. The sim arm can still be used.
+
+Voice Control is grey meanwhile and the line under the box says why; a recording under way is dropped. A
+command counting down when one of these begins isn't done. The stop buttons, the phone's too, always work.
+
 Preferences > Voice Control has the settings: language, microphone, limits, the phone
 and the command table.
 
@@ -182,18 +194,24 @@ reach.
 **Phone as the microphone**: click Connect a phone (Phone Control, at the bottom of Move Control) and scan
 the code with a phone on the same network. The window closes once the phone is
 connected; closed before that, the phone microphone is off again. Preferences > Voice
-Control > Phone has its on / off switch, Copy link and New code. The phone gets a page with hold to talk,
-Stop, a text box, and Confirm / Cancel when a row asks first. While a command counts
-down (1 second, 2 for the real arm) a ring fills round the talk button, which is an X
-that cancels it. Commands go through the same table and
+Control > Phone has its on / off switch, Copy link and New code. Commands go through the same table and
 limits as on the PC. It is off until switched on, and then stays on at the next
-start.
+start. The page (`backend/wwwroot/phone.html`), from the top:
 
-- The code opens a small start page (plain http, port 5480) with "Open voice
-  control"; a phone that has been there before goes straight on. If the voice
-  control page stays black, the code may be open in a scanner app's own browser,
-  which refuses the certificate below without a word: tap "Open in the browser"
-  on the start page. If not even the start page shows, the phone can't reach the
+- The robot status bar as in Move Control, grey when the phone has lost the PC, and under it the arm
+  that voice moves go to: blue for sim, orange for real.
+- **History**: the last 30 commands, from the PC and all phones, since the app was started. Swipe left for **Common commands**: a tap does one, like
+  typing it. It lists only what the command table understands, then up to 4 saved points and 6 saved paths.
+- One block for the sound while you record and then the command it was. It fills up while the command
+  counts down (1 second, 2 for the real arm). Confirm is here when a row asks first.
+- A text box, the talk button and Stop (the white square). Hold the talk button to speak; from letting go until the command
+  is sent to the arm it is Cancel. It is grey while voice is off, and the block says why.
+
+About the connection:
+
+- The code opens the page itself. If it stays black, the code may be open in a scanner app's own browser,
+  which refuses the certificate below without a word: open the link in Chrome or
+  Safari. If that doesn't load either, the phone can't reach the
   PC: other network, a guest Wi-Fi, a VPN, the firewall, or another PC address
   has to be picked under the code.
 - Browsers only give a microphone to an https page (port 5443), so the app makes

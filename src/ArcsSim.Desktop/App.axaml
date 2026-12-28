@@ -138,6 +138,7 @@
     </Style>
     <Style Selector="TextBox:focus /template/ Border#PART_BorderElement"><Setter Property="Background" Value="#16171b" /><Setter Property="BorderBrush" Value="#3d6ebd" /></Style>
     <Style Selector="TextBox:pointerover /template/ Border#PART_BorderElement"><Setter Property="Background" Value="#1a1b20" /></Style>
+    <Style Selector="TextBox.big:disabled /template/ Border#PART_BorderElement"><Setter Property="Background" Value="#25262b" /><Setter Property="BorderBrush" Value="#25262b" /></Style>
     <Style Selector="TextBox.big"><Setter Property="FontSize" Value="14" /><Setter Property="MinHeight" Value="34" /></Style>
     <Style Selector="ComboBox"><Setter Property="Background" Value="#16171b" /><Setter Property="FontSize" Value="12" /></Style>
     <Style Selector="ToggleSwitch"><Setter Property="OnContent" Value="" /><Setter Property="OffContent" Value="" /><Setter Property="MinWidth" Value="0" /></Style>

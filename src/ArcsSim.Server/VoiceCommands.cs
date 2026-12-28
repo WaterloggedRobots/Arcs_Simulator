@@ -11,6 +11,7 @@ namespace ArcsSim.Server;
 /// A spoken command is shown for <see cref="AutoSeconds"/> and then done; a typed one is done at once. What moves the real arm,
 /// spoken or typed, can be taken back for <see cref="RealSeconds"/> first. A row with "ask first" waits for a yes by button or
 /// by voice instead, and lapses after <see cref="AskSeconds"/>. One command at a time: a new one takes the place of one still waiting.
+/// Voice is off (<see cref="Lock"/>) while a command runs, something plays or uploads, a device is unlocked to jog, or the real arm isn't OK; only "stop" is always heard.
 /// Voice is no safety stop: it takes a moment to recognise, and may mishear. The emergency stop button is the safety stop.
 /// </summary>
 public static class VoiceCommands
@@ -25,6 +26,7 @@ public static class VoiceCommands
     }
     static readonly object _lock = new();   // never held while Sim.Lock is taken
     static Cmd _cmd; static long _next = 1;
+    static readonly List<Cmd> _past = new(); const int KeepPast = 30;   // the phone's history, oldest first
 
     static Sim S => Sim.I;
     static double Limit(JsonObject st, string k, double def, double lo, double hi) => Math.Clamp(Settings.Num(st, k, def), lo, hi);
@@ -46,6 +48,26 @@ public static class VoiceCommands
 
     public static (VoiceMatcher, VoiceContext) Table() => (VoiceTable.Matcher, Context());
 
+    // ------------------------------------------------------------------ when voice is off
+    /// <summary>The device that has the arm for jogging ("keyboard", "controller"; null = none), told by the window.</summary>
+    public static volatile string JogDevice;
+    static volatile string _lastLock;
+
+    /// <summary>Why no command is taken now, or null. `going`: asked for a command that is under way itself.</summary>
+    public static string Lock(bool going = false)
+    {
+        if (!going) lock (_lock) if (_cmd is { State: "running" }) return "Voice is off while a command runs";
+        // the status asks this all the time: it doesn't wait for a bake
+        if (!Monitor.TryEnter(S.Lock, going ? Timeout.Infinite : 60)) return _lastLock;
+        try
+        {
+            return _lastLock = JogDevice switch { "keyboard" => "Voice is off: the keyboard is unlocked to jog", "controller" => "Voice is off: the controller is unlocked to jog", _ => null }
+                ?? (S.Holding || S.Rp.Uploading ? "Voice is off while a command runs" : S.EditsLocked ? "Voice is off during playback" : null)
+                ?? (S.PadTarget == "real" && !Sim.ArmLook(S.ArmState, S.RobotConnected).ok ? "Voice is off until the robot is OK" : null);
+        }
+        finally { Monitor.Exit(S.Lock); }
+    }
+
     // ------------------------------------------------------------------ in
     /// <summary>Do what `text` says, or ask first. `spoken`: it can still be taken back for a second. Returns <see cref="State"/>.</summary>
     public static JsonObject Hear(string text, bool spoken = false)
@@ -58,6 +80,7 @@ public static class VoiceCommands
             case "confirm": return Confirm(null);
             case "cancel": return Cancel(null);
         }
+        if (Lock() is string off) return Refuse(text, m, off);
         var st = Settings.Load();
         string bad = m.Action.Slot switch
         {
@@ -119,18 +142,54 @@ public static class VoiceCommands
 
     static void Drop(string state) { lock (_lock) if (_cmd is { State: "ask" or "auto" } c) c.State = state; }
     static void Lapse() { if (_cmd is { State: "ask" } c && DateTime.UtcNow > c.Until) c.State = "expired"; }
-    static JsonObject Put(Cmd c) { lock (_lock) { c.Id = _next++; _cmd = c; return Json(c); } }
+    static JsonObject Put(Cmd c)
+    {
+        lock (_lock)
+        {
+            if (_cmd is { State: "ask" or "auto" } old) old.State = "cancelled";
+            c.Id = _next++; _cmd = c; Keep(c); return Json(c);
+        }
+    }
+    static void Keep(Cmd c) { _past.Add(c); if (_past.Count > KeepPast) _past.RemoveAt(0); }
 
-    /// <summary>Something not understood is said, but doesn't take the place of a command still waiting for its yes.</summary>
+    /// <summary>Something not understood is said, but doesn't take the place of a command still waiting for its yes or under way.</summary>
     static JsonObject Refuse(string text, VoiceMatch m, string why)
     {
         var c = new Cmd { M = m, Text = text, State = m == null ? "none" : "failed", Error = why };
-        lock (_lock) { Lapse(); if (_cmd is { State: "ask" or "auto" }) { c.Id = _next++; return Json(c); } }
+        lock (_lock) { Lapse(); if (_cmd is { State: "ask" or "auto" or "running" }) { c.Id = _next++; Keep(c); return Json(c); } }
         return Put(c);
     }
 
     // ------------------------------------------------------------------ out
     public static JsonObject State() { lock (_lock) { Lapse(); return _cmd == null ? null : Json(_cmd); } }
+
+    /// <summary>The commands that are over, oldest first.</summary>
+    public static JsonArray History() { lock (_lock) { Lapse(); return new JsonArray(_past.Where(c => c.State is not ("ask" or "auto" or "running")).Select(c => (JsonNode)Json(c)).ToArray()); } }
+
+    /// <summary>Phrases to pick from on the phone, each with what the table takes it for: one the user has taken out of the table isn't offered.</summary>
+    public static JsonArray Common(string lang)
+    {
+        var cx = Context(); var table = VoiceTable.Matcher; var a = new JsonArray();
+        void Add(string action, string en, string zh, string item = null)
+        {
+            foreach (var say in lang == "zh-CN" ? new[] { zh, en } : new[] { en, zh })
+                if (table.Match(say, cx).match is { } m && m.Action.Id == action && (item == null || m.Item?.Id == item))
+                {
+                    a.Add(new JsonObject { ["say"] = say, ["action"] = action, ["title"] = m.Action.Title, ["detail"] = Detail(m) });
+                    return;
+                }
+        }
+        Add("forward", "move forward 10 cm", "向前移动10厘米"); Add("back", "move back 10 cm", "向后移动10厘米");
+        Add("left", "move left 10 cm", "向左移动10厘米"); Add("right", "move right 10 cm", "向右移动10厘米");
+        Add("up", "move up 5 cm", "向上移动5厘米"); Add("down", "move down 5 cm", "向下移动5厘米");
+        Add("yaw_left", "turn left 30 degrees", "左转30度"); Add("yaw_right", "turn right 30 degrees", "右转30度");
+        Add("goto", "go home", "回到原点", "home"); Add("level", "level", "自动调平");
+        Add("use_sim", "use sim arm", "控制仿真机械臂"); Add("use_real", "use real arm", "控制真实机械臂");
+        Add("simulate", "simulate", "开始仿真"); Add("speed", "set speed to 50 percent", "速度设为50%");
+        foreach (var p in cx.Points.Where(p => p.Id != "home").Take(4)) Add("goto", "go to " + p.Name, "去" + p.Name, p.Id);
+        foreach (var p in cx.Paths.Take(6)) Add("load_path", "load path " + p.Name, "加载路径" + p.Name, p.Id);
+        return a;
+    }
 
     static JsonObject Json(Cmd c) => new()
     {
@@ -164,6 +223,8 @@ public static class VoiceCommands
         {
             bool other; lock (S.Lock) other = S.ActiveArm != c.Arm;
             if (other) { End(c, "another arm was picked meanwhile: say it again"); return; }
+            // it was free when the command came, but the countdown takes a moment
+            if (Lock(going: true) is string off) { End(c, off); return; }
             if (c.M.Action.Id == "bake")
             {
                 // may take a while (so may the upload below): not on the thread that has to hear "stop"

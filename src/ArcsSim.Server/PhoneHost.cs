@@ -17,20 +17,19 @@ namespace ArcsSim.Server;
 /// <summary>
 /// The phone microphone: a second, small web server on the local network, only while it is switched on (settings "phone_on").
 /// It has the phone page and voice control, nothing else of the app's API. HTTPS, because browsers give no microphone to a
-/// plain http page; the certificate is the app's own, so a phone warns about it once. The QR code opens a small plain http page
-/// first (phone_start.html, the only thing on that port): a scanner app's own browser refuses such a certificate without a word and
-/// stays black, and that page can say what to do and hand over to the real browser. Every request but the page itself
+/// plain http page; the certificate is the app's own, so a phone warns about it once. The QR code opens the page itself; a scanner
+/// app's own browser may refuse such a certificate without a word and stay black, which only the window can tell. Every request but the page itself
 /// needs the key that the QR code carries (backend/state/phone.json); a new key unpairs every phone.
 /// </summary>
 public static class PhoneHost
 {
-    public const int DefaultPort = 5443, StartPort = 5480;
+    public const int DefaultPort = 5443;
     const int MaxBody = 8 << 20;   // 20 s of 16-bit 192 kHz sound
 
     static readonly SemaphoreSlim _switch = new(1, 1);
     static readonly object _lock = new();
     static readonly ConcurrentDictionary<string, DateTime> _seen = new();
-    static WebApplication _app; static int _port, _startPort, _joined; static DateTime _reached; static string _error = "", _key;
+    static WebApplication _app; static int _port, _joined; static string _error = "", _key;
     static string KeyFile => System.IO.Path.Combine(AppPaths.StateDir, "phone.json");
     static string CertFile => System.IO.Path.Combine(AppPaths.StateDir, "phone.pfx");
 
@@ -57,12 +56,12 @@ public static class PhoneHost
             Exception last = null;
             for (int i = 0; i < 10; i++)
             {
-                var app = Build(DefaultPort + i, StartPort + i);
-                try { await app.StartAsync(); _reached = default; _port = DefaultPort + i; _startPort = StartPort + i; _app = app; break; }
+                var app = Build(DefaultPort + i);
+                try { await app.StartAsync(); _port = DefaultPort + i; _app = app; break; }
                 catch (IOException e) { last = e; await app.DisposeAsync(); }   // the port is taken
             }
             if (_app == null) throw last;
-            Log.Info($"phone microphone: on, ports {_startPort} and {_port}");
+            Log.Info($"phone microphone: on, port {_port}");
         }
         catch (Exception e) { _error = e.Message; Log.Error("phone microphone", e); }
         finally { _switch.Release(); }
@@ -72,11 +71,11 @@ public static class PhoneHost
     public static JsonObject State()
     {
         var on = _app != null; var a = new JsonArray();
-        if (on) foreach (var ip in Addresses()) a.Add(new JsonObject { ["ip"] = ip, ["address"] = $"http://{ip}:{_startPort}", ["url"] = $"http://{ip}:{_startPort}/#k={Key()}" });
+        if (on) foreach (var ip in Addresses()) a.Add(new JsonObject { ["ip"] = ip, ["address"] = $"https://{ip}:{_port}", ["url"] = $"https://{ip}:{_port}/#k={Key()}" });
         return new JsonObject
         {
             ["ok"] = true, ["on"] = on, ["error"] = _error, ["addresses"] = a, ["key"] = on ? Key() : null,
-            ["phones"] = Phones, ["joined"] = _joined, ["reached"] = (DateTime.UtcNow - _reached).TotalMinutes < 2,
+            ["phones"] = Phones, ["joined"] = _joined,
         };
     }
     /// <summary>How many phones have the page open.</summary>
@@ -161,7 +160,7 @@ public static class PhoneHost
     }
 
     // ------------------------------------------------------------------ the server
-    static WebApplication Build(int port, int startPort)
+    static WebApplication Build(int port)
     {
         var b = WebApplication.CreateBuilder(new WebApplicationOptions { Args = Array.Empty<string>(), ContentRootPath = AppContext.BaseDirectory });
         b.Logging.ClearProviders();
@@ -169,20 +168,13 @@ public static class PhoneHost
         b.WebHost.ConfigureKestrel(k =>
         {
             k.AddServerHeader = false; k.Limits.MaxRequestBodySize = MaxBody; k.Limits.MaxConcurrentConnections = 40;
-            k.ListenAnyIP(port, l => l.UseHttps(cert)); k.ListenAnyIP(startPort);
+            k.ListenAnyIP(port, l => l.UseHttps(cert));
         });
         var app = b.Build();
         app.Use(async (cx, next) =>
         {
             var h = cx.Response.Headers;
             h.CacheControl = "no-store"; h["Referrer-Policy"] = "no-referrer"; h["X-Content-Type-Options"] = "nosniff"; h["X-Frame-Options"] = "DENY";
-            if (!cx.Request.IsHttps)
-            {
-                if (cx.Request.Path != "/" || !HttpMethods.IsGet(cx.Request.Method)) { cx.Response.StatusCode = 404; return; }
-                _reached = DateTime.UtcNow;
-                await Page("phone_start.html", port).ExecuteAsync(cx);
-                return;
-            }
             if (cx.Request.Path.StartsWithSegments("/api"))
             {
                 if (!Allowed(cx.Request)) { cx.Response.StatusCode = 401; await cx.Response.WriteAsJsonAsync(new { ok = false, error = "not paired: scan the code in the app again" }); return; }
@@ -192,16 +184,16 @@ public static class PhoneHost
             }
             await next();
         });
-        app.MapGet("/", () => Page("phone.html", port));
+        app.MapGet("/", () => Page("phone.html"));
         Routes.MapPhone(app);
         return app;
     }
 
-    static IResult Page(string file, int port)
+    static IResult Page(string file)
     {
         var html = File.ReadAllText(System.IO.Path.Combine(ServerHost.WwwRoot, file));
         var lang = Settings.Str(Settings.Load(), "language", "en");
-        return Results.Content(html.Replace("{{lang}}", HtmlEncoder.Default.Encode(lang)).Replace("{{port}}", port.ToString())
+        return Results.Content(html.Replace("{{lang}}", HtmlEncoder.Default.Encode(lang))
             .Replace("\"{{dict}}\"", Routes.PhoneWords(lang).ToJsonString()), "text/html; charset=utf-8");   // ToJsonString writes < as \u003C
     }
 }

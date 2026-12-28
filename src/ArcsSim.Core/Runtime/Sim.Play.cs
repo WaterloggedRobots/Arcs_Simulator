@@ -58,6 +58,26 @@ public sealed partial class Sim
 
     public bool RobotConnected => Robot.HasConnected && RealQ != null;
 
+    static readonly Dictionary<string, string> ArmStateLabels = new()
+    {
+        ["operational"] = "Operational", ["emergency_stop"] = "Emergency stop", ["collision"] = "Collision / protective stop",
+        ["error"] = "Fault", ["poweroff"] = "Powered off", ["poweroffing"] = "Powering off", ["poweron"] = "Powered on (brakes on)",
+        ["idle"] = "Idle", ["booting"] = "Booting", ["brakereleasing"] = "Releasing brakes", ["backdrive"] = "Back drive",
+        ["confirmsafety"] = "Confirm safety", ["maintaince"] = "Maintenance", ["running"] = "Running",
+        ["disconnected"] = "Controller disconnected", ["nocontroller"] = "No controller",
+    };
+
+    /// <summary>The robot status bar: its text, the modes at the right, its colour, and whether the arm is ready to move.</summary>
+    public static (string label, string detail, string colour, bool ok) ArmLook(JsonObject state, bool connected)
+    {
+        if (!connected) return ("Not connected", "", "#4a4a52", false);
+        if (state == null) return ("Reading the robot…", "", "#4a4a52", false);
+        string key = Str0(state["state"]), safety = Str0(state["safety_mode"]);
+        bool ok = key == "operational" || key == "idle" && (safety is "Normal" or "ReducedMode") && !(state["collision"] is JsonValue c && c.TryGetValue<bool>(out var hit) && hit);
+        string label = ok ? key == "idle" ? "OK (idle)" : "OK" : ArmStateLabels.GetValueOrDefault(key ?? "") ?? key ?? "Unknown";
+        return (label, $"{Str0(state["robot_mode"])} · {safety}", key == "emergency_stop" ? "#c0392b" : ok ? "#2e8b57" : "#d9822b", ok);
+    }
+
     // ------------------------------------------------------------ Simulate
     public bool EnterSimulation(int loops, double delay, bool preview = false)
     {

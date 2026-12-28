@@ -16,12 +16,14 @@ namespace ArcsSim.Desktop;
 /// What was said is shown in the box and done a second later, two on the real arm (Server/VoiceCommands.cs counts it down),
 /// unless the text is touched first; Enter does what the box says at once. The box fills up meanwhile, the line under it says
 /// which arm and how long, and the Enter button is Cancel while something is recorded or about to be done.
+/// All of it is grey while no command is taken (VoiceCommands.Lock), and the line under the box says why.
 /// A row with "ask first" waits for a yes in a card under the row.
 /// The table and the settings are in Dialogs/VoicePane.cs.
 /// </summary>
 public partial class MainWindow
 {
     Button _voiceRec, _voiceGo; Control _voiceDot, _voiceSquare; bool _voiceCancels; DateTime _voiceCancelled; long? _voiceWaits; Border _voiceBar, _voiceFrame; TextBlock _voiceHint; JsonObject _voiceCmd; long? _voiceCount, _voiceOver; DateTime _voiceOverAt; DateTime _voiceDue; double _voiceWait; DispatcherTimer _voiceRun; TextBox _voiceBox; TextBlock _voiceInfo, _voiceAskText; Popup _voiceAsk; Button _voiceYes, _voiceNo; Border _voiceCard;
+    string _voiceLock; TextBlock _voiceLabel, _voiceArm; Viewbox _voiceArmSign; StackPanel _voiceArmBox; bool? _voiceArmReal;
     DispatcherTimer _voiceTimer; bool _voicePolling, _voiceFilling; long _voiceSeen; long? _voiceAsking;
 
     Control BuildVoiceRow()
@@ -64,7 +66,11 @@ public partial class MainWindow
         _voiceBox.AddHandler(PointerPressedEvent, (_, _) => _ = VoiceHold(), Avalonia.Interactivity.RoutingStrategies.Tunnel);
 
         _voiceInfo = new TextBlock { FontSize = 11, Foreground = Br("#7fa6ec"), TextTrimming = TextTrimming.CharacterEllipsis, TextAlignment = TextAlignment.Right, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0), Classes = { "noi18n" } };
-        var label = new TextBlock { Text = "Voice Control", Classes = { "field" } };
+        var label = _voiceLabel = new TextBlock { Text = "Voice Control", Classes = { "field" } };
+        // which arm the moves go to; gives way to what was understood
+        _voiceArm = new TextBlock { FontSize = 12, FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center, Classes = { "noi18n" } };
+        _voiceArmSign = Sized(DeviceIcon("arm", JogSim), 17);
+        _voiceArmBox = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 5, HorizontalAlignment = HorizontalAlignment.Right, Children = { _voiceArmSign, _voiceArm } };
         DockPanel.SetDock(label, Dock.Left); DockPanel.SetDock(_voiceRec, Dock.Left); _voiceRec.Margin = new Thickness(0, 0, 8, 0);
 
         _voiceAskText = new TextBlock { FontSize = 14, FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap, Classes = { "noi18n" } };
@@ -96,13 +102,13 @@ public partial class MainWindow
         Closed += (_, _) => _voiceTimer.Stop();
         VoiceDrawHere("");
         label.VerticalAlignment = VerticalAlignment.Center; label.Margin = new Thickness(0);
-        return new StackPanel { Children = { new DockPanel { Margin = new Thickness(0, 0, 0, 8), Children = { label, _voiceInfo } }, row, _voiceHint, _voiceAsk } };
+        return new StackPanel { Children = { new DockPanel { Margin = new Thickness(0, 0, 0, 8), Children = { label, new Panel { Children = { _voiceInfo, _voiceArmBox } } } }, row, _voiceHint, _voiceAsk } };
     }
 
     /// <summary>Start / finish recording (the button, or the key or controller button for "Voice Control: talk").</summary>
     async Task VoiceTalk(bool on, bool drop = false)
     {
-        if (on == _voiceOn) return;
+        if (on == _voiceOn || on && _voiceLock != null) return;
         _voiceOn = on; _voiceSince = DateTime.UtcNow; if (on) _voiceDropped = false;
         if (on) { await VoiceHold(); VoiceFill(""); }
         VoiceDraw(on ? "opening" : "recognising");
@@ -165,7 +171,7 @@ public partial class MainWindow
     /// <summary>The button right of the box: Enter, or the X.</summary>
     void VoiceGoDraw()
     {
-        _voiceGo.IsEnabled = _voiceCancels || !string.IsNullOrWhiteSpace(_voiceBox.Text); _voiceGo.Classes.Set("outline-red", _voiceCancels);
+        _voiceGo.IsEnabled = _voiceCancels || _voiceLock == null && !string.IsNullOrWhiteSpace(_voiceBox.Text); _voiceGo.Classes.Set("outline-red", _voiceCancels);
         _voiceGo.Content = _voiceCancels ? "✕ " + I18n.T("Cancel") : new Avalonia.Controls.Shapes.Path
         {
             Data = Geometry.Parse("M16,2 V7.5 A2.5,2.5 0 0 1 13.5,10 H2.5 M6.5,6 L2.5,10 L6.5,14"), Width = 18, Height = 16, Stretch = Stretch.None, Stroke = Br(_voiceGo.IsEnabled ? "#ffffff" : "#6a6b72"),
@@ -191,7 +197,7 @@ public partial class MainWindow
         else if (st == "running") { edge = real ? "#e39a3c" : "#3d6ebd"; text = I18n.T("under way…"); }
         else if (over && st == "done") { edge = "#2f8f58"; text = I18n.T("done"); done = true; }
         else if (over && st == "cancelled") { edge = "#6b6d78"; text = I18n.T("cancelled"); }
-        else arm = "";
+        else { arm = ""; if (_voiceLock != null) text = I18n.T(_voiceLock); }
         if (_voiceCount == null) _voiceRun.Stop();
         _voiceFrame.IsVisible = edge != null; if (edge != null) { _voiceFrame.BorderBrush = Br(edge); _voiceBar.Background = Br("#66" + edge[1..]); }
         _voiceBar.IsVisible = part > 0; _voiceBar.Width = part * _voiceBox.Bounds.Width;
@@ -222,6 +228,8 @@ public partial class MainWindow
         {
             var s = await Call("/api/voice", new JsonObject { ["act"] = "status", ["after"] = _voiceSeen });
             var state = Str(s["state"]); var c = s["command"] as JsonObject;
+            foreach (var w in Sets) w._voiceLock = Str(s["lock"]);
+            if (_voiceOn && _voiceLock != null) _ = VoiceTalk(false, drop: true);
             foreach (var x in (s["results"] as JsonArray ?? new()).OfType<JsonObject>())
             {
                 _voiceSeen = Math.Max(_voiceSeen, (long)D(x["id"]));
@@ -252,6 +260,14 @@ public partial class MainWindow
         bool cancels = _voiceOn || _voiceWaits != null || state == "recognising" && !_voiceDropped;
         if (_voiceCancels && !cancels) _voiceCancelled = DateTime.UtcNow;
         _voiceCancels = cancels; VoiceGoDraw();
+        bool free = _voiceLock == null; var red = free ? "#e5443b" : "#55565f";
+        _voiceRec.IsEnabled = free || _voiceOn; _voiceBox.IsEnabled = free || _voiceWaits != null; _voiceLabel.Opacity = free ? 1 : 0.5;
+        if (((_voiceDot as Ellipse).Fill as ISolidColorBrush)?.Color != Color.Parse(red)) (_voiceDot as Ellipse).Fill = Br(red);
+        if (_voiceArmReal != JogsReal || _voiceArm.Tag as string != I18n.Lang)
+        {
+            _voiceArmReal = JogsReal; _voiceArm.Tag = I18n.Lang; var colour = JogsReal ? "#f0b060" : "#7fa6ec"; var t = I18n.T(JogsReal ? "real arm" : "sim arm");
+            _voiceArm.Text = char.ToUpper(t[0]) + t[1..]; _voiceArm.Foreground = Br(colour); _voiceArmSign.Child = DeviceIcon("arm", colour);
+        }
         _voiceDot.IsVisible = !_voiceOn; _voiceSquare.IsVisible = _voiceOn;
         _voiceRec.Classes.Set("outline", !_voiceOn); _voiceRec.Classes.Set("stop", _voiceOn);
         _voiceSquare.Opacity = _voiceOn ? 0.55 + 0.45 * Math.Clamp(Math.Sqrt(level) * 1.6, 0, 1) : 1;
@@ -272,6 +288,7 @@ public partial class MainWindow
     {
         var st = Str(c?["state"]); bool ask = st == "ask", real = Str(c?["bot"]) == "real";
         _voiceInfo.Text = !_voiceOn && state != "recognising" && (st is "auto" or "running") ? VoiceTitle(c) : "";
+        _voiceArmBox.IsVisible = _voiceInfo.Text == "";
         ToolTip.SetTip(_voiceInfo, _voiceInfo.Text == "" ? null : _voiceInfo.Text);
         _voiceAsking = ask ? (long)D(c["id"]) : null;
         _voiceWaits = st is "auto" or "ask" ? (long)D(c["id"]) : null;
