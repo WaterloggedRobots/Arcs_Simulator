@@ -130,7 +130,7 @@ public static partial class Routes
         catch (InvalidDataException e) { return Json(new JsonObject { ["ok"] = false, ["error"] = e.Message }, 400); }
     }
 
-    // ------------------------------------------------------------------ the phone's server (PhoneHost.cs): voice control only
+    // ------------------------------------------------------------------ the phone's server (PhoneHost.cs): voice control and jogging only
     internal static void MapPhone(WebApplication app)
     {
         // named one by one: what the window's /api/voice can change (the table, the limits, pairing) stays on the PC
@@ -148,6 +148,11 @@ public static partial class Routes
         app.MapPost("/api/voice/say", async (HttpRequest r) => Json(Act("say", await Body(r))));
         app.MapPost("/api/voice/confirm", async (HttpRequest r) => Json(Act("confirm", await Body(r))));
         app.MapPost("/api/voice/cancel", async (HttpRequest r) => Json(Act("cancel_command", await Body(r))));
+        // the joystick page (PhoneJog.cs)
+        app.MapPost("/api/jog", async (HttpRequest r) => { var o = PhoneJog.Step(await Body(r)); PhoneRobot(o); return Json(o); });
+        app.MapPost("/api/jog/target", async (HttpRequest r) => { var o = PhoneJog.Target(Str((await Body(r))["to"]) == "real" ? "real" : "sim"); PhoneRobot(o); return Json(o); });
+        app.MapGet("/api/jog/cams", () => Json(new JsonObject { ["ok"] = true, ["cams"] = PhoneCams() }));
+        app.MapGet("/api/jog/cam", PhoneCam);
         app.MapPost("/api/voice/stop", () => Json(new JsonObject { ["ok"] = true, ["command"] = VoiceCommands.Stop("") }));
     }
 
@@ -163,6 +168,30 @@ public static partial class Routes
             }
             finally { Monitor.Exit(S.Lock); }
         o["robot"] = _phoneRobot?.DeepClone();
+    }
+
+    /// <summary>The cameras that give a picture now.</summary>
+    static JsonArray PhoneCams()
+    {
+        lock (S.Lock) return new JsonArray(S.Objects.Where(o => Str(o["id"]) is string id && S.CamFrames.ContainsKey(id)).Select(o => (JsonNode)new JsonObject { ["id"] = Str(o["id"]), ["name"] = Str(o["name"]) }).ToArray());
+    }
+
+    /// <summary>A camera's newest picture, once it is another one than `last` (its ETag): the phone asks for one at a time, so a slow
+    /// Wi-Fi gets fewer pictures, never old ones. An `img` with the stream itself can't send the key.</summary>
+    static async Task PhoneCam(HttpContext cx)
+    {
+        var id = cx.Request.Query["id"].ToString(); var last = cx.Request.Query["last"].ToString();
+        for (int i = 0; i < 100 && !cx.RequestAborted.IsCancellationRequested; i++)
+        {
+            if (S.CamFrames.TryGetValue(id, out var jpg) && System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(jpg).ToString("x") is var tag && tag != last)
+            {
+                cx.Response.ContentType = "image/jpeg"; cx.Response.Headers["X-Frame"] = tag; cx.Response.ContentLength = jpg.Length;
+                await cx.Response.Body.WriteAsync(jpg, cx.RequestAborted);
+                return;
+            }
+            try { await Task.Delay(10, cx.RequestAborted); } catch (OperationCanceledException) { return; }
+        }
+        cx.Response.StatusCode = 204;
     }
 
     /// <summary>The app's translations, for the phone page.</summary>

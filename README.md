@@ -206,6 +206,24 @@ start. The page (`backend/wwwroot/phone.html`), from the top:
   counts down (1 second, 2 for the real arm). Confirm is here when a row asks first.
 - A text box, the talk button and Stop (the white square). Hold the talk button to speak; from letting go until the command
   is sent to the arm it is Cancel. It is grey while voice is off, and the block says why.
+- **Jog Control** at the bottom edge: tap it or swipe the page up for the jog panel.
+
+**Jog panel of the phone page**: for the phone lying on its side; on an upright screen it is drawn turned.
+
+- **Lock buttons** in both top corners are the phone's jog safety button. Hold either one to jog; the padlocks
+  open while one is held. Let go of it and the arm stops.
+- Left stick x / y, right stick roll / pitch, the same directions, dead zone and curve as the game controller's.
+  Beside the locks: Z+ / Z− (LB / LT) and Yaw+ / Yaw− (RB / RT). The speed is the one of Move Robot to Pose.
+- **Sim / Real** is the PC's Jog Mode, and gives every outline its colour. It can't be switched while a lock is held,
+  nor to Real without a robot.
+- **Camera** shows a camera of the scene behind the controls, over Wi-Fi; with more than one, the button beside it goes to
+  the next. Only real cameras that are running, not the Sim ones. The picture lags a little: watch the arm itself.
+- Swipe from the left, or tap Voice Control, to go back.
+- Jogging is off while the robot is not OK (real arm), a voice command runs, or a path or program plays, and only one phone jogs at a time.
+
+The page sends what is held about 20 times a second (`/api/jog`, `PhoneJog.cs`). When the PC hears nothing new for 0.3 s
+(Wi-Fi gone, page closed, phone asleep) the arm stops, and stays so until the lock is let go and pressed again; the same after a
+change of Jog Mode or anything above that turns jogging off. **It is not a safety stop**: keep the emergency stop within reach.
 
 About the connection:
 
@@ -221,7 +239,7 @@ About the connection:
   one, which unpairs all phones. Key and certificate are in `backend\state`
   (`phone.json`, `phone.pfx`).
 - This is a second server (`PhoneHost.cs`, port 5443 or the next free one) with
-  nothing but the page and voice control: a phone can't edit the table, change
+  nothing but the page, voice control, jogging and the camera pictures: a phone can't edit the table, change
   the limits or use the rest of the API.
 
 Other devices can use the same API. Send `Authorization: Bearer <key>` (the part
@@ -789,15 +807,15 @@ Ported with those settings (`Sim.Dense.cs`, `Sim.Pad.cs`, `Sim.Live.cs`,
   the top middle of the window and fades after about 4 s. A new bubble drops in
   at the top and pushes the others down (they slide); clicking one fades it at
   once and the ones below rise. At most five show (orange edge: a warning).
-- **Which device is jogging** (`MainWindow.Devices.cs`): while a device's jog safety button is held, the
+- **Which device is jogging** (`MainWindow.Devices.cs`): while the jog safety button of a device (keyboard, controller, phone) is held, the
   Move button is off and reads "Controlled by" with that device's icon and name in grey; it comes back when the button is let go.
 - **Connected devices** (top left of the 3D view): the arm, the game controller, the
   keyboard (always there) and the phone. A green icon is on, a dark one off (arm powered off), orange or red a fault
   of the arm. One that isn't connected isn't listed. **Connected**: its jog safety button is not held. **Unlocked**: it is held,
   or the device has none. **Jogging**: it is moving the arm. The one that has the arm is framed, blue for the
   sim arm and orange for the real one. A narrow view shows only the icons, a very narrow one nothing.
-- **Jog Mode** (the Sim / Real switch in the 3D view, always shown, Tab): which bot the jog keys
-  and the controller move. Keys and controller feed one jog loop
+- **Jog Mode** (the Sim / Real switch in the 3D view, always shown, Tab): which bot the jog keys,
+  the controller and the phone move. All three feed one jog loop
   (`Sim.PadStep`, 100 Hz on a steady clock): the sim cursor along base axes, or the real arm
   (servoJoint stream, speedLine or speedJoint).
 - **Game controller**: Xbox / PlayStation through SDL2 (bundled); buttons run

@@ -1738,7 +1738,21 @@
     "1. Put the phone on the same network as this PC, then scan this with its camera. 2. The browser warns that the connection isn't private, because the app made its own certificate. Choose Advanced (Android) or Show Details (iPhone), then go on to the page. It asks once. 3. Tap the button on the phone and allow the microphone.": "1. スマホをこのPCと同じネットワークに接続し、カメラで読み取ります。 2. 証明書はアプリが自分で作ったものなので、ブラウザーが「プライバシーが保護されていない」と警告します。「詳細設定」(Android) または「詳細を表示」(iPhone) を選んでページへ進みます。警告は一度だけです。 3. スマホのボタンをタップしてマイクを許可します。",
     "If the phone stays black or empty, open the link in Chrome or Safari instead of in the scanner app. If that doesn't load either, the phone can't reach this PC. Use the same Wi-Fi (no guest Wi-Fi, no VPN), pick another PC address if a list is shown above, and allow ArcsSimulator in Windows' firewall for private and public networks.": "スマホが黒いまま、または空白の場合は、スキャンアプリではなく Chrome か Safari でリンクを開いてください。それでも開かない場合は、このPCに届いていません。同じ Wi-Fi を使い（ゲスト Wi-Fi や VPN は不可）、上にアドレスの一覧があれば別のものを選び、Windows ファイアウォールでプライベートとパブリックの両方のネットワークに ArcsSimulator を許可してください。",
     "Turn": "回転",
-    "Go to": "移動先"
+    "Go to": "移動先",
+    "Hold a lock to jog": "ロックボタンを押している間ジョグできます",
+    "Hold to jog": "押している間ジョグ",
+    "Let go of the lock first": "先にロックボタンを離してください",
+    "Let go of the lock and press it again": "ロックボタンを離して押し直してください",
+    "Another phone is jogging": "別のスマートフォンがジョグ中です",
+    "Jogging is off while a command runs": "コマンドの実行中はジョグできません",
+    "Jogging is off during playback": "再生中はジョグできません",
+    "Jogging is off until the robot is OK": "ロボットが正常に戻るまでジョグできません",
+    "Voice is off: the phone is unlocked to jog": "スマートフォンがジョグ用にロック解除されているため、音声はオフです",
+    "No camera is streaming on the PC": "PCで映像を送っているカメラがありません",
+    "The camera has stopped": "カメラが停止しました",
+    "Pitch": "ピッチ",
+    "Roll": "ロール",
+    "Yaw": "ヨー"
   },
   "skip": []
 }

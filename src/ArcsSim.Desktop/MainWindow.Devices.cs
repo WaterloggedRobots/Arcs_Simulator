@@ -28,7 +28,7 @@ public sealed partial class MainWindow
     static Viewbox Sized(Control c, double size) => new() { Width = size, Height = size, Child = c };
 
     /// <summary>The device that has the arm now, or null: the one that moves it, else one whose safety button is held.</summary>
-    string JogDevice() => _keyJog.Any(x => x != 0) ? "keyboard" : _padJogging ? "controller" : KeyControlArmed ? "keyboard" : _padArmed ? "controller" : null;
+    string JogDevice() => _keyJog.Any(x => x != 0) ? "keyboard" : _padJogging ? "controller" : _phoneJogging ? "phone" : KeyControlArmed ? "keyboard" : _padArmed ? "controller" : _phoneArmed ? "phone" : null;
     bool JogsReal => Main._padSwitch?.IsChecked == true;
 
     // ------------------------------------------------------------------ the panel in the 3D view
@@ -95,7 +95,7 @@ public sealed partial class MainWindow
         Row("arm", "Aubo Arm", _armLink.text, _armLink.colour, _armLink.text != "Not connected");
         Row("controller", padName, Jog(Main._padJogging, Main._padArmed || !PadSafetySet), DevOn, padOn);
         Row("keyboard", "Keyboard", Jog(Main._keyJog.Any(x => x != 0), Main.KeyControlArmed || !KeySafetySet), DevOn, true);
-        Row("phone", "Phone", "Connected", DevOn, phones > 0);
+        Row("phone", "Phone", Jog(Main._phoneJogging, Main._phoneArmed), DevOn, phones > 0);
         _deviceBox.IsVisible = _deviceRoom;
     }
 
@@ -117,7 +117,7 @@ public sealed partial class MainWindow
         _moveBtn.Content = device == null ? "Move" : new StackPanel
         {
             Orientation = Orientation.Horizontal, Spacing = 8,
-            Children = { new TextBlock { Text = "Controlled by", FontSize = 14, Foreground = Br("#7d7e88"), VerticalAlignment = VerticalAlignment.Center }, Sized(DeviceIcon(device, "#7d7e88"), 22), new TextBlock { Text = device == "keyboard" ? "Keyboard" : "Controller", FontSize = 14, Foreground = Br("#7d7e88"), VerticalAlignment = VerticalAlignment.Center } },
+            Children = { new TextBlock { Text = "Controlled by", FontSize = 14, Foreground = Br("#7d7e88"), VerticalAlignment = VerticalAlignment.Center }, Sized(DeviceIcon(device, "#7d7e88"), 22), new TextBlock { Text = device == "keyboard" ? "Keyboard" : device == "phone" ? "Phone" : "Controller", FontSize = 14, Foreground = Br("#7d7e88"), VerticalAlignment = VerticalAlignment.Center } },
         };
     }
 }

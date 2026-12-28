@@ -16,7 +16,7 @@ namespace ArcsSim.Server;
 
 /// <summary>
 /// The phone microphone: a second, small web server on the local network, only while it is switched on (settings "phone_on").
-/// It has the phone page and voice control, nothing else of the app's API. HTTPS, because browsers give no microphone to a
+/// It has the phone page with voice control and jogging, nothing else of the app's API. HTTPS, because browsers give no microphone to a
 /// plain http page; the certificate is the app's own, so a phone warns about it once. The QR code opens the page itself; a scanner
 /// app's own browser may refuse such a certificate without a word and stay black, which only the window can tell. Every request but the page itself
 /// needs the key that the QR code carries (backend/state/phone.json); a new key unpairs every phone.

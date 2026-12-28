@@ -49,22 +49,22 @@ public static class VoiceCommands
     public static (VoiceMatcher, VoiceContext) Table() => (VoiceTable.Matcher, Context());
 
     // ------------------------------------------------------------------ when voice is off
-    /// <summary>The device that has the arm for jogging ("keyboard", "controller"; null = none), told by the window.</summary>
+    /// <summary>The device that has the arm for jogging ("keyboard", "controller", "phone"; null = none), told by the window.</summary>
     public static volatile string JogDevice;
-    static volatile string _lastLock;
+    static volatile string _lastBusy;
 
     /// <summary>Why no command is taken now, or null. `going`: asked for a command that is under way itself.</summary>
-    public static string Lock(bool going = false)
+    public static string Lock(bool going = false) => Busy(going) is var b && b == "command" ? "Voice is off while a command runs"
+        : JogDevice switch { "keyboard" => "Voice is off: the keyboard is unlocked to jog", "controller" => "Voice is off: the controller is unlocked to jog", "phone" => "Voice is off: the phone is unlocked to jog", _ => null }
+        ?? b switch { "playback" => "Voice is off during playback", "robot" => "Voice is off until the robot is OK", _ => null };
+
+    /// <summary>What has the arm: "command" (a single move or an upload), "playback", "robot" (the real arm is chosen and not OK), or null.</summary>
+    internal static string Busy(bool going)
     {
-        if (!going) lock (_lock) if (_cmd is { State: "running" }) return "Voice is off while a command runs";
+        if (!going) lock (_lock) if (_cmd is { State: "running" }) return "command";
         // the status asks this all the time: it doesn't wait for a bake
-        if (!Monitor.TryEnter(S.Lock, going ? Timeout.Infinite : 60)) return _lastLock;
-        try
-        {
-            return _lastLock = JogDevice switch { "keyboard" => "Voice is off: the keyboard is unlocked to jog", "controller" => "Voice is off: the controller is unlocked to jog", _ => null }
-                ?? (S.Holding || S.Rp.Uploading ? "Voice is off while a command runs" : S.EditsLocked ? "Voice is off during playback" : null)
-                ?? (S.PadTarget == "real" && !Sim.ArmLook(S.ArmState, S.RobotConnected).ok ? "Voice is off until the robot is OK" : null);
-        }
+        if (!Monitor.TryEnter(S.Lock, going ? Timeout.Infinite : 60)) return _lastBusy;
+        try { return _lastBusy = S.Holding || S.Rp.Uploading ? "command" : S.EditsLocked ? "playback" : S.PadTarget == "real" && !Sim.ArmLook(S.ArmState, S.RobotConnected).ok ? "robot" : null; }
         finally { Monitor.Exit(S.Lock); }
     }
 

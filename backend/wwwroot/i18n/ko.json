@@ -1738,7 +1738,21 @@
     "1. Put the phone on the same network as this PC, then scan this with its camera. 2. The browser warns that the connection isn't private, because the app made its own certificate. Choose Advanced (Android) or Show Details (iPhone), then go on to the page. It asks once. 3. Tap the button on the phone and allow the microphone.": "1. 휴대폰을 이 PC와 같은 네트워크에 연결한 뒤 카메라로 스캔하세요. 2. 앱이 직접 만든 인증서라서 브라우저가 비공개 연결이 아니라고 경고합니다. 고급(Android) 또는 세부사항 보기(iPhone)를 선택해 페이지로 이동하세요. 한 번만 묻습니다. 3. 휴대폰의 버튼을 눌러 마이크를 허용하세요.",
     "If the phone stays black or empty, open the link in Chrome or Safari instead of in the scanner app. If that doesn't load either, the phone can't reach this PC. Use the same Wi-Fi (no guest Wi-Fi, no VPN), pick another PC address if a list is shown above, and allow ArcsSimulator in Windows' firewall for private and public networks.": "휴대폰이 검거나 비어 있으면 스캔 앱 대신 Chrome이나 Safari에서 링크를 여세요. 그래도 열리지 않으면 이 PC에 연결되지 않는 것입니다. 같은 Wi-Fi를 사용하고(게스트 Wi-Fi나 VPN 제외), 위에 주소 목록이 있으면 다른 PC 주소를 고르고, Windows 방화벽에서 개인 및 공용 네트워크에 ArcsSimulator를 허용하세요.",
     "Turn": "회전",
-    "Go to": "이동 위치"
+    "Go to": "이동 위치",
+    "Hold a lock to jog": "잠금 버튼을 누르고 있으면 조그할 수 있습니다",
+    "Hold to jog": "누르고 있는 동안 조그",
+    "Let go of the lock first": "먼저 잠금 버튼에서 손을 떼세요",
+    "Let go of the lock and press it again": "잠금 버튼을 놓았다가 다시 누르세요",
+    "Another phone is jogging": "다른 휴대폰이 조그 중입니다",
+    "Jogging is off while a command runs": "명령 실행 중에는 조그할 수 없습니다",
+    "Jogging is off during playback": "재생 중에는 조그할 수 없습니다",
+    "Jogging is off until the robot is OK": "로봇이 정상으로 돌아올 때까지 조그할 수 없습니다",
+    "Voice is off: the phone is unlocked to jog": "휴대폰이 조그용으로 잠금 해제되어 음성이 꺼져 있습니다",
+    "No camera is streaming on the PC": "PC에서 영상을 보내는 카메라가 없습니다",
+    "The camera has stopped": "카메라가 멈췄습니다",
+    "Pitch": "피치",
+    "Roll": "롤",
+    "Yaw": "요"
   },
   "skip": []
 }

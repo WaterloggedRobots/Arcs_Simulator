@@ -1738,7 +1738,21 @@
     "1. Put the phone on the same network as this PC, then scan this with its camera. 2. The browser warns that the connection isn't private, because the app made its own certificate. Choose Advanced (Android) or Show Details (iPhone), then go on to the page. It asks once. 3. Tap the button on the phone and allow the microphone.": "1. 让手机与此电脑连接同一网络，然后用相机扫描。 2. 浏览器会提示连接不是私密连接，因为证书由本软件自行生成。请选择“高级”(Android) 或“显示详细信息”(iPhone)，然后继续访问。只会提示一次。 3. 点按手机上的按钮并允许使用麦克风。",
     "If the phone stays black or empty, open the link in Chrome or Safari instead of in the scanner app. If that doesn't load either, the phone can't reach this PC. Use the same Wi-Fi (no guest Wi-Fi, no VPN), pick another PC address if a list is shown above, and allow ArcsSimulator in Windows' firewall for private and public networks.": "如果手机一直黑屏或空白，请不要用扫码应用，改在 Chrome 或 Safari 中打开链接。如果仍打不开，说明手机连不到此电脑。请使用同一 Wi-Fi（不要用访客 Wi-Fi 或 VPN）；如果上方有地址列表，请换一个电脑地址；并在 Windows 防火墙中允许 ArcsSimulator 访问专用和公用网络。",
     "Turn": "转动",
-    "Go to": "前往"
+    "Go to": "前往",
+    "Hold a lock to jog": "按住锁键即可点动",
+    "Hold to jog": "按住以点动",
+    "Let go of the lock first": "请先松开锁键",
+    "Let go of the lock and press it again": "请松开锁键后重新按下",
+    "Another phone is jogging": "另一部手机正在点动",
+    "Jogging is off while a command runs": "指令执行期间，点动已关闭",
+    "Jogging is off during playback": "播放期间，点动已关闭",
+    "Jogging is off until the robot is OK": "机器人恢复正常前，点动已关闭",
+    "Voice is off: the phone is unlocked to jog": "手机已解锁点动，语音已关闭",
+    "No camera is streaming on the PC": "电脑上没有相机在传输画面",
+    "The camera has stopped": "相机已停止",
+    "Pitch": "俯仰",
+    "Roll": "横滚",
+    "Yaw": "偏航"
   },
   "skip": []
 }

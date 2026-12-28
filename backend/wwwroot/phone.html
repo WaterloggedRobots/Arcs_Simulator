@@ -85,11 +85,39 @@
   #stop.far { background: var(--cell); box-shadow: inset 0 0 0 2px var(--line) !important; } #stop.far i { background: var(--off); }
   #foot { flex: none; font-size: 12px; color: var(--soft); text-align: center; margin: -3px 0; }
 
+  /* ---- the jog panel: always lying on its side. It waits below the page and comes up with a swipe; on an upright screen it is turned, for the phone to be turned */
+  main { touch-action: none; } #pages, #past, #common { touch-action: pan-x pan-y; }
+  #pull { flex: none; align-self: center; display: flex; align-items: center; gap: 8px; height: 30px; margin: -4px 0; padding: 0 18px; background: none; color: var(--soft); font-size: 14px; } #pull svg { width: 18px; height: 18px; stroke-width: 2.6; color: var(--c); }
+  body { overflow: hidden; }
+  #jog { position: fixed; inset: 0; z-index: 5; overflow: hidden; background: #26272c; visibility: hidden; transform: translateY(100%); transition: transform .28s cubic-bezier(.2, .8, .3, 1), visibility 0s .28s; touch-action: none; } #jog.open { visibility: visible; transform: none; transition-delay: 0s; } #jog.drag { visibility: visible; transition: none; }
+  #deck { position: absolute; left: 0; top: 0; width: 100vw; height: 100dvh; --pl: env(safe-area-inset-left); --pr: env(safe-area-inset-right); --pt: 0px; --pb: env(safe-area-inset-bottom); --h: 100dvh; --w: 100vw;
+          background: linear-gradient(45deg, #303138 25%, transparent 25% 75%, #303138 75%) 0 0 / 6px 6px, linear-gradient(45deg, #303138 25%, transparent 25% 75%, #303138 75%) 3px 3px / 6px 6px, #26272c; }
+  @media (orientation: portrait) { #deck { width: 100dvh; height: 100vw; transform-origin: 0 0; transform: translateX(100vw) rotate(90deg); --pl: env(safe-area-inset-top); --pr: env(safe-area-inset-bottom); --pb: 0px; --h: 100vw; --w: 100dvh; } }
+  #view { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; } #view:not([src]) { display: none; }
+  #deck button { position: absolute; background: var(--key); border: 2px solid var(--c); box-shadow: 0 4px 0 var(--edge); touch-action: none; } #deck button.on { background: var(--c); transform: translateY(3px); box-shadow: 0 1px 0 var(--edge); }
+  .seen #deck button:not(.on), .seen .stick { background: #1b1c21b8; } .seen #deck button { box-shadow: none; }
+  #deck { --m: 14px; --bh: min(26vh, 104px); --lw: clamp(104px, 17vw, 150px); --aw: clamp(66px, 10vw, 92px); } @media (orientation: portrait) { #deck { --bh: min(26vw, 104px); --lw: clamp(104px, 17vh, 150px); --aw: clamp(66px, 10vh, 92px); } }
+  .lock { top: calc(var(--pt) + var(--m)); width: var(--lw); height: var(--bh); } .lock svg { width: 46px; height: 46px; stroke-width: 2.1; vertical-align: middle; } .lock .shut, #jog.live .lock .free { display: block; margin: auto; } .lock .free, #jog.live .lock .shut { display: none; }
+  .lock.l { left: calc(var(--pl) + var(--m)); } .lock.r { right: calc(var(--pr) + var(--m)); }
+  .ax { width: var(--aw); height: calc((var(--bh) - 12px) / 2); font-size: 17px; display: flex; align-items: center; justify-content: center; gap: 5px; border-radius: 10px !important; } .ax svg { width: 19px; height: 19px; stroke-width: 2.6; } .ax.p { top: calc(var(--pt) + var(--m)); } .ax.n { top: calc(var(--pt) + var(--m) + (var(--bh) + 12px) / 2); }
+  .ax.l { left: calc(var(--pl) + var(--m) + var(--lw) + 12px); } .ax.r { right: calc(var(--pr) + var(--m) + var(--lw) + 12px); }
+  .stick { --d: min(calc(var(--h) - var(--bh) - var(--pb) - 58px), calc(var(--w) * .29)); position: absolute; bottom: calc(var(--pb) + var(--m)); width: var(--d); height: var(--d); border: 2px solid var(--c); border-radius: 50%; background: var(--cell); touch-action: none;
+           box-shadow: inset 0 6px 16px #00000080; } .stick.l { left: calc(var(--pl) + var(--m) + 16px); } .stick.r { right: calc(var(--pr) + var(--m) + 16px); }
+  .stick span { position: absolute; font-size: 13px; font-weight: 700; color: var(--soft); transform: translate(-50%, -50%); pointer-events: none; white-space: nowrap; } .stick span:nth-of-type(1) { left: 50%; top: 9%; } .stick span:nth-of-type(2) { left: 50%; top: 91%; } .stick span:nth-of-type(3) { left: 10%; top: 50%; } .stick span:nth-of-type(4) { left: 90%; top: 50%; }
+  .stick i { position: absolute; left: 50%; top: 50%; width: 44%; height: 44%; margin: -22%; border-radius: 50%; background: radial-gradient(circle at 50% 32%, #5a5b66, #2f3037 70%); border: 2px solid var(--c); box-shadow: 0 5px 10px #000000a6; pointer-events: none; } .stick.on i { background: var(--c); }
+  #mid { position: absolute; left: 50%; top: calc(var(--pt) + var(--m)); transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 10px; } #deck #mid button { position: relative; }
+  #bot { display: flex; align-items: center; justify-content: space-between; width: 152px; height: 42px; padding: 0 13px; border-radius: 21px; font-size: 15px; background: var(--c) !important; color: #ffffffa6; } #bot::before { content: ""; position: absolute; left: 3px; top: 3px; width: 72px; height: 32px; border-radius: 16px; background: #fff; transition: transform .15s; } .real #bot::before { transform: translateX(70px); }
+  #bot span { position: relative; width: 58px; text-align: center; color: #fff; transition: color .15s; } body:not(.real) #bot span:first-child, .real #bot span:last-child { color: #1b1c21; }
+  #cam.on .slash { display: none; }
+  #cams { display: flex; gap: 8px; } #cam, #next { height: 40px; min-width: 54px; padding: 0 12px; border-radius: 10px; display: flex; align-items: center; justify-content: center; gap: 7px; font-size: 14px; } #cams svg { width: 22px; height: 22px; stroke-width: 2; } #next { max-width: 130px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #tell { position: absolute; left: 50%; bottom: calc(var(--pb) + var(--m) + 50px); transform: translateX(-50%); width: max-content; max-width: calc(var(--w) * .3); padding: 7px 12px; border-radius: 9px; font-size: 14px; font-weight: 600; line-height: 1.25; text-align: center; background: #1b1c21d9; } #tell.bad { background: #a5271f; }
+  #deck #leave { left: 50%; bottom: calc(var(--pb) + var(--m)); height: 38px; transform: translateX(-50%); display: flex; align-items: center; gap: 6px; padding: 0 14px 0 8px; border-radius: 10px; font-size: 14px; white-space: nowrap; } #leave svg { width: 18px; height: 18px; stroke-width: 2.6; }
+
   @media (max-width: 359px) { #tabs svg { display: none; } #talk { font-size: 15px; } }
   @media (max-height: 600px) { #keys { height: 88px; } #now { height: 80px; } #talk { gap: 0; } #talk svg { width: 36px; height: 36px; } #ping { top: 28px; } main { gap: 9px; padding-top: 9px; } }
   @media (orientation: landscape) and (max-height: 500px) {
-    main { display: grid; grid-template: "cell now" auto "cell say" auto "cell keys" 1fr "cell foot" auto / 1fr 1fr; padding-left: calc(14px + env(safe-area-inset-left)); padding-right: calc(14px + env(safe-area-inset-right)); }
-    #cell { grid-area: cell; min-height: 0; } #now { grid-area: now; } #say { grid-area: say; } #keys { grid-area: keys; height: auto; min-height: 64px; } #foot { grid-area: foot; } #robot { min-height: 34px; } #talk { flex-direction: row; gap: 10px; } #ping { left: 15%; top: 50%; }
+    main { display: grid; grid-template: "cell now" auto "cell say" auto "cell keys" 1fr "cell foot" auto "cell pull" auto / 1fr 1fr; padding-left: calc(14px + env(safe-area-inset-left)); padding-right: calc(14px + env(safe-area-inset-right)); }
+    #cell { grid-area: cell; min-height: 0; } #now { grid-area: now; } #say { grid-area: say; } #keys { grid-area: keys; height: auto; min-height: 64px; } #foot { grid-area: foot; } #pull { grid-area: pull; justify-self: center; height: 24px; } #robot { min-height: 34px; } #talk { flex-direction: row; gap: 10px; } #ping { left: 15%; top: 50%; }
   }
 </style>
 </head>
@@ -108,7 +136,17 @@
   <button id="stop" type="button"><i></i></button>
 </div>
 <div id="foot"></div>
+<button type="button" id="pull"><svg viewBox="0 0 24 24"><path d="M6 15l6-6 6 6"/></svg></button>
 </main>
+<div id="jog" inert><div id="deck">
+  <img id="view" alt="">
+  <button type="button" class="lock l"><svg class="shut" viewBox="0 0 24 24"><path d="M5 10.5h14v10H5ZM8 10.5V7.5a4 4 0 0 1 8 0v3M12 14.5v2.5"/></svg><svg class="free" viewBox="0 0 24 24"><path d="M5 10.5h14v10H5ZM8 10.5V6.5a4 4 0 0 1 7.6-1.7M12 14.5v2.5"/></svg></button><button type="button" class="ax l p" data-axis="2" data-way="1">Z+</button><button type="button" class="ax l n" data-axis="2" data-way="-1">Z−</button>
+  <button type="button" class="lock r"><svg class="shut" viewBox="0 0 24 24"><path d="M5 10.5h14v10H5ZM8 10.5V7.5a4 4 0 0 1 8 0v3M12 14.5v2.5"/></svg><svg class="free" viewBox="0 0 24 24"><path d="M5 10.5h14v10H5ZM8 10.5V6.5a4 4 0 0 1 7.6-1.7M12 14.5v2.5"/></svg></button><button type="button" class="ax r p" data-axis="5" data-way="1"></button><button type="button" class="ax r n" data-axis="5" data-way="-1"></button>
+  <div id="mid"><button type="button" id="bot" role="switch"><span></span><span></span></button><div id="cams"><button type="button" id="cam"><svg viewBox="0 0 24 24"><path d="M3 7h11.5v10H3ZM14.5 11L21 7.5v9L14.5 13"/><path class="slash" d="M3 3l18 18"/></svg></button><button type="button" id="next" hidden></button></div></div>
+  <div class="stick l"><span>X+</span><span>X−</span><span>Y+</span><span>Y−</span><i></i></div><div class="stick r"><span></span><span></span><span></span><span></span><i></i></div>
+  <div id="tell" role="status"></div>
+  <button type="button" id="leave"><svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg><span></span></button>
+</div></div>
 <script>
 'use strict';
 const $ = id => document.getElementById(id), dict = "{{dict}}";
@@ -131,7 +169,7 @@ if (m) history.replaceState(null, '', location.pathname);
 async function api(path, body, ms = 6000) {
   const wav = body instanceof Blob, stop = new AbortController(), t = setTimeout(() => stop.abort(), ms);
   try {
-    const r = await fetch('/api/voice' + path, { method: body === undefined ? 'GET' : 'POST', signal: stop.signal, cache: 'no-store',
+    const r = await fetch((path.startsWith('/api/') ? '' : '/api/voice') + path, { method: body === undefined ? 'GET' : 'POST', signal: stop.signal, cache: 'no-store',
       headers: { Authorization: 'Bearer ' + key, ...(body === undefined ? {} : { 'Content-Type': wav ? 'audio/wav' : 'application/json' }) }, body: body === undefined ? undefined : wav ? body : JSON.stringify(body) });
     if (r.status === 401) { paired = false; link(); throw new Error('unpaired'); }
     const j = await r.json(); paired = online = true; link(); return j;
@@ -208,7 +246,7 @@ function draw() {
   $('talk').disabled = no; $('talk').classList.toggle('on', taking); $('talk').classList.toggle('cancel', !!back);
   put($('talkText'), T(taking ? 'Listening…' : back ? 'Cancel' : no ? 'Voice is off' : mic ? 'Hold to talk' : 'Tap to turn on the microphone'));
   $('text').disabled = $('send').disabled = !!why; for (const b of $('common').children) if (b.tagName === 'BUTTON') b.disabled = !!why;
-  $('common').style.opacity = why ? .45 : 1; $('stop').classList.toggle('far', !on);
+  $('common').style.opacity = why ? .45 : 1; $('stop').classList.toggle('far', !on); if (isOpen) drawJog();
 }
 /** Seconds until the command is done by itself, between two answers of the PC. */
 let gotAt = 0;
@@ -358,6 +396,121 @@ $('say').onsubmit = e => { e.preventDefault(); const t = $('text').value.trim();
 // the microphone is only open while the page is looked at
 async function awake() { try { await navigator.wakeLock.request('screen'); } catch {} }
 document.addEventListener('visibilitychange', () => { if (document.hidden) { finger = false; closeMic(); } else awake(); });
+
+// ------------------------------------------------------------------ the jog panel
+/* Same axes as the game controller (Gamepad.cs): left stick up = X+, left = Y+; right stick up = pitch+, left = roll+. The arm moves only while a lock
+   button is held and the PC hears so all the time (PhoneJog.cs): the page says it 20 times a second. */
+const jog = $('jog'), deck = $('deck'), locks = new Map(), axes = [0, 0, 0, 0, 0, 0], sticks = [...document.querySelectorAll('.stick')], DEAD = .12, WORD = 50;
+let sid = '', seq = 0, onWay = 0, owe = false, saidAt = 0, heardAt = 0, jr = {}, jnote = '', jnoteAt = 0, isOpen = false;
+const fresh = () => { sid = crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).slice(2) + Date.now(); seq = 0; };
+const upright = () => matchMedia('(orientation: portrait)').matches;
+/** A point or way on the screen, as the panel sees it. */
+const inDeck = (x, y) => upright() ? [y, innerWidth - x] : [x, y], wayInDeck = (x, y) => upright() ? [y, -x] : [x, y];
+async function word() {
+  if (onWay > 2) return;
+  const held = locks.size > 0, n = ++seq, id = sid, stop = new AbortController(), t = setTimeout(() => stop.abort(), 1000); onWay++; saidAt = performance.now();
+  try {
+    const r = await fetch('/api/jog', { method: 'POST', signal: stop.signal, cache: 'no-store', headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' }, body: JSON.stringify({ id, seq: n, t: performance.now(), held, v: axes }) });
+    if (r.status === 401) paired = false;
+    const j = await r.json(); if (id !== sid || n < (jr.n || 0) && jr.id === sid) return;
+    jr = { ...j, n, id }; robot = j.robot || robot; online = paired; heardAt = performance.now(); if (!held && !locks.size) owe = false;
+  } catch { if (performance.now() - heardAt > 1000) online = false; }
+  finally { clearTimeout(t); onWay--; draw(); }
+}
+setInterval(() => { if (isOpen && (locks.size || owe || performance.now() - saidAt > 400) || owe) word(); }, WORD);
+function drawJog() {
+  const real = robot && robot.target === 'real', on = paired && online, held = locks.size > 0, live = held && on && jr.armed && performance.now() - heardAt < 350;
+  jog.classList.toggle('live', live); for (const b of deck.querySelectorAll('.lock')) b.classList.toggle('on', live && [...locks.values()].includes(b));
+  $('bot').setAttribute('aria-checked', !!real); jog.classList.toggle('seen', camOn && $('view').hasAttribute('src'));
+  if (jnote && performance.now() - jnoteAt > 4000) jnote = '';
+  const bad = !on ? !paired ? 'Not paired' : 'No connection to the PC' : jr.block || jnote || jr.error || (jr.again && held ? 'Let go of the lock and press it again' : '') || (jr.ik_fail ? 'No IK solution there: move back' : '');
+  $('tell').className = bad ? 'bad' : ''; put($('tell'), T(bad || (!held ? 'Hold a lock to jog' : axes.some(v => v) ? 'Jogging' : 'Unlocked')));
+}
+const jsay = t => { jnote = t; jnoteAt = performance.now(); drawJog(); };
+
+// ---- lock and corner buttons, sticks: each finger on its own
+function hold(b, down, up) {
+  const fingers = new Set();
+  b.addEventListener('pointerdown', e => { if (e.button) return; e.preventDefault(); e.stopPropagation(); try { b.setPointerCapture(e.pointerId); } catch {} fingers.add(e.pointerId); down(e); });
+  const end = e => { if (fingers.delete(e.pointerId)) up(e); };
+  for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(n, end);
+  letGo.push(() => { for (const id of [...fingers]) { fingers.delete(id); up({ pointerId: id }); } });
+}
+const letGo = [];
+/** All fingers off: the page is left, turned or covered. */
+const allOff = () => letGo.forEach(f => f());
+for (const b of deck.querySelectorAll('.lock')) hold(b, e => { locks.set(e.pointerId, b); if (navigator.vibrate) navigator.vibrate(15); word(); drawJog(); }, e => { locks.delete(e.pointerId); if (!locks.size) { owe = true; word(); } drawJog(); });
+for (const b of deck.querySelectorAll('.ax')) { const a = +b.dataset.axis, way = +b.dataset.way; let n = 0; const set = d => { n += d; b.classList.toggle('on', n > 0); if (d > 0 && n === 1) axes[a] += way; if (d < 0 && !n) axes[a] -= way; if (locks.size) word(); }; hold(b, () => set(1), () => set(-1)); }
+sticks.forEach((s, i) => {
+  let finger = null; const knob = s.querySelector('i'), curve = (x, p) => { const a = Math.abs(x); return a < DEAD ? 0 : Math.sign(x) * ((a - DEAD) / (1 - DEAD)) ** p; };
+  const move = e => {
+    const r = s.getBoundingClientRect(), [dx, dy] = wayInDeck(e.clientX - r.left - r.width / 2, e.clientY - r.top - r.height / 2), R = r.width * .34, l = Math.hypot(dx, dy), k = l > R ? R / l : 1, x = dx * k / R, y = -dy * k / R;
+    knob.style.transform = `translate(${dx * k}px, ${dy * k}px)`;
+    if (i) { axes[3] = curve(-x, 2); axes[4] = curve(y, 2); } else { axes[0] = curve(y, 1); axes[1] = curve(-x, 1); }
+  };
+  hold(s, e => { if (finger !== null) return; finger = e.pointerId; s.classList.add('on'); move(e); }, e => { if (e.pointerId !== finger) return; finger = null; s.classList.remove('on'); knob.style.transform = ''; axes[i * 3] = axes[i * 3 + 1] = 0; if (locks.size) word(); drawJog(); });
+  s.addEventListener('pointermove', e => { if (e.pointerId === finger) move(e); });
+});
+$('bot').onclick = async () => {
+  if (locks.size) { jsay('Let go of the lock first'); return; }
+  try { const r = await api('/api/jog/target', { to: robot && robot.target === 'real' ? 'sim' : 'real' }, 3000); robot = r.robot || robot; if (!r.ok) jsay(r.error); draw(); } catch { drawJog(); }
+};
+
+// ---- the PC's camera behind it: one picture after the other, so a slow Wi-Fi shows fewer, not older ones
+let camOn = false, cams = [], camAt = 0, camRun = 0;
+async function camera(on) {
+  const run = ++camRun; camOn = false;
+  if (on) { try { cams = (await api('/api/jog/cams', undefined, 3000)).cams; } catch { cams = []; } if (run !== camRun) return; if (!cams.length) jsay('No camera is streaming on the PC'); camOn = cams.length > 0; }
+  $('cam').classList.toggle('on', camOn); $('cam').setAttribute('aria-pressed', camOn); $('next').hidden = !(camOn && cams.length > 1);
+  const v = $('view'), wipe = () => { if (v.src) URL.revokeObjectURL(v.src); v.removeAttribute('src'); };
+  wipe(); drawJog(); if (!camOn) return;
+  camAt %= cams.length; put($('next'), cams[camAt].name);
+  let last = '', gone = 0;
+  while (run === camRun) {
+    const t0 = performance.now();
+    try {
+      const r = await fetch(`/api/jog/cam?id=${encodeURIComponent(cams[camAt].id)}&last=${last}`, { cache: 'no-store', headers: { Authorization: 'Bearer ' + key } });
+      if (r.status === 200) {
+        const url = URL.createObjectURL(await r.blob()); last = r.headers.get('X-Frame') || ''; gone = 0;
+        if (run !== camRun) { URL.revokeObjectURL(url); return; }
+        const old = v.src; await new Promise(ok => { v.onload = v.onerror = ok; v.src = url; }); if (old) URL.revokeObjectURL(old);
+      } else gone++;
+    } catch { gone++; await new Promise(ok => setTimeout(ok, 500)); }
+    if (run === camRun && gone > 4) { camera(false); jsay('The camera has stopped'); return; }
+    await new Promise(ok => setTimeout(ok, Math.max(0, (onWay > 1 ? 200 : 45) - (performance.now() - t0))));   // jogging comes first
+  }
+}
+$('cam').onclick = () => camera(!camOn); $('next').onclick = () => { camAt++; camera(true); };
+
+// ---- up from below, and away to the right
+function show(on) {
+  if (on === isOpen) return; isOpen = on; jog.classList.toggle('open', on); jog.inert = !on; document.querySelector('main').inert = on;
+  allOff();
+  if (on) { fresh(); release(false); $('text').blur(); if (waiting()) ask('/cancel', { id: cmd.id }).catch(failed); word(); } else camera(false);
+  drawJog();
+}
+function swipe(area, from, way, size, at, done) {
+  let f = null;
+  area.addEventListener('pointerdown', e => { if (f || e.button || !from(e)) return; f = { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now(), on: false }; });
+  addEventListener('pointermove', e => {
+    if (!f || e.pointerId !== f.id) return; const [d, side] = way(e.clientX - f.x, e.clientY - f.y);
+    if (!f.on) { if (Math.abs(side) > 14 && Math.abs(side) > d) { f = null; return; } if (d < 12) return; f.on = true; jog.classList.add('drag'); }
+    f.d = Math.max(0, Math.min(size(), d)); jog.style.transform = at(f.d);
+  });
+  const end = e => { if (!f || e.pointerId !== f.id) return; const g = f; f = null; if (!g.on) return; jog.offsetWidth; jog.classList.remove('drag'); jog.style.transform = ''; if (e.type === 'pointerup' && (g.d > size() * .3 || g.d > 40 && g.d / (performance.now() - g.t) > .5)) done(); };
+  addEventListener('pointerup', end); addEventListener('pointercancel', end);
+}
+swipe(document.body, e => !isOpen && !e.target.closest('#pages, #talk, #stop, #jog'), (x, y) => [-y, x], () => innerHeight, d => `translateY(${innerHeight - d}px)`, () => show(true));
+// from the left as the panel lies: that is down on an upright screen
+swipe(jog, e => isOpen && !locks.size && !e.target.closest('button, .stick'), (x, y) => wayInDeck(x, y), () => upright() ? innerHeight : innerWidth, d => upright() ? `translateY(${d}px)` : `translateX(${d}px)`, () => show(false));
+$('pull').onclick = () => show(true); $('leave').onclick = () => show(false);
+for (const n of ['blur', 'pagehide', 'orientationchange']) addEventListener(n, allOff);
+document.addEventListener('visibilitychange', () => { allOff(); if (document.hidden) camera(false); else fresh(); });
+for (const n of ['gesturestart', 'dblclick']) document.addEventListener(n, e => e.preventDefault());
+put($('bot').children[0], T('Sim')); put($('bot').children[1], T('Real')); $('bot').setAttribute('aria-label', T('Jog Mode:')); $('cam').setAttribute('aria-label', T('Camera')); put($('leave').children[1], T('Voice Control')); $('pull').append(T('Jog Control'));
+for (const b of deck.querySelectorAll('.lock')) b.setAttribute('aria-label', T('Hold to jog'));
+[...sticks[1].querySelectorAll('span')].forEach((e, i) => put(e, T(i < 2 ? 'Pitch' : 'Roll') + (i % 2 ? '−' : '+'))); document.querySelectorAll('.ax.r').forEach((b, i) => put(b, T('Yaw') + (i ? '−' : '+')));
+fresh();
 
 document.title = T('Voice Control'); $('stop').setAttribute('aria-label', T('Stop')); $('send').setAttribute('aria-label', T('Send')); [['History', 'M12 3a9 9 0 1 0 .01 0M12 7.5V12l3 2'], ['Common commands', 'M4 5h6v6H4ZM14 5h6v6h-6ZM4 15h6v5H4ZM14 15h6v5h-6Z']].forEach(([t, d], i) => { const e = el('span'); e.append(shape(d), T(t)); tabs[i].append(e); }); slide();
 $('text').placeholder = T('Or type a command');
