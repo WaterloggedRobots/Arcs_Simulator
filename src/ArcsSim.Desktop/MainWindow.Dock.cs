@@ -8,7 +8,7 @@ using static ArcsSim.Desktop.Backend;
 
 namespace ArcsSim.Desktop;
 
-/// <summary>The panels' places: snapped into the main window's three columns, side by side in a row or above each other (Controls/DockArea), or in windows of their own.
+/// <summary>The panels' places: snapped into the main window's three columns (or rows), side by side in a row or above each other (Controls/DockArea), or in windows of their own.
 /// The layout is kept in settings.json ("dock"). The timeline's own window is the pop-out one (MainWindow.PanelWindow).</summary>
 public sealed partial class MainWindow
 {
@@ -97,6 +97,7 @@ public sealed partial class MainWindow
         _dock.Layout = ReadDock(saved);
         _dock.Dropped += OnPanelDropped;
         _dock.Resized += SaveDock; _dock.Picked += PickThin;
+        _dock.OwnPlace = (id, at) => WindowOf(id) is { } w ? (at, w.ClientSize) : WindowSize(id) is var s ? (OnScreen(at, s), s) : null;
         foreach (var s in _sets) s.SyncCamThin();
         Opened += (_, _) => Dispatcher.UIThread.Post(() =>
         {
@@ -226,17 +227,23 @@ public sealed partial class MainWindow
         var like = _dock.Ids.Where(x => KindOf(x) == kind).ToList();
         EnsurePanel(id);
         if (like.Count == 0 && _dock.Remembers(id)) _dock.PutBack(id);
-        else if (id == "cams" && _dock.Docked("view")) _dock.InsertBeside(id, "view", false);
-        else if (like.Count > 0 && (kind is "view" or "cams")) _dock.InsertBeside(id, like[^1], true);
+        else if (id == "cams" && _dock.Docked("view")) Put("view", true, false);
+        else if (like.Count > 0) Put(like[^1], kind is "view" or "cams", true);
         else
         {
-            var def = DefaultDock();
-            if (like.Count > 0) { var (c, r, _) = _dock.Layout.Find(like[^1]); _dock.Insert(id, c, r + 1, kind == "estop" ? StopH : _dock.SizeOf(like[^1]).Height); }
+            var def = _dock.OnBase(DefaultDock(), _dock.Layout.ByRows); var (c, r, i) = def.Find(kind); var row = def.Cols[c][r];
+            if (row.FirstOrDefault(_dock.Docked) is { } mate) _dock.InsertBeside(id, mate, row.IndexOf(mate) < i);
             else
             {
-                var (c, r, _) = def.Find(kind); var above = def.Cols[c].Take(r).SelectMany(x => x).LastOrDefault(_dock.Docked);
-                _dock.Insert(id, c, above == null ? 0 : _dock.Layout.Find(above).row + 1, def.H.GetValueOrDefault(kind, 200));
+                var before = def.Cols[c].Take(r).SelectMany(x => x).LastOrDefault(_dock.Docked);
+                _dock.Insert(id, c, before == null ? 0 : _dock.Layout.Find(before).row + 1, def.H.GetValueOrDefault(kind, 200));
             }
+        }
+        // left / right of another panel or over / under it, whichever of the two a row of this layout is
+        void Put(string on, bool side, bool after)
+        {
+            if (side != _dock.Layout.ByRows) { _dock.InsertBeside(id, on, after); return; }
+            var (c, r, _) = _dock.Layout.Find(on); var s = _dock.SizeOf(on); _dock.Insert(id, c, after ? r + 1 : r, side ? s.Width : kind == "estop" ? StopH : s.Height);
         }
         if (_status.Count > 0) SetOf(id).TakeStatus(_status);
         SetOf(id).SyncOwn();
@@ -274,19 +281,28 @@ public sealed partial class MainWindow
         SaveDock();
     }
 
+    /// <summary>A window of this size wholly on the screen it was dropped on (or was on last time, if that one is still there).</summary>
+    PixelPoint OnScreen(PixelPoint at, Size s)
+    {
+        var scr = Screens.All.FirstOrDefault(x => x.WorkingArea.Contains(new PixelPoint(at.X + 60, at.Y + 10)));
+        if (scr == null) return new PixelPoint(Position.X + 80, Position.Y + 80);
+        var a = scr.WorkingArea; int wide = (int)(s.Width * scr.Scaling), high = (int)((s.Height + 32) * scr.Scaling);
+        return new PixelPoint(Math.Max(a.X, Math.Min(at.X, a.Right - wide)), Math.Max(a.Y, Math.Min(at.Y, a.Bottom - high)));
+    }
+
+    /// <summary>The size of the window a docked panel gets.</summary>
+    Size WindowSize(string id)
+    {
+        var was = _dock.SizeOf(id); var s = new Size(Math.Max(300, was.Width), Math.Max(200, was.Height));
+        return KindOf(id) == "estop" ? s.WithHeight(StopH) : id == "timeline" ? new Size(Math.Max(640, s.Width), Math.Max(300, s.Height)) : s;
+    }
+
     void PanelToWindow(string id, PixelPoint at, Size? size, bool note = false)
     {
         if (WindowOf(id) != null || !_dock.Docked(id)) return;
-        bool stop = KindOf(id) == "estop"; var was = _dock.SizeOf(id); var s = size ?? new Size(Math.Max(300, was.Width), Math.Max(200, was.Height));
+        bool stop = KindOf(id) == "estop"; var s = size ?? WindowSize(id);
         if (stop) s = s.WithHeight(StopH);
-        // wholly on the screen it was dropped on (or was on last time, if that one is still there)
-        var scr = Screens.All.FirstOrDefault(x => x.WorkingArea.Contains(new PixelPoint(at.X + 60, at.Y + 10)));
-        if (scr == null) at = new PixelPoint(Position.X + 80, Position.Y + 80);
-        else
-        {
-            var a = scr.WorkingArea; int wide = (int)(s.Width * scr.Scaling), high = (int)((s.Height + 32) * scr.Scaling);
-            at = new PixelPoint(Math.Max(a.X, Math.Min(at.X, a.Right - wide)), Math.Max(a.Y, Math.Min(at.Y, a.Bottom - high)));
-        }
+        at = OnScreen(at, s);
         if (id == "timeline")
         {
             _panelPos = at; _panelSize = new Size(Math.Max(640, s.Width), Math.Max(300, s.Height)); _panelState = WindowState.Normal;
@@ -331,10 +347,13 @@ public sealed partial class MainWindow
     void ResetDock()
     {
         CloseOwnWindows();
-        _dock.Layout = DefaultDock(); _dock.Forget(); SyncSpeedMenu();
+        _dock.Layout = _dock.OnBase(DefaultDock(), _dock.Layout.ByRows); _dock.Forget(); SyncSpeedMenu();
         foreach (var s in _sets) { s._camOpen = false; s.SyncCamThin(); }
         RedrawView(); SaveDock();
     }
+
+    /// <summary>The layout on three columns or three rows, the panels as near their places as it goes.</summary>
+    void SetBase(bool rows) { _dock.Rebase(rows); RedrawView(); SaveDock(); }
 
     IEnumerable<string> SpeedPanels => _dock.Ids.Concat(_ownWins.Keys).Where(x => KindOf(x) == "speed").ToList();
     void ToggleSpeedGraph()

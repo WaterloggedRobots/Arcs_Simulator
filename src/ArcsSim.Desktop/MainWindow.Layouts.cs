@@ -27,20 +27,46 @@ public sealed partial class MainWindow
         _layoutMenu.Items.Clear();
         _layoutMenu.Items.Add(addPanel);
         _layoutMenu.Items.Add(new Separator());
-        foreach (var o in SavedLayouts()) _layoutMenu.Items.Add(LayoutEntry(Str(o["name"])));
-        if (_layoutMenu.Items.Count > 2) _layoutMenu.Items.Add(new Separator());
+        _layoutMenu.Items.Add(_byCols = BaseEntry("3 columns", false)); _layoutMenu.Items.Add(_byRows = BaseEntry("3 rows", true)); SyncBase();
+        _layoutMenu.Items.Add(new Separator());
+        var saved = SavedLayouts();
+        foreach (var o in saved) _layoutMenu.Items.Add(LayoutEntry(Str(o["name"]), Str(o["dock"]?["base"]) == "rows"));
+        if (saved.Count > 0) _layoutMenu.Items.Add(new Separator());
         _layoutMenu.Items.Add(MenuEntry("Save layout…", async () => await SaveLayout()));
         _layoutMenu.Items.Add(MenuEntry("Reset layout", ResetDock));
     }
 
-    /// <summary>A saved layout's row: its name, and the "-" at the right.</summary>
-    MenuItem LayoutEntry(string name)
+    MenuItem _byCols, _byRows;
+
+    /// <summary>What a layout is based on: three columns (bars standing) or three rows (bars lying).</summary>
+    static Avalonia.Controls.Shapes.Path BaseIcon(bool rows) => new()
+    {
+        Data = Geometry.Parse(rows ? "M0,0 h13 v3 h-13 Z M0,5 h13 v3 h-13 Z M0,10 h13 v3 h-13 Z" : "M0,0 h3 v13 h-3 Z M5,0 h3 v13 h-3 Z M10,0 h3 v13 h-3 Z"),
+        Fill = Br("#a5a6b0"), Width = 13, Height = 13, Stretch = Stretch.None, Margin = new Thickness(0, 0, 9, 0), VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
+    };
+
+    MenuItem BaseEntry(string text, bool rows) =>
+        MenuEntry(new StackPanel { Orientation = Avalonia.Layout.Orientation.Horizontal, Children = { BaseIcon(rows), new TextBlock { Text = text } } }, () => SetBase(rows));
+
+    /// <summary>The base of the layout on the screen is the lit one.</summary>
+    void SyncBase()
+    {
+        if (_byCols == null || _dock == null) return;
+        foreach (var (m, rows) in new[] { (_byCols, false), (_byRows, true) })
+        {
+            bool on = _dock.Layout.ByRows == rows; var p = (StackPanel)m.Header;
+            ((Avalonia.Controls.Shapes.Path)p.Children[0]).Fill = Br(on ? "#5b8def" : "#a5a6b0"); ((TextBlock)p.Children[1]).FontWeight = on ? FontWeight.Bold : FontWeight.Normal;
+        }
+    }
+
+    /// <summary>A saved layout's row: its base, its name, and the "-" at the right.</summary>
+    MenuItem LayoutEntry(string name, bool rows)
     {
         var less = Btn("", "close"); less.Focusable = false;
         less.Content = new Avalonia.Controls.Shapes.Path { Data = Geometry.Parse("M1,4.5 H8"), Stroke = Br("#d0d1d8"), StrokeThickness = 1.6, StrokeLineCap = PenLineCap.Round, Width = 9, Height = 9, Stretch = Stretch.None };
         ToolTip.SetTip(less, "Delete layout");
         var text = new TextBlock { Text = name, MaxWidth = 220, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center, Classes = { "noi18n" } };
-        var row = new DockPanel { MinWidth = 150, Margin = new Thickness(0, 0, -28, 0), Children = { DockRight(less, new Thickness(16, 0, 0, 0)), text } };
+        var row = new DockPanel { MinWidth = 150, Margin = new Thickness(0, 0, -28, 0), Children = { DockRight(less, new Thickness(16, 0, 0, 0)), BaseIcon(rows), text } };
         var m = MenuEntry(row, () => UseLayout(name));
         // the whole press belongs to the "-": the row under it must not be chosen too
         less.Click += async (_, e) => { e.Handled = true; _menuBar.Close(); await DeleteLayout(name); };
