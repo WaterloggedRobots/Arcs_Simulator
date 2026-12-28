@@ -78,18 +78,20 @@ public partial class MainWindow
         return !_held.Any(k => Keymap.IsModifier(k) && !allowed.Contains(k));
     }
 
-    // Each device jogs only while its own safety button is held, and never without one: the keyboard's says nothing about the
-    // controller's, nor the other way round. A new device needs a button and a check of its own here.
+    // Each device jogs only while its own safety button is held (or freely, when the user has taken its button away): the keyboard's
+    // says nothing about the controller's, nor the other way round. A new device needs a button and a check of its own here.
+    static bool KeySafetySet => Bind("jog_safety") != "";
+    static bool PadSafetySet => !string.IsNullOrEmpty(Keymap.PadBinds.GetValueOrDefault("jog_safety"));
     /// <summary>The keyboard's safety key is held.</summary>
     bool KeyControlArmed => !Typing && Held("jog_safety");
     /// <summary>The controller's safety button is held / it is moving the arm – set by the jog loop.</summary>
     volatile bool _padArmed, _padJogging;
-    static bool PadSafetyHeld => Keymap.PadBinds.GetValueOrDefault("jog_safety") is { Length: > 0 } b && Gamepad.Held.Contains(b);
+    static bool PadSafetyHeld => PadSafetySet && Gamepad.Held.Contains(Keymap.PadBinds["jog_safety"]);
 
     void UpdateKeyJog()
     {
         var v = new double[6];
-        if (KeyControlArmed)
+        if (!Typing && (!KeySafetySet || Held("jog_safety")))
             foreach (var (id, (axis, sign)) in JogAxes)
                 if (Held(id)) v[axis] += sign;
         _keyJog = v;
@@ -151,11 +153,11 @@ public partial class MainWindow
                 try
                 {
                     var v = new double[6];
-                    bool armed = PadSafetyHeld;
-                    var k = _keyJog; var p = armed ? Gamepad.Sticks : new double[6];
+                    bool armed = PadSafetyHeld, may = armed || !PadSafetySet;
+                    var k = _keyJog; var p = may ? Gamepad.Sticks : new double[6];
                     bool pad = p.Any(x => x != 0);
                     for (int i = 0; i < 6; i++) v[i] = k[i] + p[i];
-                    if (armed) foreach (var b in Gamepad.Held)
+                    if (may) foreach (var b in Gamepad.Held)
                         if (Keymap.ActionForPad(b) is string id && JogAxes.TryGetValue(id, out var ax)) { v[ax.axis] += ax.sign; pad = true; }
                     if (pad != _padJogging || armed != _padArmed) { _padJogging = pad; _padArmed = armed; Dispatcher.UIThread.Post(SyncMoveBtn); }
                     for (int i = 0; i < 6; i++) v[i] = Math.Clamp(v[i], -1, 1);

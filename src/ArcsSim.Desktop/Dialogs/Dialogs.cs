@@ -42,6 +42,13 @@ public static class Dialogs
         return r is true;
     }
 
+    /// <summary>A question whose yes takes a protection away: written in red, and the yes button is the red one.</summary>
+    public static async Task<bool> Warn(Window owner, string title, string text, string ok)
+    {
+        var note = new TextBlock { Text = text, FontSize = 13, FontWeight = FontWeight.SemiBold, Foreground = new SolidColorBrush(Color.Parse("#ff6b60")), TextWrapping = TextWrapping.Wrap, MaxWidth = 380 };
+        return await Card(title, note, ("Cancel", "outline", false), (ok, "stop", true)).ShowDialog<object>(Front(owner)) is true;
+    }
+
     public static async Task Info(Window owner, string title, string text) =>
         await Card(title, Note(text), ("OK", "play", true)).ShowDialog<object>(Front(owner));
 

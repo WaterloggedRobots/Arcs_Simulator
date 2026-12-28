@@ -76,11 +76,11 @@ public static class Keymap
             if (a.Keys) keys[a.Id] = Norm(kb?[a.Id] is JsonNode k ? k.ToString() : a.Key ?? "");
             if (a.PadOk) pad[a.Id] = pd?[a.Id] is JsonNode p ? p.ToString() : a.Pad ?? "";
         }
-        // LS came later as the controller's safety button: where the user has put something else on it, RS, else none
+        // LS came later as the controller's safety button: where the user has put something else on it, RS, else both share LS
         if (pd?["jog_safety"] == null && pad.Any(x => x.Key != "jog_safety" && x.Value == pad["jog_safety"]))
-            pad["jog_safety"] = pad.ContainsValue("RS") ? "" : "RS";
+            pad["jog_safety"] = pad.ContainsValue("RS") ? "LS" : "RS";
         _keys = keys; _pad = pad;
-        _padToAct = pad.Where(x => x.Value != "").GroupBy(x => x.Value).ToDictionary(g => g.Key, g => g.First().Key);
+        _padToAct = pad.Where(x => x.Value != "" && x.Key != "jog_safety").GroupBy(x => x.Value).ToDictionary(g => g.Key, g => g.First().Key);
         SpeedOverridePct = (int)Math.Clamp(Settings.Num(settings ?? new JsonObject(), "speed_override_pct", 25), 1, 100);
     }
 
@@ -137,14 +137,6 @@ public static class Keymap
         _ when k.Length == 2 && k[0] == 'D' && char.IsDigit(k[1]) => k[1..],
         _ when k.StartsWith("NumPad") => "Num " + k[6..],
         _ => k,
-    };
-
-    /// <summary>A controller button in a word, as that make prints it ("LB", "L1", "ZL").</summary>
-    public static string PadShort(string b, string family) => b switch
-    {
-        "LS" or "RS" => family == "playstation" ? b[0] + "3" : b,
-        "" or null => "",
-        _ => Gamepad.Labels.GetValueOrDefault(family ?? "", Gamepad.Labels["other"]).GetValueOrDefault(b switch { "LB" => "L1", "RB" => "R1", "LT" => "L2", "RT" => "R2", _ => b }) ?? PadLabel(b),
     };
 
     /// <summary>Button names as an Xbox controller prints them.</summary>

@@ -141,7 +141,7 @@ public sealed partial class PreferencesWindow
                 bind.Click += (_, _) => StartCapture(id);
                 var clear = new Button { Content = "×", Padding = new Thickness(0), Width = 24, Height = 24, HorizontalAlignment = HorizontalAlignment.Right, HorizontalContentAlignment = HorizontalAlignment.Center };
                 ToolTip.SetTip(clear, "No key");
-                clear.Click += (_, _) => { _pk[id] = ""; _renderKeys(); Dirty(); };
+                clear.Click += async (_, _) => { if (id == "jog_safety" && _pk[id] != "" && !await NoSafety("keyboard")) return; _pk[id] = ""; _renderKeys(); Dirty(); };
                 Grid.SetColumn(bind, 1); Grid.SetColumn(clear, 2);
                 row.Children.Add(lab); row.Children.Add(bind); row.Children.Add(clear);
                 buttons[id] = bind;
@@ -179,6 +179,10 @@ public sealed partial class PreferencesWindow
         _renderKeys();
         return sp;
     }
+
+    /// <summary>Asked before a device's jog safety button is taken away.</summary>
+    Task<bool> NoSafety(string device) => Dialogs.Warn(this, "Remove the jog safety button?",
+        device == "keyboard" ? "The keyboard will move the arm, also the real one, as soon as a jog key is pressed." : "The controller will move the arm, also the real one, as soon as a stick or a jog button is touched.", "Remove");
 
     // recording a combo: every key pressed until all are let go
     string _capId;
@@ -315,9 +319,11 @@ public sealed partial class PreferencesWindow
                 Add(new TextBlock { Text = Keymap.PadLabel(btn), FontSize = 11, FontWeight = FontWeight.SemiBold, Foreground = Br("#9fb6e8") }, boxX, rowY);
                 var cb = new ComboBox { ItemsSource = items, Width = 250, FontSize = 11.5 };
                 var b = btn;
-                cb.SelectionChanged += (_, _) =>
+                cb.SelectionChanged += async (_, _) =>
                 {
                     if (sync) return;
+                    // another action on the safety button, or none, leaves the controller without one
+                    if (_pp.GetValueOrDefault("jog_safety") == b && !await NoSafety("controller")) { _renderPad(); return; }
                     foreach (var a in acts.Where(a => _pp.GetValueOrDefault(a.Id) == b)) _pp[a.Id] = "";
                     if (cb.SelectedIndex > 0) _pp[acts[cb.SelectedIndex - 1].Id] = b;
                     _renderPad(); Dirty();
