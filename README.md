@@ -213,7 +213,7 @@ start. The page (`backend/wwwroot/phone.html`), from the top:
 - **Lock buttons** in both top corners are the phone's jog safety button. Hold either one to jog; the padlocks
   open while one is held. Let go of it and the arm stops.
 - Left stick x / y, right stick roll / pitch, the same directions, dead zone and curve as the game controller's.
-  Beside the locks: Z+ / Z− (LB / LT) and Yaw+ / Yaw− (RB / RT). The speed is the one of Move Robot to Pose.
+  Under the locks: Z− / Z+ (LT / LB) and Yaw− / Yaw+ (RT / RB). The speed is the one of Move Robot to Pose.
 - **Sim / Real** is the PC's Jog Mode, and gives every outline its colour. It can't be switched while a lock is held,
   nor to Real without a robot.
 - **Camera** shows a camera of the scene behind the controls, over Wi-Fi; with more than one, the button beside it goes to
