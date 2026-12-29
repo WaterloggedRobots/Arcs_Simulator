@@ -43,15 +43,45 @@ public sealed partial class Sim
         foreach (var (id, s) in _sonys.Where(k => k.Value.LastJpeg == null && !string.IsNullOrEmpty(k.Value.Error)).ToList()) { s.Dispose(); _sonys.Remove(id); }
     }
 
+    /// <summary>What the timeline wanted to record with a camera whose master switch is off: its name, and a number that is new each time.</summary>
+    public (string name, int no)? CamRefused;
+    readonly HashSet<string> _camTold = new();   // the cameras this run through the timeline has told so
+
+    /// <summary>While the timeline plays (Simulate or the real arm): a camera that is switched off should be recording now.</summary>
+    void TickCamKeys()
+    {
+        double? t = _run.Active ? null : Pb.Active && !Pb.Preview ? Pb.T : Rp.Active && !Rp.Preview ? Rp.T : null;
+        if (t is not double at) { _camTold.Clear(); return; }
+        void Check(string id, JsonObject cam, string name)
+        {
+            if (cam == null || CamMaster(cam) || _camTold.Contains(id) || !CameraRecordAt(id, at)) return;
+            _camTold.Add(id); CamRefused = (name, (CamRefused?.no ?? 0) + 1);
+        }
+        Check("sim", SimCamera, "Sim Arm Cursor");
+        foreach (var o in Objects) if (o["id"]?.ToString() is string id) Check(id, o["camera"] as JsonObject, o["name"]?.ToString() ?? id);
+    }
+
+    /// <summary>A camera was switched off while a program records with it: the film ends here.</summary>
+    void StopFilm(string id)
+    {
+        var run = _run;
+        if (run.SonyRec.Remove(id)) ProgLog("warning", CamOffText(ProgObjectName(id)));
+        if (!run.Recorders.ContainsKey(id)) return;
+        ProgLog("warning", CamOffText(ProgObjectName(id)));
+        ThreadPool.QueueUserWorkItem(_ => { try { StopRecorder(run, id, null); } catch (Exception e) { Log.Error("recording", e); } });
+    }
+
     void TickCameras()
     {
         double now = Environment.TickCount64 / 1000.0;
         if (now < _nextCamTick) return;
         _nextCamTick = now + 0.03;
+        TickCamKeys();
         var wantScripts = new HashSet<string>(); var wantCams = new HashSet<int>(); var wantSony = new HashSet<string>();
         foreach (var o in Objects)
         {
             var id = o["id"]?.ToString(); var own = o["camera"] as JsonObject; var cam = EffCam(o);   // a running program may have changed it
+            if (id != null && own != null && !CamMaster(own)) StopFilm(id);
             if (id == null || cam == null || (cam["enabled"] is JsonNode en && !(bool)en)) continue;
             var t = CamType(cam);
             if (t is "cv" or "opencv")

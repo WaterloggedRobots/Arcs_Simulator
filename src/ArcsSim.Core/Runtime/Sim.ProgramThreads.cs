@@ -177,6 +177,7 @@ public sealed partial class Sim
             var cam = RefIn(b, "cam"); var name = Locked(() => _s.ProgObjectName(cam)); cam = cam.Split('#')[0];
             var eff = cam.Split('@')[0] == "sim" ? null : Locked(() => (JsonObject)_s.EffCam(_s.FindObject(cam))?.DeepClone()) ?? throw new ProgError(id, "this object is gone");
             if (eff == null || CamType(eff) == "sim") { Warn(id, $"{name} is a simulated camera: it can't take photos"); return; }
+            if (!Locked(() => CamMaster(_s.FindObject(cam)?["camera"] as JsonObject))) { Warn(id, CamOffText(name)); return; }
             if (eff["enabled"] is JsonNode en && !Truthy(en)) { Warn(id, $"{name} is disabled: no photo was taken"); return; }
             byte[] jpg; double t = 0;
             while (!_s.CamFrames.TryGetValue(cam, out jpg) && t < 5) t += Tick(30);   // just switched on: its first picture takes a moment

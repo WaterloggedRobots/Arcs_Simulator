@@ -1684,6 +1684,8 @@
     "Expand": "펼치기",
     "Camera is off": "카메라가 꺼져 있습니다",
     "Turn on": "켜기",
+    "{s} is switched off in Object Properties: it doesn't run": "{s}이(가) 오브젝트 속성에서 꺼져 있어 작동하지 않습니다",
+    "Camera on / off": "카메라 켜기 / 끄기",
     "3 columns": "3열",
     "3 rows": "3행",
     "Format": "형식",

@@ -734,7 +734,7 @@ public sealed partial class Sim
             if (cam.Split('@')[0] == "sim") { Warn(id, "the Sim Arm Cursor's camera is a simulated view: it can't be recorded or run a script"); return; }
             cam = cam.Split('#')[0]; double n = type == "cam_setup" ? Value(() => _ev.N(b, "n")) : 0;
             var eff = Locked(() => (JsonObject)_s.EffCam(_s.FindObject(cam))?.DeepClone()) ?? throw new ProgError(id, "this object is gone");
-            var kind = CamType(eff); bool on = eff["enabled"] is not JsonNode en || Truthy(en);
+            var kind = CamType(eff); bool on = eff["enabled"] is not JsonNode en || Truthy(en), master = Locked(() => CamMaster(_s.FindObject(cam)?["camera"] as JsonObject));
             void Set(params (string k, JsonNode v)[] ch) => Locked(() =>
             {
                 if (!_r.Cams.TryGetValue(cam, out var c)) _r.Cams[cam] = c = new JsonObject();
@@ -744,7 +744,7 @@ public sealed partial class Sim
             void StopRec() { if (_r.SonyRec.Contains(cam)) { Locked(() => _r.SonyRec.Remove(cam)); _s.ProgLog("info", $"{name}: recording stopped, the film is on the camera's card", id); } _s.StopRecorder(_r, cam, id); }
             switch (type)
             {
-                case "cam_on": Set(("enabled", true)); break;
+                case "cam_on": Set(("enabled", true)); if (!master) Warn(id, CamOffText(name)); break;
                 case "cam_off": StopRec(); Set(("enabled", false)); break;
                 case "cam_script":
                     Set(("type", "opencv"), ("script", ProgBlocks.AbsPath(b["path"].ToString())), ("no_script", false));
@@ -758,6 +758,7 @@ public sealed partial class Sim
                 }
                 case "rec_start":
                     if (_r.Recorders.ContainsKey(cam) || _r.SonyRec.Contains(cam)) { Warn(id, $"{name} is recording already"); break; }
+                    if (!master) { Warn(id, CamOffText(name)); break; }
                     if (!on) { Warn(id, $"{name} is disabled: nothing is recorded"); break; }
                     if (kind == "sim") { Warn(id, $"{name} is a simulated camera: it can't be recorded"); break; }
                     if (kind == "sony") Locked(() => { _r.SonyRec.Add(cam); _s.Version++; });

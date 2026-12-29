@@ -1087,6 +1087,7 @@ class Camera:
     def __init__(self, name, kind, device=-1, script=None, enabled=True, inputs=None):
         """inputs: what the script's input fields hold, {"Distance (m)": 1.0}."""
         self.name, self.kind, self.device, self.script, self.enabled, self.inputs = name, kind, device, script, enabled, inputs or {}
+        self.master = enabled        # its switch in the app: off, no line below runs it
         self._stdin_lock, self._told, self._was, self._still_since = threading.Lock(), 0.0, None, 0.0
         self.frame = self.info = self._process = self._film = self._placed = None
         self._places = collections.deque(maxlen=60)       # (time, its matrix with z forward and y down)
@@ -1187,7 +1188,12 @@ class Camera:
         self._tell(cmd="app", app={"time": at, "camera": m.tolist(), "camera_moving": moving, "sim": arm if SIMULATE else None,
                                    "real": None if SIMULATE else arm, "playing": True, "playhead": None})
 
+    def _is_off(self):
+        return warn("%s was switched off in the app: it doesn't run (enabled=False where the cameras are set up)" % self.name)
+
     def enable(self):
+        if not self.master:
+            return self._is_off()
         self.enabled = True
         if not self.running():
             self._start()
@@ -1230,6 +1236,8 @@ class Camera:
     def take_photo(self):
         if self.kind == "sim":
             return warn("%s is a simulated camera: no photo was taken" % self.name)
+        if not self.master:
+            return self._is_off()
         jpg = self._picture() if self.enabled else None
         if jpg is None:
             return warn("%s: no picture came from the camera, no photo was taken" % self.name if self.enabled else "%s is disabled: no photo was taken" % self.name)
@@ -1240,6 +1248,8 @@ class Camera:
 
     def start_recording(self):
         """A Sony camera records on its own card, the others to the recordings folder."""
+        if not self.master:
+            return self._is_off()
         if not self.enabled or self._film is not None:
             return warn("%s is recording already" % self.name if self._film is not None else "%s is disabled: nothing is recorded" % self.name)
         if self.kind == "sim":

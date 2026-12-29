@@ -205,7 +205,9 @@ public sealed partial class MainWindow
         };
         _propsBody.Children.Add(new Border { Height = 1, Background = Br("#2a2b31"), Margin = new Thickness(10, 14, 10, 0) });
         _propsBody.Children.Add(Sec("Camera", rm));
-        _propsBody.Children.Add(Check("Enabled", CamOn(cam), async on => { await TurnCamera(oid, on); _propKey = null; await PollStatus(); }));
+        var master = (StackPanel)Switch("Off", "On", CamOn(cam), on => _ = TurnCamera(oid, on));
+        ToolTip.SetTip(master, "Camera on / off"); master.Margin = new Thickness(10, 2); master.Children.Insert(0, new TextBlock { Text = "Enabled", FontSize = 12, Foreground = TextB, Width = 70, VerticalAlignment = VerticalAlignment.Center });
+        _propsBody.Children.Add(master);
         if (oid != "sim")
         {
             AddCamDevice(cam, oid);
@@ -330,7 +332,8 @@ public sealed partial class MainWindow
         ToolTip.SetTip(rec, manual ? "Start / stop recording now (Manual)" : on ? "Stop recording at the playhead (red key)" : "Start recording at the playhead (green key)");
         rec.Click += async (_, _) =>
         {
-            if (manual) await Set(new JsonObject { ["manual"] = true, ["recording"] = !on, ["enabled"] = true });
+            if (manual && !on && !CamOn(cam)) { CamOffBubble(oid == "sim" ? "Sim Arm Cursor" : Str((_status["object"] as JsonObject)?["name"]) ?? oid); return; }
+            if (manual) await Set(new JsonObject { ["manual"] = true, ["recording"] = !on });
             else await Call("/api/cam_rec_key", new JsonObject { ["id"] = oid, ["t"] = _tl.Playhead, ["rec"] = !on });
             _propKey = null; await PollStatus();
         };

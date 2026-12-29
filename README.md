@@ -542,7 +542,8 @@ one, so saved points and paths still drag over, and shortcuts work in both. Code
 - **Cameras**: components run by themselves; blocks enable, disable, set up,
   switch the script and record, and a condition tells whether one is on, sending pictures or recording. Webcam and OpenCV recordings go to
   `user_files/recordings` (.avi), a Sony camera records on its own card, and a
-  simulated camera can't be recorded. Everything is put back after the program.
+  simulated camera can't be recorded. Everything is put back after the program. *Enable* and *disable* count only while the
+  camera's own switch (Enabled in its Camera component) is on; off, blocks that would run the camera give a warning.
 - **Python scripts**: *run* opens a file browser on click. A `.py` file dragged in from
   the file manager and dropped on a block with a script input (run, a Python function,
   a camera's script) goes into that input; dropped anywhere else on the workspace it becomes a *run* block, joined to a stack
@@ -627,8 +628,10 @@ camera views (sim, webcam, OpenCV) to video files; the Steam Deck edition
 ported".
 
 Camera views: the panel Camera View shows the pictures of the Camera
-components. A camera that is switched off (Enabled in its Camera section; the block demo's is) has
-"Camera is off" and a Turn on button in its place. Without a camera the panel is as thin as a drag bar; with one it opens to a third of the
+components. **Enabled** at the top of an object's Camera section is the camera's master switch: off, nothing runs the camera, and
+Camera View has "Camera is off" and a Turn on button in its place. A block that enables, records or takes a photo with it, a
+record key the timeline plays over (Simulate or the real arm, once per run) and the Manual record button then only show a
+warning bubble; a film that is being recorded ends (`Sim.CamMaster`, `TickCamKeys`). The switch also counts in exported programs. Without a camera the panel is as thin as a drag bar; with one it opens to a third of the
 window's height in a row of its own, or to an equal share of its row beside others. Once a bar beside
 it is dragged it keeps that size. Click the thin bar and tick Expand to open the panel without a camera and
 arrange it beforehand; unticked, it goes thin again and opens in that size later. Tabs pick All (every

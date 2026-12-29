@@ -76,7 +76,21 @@ public sealed partial class MainWindow
     }
 
     static bool CamOn(JsonObject cam) => !(cam["enabled"] is JsonNode e && e.GetValueKind() == System.Text.Json.JsonValueKind.False);
-    Task TurnCamera(string id, bool on) => Call("/api/object_props", new JsonObject { ["id"] = id, ["camera"] = new JsonObject { ["enabled"] = on } });
+    /// <summary>A camera's master switch: off, neither a block nor the timeline runs it (Sim.CamMaster).</summary>
+    async Task TurnCamera(string id, bool on)
+    {
+        var c = new JsonObject { ["enabled"] = on }; if (!on) c["recording"] = false;
+        await Call("/api/object_props", new JsonObject { ["id"] = id, ["camera"] = c });
+        _propKey = null; await PollStatus();
+    }
+
+    int _camRefusedNo;
+    void TellCamRefused(JsonObject r)
+    {
+        int no = r == null ? 0 : (int)D(r["no"]); if (no == _camRefusedNo) return;
+        _camRefusedNo = no; if (r != null) CamOffBubble(Str(r["name"]));
+    }
+    void CamOffBubble(string name) => Toast(I18n.T("Warning:") + " " + I18n.T($"{name} is switched off in Object Properties: it doesn't run"), true);
 
     /// <summary>The scene's cameras, Sim Arm Cursor first: (id, type, name, record). The type of one that is switched off is "off".</summary>
     static List<(string id, string type, string name, JsonObject cam)> Cameras(JsonObject st)
@@ -151,7 +165,9 @@ public sealed partial class MainWindow
         }
         foreach (var c in shown)
             if (_camViews.TryGetValue(c.id + ":" + c.type, out var mv) && mv.Marks != null) mv.Marks.Type = Str(c.cam["marker"]) ?? "none";
-        foreach (var v in _camViews.Values) if (v.TurnOn != null) v.TurnOn.IsVisible = !_progRunning;   // the program has it off
+        // the button is for the master switch; one that a program has off waits for the program
+        foreach (var v in _camViews.Values)
+            if (v.TurnOn != null) v.TurnOn.IsVisible = (st["scene_objects"] as JsonArray ?? new()).OfType<JsonObject>().FirstOrDefault(o => Str(o["id"]) == v.Id) is not { } so || !B(so["cam_master"]);
         foreach (var c in shown)
         {
             if (!_camViews.TryGetValue(c.id + ":" + c.type, out var v) || v.Msg == null) continue;
@@ -171,7 +187,7 @@ public sealed partial class MainWindow
         if (type == "off")
         {
             v.TurnOn = Btn("Turn on", "act outline"); v.TurnOn.Height = 30; v.TurnOn.Padding = new Thickness(16, 0); v.TurnOn.HorizontalAlignment = HorizontalAlignment.Center;
-            v.TurnOn.Click += async (_, _) => { await TurnCamera(id, true); _propKey = null; await PollStatus(); };
+            v.TurnOn.Click += async (_, _) => { await TurnCamera(id, true); };
             var off = T("Camera is off", 13, MutedB); off.HorizontalAlignment = HorizontalAlignment.Center;
             v.Root.Children.Add(new StackPanel { Spacing = 10, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Children = { off, v.TurnOn } });
             return v;

@@ -34,13 +34,18 @@ public sealed partial class Sim
     string ProgObjectName(string r) => r?.Split('@')[0] == "sim" ? "Sim Arm Cursor" : ProgObject(r)?["name"]?.ToString() ?? r;
 
     // ------------------------------------------------------------ cameras
-    /// <summary>The camera as it is now: its settings, with what a running program changed on top.</summary>
+    /// <summary>The master switch of the Camera component ("enabled"): off, nothing runs the camera, no block and no key on the timeline.</summary>
+    static bool CamMaster(JsonObject cam) => cam?["enabled"] is not JsonNode en || Truthy(en);
+    static string CamOffText(string name) => $"{name} is switched off in Object Properties: it doesn't run";
+
+    /// <summary>The camera as it is now: its settings, with what a running program changed on top. Its master switch counts most.</summary>
     JsonObject EffCam(JsonObject o)
     {
         var cam = o?["camera"] as JsonObject; var id = o?["id"]?.ToString();
         if (cam == null || id == null || !_run.Active || !_run.Cams.TryGetValue(id, out var ch)) return cam;
         var c = (JsonObject)cam.DeepClone();
         foreach (var kv in ch) c[kv.Key] = kv.Value?.DeepClone();
+        if (!CamMaster(cam)) c["enabled"] = false;
         return c;
     }
 

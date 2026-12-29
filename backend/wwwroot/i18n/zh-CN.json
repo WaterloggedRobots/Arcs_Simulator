@@ -1684,6 +1684,8 @@
     "Expand": "展开",
     "Camera is off": "相机已关闭",
     "Turn on": "打开",
+    "{s} is switched off in Object Properties: it doesn't run": "{s} 已在对象属性中关闭：不会运行",
+    "Camera on / off": "相机开 / 关",
     "3 columns": "3 列",
     "3 rows": "3 行",
     "Format": "格式",

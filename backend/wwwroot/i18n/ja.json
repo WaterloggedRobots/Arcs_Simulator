@@ -1684,6 +1684,8 @@
     "Expand": "広げる",
     "Camera is off": "カメラはオフです",
     "Turn on": "オンにする",
+    "{s} is switched off in Object Properties: it doesn't run": "{s} はオブジェクトプロパティでオフになっています: 動作しません",
+    "Camera on / off": "カメラのオン / オフ",
     "3 columns": "3 列",
     "3 rows": "3 行",
     "Format": "形式",
