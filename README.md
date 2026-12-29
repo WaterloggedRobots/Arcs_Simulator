@@ -626,8 +626,9 @@ camera views (sim, webcam, OpenCV) to video files; the Steam Deck edition
 (kept on its own branch). The page shows these controls but the server answers "not
 ported".
 
-Camera views: the panel Camera View shows the pictures of the enabled Camera
-components. Without one it is as thin as a drag bar; with one it opens to a third of the
+Camera views: the panel Camera View shows the pictures of the Camera
+components. A camera that is switched off (Enabled in its Camera section; the block demo's is) has
+"Camera is off" and a Turn on button in its place. Without a camera the panel is as thin as a drag bar; with one it opens to a third of the
 window's height in a row of its own, or to an equal share of its row beside others. Once a bar beside
 it is dragged it keeps that size. Click the thin bar and tick Expand to open the panel without a camera and
 arrange it beforehand; unticked, it goes thin again and opens in that size later. Tabs pick All (every

@@ -12,20 +12,20 @@ using static ArcsSim.Desktop.Backend;
 
 namespace ArcsSim.Desktop;
 
-/// <summary>The Camera View panel (index.html #camPane): tabs All + one per enabled camera. Sim cameras render the scene from the
-/// camera; webcam / OpenCV / Sony cameras show their latest frame. Without a camera the dock shows it only as thick as a bar.</summary>
+/// <summary>The Camera View panel (index.html #camPane): tabs All + one per camera. Sim cameras render the scene from the
+/// camera; webcam / OpenCV / Sony cameras show their latest frame; one that is switched off says so, with a button that turns it on. Without a camera the dock shows it only as thick as a bar.</summary>
 public sealed partial class MainWindow
 {
     StackPanel _camTabs; Grid _camBody; Border _camBar; TextBlock _noCams; bool _camShow, _camOpen; CheckBox _camKeep;
     string _camTab = "all", _camSig = "";
     readonly Dictionary<string, CamView> _camViews = new();
-    volatile Dictionary<string, (Vector3 eye, Vector3 fwd, Vector3 up, float vfov)> _camPoses = new();
+    volatile Dictionary<string, (Vector3 eye, Vector3 fwd, Vector3 up)> _camPoses = new();
 
     sealed class CamView
     {
         public string Id, Type, Name;
         public Viewport3D View; public Image Img; public TextBlock Msg; public Panel Root;
-        public Controls.CameraMarkers Marks;
+        public Controls.CameraMarkers Marks; public Button TurnOn;
         public byte[] LastFrame;
     }
 
@@ -75,18 +75,20 @@ public sealed partial class MainWindow
         strip.Classes.Add("on"); fly.ShowAt(strip);
     }
 
-    /// <summary>Enabled cameras, Sim Arm Cursor first: (id, type, name, record).</summary>
-    static List<(string id, string type, string name, JsonObject cam)> EnabledCameras(JsonObject st)
+    static bool CamOn(JsonObject cam) => !(cam["enabled"] is JsonNode e && e.GetValueKind() == System.Text.Json.JsonValueKind.False);
+    Task TurnCamera(string id, bool on) => Call("/api/object_props", new JsonObject { ["id"] = id, ["camera"] = new JsonObject { ["enabled"] = on } });
+
+    /// <summary>The scene's cameras, Sim Arm Cursor first: (id, type, name, record). The type of one that is switched off is "off".</summary>
+    static List<(string id, string type, string name, JsonObject cam)> Cameras(JsonObject st)
     {
         var o = new List<(string, string, string, JsonObject)>();
         static string Cam(string n) => n.EndsWith("camera", StringComparison.OrdinalIgnoreCase) ? n : n + " camera";
-        if (st?["sim_camera"] is JsonObject sc && !(sc["enabled"] is JsonNode e0 && e0.GetValueKind() == System.Text.Json.JsonValueKind.False))
-            o.Add(("sim", Str(sc["type"]) ?? "sim", "Sim Arm Cursor camera", sc));
+        if (st?["sim_camera"] is JsonObject sc)
+            o.Add(("sim", CamOn(sc) ? Str(sc["type"]) ?? "sim" : "off", "Sim Arm Cursor camera", sc));
         foreach (var obj in (st?["scene_objects"] as JsonArray ?? new()).OfType<JsonObject>())
         {
             if (obj["camera"] is not JsonObject c) continue;
-            if (c["enabled"] is JsonNode e && e.GetValueKind() == System.Text.Json.JsonValueKind.False) continue;
-            o.Add((Str(obj["id"]), Str(obj["cam_type"]) ?? Str(c["type"]) ?? "sim", Cam(Str(obj["name"]) ?? Str(obj["id"])), c));
+            o.Add((Str(obj["id"]), CamOn(c) ? Str(obj["cam_type"]) ?? Str(c["type"]) ?? "sim" : "off", Cam(Str(obj["name"]) ?? Str(obj["id"])), c));
         }
         return o;
     }
@@ -94,7 +96,7 @@ public sealed partial class MainWindow
     /// <summary>Status poll: open the panel or make it thin, tabs, which views.</summary>
     void SyncCameraPane(JsonObject st)
     {
-        var cams = EnabledCameras(st);
+        var cams = Cameras(st);
         bool show = cams.Count > 0;
         if (_camShow != show)
         {
@@ -149,6 +151,7 @@ public sealed partial class MainWindow
         }
         foreach (var c in shown)
             if (_camViews.TryGetValue(c.id + ":" + c.type, out var mv) && mv.Marks != null) mv.Marks.Type = Str(c.cam["marker"]) ?? "none";
+        foreach (var v in _camViews.Values) if (v.TurnOn != null) v.TurnOn.IsVisible = !_progRunning;   // the program has it off
         foreach (var c in shown)
         {
             if (!_camViews.TryGetValue(c.id + ":" + c.type, out var v) || v.Msg == null) continue;
@@ -165,6 +168,14 @@ public sealed partial class MainWindow
     CamView MakeCamView(string id, string type)
     {
         var v = new CamView { Id = id, Type = type, Root = new Panel { ClipToBounds = true } };
+        if (type == "off")
+        {
+            v.TurnOn = Btn("Turn on", "act outline"); v.TurnOn.Height = 30; v.TurnOn.Padding = new Thickness(16, 0); v.TurnOn.HorizontalAlignment = HorizontalAlignment.Center;
+            v.TurnOn.Click += async (_, _) => { await TurnCamera(id, true); _propKey = null; await PollStatus(); };
+            var off = T("Camera is off", 13, MutedB); off.HorizontalAlignment = HorizontalAlignment.Center;
+            v.Root.Children.Add(new StackPanel { Spacing = 10, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Children = { off, v.TurnOn } });
+            return v;
+        }
         if (IsLive(type))
         {
             v.Img = new Image { Stretch = Stretch.Uniform };
@@ -174,7 +185,7 @@ public sealed partial class MainWindow
         else
         {
             v.View = new Viewport3D { IsHitTestVisible = false, Focusable = false, HidePick = id == "sim" ? "sim" : "obj:" + id };
-            v.View.Pov = () => _camPoses.TryGetValue(id, out var p) ? p : null;
+            v.View.Pov = () => _camPoses.TryGetValue(id, out var p) ? (p.eye, p.fwd, p.up, _camFov.TryGetValue(id, out var f) ? f : 60f) : null;
             v.View.Scene = _view.Scene;
             v.Root.Children.Add(v.View);
         }
@@ -234,9 +245,8 @@ public sealed partial class MainWindow
     /// <summary>Scene frame: where each sim camera is (y up; camera objects look along their -z like the frustum and the Python preview).</summary>
     void UpdateCameraPoses(JsonObject frame)
     {
-        if (frame == null || _camViews.Count == 0) return;
-        var fov = _camFov;
-        var d = new Dictionary<string, (Vector3, Vector3, Vector3, float)>();
+        if (frame == null) return;   // also before there is a view: the next frame only comes when something moves
+        var d = new Dictionary<string, (Vector3, Vector3, Vector3)>();
         void Put(string id, JsonNode p, bool tool = false)
         {
             if (p is not JsonArray) return;
@@ -245,7 +255,7 @@ public sealed partial class MainWindow
             // the Sim Arm Cursor's camera looks out of the tool (+z); a camera object along its -z
             var fwd = (tool ? 1 : -1) * Vector3.Normalize(Vector3.TransformNormal(Vector3.UnitZ, m));
             var up = Vector3.Normalize(Vector3.TransformNormal(Vector3.UnitY, m));
-            d[id] = (eye, fwd, up, fov.TryGetValue(id, out var f) ? f : 60f);
+            d[id] = (eye, fwd, up);
         }
         Put("sim", frame["sim_cursor"], true);
         foreach (var o in (frame["objects"] as JsonArray ?? new()).OfType<JsonObject>()) Put(Str(o["id"]), o["p"]);

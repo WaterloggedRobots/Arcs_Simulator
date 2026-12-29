@@ -205,6 +205,7 @@ public sealed partial class MainWindow
         };
         _propsBody.Children.Add(new Border { Height = 1, Background = Br("#2a2b31"), Margin = new Thickness(10, 14, 10, 0) });
         _propsBody.Children.Add(Sec("Camera", rm));
+        _propsBody.Children.Add(Check("Enabled", CamOn(cam), async on => { await TurnCamera(oid, on); _propKey = null; await PollStatus(); }));
         if (oid != "sim")
         {
             AddCamDevice(cam, oid);
