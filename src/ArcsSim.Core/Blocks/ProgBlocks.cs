@@ -10,11 +10,11 @@ public sealed class ProgItem
     public string Kind;
     public string Text;          // text: the word; name: what an empty field shows
     public string Key;           // slot / menu / name: the block's field
-    public string Accepts;       // slot: num | bool | any | text | speed | pose | joints | arg (of a Python function) | point (a pose or joints), or an object: cam (with a camera) | look (with Look At) | aimat (one to look at, or a pose)
+    public string Accepts;       // slot: num | bool | any (every value) | onoff (0 / 1 or a condition) | text | speed | pose | joints | arg (of a Python function) | point (a pose or joints), or an object: cam (with a camera) | look (with Look At) | aimat (one to look at, or a pose)
     public double Def;           // slot: the typed value it starts with
     public string[] Options;     // menu
     /// <summary>Inputs you can type a number into (pose, joints and condition inputs only take blocks).</summary>
-    public bool Literal => Kind == "slot" && Accepts is "num" or "any" or "text" or "speed" or "arg";
+    public bool Literal => Kind == "slot" && Accepts is "num" or "any" or "onoff" or "text" or "speed" or "arg";
     /// <summary>What is typed in stays a text.</summary>
     public bool Texty => Accepts is "text" or "arg";
     /// <summary>Takes an object dragged in from the Objects list.</summary>
@@ -27,7 +27,7 @@ public sealed class ProgItem
 public sealed class ProgSpec
 {
     public string Type, Group, Color;
-    /// <summary>hat | stmt (stack blocks), or the value the block gives: num | bool | text | pose | joints | py (whatever a Python function returns) | obj | path (a saved path).</summary>
+    /// <summary>hat | stmt (stack blocks), or the value the block gives: num | bool | text | pose | joints | py (whatever a Python function returns) | var (whatever is in a variable) | none | obj | path (a saved path).</summary>
     public string Out;
     public List<List<ProgItem>> Rows;
     /// <summary>Mouths that hold other blocks: "body", "elif" and "else". The last rows stand between the mouths.</summary>
@@ -130,7 +130,7 @@ public static class ProgBlocks
 
         Add("joints", "joint_part", "num", "#b0603a", "[part:J1|J2|J3|J4|J5|J6] of {q:joints}", "One joint's angle");
 
-        Add("ee", "ee", "stmt", "#c2477f", "end effector 1: {s1:any} 2: {s2:any} 3: {s3:any} 4: {s4:any}", "End effector outputs");
+        Add("ee", "ee", "stmt", "#c2477f", "end effector 1: {s1:onoff} 2: {s2:onoff} 3: {s3:onoff} 4: {s4:onoff}", "End effector outputs");
         Add("ee", "ee_read", "bool", "#a93a6b", "end effector {n:num=1} is on", "End effector output state");
 
         Add("look", "look_at", "stmt", "#3f86a8", "{who:look} looks at {at:aimat}\nat speed {v:speed=50} %", "Look At: on");
@@ -151,6 +151,7 @@ public static class ProgBlocks
         Add("control", "if", "stmt", "#b8860b", "if {c:bool}", "Condition", "body");
         Add("control", "ifelse", "stmt", "#b8860b", "if {c:bool}\nelse", "Condition with else", "body", "else");
         Add("control", "ifelif", "stmt", "#b8860b", "if {c:bool}\nelse if {c2:bool}\nelse", "Two conditions with else", "body", "elif", "else");
+        Add("control", "try", "stmt", "#9a6a2a", "try\nif it fails", "What to do when a block can't be done", "body", "else");
         Add("control", "wait_until", "stmt", "#a3761a", "wait until {c:bool} timeout {t:num=10} s", "Wait for a condition");
         Add("control", "break", "stmt", "#c0483c", "break", "Leave the loop");
         Add("control", "continue", "stmt", "#c0483c", "continue", "Next round of the loop");
@@ -179,9 +180,10 @@ public static class ProgBlocks
         Add("math", "timer", "num", "#547a3a", "timer", "Timer in seconds");
         Add("math", "timer_reset", "stmt", "#547a3a", "reset timer", "Timer reset");
 
-        Add("var", "var", "num", "#c9562b", "<name:variable>", "A variable's value");
+        Add("var", "var", "var", "#c9562b", "<name:variable>", "A variable's value");
         Add("var", "number", "num", "#a8763e", "{v:num}", "Number");
         Add("var", "text", "text", "#8d7a55", "{v:text}", "A text on its own");
+        Add("var", "none", "none", "#7a6f66", "None", "No value");
         Add("var", "join", "text", "#7d6d4c", "join {a:text} {b:text}", "Joined text");
         Add("var", "set_var", "stmt", "#c9562b", "<name:variable> → {v:any}", "Set a variable");
 
@@ -200,13 +202,15 @@ public static class ProgBlocks
     }
 
     /// <summary>A block of type `give` fits an input that takes `accepts`.</summary>
-    public static bool Fits(string give, string accepts) => accepts switch
+    public static bool Fits(string give, string accepts) => FitsIn(give == "var" ? "py" : give, accepts);
+    static bool FitsIn(string give, string accepts) => accepts switch
     {
         "path" => give == "path",
         "cam" or "look" => give == "obj",
         "aimat" => give is "obj" or "pose" or "py",
-        "any" => give is "num" or "bool" or "py",
-        "text" or "arg" => give is "text" or "num" or "bool" or "pose" or "joints" or "py",
+        "any" => give is not ("obj" or "path" or "stmt" or "hat"),
+        "onoff" => give is "num" or "bool" or "py",
+        "text" or "arg" => give is "text" or "num" or "bool" or "pose" or "joints" or "none" or "py",
         "speed" => give is "num" or "py",
         "point" => give is "pose" or "joints" or "py",
         _ => give == accepts || give == "py",

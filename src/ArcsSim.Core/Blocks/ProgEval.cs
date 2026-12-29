@@ -5,7 +5,7 @@ using ArcsSim.Runtime;
 
 namespace ArcsSim.Blocks;
 
-/// <summary>A value a block gives: a number, a condition, a pose [x y z rx ry rz] (base frame, m and rad), six joints (rad), a text, or what a Python function returned (list | none).</summary>
+/// <summary>A value a block gives: a number, a condition, a pose [x y z rx ry rz] (base frame, m and rad), six joints (rad), a text, None, or what a Python function returned (list | none).</summary>
 public sealed class ProgVal
 {
     public string Kind;          // num | bool | pose | joints | text | list | none
@@ -14,6 +14,7 @@ public sealed class ProgVal
     public double[] Q;
     public string S;
     public static ProgVal Text(string s) => new() { Kind = "text", S = s ?? "" };
+    public static ProgVal None => new() { Kind = "none", S = "None" };
     public static ProgVal Num(double n) => new() { Kind = "num", N = n };
     public static ProgVal Bool(bool b) => new() { Kind = "bool", N = b ? 1 : 0 };
     public static ProgVal Pose(double[] p, double[] q = null) => new() { Kind = "pose", V = p, Q = q };
@@ -21,7 +22,7 @@ public sealed class ProgVal
     /// <summary>A Python function's result: numbers, conditions and texts as such, lists of numbers with V.</summary>
     public static ProgVal Py(JsonNode j)
     {
-        if (j == null) return new() { Kind = "none", S = "None" };
+        if (j == null) return None;
         switch (j.GetValueKind())
         {
             case System.Text.Json.JsonValueKind.True: return Bool(true);
@@ -47,6 +48,15 @@ public sealed class ProgVal
 
     public bool True => N != 0;
 
+    /// <summary>Equal, with numbers to within a billionth (0.1 + 0.2 = 0.3). None only equals None; a list of numbers can equal a pose or joints.</summary>
+    public bool Same(ProgVal o)
+    {
+        if (Kind == "none" || o.Kind == "none") return Kind == o.Kind;
+        if (Kind is "num" or "bool" && o.Kind is "num" or "bool") return Math.Abs(N - o.N) < 1e-9;
+        if (V != null && o.V != null) return (Kind == o.Kind || Kind == "list" || o.Kind == "list") && V.Length == o.V.Length && V.Zip(o.V).All(p => Math.Abs(p.First - p.Second) < 1e-9);
+        return ToString() == o.ToString();
+    }
+
     static string F(double v, string f) { var s = v.ToString(f, CultureInfo.InvariantCulture); return s.TrimStart('-').Trim('0', '.') == "" ? s.TrimStart('-') : s; }
     public override string ToString() => Kind switch
     {
@@ -59,13 +69,16 @@ public sealed class ProgVal
 }
 
 /// <summary>Something in the program can't be done: shown on the block.</summary>
-public sealed class ProgError : Exception
+public class ProgError : Exception
 {
     public readonly string Block;
     /// <summary>Every empty input when that is what is wrong, this one first.</summary>
     public List<ProgError> All;
     public ProgError(string block, string message) : base(message) { Block = block; }
 }
+
+/// <summary>Trouble with the robot itself, or in another part of the program: a try block doesn't hold it.</summary>
+public sealed class ProgFault : ProgError { public ProgFault(string block, string message) : base(block, message) { } }
 
 /// <summary>A value that is only known while the program runs (a variable, an end effector input).</summary>
 public sealed class ProgUnknown : Exception { }
@@ -95,9 +108,6 @@ public sealed class ProgEval
     /// <summary>Told every value worked out: (block id, block type, value).</summary>
     public Action<string, string, ProgVal> Note;
 
-    /// <summary>Told when something is not as wanted but the program can go on: (block id, message).</summary>
-    public Action<string, string> Warn;
-
     public ProgEval(Sim s, double[] q) { S = s; SetQ(q); }
     public void SetQ(double[] q) { Q = MathX.Copy(q); Pose = S.AuboPose(S.Kin.Fk(q)); }
     public void SetPose(double[] p) { Pose = p; Q = null; }
@@ -126,6 +136,7 @@ public sealed class ProgEval
     ProgVal As(ProgVal v, string accepts, string id)
     {
         string got() => v.ToString() is { Length: > 60 } l ? l[..60] + "…" : v.ToString();
+        if (v.Kind == "none" && accepts is "num" or "speed" or "pose" or "aimat" or "point" or "joints") throw new ProgError(id, "got None here: check for it with an if block first, or use a try block");
         switch (accepts)
         {
             case "num" or "speed" when v.Kind is not ("num" or "bool"):
@@ -161,8 +172,9 @@ public sealed class ProgEval
             case "not": return ProgVal.Bool(!In(b, "a").True);
             case "logic":
             {
-                bool x = In(b, "a").True, y = In(b, "b").True;
-                return ProgVal.Bool(b["op"]?.ToString() == "or" ? x || y : x && y);
+                // like Python: the second one isn't looked at when the first decides ("p ≠ None and x of p > 0")
+                bool x = In(b, "a").True;
+                return ProgVal.Bool(b["op"]?.ToString() == "or" ? x || In(b, "b").True : x && In(b, "b").True);
             }
             case "is_moving": return Live ? ProgVal.Bool(Moving()) : throw new ProgUnknown();
             case "timer": return Live ? ProgVal.Num(Math.Round(Timer(), 3)) : throw new ProgUnknown();
@@ -178,10 +190,9 @@ public sealed class ProgEval
             }
             case "cmp":
             {
-                if (b["op"]?.ToString() is "=" or "≠" && In(b, "a") is var sa && In(b, "b") is var sb && (sa.Kind is "text" or "list" or "none" || sb.Kind is "text" or "list" or "none"))
-                    return ProgVal.Bool(sa.ToString() == sb.ToString() == (b["op"].ToString() == "="));
+                if (b["op"]?.ToString() is "=" or "≠") return ProgVal.Bool(In(b, "a").Same(In(b, "b")) == (b["op"].ToString() == "="));
                 double x = N(b, "a"), y = N(b, "b"); bool eq = Math.Abs(x - y) < 1e-9;   // 0.1 + 0.2 = 0.3
-                return ProgVal.Bool(b["op"]?.ToString() switch { "≠" => !eq, "<" => x < y && !eq, ">" => x > y && !eq, "≤" => x < y || eq, "≥" => x > y || eq, _ => eq });
+                return ProgVal.Bool(b["op"]?.ToString() switch { "<" => x < y && !eq, ">" => x > y && !eq, "≤" => x < y || eq, _ => x > y || eq });
             }
             case "arith":
             {
@@ -224,6 +235,7 @@ public sealed class ProgEval
                 var name = b["name"]?.ToString() ?? "";
                 return Vars.TryGetValue(name, out var v) ? v : throw new ProgError(id, $"\"{name}\" has no value yet: set it first");
             }
+            case "none": return ProgVal.None;
             case "number": return ProgVal.Num(N(b, "v"));
             case "ee_read":
             {
@@ -258,11 +270,7 @@ public sealed class ProgEval
             case "cur": return ProgVal.Pose((double[])Pose.Clone(), Q);
             case "target":
             {
-                if (S.PrimaryTargetPos() is not Vec3 t)
-                {
-                    Warn?.Invoke(id, "no primary target: the arm's own pose is used");
-                    return ProgVal.Pose((double[])Pose.Clone(), Q);
-                }
+                if (S.PrimaryTargetPos() is not Vec3 t) return Live ? ProgVal.None : throw new ProgUnknown();
                 var l = S.ArmBase.Inverse().Apply(t);
                 return ProgVal.Pose(new[] { l.X, l.Y, l.Z, Pose[3], Pose[4], Pose[5] });
             }

@@ -137,7 +137,7 @@ public sealed partial class Sim
                     var bot = _r.Bot; var lim = Locked(() => (_s.VmaxRad, _s.AmaxRad));
                     _m._upload = Task.Run(() => bot.PreparePathBuffer(p.S.Select(x => x.q).ToList(), p.S.Select(x => x.t).ToList(), Buffer, lim.VmaxRad, lim.AmaxRad));
                     while (!_m._upload.IsCompleted) Tick();
-                    if (_m._upload.Exception?.GetBaseException() is Exception e) { Check(); throw new ProgError(id, "the path wasn't uploaded: " + e.Message); }
+                    if (_m._upload.Exception?.GetBaseException() is Exception e) { Check(); throw new ProgFault(id, "the path wasn't uploaded: " + e.Message); }
                     _m._uploaded = p;
                 }
             }
@@ -148,9 +148,9 @@ public sealed partial class Sim
                 lock (_r.Cmd)
                 {
                     Check();
-                    if (Locked(() => ArmTrouble(_s.ArmState)) is string why) throw new ProgError(id, "the robot can't move: " + why);
-                    int code; try { code = _r.Bot.RunPathBuffer(Buffer); } catch (Exception e) { throw new ProgError(id, "the robot refused the path: " + e.Message); }
-                    if (code != 0) throw new ProgError(id, $"the robot refused the path (code {code})");
+                    if (Locked(() => ArmTrouble(_s.ArmState)) is string why) throw new ProgFault(id, "the robot can't move: " + why);
+                    int code; try { code = _r.Bot.RunPathBuffer(Buffer); } catch (Exception e) { throw new ProgFault(id, "the robot refused the path: " + e.Message); }
+                    if (code != 0) throw new ProgFault(id, $"the robot refused the path (code {code})");
                 }
             double at = 0, nextPoll = 0, after = curve ? 0 : AfterPath; bool started = false; int idle = 0;
             while (true)

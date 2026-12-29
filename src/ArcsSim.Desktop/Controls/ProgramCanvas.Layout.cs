@@ -36,7 +36,7 @@ public sealed partial class ProgramCanvas
         if (_texts.Count > 3000) _texts.Clear();
         return _texts[key] = new FormattedText(s, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, mono ? FaceRes : Face, size, br);
     }
-    static double PadX(string o) => o switch { "bool" => 15, "joints" => 15, "path" => 13, "speed" => 12, "num" => 11, _ => 10 };
+    static double PadX(string o) => o switch { "bool" => 15, "joints" => 15, "path" => 13, "speed" => 12, "num" or "var" or "none" or "onoff" => 11, _ => 10 };
     static string Num(double v) => Math.Round(v, 4).ToString("0.####", CultureInfo.InvariantCulture);
 
     /// <summary>Words, cut short when they would make the block too wide.</summary>
@@ -186,7 +186,7 @@ public sealed partial class ProgramCanvas
             case "joints": { const double c = 8; return Poly((x + c, y), (X, y), (X - c, Y), (x, Y)); }
             case "path": { const double c = 7; return Poly((x + c, y), (X - c, y), (X, Y), (x, Y)); }
             case "obj" or "cam" or "look" or "aimat": return new RectangleGeometry(r, Math.Min(h / 2, 8), Math.Min(h / 2, 8));
-            case "num": return new RectangleGeometry(r, Math.Min(h / 2, 11), Math.Min(h / 2, 11));
+            case "num" or "var" or "none" or "onoff": return new RectangleGeometry(r, Math.Min(h / 2, 11), Math.Min(h / 2, 11));
             default: return new RectangleGeometry(r, 4, 4);
         }
     }

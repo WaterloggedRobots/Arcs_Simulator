@@ -29,6 +29,10 @@ class ProgramError(Exception):
     """Something the program can't go on from: it stops the arm and ends."""
 
 
+class RobotFault(ProgramError):
+    """Trouble with the robot itself: a try block doesn't hold it, the program ends."""
+
+
 class ProgramStop(BaseException):
     """The program ends without an error (it was stopped, or another part of it failed)."""
 
@@ -53,6 +57,14 @@ def warn(*text):
 def error(text):
     """An error block: the program stops here."""
     raise ProgramError(show(text) or "stopped by an error block")
+
+
+def failed(problem):
+    """Something in a try block couldn't be done: the lines after this one say what happens then. Trouble with the robot
+    or in another part of the program still ends it."""
+    if isinstance(problem, RobotFault) or problem is _Run.failed:
+        raise problem
+    log("try: %s" % problem, kind="Info")
 
 
 def show(v):
@@ -154,6 +166,12 @@ def same(a, b):
     """Equal, with numbers compared to within a billionth (0.1 + 0.2 is 0.3)."""
     if isinstance(a, (int, float)) and isinstance(b, (int, float)):
         return abs(a - b) < 1e-9
+    if a is None or b is None:
+        return a is b
+    if isinstance(a, (list, tuple)) and isinstance(b, (list, tuple)):
+        if isinstance(a, (Pose, Joints)) and isinstance(b, (Pose, Joints)) and type(a) is not type(b):
+            return False
+        return len(a) == len(b) and all(same(x, y) for x, y in zip(a, b))
     return show(a) == show(b)
 
 
@@ -162,8 +180,16 @@ def less(a, b):
     return a < b and not same(a, b)
 
 
+def given(v):
+    """None can't be used where a value is needed."""
+    if v is None:
+        raise ProgramError("got None here: check for it with an if block first, or use a try block")
+    return v
+
+
 def number(v):
-    """What a script's function returned, as a number."""
+    """What a script's function returned or a variable holds, as a number."""
+    given(v)
     try:
         return v if isinstance(v, (int, float)) else float(v)
     except (TypeError, ValueError):
@@ -200,7 +226,7 @@ def joints(j1, j2, j3, j4, j5, j6, unit="deg"):
 
 
 def as_pose(v):
-    if isinstance(v, Pose):
+    if isinstance(given(v), Pose):
         return v
     try:
         v = [float(x) for x in v]
@@ -212,7 +238,7 @@ def as_pose(v):
 
 
 def as_joints(v):
-    if isinstance(v, Joints):
+    if isinstance(given(v), Joints):
         return v
     try:
         v = [float(x) for x in v]
@@ -458,7 +484,7 @@ class Robot:
         c.setRequestTimeout(3000)
         c.connect(self.ip, self.port)
         if not c.hasConnected():
-            raise ProgramError("can't connect to the robot at %s:%s" % (self.ip, self.port))
+            raise RobotFault("can't connect to the robot at %s:%s" % (self.ip, self.port))
         c.login(self.user, self.password)
         names = c.getRobotNames()
         if not names:
@@ -503,7 +529,7 @@ class Robot:
             check()
             code = f(*args)
         if isinstance(code, (int, float)) and code != 0:
-            raise ProgramError("the robot refused %s (code %d)" % (what, code))
+            raise RobotFault("the robot refused %s (code %d)" % (what, code))
 
     def trouble(self):
         """Why the arm must not move now, or None."""
@@ -517,7 +543,7 @@ class Robot:
     def _ready(self):
         why = self.trouble()
         if why:
-            raise ProgramError("the robot can't move: " + why)
+            raise RobotFault("the robot can't move: " + why)
 
     def stop(self):
         """Stop the arm in whatever it does."""
@@ -563,7 +589,7 @@ class Robot:
         if not SIMULATE:
             q = self._call(self._state.getJointPositions)
             if q is None or len(q) < 6:
-                raise ProgramError("can't read the robot's joints")
+                raise RobotFault("can't read the robot's joints")
             self._q = np.array(q[:6], float)
         return Joints(float(x) for x in self._q)
 
@@ -878,9 +904,9 @@ class Robot:
                         for _ in range(10):      # the state may come in a little later than the stop
                             why = self.trouble()
                             if why:
-                                raise ProgramError("the robot stopped: " + why)
+                                raise RobotFault("the robot stopped: " + why)
                             time.sleep(0.05)
-                        raise ProgramError("the robot stopped before it got there" if started else "the robot didn't start moving")
+                        raise RobotFault("the robot stopped before it got there" if started else "the robot didn't start moving")
                 self._tick(0.01 if SIMULATE else 0.03)
         except Interrupted:
             self._halt()
@@ -923,7 +949,7 @@ class Robot:
         t0 = time.perf_counter()
         while not self._call(m.pathBufferValid, buf):
             if time.perf_counter() - t0 > 30 + len(pts) * 0.008:
-                raise ProgramError("the path wasn't accepted in time: " + name)
+                raise RobotFault("the path wasn't accepted in time: " + name)
             self._tick(0.05)
 
     # ------------------------------------------------------------ end effector
@@ -972,14 +998,18 @@ class Robot:
         if threading.current_thread() is not threading.main_thread():
             raise ProgramError("only the main program may move the arm, not a thread")
         self.wait_until_still()
-        self._facing = target
+        if speed is not None and speed <= 0:
+            raise ProgramError("the speed must be over 0 %")
+        before, self._facing = self._facing, given(target)
         if speed is None:
             return
-        if speed <= 0:
-            raise ProgramError("the speed must be over 0 %")
         if speed > 100:
             warn("%g%% is over the most: 100%% is used" % speed)
-        self._start(self._move, True, False, self._faced(self.read_pose()), min(100.0, speed), None)
+        try:
+            self._start(self._move, True, False, self._faced(self.read_pose()), min(100.0, speed), None)
+        except ProgramError:
+            self._facing = before            # in a try block the program goes on
+            raise
 
     def _faced(self, p):
         """The pose with the rx, ry, rz that face the look_at target from there; as it is while nothing is looked at."""
@@ -993,8 +1023,7 @@ class Robot:
         else:
             to = (self.arm.base @ matrix(as_pose(self._facing)))[:3, 3]
         if to is None:
-            warn("no primary target to look at: the move's own rx, ry, rz are used")
-            return p
+            raise ProgramError(NO_PRIMARY)
         m = self.arm.base @ matrix(p)
         m[:3, :3] = facing(self.setup["look"], m[:3, 3], to, m[:3, :3])
         if self.arm.solve_any(m, self._q) is None:
@@ -1067,13 +1096,15 @@ def target_seen():
     return primary_place() is not None
 
 
+NO_PRIMARY = "no primary target to look at (None): check for it with an if block first, or use a try block"
+
+
 def primary_target():
-    """The primary target's position with the tool's direction as it is now; with no target: where the arm is."""
-    now = robot.read_pose()
+    """The primary target's position with the tool's direction as it is now, or None while there is no target."""
     p = primary_place()
     if p is None:
-        warn("no primary target: the arm's own pose is used")
-        return now
+        return None
+    now = robot.read_pose()
     p = inverse(robot.arm.base)[:3, :3] @ (p - robot.arm.base[:3, 3])
     return Pose([float(x) for x in p] + list(now[3:]))
 

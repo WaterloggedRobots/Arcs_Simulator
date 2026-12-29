@@ -27,7 +27,7 @@ public sealed partial class Sim
             Locked(() => { _ev = NewEval(); _ev.Vars = main._ev.Vars; Blk = at; _s.Version++; });
         }
 
-        ProgEval NewEval() => new(_s, _s.SimQ) { Live = true, Note = Noted, ReadEe = ReadEe, CamIs = CamIs, Warn = Warn, Moving = () => _m._moving > 0, Timer = () => _r.T - _m._timer };
+        ProgEval NewEval() => new(_s, _s.SimQ) { Live = true, Note = Noted, ReadEe = ReadEe, CamIs = CamIs, Moving = () => _m._moving > 0, Timer = () => _r.T - _m._timer };
 
         // ------------------------------------------------------------ moves
         int _moving; volatile int _cut, _cutDone;   // the main program's: moves on their way, interrupts asked for and carried out

@@ -142,7 +142,7 @@ public sealed partial class Sim
         public PyWriter(Sim s, List<JsonObject> main, Dictionary<string, List<JsonObject>> defs, Dictionary<string, List<JsonObject>> heads, JsonObject start)
         {
             _s = s; _main = main; _start = start; _defs = defs; _heads = heads;
-            _taken = new("False None True and as assert async await break class continue def del elif else except finally for from global if import in is lambda nonlocal not or pass raise return try while with yield abs int float str list min max round range print input len any all sum type map set dict open sorted zip next iter id vars object program i_".Split(' '));
+            _taken = new("False None True and as assert async await break class continue def del elif else except finally for from global if import in is lambda nonlocal not or pass raise return try while with yield abs int float str list min max round range print input len any all sum type map set dict open sorted zip next iter id vars object program problem i_".Split(' '));
             foreach (Match m in Regex.Matches(Runtime, @"^(?:(?:def|class)\s+(\w+)|(\w+)\s*=|import\s+(\w+)(?:\s+as\s+(\w+))?)", RegexOptions.Multiline))
                 _taken.Add(m.Groups.Values.Skip(1).Last(g => g.Success).Value);
             foreach (var n in new[] { "robot", "ROBOT_IP", "ROBOT_PORT", "ROBOT_USER", "ROBOT_PASSWORD" }) _taken.Add(n);
@@ -185,10 +185,23 @@ public sealed partial class Sim
             if (ProgBlocks.Plugged(b, key) is JsonObject p)
             {
                 var x = Value(p, inner);
-                return item.Accepts is "num" or "speed" && ProgBlocks.Get(ProgBlocks.Type(p)).Py ? $"number({x})" : x;
+                return item.Accepts is "num" or "speed" && Loose(p) ? $"number({x})" : x;
             }
             if (item.Accepts == "text") return Q(ProgBlocks.Text(ProgBlocks.SlotOf(b, key)?["v"]));
             return R(Num(ProgBlocks.SlotOf(b, key)?["v"]) ?? item.Def);
+        }
+
+        /// <summary>It may not be a number: a Python function's result, or a variable that is given something else somewhere.</summary>
+        bool Loose(JsonObject p) => ProgBlocks.Get(ProgBlocks.Type(p)).Py || ProgBlocks.Type(p) == "var" && _loose.Contains(p["name"]?.ToString() ?? "");
+        readonly HashSet<string> _loose = new();
+        void FindLoose(List<JsonObject> all)
+        {
+            var sets = all.Where(b => ProgBlocks.Type(b) == "set_var" && ProgBlocks.Plugged(b, "v") != null).ToList(); int n;
+            do
+            {
+                n = _loose.Count;
+                foreach (var b in sets) { var p = ProgBlocks.Plugged(b, "v"); var o = ProgBlocks.Get(ProgBlocks.Type(p)).Out; if (o is not ("num" or "bool" or "var") || Loose(p)) _loose.Add(b["name"]?.ToString() ?? ""); }
+            } while (_loose.Count > n);
         }
 
         string Six(JsonObject b, params string[] keys) => string.Join(", ", keys.Select(k => In(b, k))) + (b["units"]?.ToString() == "rad" ? ", unit=\"rad\"" : "");
@@ -217,9 +230,11 @@ public sealed partial class Sim
                 {
                     string x = In(b, "a", true), y = In(b, "b", true);
                     if (op is "=" or "≠") { var eq = $"same({In(b, "a")}, {In(b, "b")})"; return op == "=" ? eq : Op("not " + eq); }
+                    string Num1(string k) => ProgBlocks.Plugged(b, k) is JsonObject p && Loose(p) ? $"number({In(b, k)})" : In(b, k, true);
+                    x = Num1("a"); y = Num1("b");
                     if (!_fractions) return Op($"{x} {op switch { "≤" => "<=", "≥" => ">=", _ => op }} {y}");
                     // counted in fractions: 0.1 + 0.2 is 0.3
-                    return op switch { "<" => $"less({In(b, "a")}, {In(b, "b")})", ">" => $"less({In(b, "b")}, {In(b, "a")})", "≤" => Op($"not less({In(b, "b")}, {In(b, "a")})"), _ => Op($"not less({In(b, "a")}, {In(b, "b")})") };
+                    return op switch { "<" => $"less({x}, {y})", ">" => $"less({y}, {x})", "≤" => Op($"not less({y}, {x})"), _ => Op($"not less({x}, {y})") };
                 }
                 case "arith": return Op($"{In(b, "a", true)} {op switch { "×" => "*", "÷" => "/", _ => op }} {In(b, "b", true)}");
                 case "mod": return Op($"{In(b, "a", true)} % {In(b, "b", true)}");
@@ -233,6 +248,7 @@ public sealed partial class Sim
                 case "pose_part": return $"pose_value({In(b, "p")}, \"{b["part"]}\")";
                 case "joint_part": return $"joint_value({In(b, "q")}, {(b["part"]?.ToString() ?? "J1")[1]})";
                 case "var": return Var(b);
+                case "none": return "None";
                 case "number": return In(b, "v", inner);
                 case "text": return In(b, "v");
                 case "join": return $"join({In(b, "a")}, {In(b, "b")})";
@@ -387,6 +403,7 @@ public sealed partial class Sim
                         break;
                     case "if": L($"if {In(b, "c")}:"); Body("body", b, step); break;
                     case "ifelse": L($"if {In(b, "c")}:"); Body("body", b, step); L("else:"); Body("else", b, step); break;
+                    case "try": L("try:"); Body("body", b, step); L("except Exception as problem:"); L("    failed(problem)"); Lines(o, ProgBlocks.List(b["else"]), pad + "    ", step); break;
                     case "ifelif": L($"if {In(b, "c")}:"); Body("body", b, step); L($"elif {In(b, "c2")}:"); Body("elif", b, step); L("else:"); Body("else", b, step); break;
                     case "while": L($"while {In(b, "c")}:"); Turn(b); Body("body", b, null); break;
                     case "repeat":
@@ -503,6 +520,7 @@ public sealed partial class Sim
             _fractions = _main.Concat(_defs.Values.Concat(_heads.Values).SelectMany(l => l)).SelectMany(ProgBlocks.Walk)
                 .Any(b => ProgBlocks.Type(b) is "for" or "set_var" or "arith" or "number" or "cmp"
                     && ProgBlocks.SlotsOf(b).Any(s => ProgBlocks.Plugged(b, s.Key) == null && Num(ProgBlocks.SlotOf(b, s.Key)?["v"]) is double v && v != Math.Floor(v)));
+            FindLoose(_main.Concat(_defs.Values.Concat(_heads.Values).SelectMany(l => l)).SelectMany(ProgBlocks.Walk).ToList());
             // variables keep the names they have in the blocks, so they choose first
             foreach (var b in _main.Concat(_defs.Values.Concat(_heads.Values).SelectMany(l => l)).SelectMany(ProgBlocks.Walk))
                 if (ProgBlocks.Type(b) is "set_var" or "var") Var(b); else if (ProgBlocks.Type(b) == "for") Var(b, "var");

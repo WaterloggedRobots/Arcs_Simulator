@@ -22,6 +22,8 @@ public sealed partial class Sim
             return _s.AimWxyz(p, to, Arr(_s.SimTrack["offset"]), new[] { po[0], po[1], po[2] + _s.CursorOffset });
         }
 
+        const string NoPrimary = "no primary target to look at (None): check for it with an if block first, or use a try block";
+
         /// <summary>What every move to block turns the tool to at its end; null while Look At is off.</summary>
         volatile Aim _aim;
 
@@ -34,7 +36,7 @@ public sealed partial class Sim
             var o = Locked(() =>
             {
                 var at = a.Primary ? _s.PrimaryTargetPos() : a.Fixed ?? _s.TrackTargetPos(a.Object);
-                if (at is not Vec3 t) { gone = a.Primary ? "no primary target to look at: the block's own rx, ry, rz are used" : $"{a.Name} is gone: the block's own rx, ry, rz are used"; return to; }
+                if (at is not Vec3 t) { if (a.Primary) throw new ProgError(id, NoPrimary); gone = $"{a.Name} is gone: the block's own rx, ry, rz are used"; return to; }
                 var p = _s.WorldFromAubo(to).P; var pose = new Pose(p, AimFrom(p, t));
                 if (_s.Kin.IkBest(pose, _s.SimQ, 1e-4, 5e-4) == null) throw new ProgError(id, $"the arm can't reach this place while looking at {a.Name}");
                 var q = _s.AuboPose(pose); string D(int i) => (Math.Round(q[i] / MathX.Deg, 1) + 0.0).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture);

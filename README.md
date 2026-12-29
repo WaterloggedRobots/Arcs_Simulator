@@ -479,11 +479,21 @@ one, so saved points and paths still drag over, and shortcuts work in both. Code
   its `↻` stores the arm's pose again. *Offset* adds along the base's axes or the first pose's
   own (tool) axes. *Read pose* and *primary target* are read when the program
   reaches the block; the target gives the position, the tool keeps its
-  orientation. With no primary target it is the arm's own pose, with a warning. *Read pose* is meant for *Offset*: dropped straight into any
+  orientation. With no primary target it is *None* (see None and try). *Read pose* is meant for *Offset*: dropped straight into any
   other input, the window asks whether you meant the sim cursor's pose (Cancel
   undoes the drop). Saved points drag in from Bookmarks and follow the bookmark.
 - **Variables**: *name → value*, so `i → i + 1` counts up. A click on the name lists
-  the ones the program has, with "Add new +" at the bottom.
+  the ones the program has, with "Add new +" at the bottom. A variable holds any value: a number, a condition,
+  a text, a pose, joints or *None*, and fits every input that takes a value; what is in it is checked when the block runs.
+  So the last seen primary target is kept with `spot → primary target`, `if spot ≠ None`, `last → spot`.
+- **None and try**: *None* is no value: what *primary target* gives while no target is seen, and a Python function that
+  returns nothing. `=` and `≠` compare any two values, so `spot = None` asks for it. As a condition None counts as False.
+  Any other block that gets None (a move, a sum, *looks at*, and a *move to* while Look At follows the primary target) stops the program with
+  an error. *Try / if it fails*: when a block inside *try* (also in an own block it runs) can't be done, the rest of it is skipped, the reason goes in the log and the
+  blocks under *if it fails* run; *pass* there ignores it. It catches None, places out of reach, a *wait until* that times out,
+  script errors and *error* blocks. It does not catch trouble with the robot itself (a stop, a refused move, a lost connection)
+  or an error in another thread or in a move the program doesn't wait for: those always end the program. *And* and *or* look at the
+  second condition only when the first doesn't decide, so `p ≠ None and x of p > 0` is safe.
 - **Conditions, maths**: *if*, *if / else* and *if / else if / else*; remainder,
   rounding, sin / cos / tan (degrees), min / max, random, one value of a pose or
   of joints, and a timer that doesn't count pauses. *Wait for continue* pauses the program until Resume.
@@ -514,7 +524,7 @@ one, so saved points and paths still drag over, and shortcuts work in both. Code
   program.
   The running block is outlined yellow. An unreachable pose, a singularity or
   limit on the straight line, a *wait until* that times out, a refused move or a
-  lost connection stops the program and shows why on the block, in red.
+  lost connection stops the program and shows why on the block, in red (the first three not inside a *try* block).
 - **Emergency stop** (the red button with a stop sign in the Emergency Stop panels, in both modes, and the small one in the popped-out program window's header, `/api/estop`): ends the program, sends every connected
   arm a quick stop whatever moves it (program, path, hold to move, jogging) and powers it off; power it on again from the teach pendant.
   It goes over the network, because AUBO's SDK has no call for the safety

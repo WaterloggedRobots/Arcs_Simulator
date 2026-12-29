@@ -120,7 +120,7 @@ public sealed partial class Sim
                     open = GoesOn(b) ? id : null;
                 }
                 else if (type is "if") open = Moves(body, open) ?? open;
-                else if (type is "ifelse") open = Moves(body, open) ?? Moves(ProgBlocks.List(b["else"]), open);
+                else if (type is "ifelse" or "try") open = Moves(body, open) ?? Moves(ProgBlocks.List(b["else"]), open);
                 else if (type is "ifelif") open = Moves(body, open) ?? Moves(ProgBlocks.List(b["elif"]), open) ?? Moves(ProgBlocks.List(b["else"]), open);
                 else if (type is "for" or "while" or "repeat") { var once = Moves(body, open); open = Moves(body, asks ? null : once) ?? (asks ? null : open); }
                 else if (type == "extend") open = Moves(heads[b["pair"].ToString()], open);
@@ -338,13 +338,29 @@ public sealed partial class Sim
                     if (f.Kind == "main") { if (IsMain && Gate()) continue; return; }
                     try { if (f.Kind != "loop" || !Again(f)) _stack.Remove(f); else f.At = 0; }
                     catch (ProgBack) { Back(); }
+                    catch (ProgError e) { if (!Tried(e)) throw; }
                     continue;
                 }
                 if (Gate()) continue;
                 Keep(f.List[f.At]);
                 try { var b = f.List[f.At++]; One(b); }
                 catch (ProgBack) { Back(); }
+                catch (ProgError e) { if (!Tried(e)) throw; }
             }
+        }
+
+        /// <summary>Something couldn't be done inside a try block: go on with its "if it fails" part. False when there is none around it.</summary>
+        bool Tried(ProgError e)
+        {
+            int i = _stack.FindLastIndex(f => f.Kind == "try");
+            if (i < 0 || e is ProgFault) return false;
+            var b = _stack[i].Loop;
+            _stack.RemoveRange(i, _stack.Count - i);
+            _r.OwnError = false;
+            _s.ProgLog("info", "try: " + e.Message, e.Block);
+            Locked(() => { if (e.Block != null) _r.Results[e.Block] = "⚠ " + e.Message; _s.Version++; });
+            Push("body", ProgBlocks.List(b["else"]));
+            return true;
         }
 
         /// <summary>Between two blocks: wait here while paused. True when a step back put the program somewhere else.</summary>
@@ -412,9 +428,9 @@ public sealed partial class Sim
         {
             if (_r.Stop || _quit) throw new ProgStop();
             if (!IsMain) { if (_r.Quit) throw new ProgStop(); }
-            else if (_r.Fail is ProgError f) throw f;
+            else if (_r.Fail is ProgError f) throw f as ProgFault ?? new ProgFault(f.Block, f.Message);
             if (!_r.Real) return;
-            if (!_r.Bot.HasConnected) throw new ProgError(Blk, "the robot's connection was lost");
+            if (!_r.Bot.HasConnected) throw new ProgFault(Blk, "the robot's connection was lost");
         }
 
         /// <summary>Paused, and no step is on its way.</summary>
@@ -472,11 +488,11 @@ public sealed partial class Sim
         T ValueNow<T>(Func<T> f, Dictionary<string, ProgVal> done)
         {
             double[] real = null;
-            if (_r.Real) real = _r.Bot.GetJoints() ?? throw new ProgError(Blk, "can't read the robot's joints");
+            if (_r.Real) real = _r.Bot.GetJoints() ?? throw new ProgFault(Blk, "can't read the robot's joints");
             return Locked(() => { _ev.PyDone = done; _ev.SetQ((real ?? _s.SimQ).Take(_s.Kin.Dof).ToArray()); return f(); });
         }
 
-        bool ReadEe(int i) => _r.Real ? _r.Bot.GetToolOutput(i) ?? throw new ProgError(Blk, "can't read the end effector's state") : _m._io[i];
+        bool ReadEe(int i) => _r.Real ? _r.Bot.GetToolOutput(i) ?? throw new ProgFault(Blk, "can't read the end effector's state") : _m._io[i];
 
         /// <summary>Set the four end effector outputs and wait until the arm reports them: it takes a moment to change a pin's
         /// direction and to report its new state. A pin that doesn't follow gets a second try, then a warning that says why.</summary>
@@ -487,7 +503,7 @@ public sealed partial class Sim
                 var bot = _r.Bot;
                 void Send(int i, Func<int> f)
                 {
-                    lock (_r.Cmd) { Check(); if (f() is int c && c != 0) throw new ProgError(id, $"the robot refused end effector output {i + 1} (code {c})"); }
+                    lock (_r.Cmd) { Check(); if (f() is int c && c != 0) throw new ProgFault(id, $"the robot refused end effector output {i + 1} (code {c})"); }
                 }
                 // up to `seconds` for every pin to pass; the pins that don't
                 List<int> Late(double seconds, Func<int, bool> good)
@@ -605,6 +621,7 @@ public sealed partial class Sim
                     break;
                 }
                 case "if": if (Cond(b)) Push("body", body); break;
+                case "try": Push("try", body, b); break;
                 case "ifelse": Push("body", Cond(b) ? body : ProgBlocks.List(b["else"])); break;
                 case "ifelif": Push("body", Cond(b) ? body : Cond(b, "c2") ? ProgBlocks.List(b["elif"]) : ProgBlocks.List(b["else"])); break;
                 case "while": if (Cond(b)) Push("loop", body, b); break;
@@ -710,8 +727,9 @@ public sealed partial class Sim
             {
                 // turn to it on the spot; the moves after this one arrive facing it
                 Settle(id);
-                _aim = aim; double was = _pct; _pct = pct;
+                var before = _aim; _aim = aim; double was = _pct; _pct = pct;
                 try { Go(id, b, r => r.Way(id, false, Facing(id, Value(() => _ev.Pose)), null)); }
+                catch (ProgError) { _aim = before; throw; }   // in a try block the program goes on
                 finally { _pct = was; }
                 return;
             }
@@ -721,7 +739,8 @@ public sealed partial class Sim
             {
                 Vec3? Pos() => aim.Primary ? _s.PrimaryTargetPos() : aim.Object == "sim" ? _s.SimCursorPos : aim.Fixed ?? _s.TrackTargetPos(aim.Object);
                 if (Pos() is Vec3 at0) dur = 1.5 * Gimbals.AimTurn(gid, at0) / (60 * pct / 100);   // eased: 1.5 times as fast in the middle
-                else Warn(id, aim.Primary ? "no primary target to look at yet" : $"{aim.Name} is gone");
+                else if (aim.Primary) throw new ProgError(id, NoPrimary);
+                else Warn(id, $"{aim.Name} is gone");
                 _r.Gimbals[gid] = new GimbalLook { On = true, Pos = Pos, T0 = GimbalLook.Now, Dur = dur, From = Gimbals.TargetOf(gid) };
             });
             Wait(dur);
@@ -809,9 +828,9 @@ public sealed partial class Sim
                 lock (_r.Cmd)
                 {
                     Check();
-                    if (Locked(() => ArmTrouble(_s.ArmState)) is string why) throw new ProgError(id, "the robot can't move: " + why);
+                    if (Locked(() => ArmTrouble(_s.ArmState)) is string why) throw new ProgFault(id, "the robot can't move: " + why);
                     int code = send();
-                    if (code != 0) throw new ProgError(id, $"the robot refused the move (code {code})");
+                    if (code != 0) throw new ProgFault(id, $"the robot refused the move (code {code})");
                 }
             double at = 0; bool started = false; int idle = 0; double nextPoll = 0;
             while (true)
@@ -852,17 +871,17 @@ public sealed partial class Sim
         /// <summary>The arm stands away from its target: an error that says why, or how far away. Returns when it got there after all.</summary>
         void NotThere(string id, bool started, bool joint, double[] target)
         {
-            if (WhyStopped() is string why) throw new ProgError(id, "the robot stopped: " + why);
+            if (WhyStopped() is string why) throw new ProgFault(id, "the robot stopped: " + why);
             if (Arrived(joint, target)) return;
-            if (!started) throw new ProgError(id, "the robot didn't start moving");
-            if (_r.Bot.GetJoints() is not { } q) throw new ProgError(id, "the robot stopped before it got there");
+            if (!started) throw new ProgFault(id, "the robot didn't start moving");
+            if (_r.Bot.GetJoints() is not { } q) throw new ProgFault(id, "the robot stopped before it got there");
             var (mm, deg) = Locked(() =>
             {
                 Pose At(double[] j) => _s.ArmBase.Inverse() * _s.Kin.Fk(j.Take(_s.Kin.Dof).ToArray());
                 var a = At(q); var t = joint ? At(target) : ProgEval.Of(target);
                 return ((a.P - t.P).Length * 1000, a.Q.AngleTo(t.Q) / MathX.Deg);
             });
-            throw new ProgError(id, $"the robot stopped {mm:0.0} mm and {deg:0.0}° before it got there");
+            throw new ProgFault(id, $"the robot stopped {mm:0.0} mm and {deg:0.0}° before it got there");
         }
 
         /// <summary>The arm stands though it shouldn't: its state is read twice a second, so give the reason time to come in.</summary>
