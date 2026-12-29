@@ -45,6 +45,16 @@ public sealed partial class Sim
         SetWorldFromLocal(cam);
     }
 
+    /// <summary>A new Camera on the Sim Arm Cursor, at its origin and looking out along the tool, upright (-90, 0, 180).</summary>
+    public JsonObject AddCursorCamera()
+    {
+        var o = AddObject("camera"); if (o == null) return null;
+        o["parent_id"] = CId("sim"); o["space"] = "local";
+        o["local_pos"] = new JsonArray(0.0, 0.0, 0.0); o["local_wxyz"] = Quat.FromRpy(-90 * MathX.Deg, 0, 180 * MathX.Deg).ToJson();
+        SetWorldFromLocal(o); Version++;
+        return o;
+    }
+
     /// <summary>World pose of an object's parent: another object, or the Sim Arm Cursor ("sim").</summary>
     public Pose? ParentWorld(string pid)
     {

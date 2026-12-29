@@ -152,6 +152,7 @@ public sealed partial class MainWindow
             var st = await Get("/api/status");
             if (st == null || !B(st["ok"])) return;
             foreach (var s in _sets) if (s.AnyShown) s.TakeStatus(st);
+            AskAboutPhone();
         }
         catch (Exception e) { Log.Error("status", e); }
         finally { _statusBusy = false; }

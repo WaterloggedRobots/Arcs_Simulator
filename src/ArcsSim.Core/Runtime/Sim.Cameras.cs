@@ -224,7 +224,7 @@ public sealed partial class Sim
         return true;
     }
 
-    JsonObject CamAskStatus()
+    public JsonObject CamAskStatus()
     {
         if (CamAsk is not (string id, string[] names, int no) || FindObject(id) is not JsonObject o) return null;
         return new JsonObject

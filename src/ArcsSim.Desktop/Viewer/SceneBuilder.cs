@@ -240,10 +240,10 @@ public static class SceneBuilder
         Helpers(s, mk);
         // scene objects
         foreach (var o in (f["objects"] as JsonArray ?? new()).OfType<JsonObject>()) AddObject(s, o, userMesh, hits.Contains(o["id"]?.ToString()));
+        mk = Mark(s);
         // real_mirror ghosts: see-through orange copies on the Real Arm Cursor, not pickable
         foreach (var o in (f["ghosts"] as JsonArray ?? new()).OfType<JsonObject>()) AddObject(s, o, userMesh, ghost: true);
         // saved points, measure line, collider outlines, tracked points
-        mk = Mark(s);
         foreach (var p in (f["poses"] as JsonArray ?? new()).OfType<JsonObject>())
         {
             if (p["p"] == null) continue;

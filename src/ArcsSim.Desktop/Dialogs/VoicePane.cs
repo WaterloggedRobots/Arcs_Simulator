@@ -54,7 +54,7 @@ public sealed class VoicePane : Grid
         }
 
         var phone = Btn("Phone…", "act outline"); phone.Height = 26; phone.FontSize = 12; phone.Padding = new Thickness(12, 0); phone.HorizontalAlignment = HorizontalAlignment.Left;
-        ToolTip.SetTip(phone, "Phone microphone");
+        ToolTip.SetTip(phone, "Phone");
         phone.Click += async (_, _) => await new PhoneWindow().ShowDialog(Owner);
         opts.Children.Add(phone);
 

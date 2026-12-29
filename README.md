@@ -79,7 +79,8 @@ open each other's work.
 | `src/ArcsSim.Desktop` | Avalonia window (`ArcsSimulator.exe`): `MainWindow*.cs` (layout, hierarchy, sidebar, properties, menus / actions; `MainWindow.Sets.cs`: duplicate panels, each kind's further copies are built by another `MainWindow` that never opens), `Controls/` (timeline, speed graph, view cube), `Viewer/` (OpenGL viewport, orbit camera, gizmo, scene builder from `Sim.SceneFrame()`, Collada / STL / Assimp loaders), `Dialogs/` (confirm / prompt, Preferences, Console). The WinForms + WebView2 `ArcsSim.App` of branch `C-Sharp` is gone here. |
 | `backend/python/` | `script_host.py` (runs one camera script or gimbal driver per process), `webcam_proc.py`, `func_host.py` and `run_script.py` (program mode scripts), `program_runtime.py` (the top of an exported program), `aubo_login_blob.py`, `requirements.txt`. |
 | `backend/robot/` | AUBO's description package (`aubo_description/urdf`, `meshes`): i5 and iS7. |
-| `backend/wwwroot/` | The web page (`index.html`, i18n, the three.js view `viewer.html` / `viewer.js`), served only with `--web`. |
+| `backend/wwwroot/` | The web page (`index.html`, i18n, the three.js view `viewer.html` / `viewer.js`), served only with `--web`; the phone's pages `phone.html` and `app.html`. |
+| `phone-app/` | The Android app: the APK, its sources and build scripts. |
 | `user_files/` | Default user data shipped into dist (gimbal model, RS 4 driver, camera script notes) plus the owner's saved paths. |
 | `docs/` | Reference material and example camera / gimbal scripts. |
 
@@ -193,10 +194,12 @@ reach.
 
 **Phone as the microphone**: click Connect a phone (Phone Control, at the bottom of Move Control) and scan
 the code with a phone on the same network. The window closes once the phone is
-connected; closed before that, the phone microphone is off again. Preferences > Voice
+connected; closed before that, the phone server is off again. Preferences > Voice
 Control > Phone has its on / off switch, Copy link and New code. Commands go through the same table and
 limits as on the PC. It is off until switched on, and then stays on at the next
-start. The page (`backend/wwwroot/phone.html`), from the top:
+start. There is a web page for any phone, below, and an [Android app](#phone-app) with more in it. One phone is connected at a time, whichever of the two it uses:
+another one reads "Occupied" until the first has left or was silent for 8 s. Disconnect, under Connect a phone, sends it away.
+The page (`backend/wwwroot/phone.html`), from the top:
 
 - The robot status bar as in Move Control, grey when the phone has lost the PC. The globe at its right end switches the whole page, jog
   panel included, between English and Chinese. It is this phone's own choice and is remembered on it; until then the page has the app's language.
@@ -217,8 +220,11 @@ start. The page (`backend/wwwroot/phone.html`), from the top:
   Under the locks: Z− / Z+ (LT / LB) and Yaw− / Yaw+ (RT / RB). The speed is the one of Move Robot to Pose.
 - **Sim / Real** is the PC's Jog Mode, and gives every outline its colour. It can't be switched while a lock is held,
   nor to Real without a robot.
-- **Camera** shows a camera of the scene behind the controls, over Wi-Fi; with more than one, the button beside it goes to
-  the next. Only real cameras that are running, not the Sim ones. The picture lags a little: watch the arm itself.
+- **Camera** shows a camera of the scene behind the controls, over Wi-Fi, with what its script draws on it; with more than one, the button
+  beside it goes to the next, those on the Sim Arm Cursor first. The picture lags a little: watch the arm itself.
+- **Gyro** (`wwwroot/gyro.js`): while a lock is held the tool turns as the phone does; the left stick still moves it. How the phone and the tool are when the
+  lock is pressed is the reference, so let go to turn the phone back. The turn is about the base's axes, as if you look along the base's X. It follows no
+  faster than the right stick would turn it at full deflection. The browser asks once for the phone's sensors on an iPhone. Off while Look At aims the tool.
 - Swipe from the left, or tap Voice Control, to go back.
 - Jogging is off while the robot is not OK (real arm), a voice command runs, or a path or program plays, and while another device or phone is unlocked ("Occupied").
 
@@ -240,11 +246,11 @@ About the connection:
   one, which unpairs all phones. Key and certificate are in `backend\state`
   (`phone.json`, `phone.pfx`).
 - This is a second server (`PhoneHost.cs`, port 5443 or the next free one) with
-  nothing but the page, voice control, jogging and the camera pictures: a phone can't edit the table, change
+  nothing but the pages and what they need (`Routes.Phone.cs`): a phone can't edit the table, change
   the limits or use the rest of the API.
 
 Other devices can use the same API. Send `Authorization: Bearer <key>` (the part
-after `#k=` in Copy link):
+between `#k=` and `&c=` in Copy link). Each counts as a phone, so it gets 423 while another one is connected; `X-Phone: <name>` tells two behind one address apart:
 
 ```
 curl -k -H "Authorization: Bearer KEY" --data-binary @command.wav https://PC:5443/api/voice/audio
@@ -265,7 +271,7 @@ On the PC itself: `/api/voice` (POST JSON, with `--web`; in the window `Routes.C
 | `say` | `text`: a typed command. Done at once, where a spoken one, or any for the real arm, is `auto` for `wait_s` first (`cancel_command` takes it back, `confirm` does it now); `ask` waits for `confirm` |
 | `confirm` / `cancel_command` | yes / no to the command waiting, by its `id` |
 | `table` / `table_set` / `table_reset` | the command table: read it, replace it (`commands`), back to the defaults |
-| `phone` / `phone_set` / `phone_new_key` | the phone server: its state and addresses, `on`, a new key |
+| `phone` / `phone_set` / `phone_new_key` / `phone_remove` | the phone server: its state and addresses, `on`, a new key, send the connected phone away |
 | `devices` | the microphones |
 | `set` | `language` (`auto`, `zh`, `en`, `ja`, `ko`, `yue`), `mic` (a name from `devices`, empty = the system's default), `unit` (`mm`, `cm`, `m`), `max_move_mm`, `max_turn_deg`; kept in settings.json |
 
@@ -277,6 +283,40 @@ longer one is refused rather than cut, as half a command could read as another.
 The `--web` server itself listens on this PC only (127.0.0.1).
 
 The model comes under its own licence (`build\voice\LICENSE`).
+
+## Phone app
+
+`phone-app/ArcsPhone.apk` is an Android app (Android 8 or newer). Copy it to the phone and open it there; Android asks once to allow installing from
+that source. `phone-app/README.md` says how it is built and what is inside. Its pages come from the PC (`backend/wwwroot/app.html`), so they change with
+the PC's program and the app itself seldom needs an update.
+
+**Connecting**: click Connect a phone on the PC. The app lists the PCs it finds on the same Wi-Fi; tap one and the PC asks "Let this phone connect?" with the number the
+phone shows. Or scan the QR code, which needs no question. After that it connects by itself whenever the PC's phone server is on. The app takes only the certificate it saw the first time.
+Finding uses UDP port 5444, the rest is as for the web page.
+
+Swipe sideways to go from page to page (Menu, Voice Control, Jog Control, Timeline, Load Path, Camera, Look At); the tiles go there directly. The robot status bar
+is on every page but Settings, and Stop on every page that can move the arm.
+
+- **Voice Control** and **Jog Control** are as on the web page. Jog Control also has **Move to Pose**: hold it and the real arm goes to the sim arm's pose; let go and it stops.
+- **Timeline**: tap or drag to move the playhead, tap a waypoint for its time and the bin, tap a span for its transition and its speed-up and slow-down time. The yellow arrowheads
+  on the speed track are the same as in the window. The blue + adds a waypoint from the sim arm at the playhead, the orange one from the real arm. Only Auto, Speed points, Linear and Manual can be picked
+  here. Sim plays and pauses. For Real the big button is Upload, then the start pose (hold it), then Run; a real path can't be paused, only stopped.
+  In program mode the page plays and steps the program.
+- **Load Path**: the saved paths.
+- **Camera**: Enable takes the camera that is a child of the Sim Arm Cursor. Without one it adds one there at 0, 0, 0 and -90, 0, 180, which looks along the tool with the picture upright.
+  All its settings are here. With a click track script, tap the thing in the picture; what the script wants to know (the distance) is asked in a pop-up. Swipe the picture up for full screen, down for a small window that can be dragged.
+- **Look At**: for the Sim Arm Cursor only, and only while the camera is on. Without an offset in the window it takes the camera as the tool, at 0, 0, 0 and 90, 0, 0.
+- **Settings**: the connection, the language (English / Chinese, this phone only), the jog speed, about.
+
+**When the phone is lost** (`PhoneMove.cs`): jogging, Move to Pose and the move to the start pose stop after 0.3 s without word. A real path that the phone started is stopped after 3 s.
+**None of this is a safety stop**: keep the emergency stop within reach.
+
+| Call (`https`, port 5443) | What it does |
+|---|---|
+| `POST /api/phone/ask` `{name}`, `GET ?token=` | asks to be let in, without a key: the PC shows the question for 60 s; the answer is `wait`, `no`, or `yes` with the key |
+| `POST /api/phone/move` | a held move, repeated while the button is held: `to` = `pose` or `start` |
+| `POST /api/phone/do` | `act` of the timeline, camera and Look At pages |
+| `GET /api/voice?page=time` (`paths`, `cam`, `look`) | the status with what that page shows |
 
 ## Robot connection
 

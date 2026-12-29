@@ -18,7 +18,7 @@ public sealed class PhoneWindow : Window
     static IBrush Br(string c) => new SolidColorBrush(Color.Parse(c));
     readonly ToggleSwitch _on; readonly StackPanel _pair; readonly Image _qr; readonly ComboBox _ip; readonly TextBlock _address, _state;
     readonly DispatcherTimer _timer; bool _filling, _busy; string _shown; List<JsonObject> _list = new();
-    readonly bool _pairing; bool _madeOn; double _joined = -1; Action _done;
+    readonly Button _out; readonly bool _pairing; bool _madeOn; double _joined = -1; Action _done;
     static PhoneWindow _open;
 
     /// <summary>Beside the main window, never in its way: the stop buttons stay usable.</summary>
@@ -33,7 +33,7 @@ public sealed class PhoneWindow : Window
     public PhoneWindow(bool pairing = false)
     {
         _pairing = pairing;
-        Title = pairing ? "Connect a phone" : "Phone microphone"; Icon = App.Icon; Width = 460; SizeToContent = SizeToContent.Height; CanResize = false;
+        Title = pairing ? "Connect a phone" : "Phone"; Icon = App.Icon; Width = 460; SizeToContent = SizeToContent.Height; CanResize = false;
         WindowStartupLocation = WindowStartupLocation.CenterOwner; Background = Br("#2a2b31");
         _on = new ToggleSwitch { Margin = new Thickness(0) };
         _on.IsCheckedChanged += async (_, _) => { if (!_filling) await Do("phone_set", new JsonObject { ["on"] = _on.IsChecked == true }); };
@@ -43,12 +43,13 @@ public sealed class PhoneWindow : Window
         _ip.SelectionChanged += (_, _) => { if (!_filling) ShowCode(); };
         _address = new TextBlock { FontSize = 13, HorizontalAlignment = HorizontalAlignment.Center, Foreground = Br("#c8c8cf") }; _address.Classes.Add("noi18n");
         _state = new TextBlock { FontSize = 13, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 10, 0, 0) };
-        var copy = new Button { Content = "Copy link" }; var renew = new Button { Content = "New code" };
-        foreach (var b in new[] { copy, renew }) { b.Classes.Add("act"); b.Classes.Add("outline"); b.Height = 32; b.FontSize = 13; }
+        var copy = new Button { Content = "Copy link" }; var renew = new Button { Content = "New code" }; _out = new Button { Content = "Disconnect", IsVisible = false, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 8, 0, 0) };
+        foreach (var b in new[] { copy, renew, _out }) { b.Classes.Add("act"); b.Classes.Add("outline"); b.Height = 32; b.FontSize = 13; }
         ToolTip.SetTip(copy, "Pairing link");
         ToolTip.SetTip(renew, "Unpair all phones");
         copy.Click += async (_, _) => { if (Picked()?["url"] is JsonNode u && Clipboard is IClipboard cb) await cb.SetTextAsync(u.ToString()); };
         renew.Click += async (_, _) => await Do("phone_new_key");
+        _out.Click += async (_, _) => await Do("phone_remove");
         Grid.SetColumn(renew, 2);
         _pair = new StackPanel
         {
@@ -60,12 +61,12 @@ public sealed class PhoneWindow : Window
                 Note("If the phone stays black or empty, open the link in Chrome or Safari instead of in the scanner app. If that doesn't load either, the phone can't reach this PC. Use the same Wi-Fi (no guest Wi-Fi, no VPN), pick another PC address if a list is shown above, and allow ArcsSimulator in Windows' firewall for private and public networks."),
             },
         };
-        var head = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), Children = { new TextBlock { Text = "Use a phone as the microphone", FontSize = 15, FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center }, _on } };
+        var head = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), Children = { new TextBlock { Text = "Use a phone", FontSize = 15, FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center }, _on } };
         Grid.SetColumn(_on, 1);
-        var about = Note("While this is on, paired phones on your network can give voice commands. They see nothing else of the app.");
+        var about = Note("While this is on, a paired phone on your network can jog the arm, run and edit the path, set up the camera and give voice commands. One phone at a time.");
         head.IsVisible = about.IsVisible = !pairing;
         if (pairing) { _state.Margin = _pair.Margin = new Thickness(0); }
-        var root = new StackPanel { Margin = new Thickness(18, 14, 18, 16), Children = { head, about, _state, _pair } };
+        var root = new StackPanel { Margin = new Thickness(18, 14, 18, 16), Children = { head, about, _state, _out, _pair } };
         Content = root;
         _timer = new DispatcherTimer(TimeSpan.FromSeconds(1), DispatcherPriority.Background, async (_, _) => await Do("phone"));
         Opened += async (_, _) =>
@@ -102,7 +103,8 @@ public sealed class PhoneWindow : Window
             _filling = false;
             _ip.IsVisible = list.Count > 1; _pair.IsVisible = on && list.Count > 0;
             _state.IsVisible = on || err != "";
-            _state.Text = err != "" ? err : list.Count == 0 ? "This PC isn't on a network" : n == 0 ? "Waiting for a phone…" : n == 1 ? "1 phone connected" : $"{n} phones connected";
+            _state.Text = err != "" ? err : list.Count == 0 ? "This PC isn't on a network" : n == 0 ? "Waiting for a phone…" : I18n.T("1 phone connected") + ": " + Str(r["phone"]);
+            _out.IsVisible = n > 0;
             _state.Foreground = Br(err != "" || list.Count == 0 ? "#ff8f80" : n > 0 ? "#6fd3a5" : "#c8c8cf");
             ShowCode();
             double joined = D(r["joined"]);

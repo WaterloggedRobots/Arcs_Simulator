@@ -28,7 +28,7 @@ public sealed partial class Sim
     static JsonObject NewTrack() => new() { ["added"] = false, ["on"] = false, ["name"] = "", ["offset"] = new JsonArray(0.0, 0.0, 0.0), ["pos_offset"] = new JsonArray(0.0, 0.0, 0.0), ["tool"] = "" };
 
     /// <summary>Objects parented straight to the Sim Arm Cursor: the swappable tools Look At can aim from.</summary>
-    public List<JsonObject> CursorChildren() => Objects.Where(o => o["parent_id"]?.ToString() is string p && (p == "sim" || p.StartsWith("sim_cursor"))).ToList();
+    public List<JsonObject> CursorChildren() => Objects.Where(o => o["parent_id"]?.ToString() is string p && (p == "sim" || p == CId("sim") || p.StartsWith("sim_cursor"))).ToList();
 
     JsonObject ToolByName(string key) => string.IsNullOrWhiteSpace(key) ? null
         : CursorChildren().FirstOrDefault(o => o["id"]?.ToString() == key.Trim() || o["name"]?.ToString() == key.Trim());
@@ -85,7 +85,7 @@ public sealed partial class Sim
         return r;
     }
 
-    JsonObject TrackStatus(JsonObject rec)
+    public JsonObject TrackStatus(JsonObject rec)
     {
         var o = (rec ?? NewTrack()).DeepClone() as JsonObject;
         foreach (var kv in NewTrack()) if (o[kv.Key] == null) o[kv.Key] = kv.Value?.DeepClone();

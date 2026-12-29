@@ -35,7 +35,7 @@ public sealed partial class Sim
 
     // ------------------------------------------------------------ cameras
     /// <summary>The master switch of the Camera component ("enabled"): off, nothing runs the camera, no block and no key on the timeline.</summary>
-    static bool CamMaster(JsonObject cam) => cam?["enabled"] is not JsonNode en || Truthy(en);
+    public static bool CamMaster(JsonObject cam) => cam?["enabled"] is not JsonNode en || Truthy(en);
     static string CamOffText(string name) => $"{name} is switched off in Object Properties: it doesn't run";
 
     /// <summary>The camera as it is now: its settings, with what a running program changed on top. Its master switch counts most.</summary>

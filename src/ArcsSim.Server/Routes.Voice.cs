@@ -15,7 +15,7 @@ public static partial class Routes
     /// <summary>
     /// `after` = last result id seen: every status reply lists only newer ones. act: "status" (default), "start" / "stop" / "cancel" (hold to talk on the PC's
     /// microphone; the text comes as a result), "warm" (load the model), "devices", "set" (language, mic, unit, max_move_mm, max_turn_deg),
-    /// "say" (text typed instead of spoken), "confirm" / "cancel_command" (id), "table", "table_set" (commands), "table_reset", "phone", "phone_set" (on), "phone_new_key" (PhoneHost.cs).
+    /// "say" (text typed instead of spoken), "confirm" / "cancel_command" (id), "table", "table_set" (commands), "table_reset", "phone", "phone_set" (on), "phone_new_key", "phone_remove" (disconnect the phone) (PhoneHost.cs).
     /// </summary>
     static JsonObject VoiceAct(JsonObject b)
     {
@@ -68,6 +68,7 @@ public static partial class Routes
                     return PhoneHost.State();
                 }
                 case "phone_new_key": PhoneHost.NewKey(); return PhoneHost.State();
+                case "phone_remove": PhoneLink.Remove(); return PhoneHost.State();
                 case "set":
                 {
                     var st = new JsonObject();
@@ -139,6 +140,7 @@ public static partial class Routes
         {
             var o = Act("status", new JsonObject { ["after"] = double.TryParse(r.Query["after"], out var a) ? a : 0 });
             o["history"] = VoiceCommands.History(); PhoneRobot(o);
+            if (r.Query["page"].ToString() is { Length: > 0 } page) PhonePage(o, page);
             return Json(o);
         });
         app.MapGet("/api/voice/common", () => Json(new JsonObject { ["ok"] = true, ["commands"] = VoiceCommands.Common(Settings.Str(Settings.Load(), "language", "en")) }));
@@ -153,6 +155,7 @@ public static partial class Routes
         app.MapPost("/api/jog/target", async (HttpRequest r) => { var o = PhoneJog.Target(Str((await Body(r))["to"]) == "real" ? "real" : "sim"); PhoneRobot(o); return Json(o); });
         app.MapGet("/api/jog/cams", () => Json(new JsonObject { ["ok"] = true, ["cams"] = PhoneCams() }));
         app.MapGet("/api/jog/cam", PhoneCam);
+        MapPhoneApp(app);
         app.MapPost("/api/voice/stop", () => Json(new JsonObject { ["ok"] = true, ["command"] = VoiceCommands.Stop("") }));
     }
 
@@ -173,7 +176,8 @@ public static partial class Routes
     /// <summary>The cameras that give a picture now.</summary>
     static JsonArray PhoneCams()
     {
-        lock (S.Lock) return new JsonArray(S.Objects.Where(o => Str(o["id"]) is string id && S.CamFrames.ContainsKey(id)).Select(o => (JsonNode)new JsonObject { ["id"] = Str(o["id"]), ["name"] = Str(o["name"]) }).ToArray());
+        lock (S.Lock) return new JsonArray(S.Objects.Where(HasPicture).OrderBy(o => S.CursorChildren().Contains(o) ? 0 : 1)
+            .Select(o => (JsonNode)new JsonObject { ["id"] = Str(o["id"]), ["name"] = Str(o["name"]) }).ToArray());
     }
 
     /// <summary>A camera's newest picture, once it is another one than `last` (its ETag): the phone asks for one at a time, so a slow
@@ -183,7 +187,7 @@ public static partial class Routes
         var id = cx.Request.Query["id"].ToString(); var last = cx.Request.Query["last"].ToString();
         for (int i = 0; i < 100 && !cx.RequestAborted.IsCancellationRequested; i++)
         {
-            if (S.CamFrames.TryGetValue(id, out var jpg) && System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(jpg).ToString("x") is var tag && tag != last)
+            if ((S.CamFrames.TryGetValue(id, out var jpg) || PhoneView.Want(id, out jpg)) && System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(jpg).ToString("x") is var tag && tag != last)
             {
                 cx.Response.ContentType = "image/jpeg"; cx.Response.Headers["X-Frame"] = tag; cx.Response.ContentLength = jpg.Length;
                 await cx.Response.Body.WriteAsync(jpg, cx.RequestAborted);

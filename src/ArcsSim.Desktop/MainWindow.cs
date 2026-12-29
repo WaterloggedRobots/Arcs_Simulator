@@ -282,7 +282,7 @@ public sealed partial class MainWindow : Window
             _view.Scene = SceneBuilder.Build(frame, _robot, path => UserMesh(path), RobotFor);
             foreach (var s in _sets) { if (s != this) s._view.Scene = _view.Scene; s._prog.Float?.SyncScene(); s.UpdateCameraPoses(frame); }
         }
-        PumpPreviews();
+        PumpPreviews(); PumpPhoneView();
     }
 
     /// <summary>The meshes of another arm's robot model (arms.py): the active arm's when it matches, else loaded once.</summary>

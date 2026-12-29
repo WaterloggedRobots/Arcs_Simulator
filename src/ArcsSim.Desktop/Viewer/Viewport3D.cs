@@ -37,8 +37,8 @@ public sealed class Viewport3D : OpenGlControlBase, Avalonia.Rendering.ICustomHi
 
     /// <summary>Camera view mode leaves out the camera's own body and the path editing marks (waypoints, path
     /// curves, sample dots, Bezier handles): a sim camera sees only the scene.</summary>
-    bool Hidden(string pick) => Pov != null && pick != null &&
-        (pick == HidePick || pick == "path" || pick.StartsWith("wp:") || pick.StartsWith("sample:") || pick.StartsWith("ctrl:"));
+    bool Hidden(string pick) => (Pov != null || _jobPov) && pick != null &&
+        (pick == (_jobPov ? _jobHide : HidePick) || pick == "path" || pick.StartsWith("wp:") || pick.StartsWith("sample:") || pick.StartsWith("ctrl:"));
 
     public event Action<string, string> Picked;                       // target ("" = empty space), mode (replace / add / range)
     public event Action<string, Vector3, Quaternion, bool> GizmoDragged; // target, pos, wxyz, start of drag
@@ -232,10 +232,13 @@ void main() {
     public sealed class CaptureJob
     {
         public List<RenderScene> Scenes; public int W, H;
+        public (Vector3 eye, Vector3 fwd, Vector3 up, float vfov)? Pov;   // from a camera of the scene, else from this view's own
+        public string HidePick;                                       // that camera's own body
         public List<byte[]> Frames = new();
         public Action<CaptureJob, string> Done;   // error or null, on the UI thread
     }
     readonly Queue<CaptureJob> _captures = new();
+    bool _jobPov; string _jobHide;   // while a camera's picture is drawn off screen
     uint _capFbo, _capColor, _capDepth; int _capW, _capH;
 
     /// <summary>It draws: it is in a window.</summary>
@@ -271,7 +274,14 @@ void main() {
                 Camera.Aspect = (float)job.W / job.H;
                 var vp = Camera.View() * Camera.Proj();
                 Camera.Aspect = aspect;
-                RenderAll(job.Scenes[job.Frames.Count], job.W, job.H, vp, Camera.Eye, false, false, !Camera.BelowFloor);
+                if (job.Pov is { } c)
+                {
+                    vp = Matrix4x4.CreateLookAt(c.eye, c.eye + c.fwd, c.up) * Matrix4x4.CreatePerspectiveFieldOfView(Math.Clamp(c.vfov, 5f, 170f) * MathF.PI / 180, (float)job.W / job.H, 0.01f, 100f);
+                    _jobPov = true; _jobHide = job.HidePick;
+                    try { RenderAll(job.Scenes[job.Frames.Count], job.W, job.H, vp, c.eye, true, false, c.eye.Z >= 0); }
+                    finally { _jobPov = false; }
+                }
+                else RenderAll(job.Scenes[job.Frames.Count], job.W, job.H, vp, Camera.Eye, false, false, !Camera.BelowFloor);
                 _gl.Finish();
                 fixed (byte* p = px) _gl.ReadPixels(0, 0, (uint)job.W, (uint)job.H, PixelFormat.Rgba, PixelType.UnsignedByte, p);
                 var rgb = new byte[job.W * job.H * 3];
