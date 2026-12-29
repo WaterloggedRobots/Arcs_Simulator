@@ -198,7 +198,8 @@ Control > Phone has its on / off switch, Copy link and New code. Commands go thr
 limits as on the PC. It is off until switched on, and then stays on at the next
 start. The page (`backend/wwwroot/phone.html`), from the top:
 
-- The robot status bar as in Move Control, grey when the phone has lost the PC.
+- The robot status bar as in Move Control, grey when the phone has lost the PC. The globe at its right end switches the whole page, jog
+  panel included, between English and Chinese. It is this phone's own choice and is remembered on it; until then the page has the app's language.
 - The colour of the whole page is the arm that voice moves go to: blue for sim, orange for real.
 - **History**: the last 30 commands, from the PC and all phones, since the app was started, with the time and in the colour of the arm they went to. Swipe left for **Common commands**: a tap does one, like
   typing it. It lists only what the command table understands, then up to 4 saved points and 6 saved paths.

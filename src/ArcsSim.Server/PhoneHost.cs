@@ -194,6 +194,6 @@ public static class PhoneHost
         var html = File.ReadAllText(System.IO.Path.Combine(ServerHost.WwwRoot, file));
         var lang = Settings.Str(Settings.Load(), "language", "en");
         return Results.Content(html.Replace("{{lang}}", HtmlEncoder.Default.Encode(lang))
-            .Replace("\"{{dict}}\"", Routes.PhoneWords(lang).ToJsonString()), "text/html; charset=utf-8");   // ToJsonString writes < as \u003C
+            .Replace("\"{{dicts}}\"", new JsonObject(new[] { "zh-CN", lang }.Distinct().Where(l => l != "en").Select(l => KeyValuePair.Create(l, (JsonNode)Routes.PhoneWords(l)))).ToJsonString()), "text/html; charset=utf-8");   // ToJsonString writes < as \u003C
     }
 }

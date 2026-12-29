@@ -22,8 +22,11 @@
   svg { fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; }
   [hidden] { display: none !important; }
 
-  #robot { flex: none; display: flex; align-items: center; gap: 9px; min-height: 46px; padding: env(safe-area-inset-top) 16px 0; background: #4a4a52; }
+  #robot { flex: none; display: flex; align-items: center; gap: 9px; min-height: 46px; padding: env(safe-area-inset-top) 54px 0 16px; background: #4a4a52; }
   #robot svg { flex: none; width: 22px; height: 22px; stroke-width: 2.4; } #robot b { font-weight: 700; flex: none; max-width: calc(100% - 32px); margin-right: auto; } #robot span { font-size: 14px; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #lang, #langs button { background: none; } #lang { position: absolute; z-index: 2; top: env(safe-area-inset-top); right: env(safe-area-inset-right); width: 52px; height: 46px; display: flex; align-items: center; justify-content: center; } #lang svg { width: 25px; height: 25px; stroke-width: 1.6; }
+  #langs { position: absolute; z-index: 3; top: calc(env(safe-area-inset-top) + 52px); right: calc(8px + env(safe-area-inset-right)); min-width: 172px; padding: 6px; border: 2px solid var(--c); border-radius: 14px; background: var(--cell); box-shadow: 0 10px 28px #000000a6; display: flex; flex-direction: column; gap: 4px; }
+  #langs button { height: 48px; padding: 0 12px 0 14px; display: flex; align-items: center; justify-content: space-between; border-radius: 9px; font-size: 17px; } #langs button[aria-checked="true"] { background: var(--key); } #langs svg { width: 20px; height: 20px; stroke-width: 2.6; color: var(--c); } #langs [aria-checked="false"] svg { visibility: hidden; }
   #mode { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }   /* the colours say it; this is for screen readers */
 
   /* the casing: dark grey carbon weave */
@@ -118,13 +121,14 @@
   @media (max-height: 600px) { #keys { height: 88px; } #now { height: 80px; } #talk { gap: 0; } #talk svg { width: 36px; height: 36px; } #ping { top: 28px; } main { gap: 9px; padding-top: 9px; } }
   @media (orientation: landscape) and (max-height: 500px) {
     main { display: grid; grid-template: "cell now" auto "cell say" auto "cell keys" 1fr "cell foot" auto "cell pull" auto / 1fr 1fr; padding-left: calc(14px + env(safe-area-inset-left)); padding-right: calc(14px + env(safe-area-inset-right)); }
-    #cell { grid-area: cell; min-height: 0; } #now { grid-area: now; } #say { grid-area: say; } #keys { grid-area: keys; height: auto; min-height: 64px; } #foot { grid-area: foot; } #pull { grid-area: pull; justify-self: center; height: 24px; } #robot { min-height: 34px; } #talk { flex-direction: row; gap: 10px; } #ping { left: 15%; top: 50%; }
+    #cell { grid-area: cell; min-height: 0; } #now { grid-area: now; } #say { grid-area: say; } #keys { grid-area: keys; height: auto; min-height: 64px; } #foot { grid-area: foot; } #pull { grid-area: pull; justify-self: center; height: 24px; } #robot { min-height: 34px; } #lang { height: 34px; } #langs { top: 40px; } #langs button { height: 40px; } #talk { flex-direction: row; gap: 10px; } #ping { left: 15%; top: 50%; }
   }
 </style>
 </head>
 <body>
 <div id="robot" role="status"><svg viewBox="0 0 24 24"><path/></svg><b></b><span></span></div>
 <div id="mode" role="status"></div>
+<button type="button" id="lang" aria-haspopup="menu" aria-expanded="false"><svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 1 18 0a9 9 0 1 1-18 0M8 12a4 9 0 1 1 8 0a4 9 0 1 1-8 0M3 12h18M4.6 7.5h14.8M4.6 16.5h14.8"/></svg></button><div id="langs" role="menu" hidden></div>
 <main>
 <section id="cell">
   <div id="tabs" role="tablist"><button type="button" role="tab" aria-selected="true"></button><button type="button" role="tab" aria-selected="false"></button><div id="mark"><i></i></div></div>
@@ -137,7 +141,7 @@
   <button id="stop" type="button"><i></i></button>
 </div>
 <div id="foot"></div>
-<button type="button" id="pull"><svg viewBox="0 0 24 24"><path d="M6 15l6-6 6 6"/></svg></button>
+<button type="button" id="pull"><svg viewBox="0 0 24 24"><path d="M6 15l6-6 6 6"/></svg><span></span></button>
 </main>
 <div id="jog" inert><div id="deck">
   <img id="view" alt="">
@@ -150,12 +154,17 @@
 </div></div>
 <script>
 'use strict';
-const $ = id => document.getElementById(id), dict = "{{dict}}";
-/* the app's translations: whole strings, or the same with {n} for a number */
-const num = /\d+(?:\.\d+)?/g, byNum = {};
-if (typeof dict === 'object') for (const k in dict) if (k.includes('{n}') && !k.includes('{s}')) byNum[k] = dict[k];
+const $ = id => document.getElementById(id), dicts = "{{dicts}}";
+/* the app's translations: whole strings, or the same with {n} for a number. The app's language, until another one is picked on this phone. */
+const num = /\d+(?:\.\d+)?/g, appLang = document.documentElement.lang;
+let lang = '', dict = {}, byNum = {};
+function speak(l) {
+  lang = l === 'en' || dicts[l] ? l : 'en'; dict = dicts[lang] || {}; byNum = {}; document.documentElement.lang = lang;
+  for (const k in dict) if (k.includes('{n}') && !k.includes('{s}')) byNum[k] = dict[k];
+}
+{ let l = ''; try { l = localStorage.getItem('arcs_lang') || ''; } catch {} speak(l === 'en' || dicts[l] ? l : appLang); }
 function T(s) {
-  if (!s || typeof dict !== 'object') return s || '';
+  if (!s) return '';
   if (dict[s]) return dict[s];
   const v = byNum[s.replace(num, '{n}')]; if (!v) return s;
   const n = s.match(num); let i = 0; return v.replace(/\{n\}/g, () => n[i++]);
@@ -262,8 +271,9 @@ function fill(c) {
   if (c) $('lit').animate([{ clipPath: `inset(0 ${100 * leftNow() / c.wait_s}% 0 0)` }, { clipPath: 'inset(0 0% 0 0)' }], { duration: Math.max(1, leftNow() * 1000), fill: 'forwards' });
   if (c) f.animate([{ transform: `scaleX(${1 - leftNow() / c.wait_s})` }, { transform: 'scaleX(1)' }], { duration: Math.max(1, leftNow() * 1000), fill: 'forwards' });
 }
+let pastList = [];
 function showPast(list) {
-  const key = JSON.stringify(list.map(c => [c.id, c.state])); if (key === past) return; past = key;
+  pastList = list; const key = JSON.stringify(list.map(c => [c.id, c.state])); if (key === past) return; past = key;
   const p = $('past'), low = p.scrollHeight - p.scrollTop - p.clientHeight < 40;
   p.replaceChildren(...(list.length ? list.map(c => {
     const bad = c.state === 'failed' || c.state === 'none' || c.state === 'expired', row = el('div', 'row ' + arm(c) + (bad ? ' bad' : c.state === 'done' ? ' done' : '')), d = el('div', 'disc'), w = el('div', 'words');
@@ -277,10 +287,11 @@ function showPast(list) {
   }) : [el('div', 'none', T('No commands yet'))]));
   if (low) p.scrollTop = p.scrollHeight;
 }
-async function common() {
-  const r = await api('/common');
+let cmds = [];
+async function common() { cmds = (await api('/common')).commands; showCommon(); }
+function showCommon() {
   const groups = { Move: [], Turn: [], 'Go to': [], Path: [], Arm: [] }, of = a => /^(forward|back|left|right|up|down)$/.test(a) ? 'Move' : /^(yaw|pitch|roll)/.test(a) ? 'Turn' : /^(goto|level|path_start)$/.test(a) ? 'Go to' : /^(simulate|load_path)$/.test(a) ? 'Path' : 'Arm';
-  for (const c of r.commands) groups[of(c.action)].push(c);
+  for (const c of cmds) groups[of(c.action)].push(c);
   $('common').replaceChildren(...Object.entries(groups).filter(g => g[1].length).flatMap(([title, list]) => [el('h2', '', T(title)), ...list.map(c => {
     const b = el('button'), i = el('i'); b.type = 'button'; i.append(icon(c.action === 'goto' && /home|原点/.test(c.say) ? 'home' : c.action)); b.append(i, el('span', '', name(c)));
     b.onclick = () => { note = ''; ask('/say', { text: c.say }).catch(failed); }; return b;
@@ -508,14 +519,35 @@ $('pull').onclick = () => show(true); $('leave').onclick = () => show(false);
 for (const n of ['blur', 'pagehide', 'orientationchange']) addEventListener(n, allOff);
 document.addEventListener('visibilitychange', () => { allOff(); if (document.hidden) camera(false); else fresh(); });
 for (const n of ['gesturestart', 'dblclick']) document.addEventListener(n, e => e.preventDefault());
-put($('bot').children[0], T('Sim')); put($('bot').children[1], T('Real')); $('bot').setAttribute('aria-label', T('Jog Mode:')); $('cam').setAttribute('aria-label', T('Camera')); put($('leave').children[1], T('Voice Control')); $('pull').append(T('Jog Control'));
-for (const b of deck.querySelectorAll('.lock')) b.setAttribute('aria-label', T('Hold to jog'));
-[...sticks[1].querySelectorAll('span')].forEach((e, i) => put(e, T(i < 2 ? 'Pitch' : 'Roll') + (i % 2 ? '−' : '+'))); document.querySelectorAll('.ax.r').forEach((b, i) => put(b, T('Yaw') + (i ? '−' : '+')));
 fresh();
 
-document.title = T('Voice Control'); $('stop').setAttribute('aria-label', T('Stop')); $('send').setAttribute('aria-label', T('Send')); [['History', 'M12 3a9 9 0 1 0 .01 0M12 7.5V12l3 2'], ['Common commands', 'M4 5h6v6H4ZM14 5h6v6h-6ZM4 15h6v5H4ZM14 15h6v5h-6Z']].forEach(([t, d], i) => { const e = el('span'); e.append(shape(d), T(t)); tabs[i].append(e); }); slide();
-$('text').placeholder = T('Or type a command');
-$('foot').textContent = T('Stop works over Wi-Fi: keep the emergency stop within reach');
+// ------------------------------------------------------------------ the language
+['M12 3a9 9 0 1 0 .01 0M12 7.5V12l3 2', 'M4 5h6v6H4ZM14 5h6v6h-6ZM4 15h6v5H4ZM14 15h6v5h-6Z'].forEach((d, i) => { const e = el('span'); e.append(shape(d), el('span')); tabs[i].append(e); });
+/** Every fixed text; the rest is drawn over and over. */
+function words() {
+  put($('bot').children[0], T('Sim')); put($('bot').children[1], T('Real')); $('bot').setAttribute('aria-label', T('Jog Mode:')); $('cam').setAttribute('aria-label', T('Camera')); put($('leave').children[1], T('Voice Control')); put($('pull').children[1], T('Jog Control'));
+  for (const b of deck.querySelectorAll('.lock')) b.setAttribute('aria-label', T('Hold to jog'));
+  [...sticks[1].querySelectorAll('span')].forEach((e, i) => put(e, T(i < 2 ? 'Pitch' : 'Roll') + (i % 2 ? '−' : '+'))); document.querySelectorAll('.ax.r').forEach((b, i) => put(b, T('Yaw') + (i ? '−' : '+')));
+  ['History', 'Common commands'].forEach((t, i) => put(tabs[i].querySelector('span span'), T(t))); slide();
+  document.title = T('Voice Control'); $('stop').setAttribute('aria-label', T('Stop')); $('send').setAttribute('aria-label', T('Send')); $('lang').setAttribute('aria-label', T('Language'));
+  $('text').placeholder = T('Or type a command');
+  $('foot').textContent = T('Stop works over Wi-Fi: keep the emergency stop within reach');
+}
+const NAMES = { en: 'English', 'zh-CN': '中文', ja: '日本語', ko: '한국어' };
+const menu = on => { $('langs').hidden = !on; $('lang').setAttribute('aria-expanded', on); };
+$('lang').onclick = () => {
+  if (!$('langs').hidden) return menu(false);
+  $('langs').replaceChildren(...[...new Set(['en', 'zh-CN', appLang])].map(l => {
+    const b = el('button', '', NAMES[l] || l); b.type = 'button'; b.lang = l; b.setAttribute('role', 'menuitemradio'); b.setAttribute('aria-checked', l === lang); b.append(shape('M5 12.5l4.5 4.5L19 7.5'));
+    b.onclick = () => { menu(false); $('lang').focus({ preventScroll: true }); if (l === lang) return; try { localStorage.setItem('arcs_lang', l); } catch {} speak(l); words(); past = ''; showPast(pastList); if (cmds.length) showCommon(); draw(); };
+    return b;
+  }));
+  menu(true); $('langs').querySelector('[aria-checked="true"]').focus({ preventScroll: true });
+};
+// a press anywhere else closes it, and still does what it is for: Stop first of all
+addEventListener('pointerdown', e => { if (!e.target.closest('#lang, #langs')) menu(false); }, true);
+addEventListener('keydown', e => { if (e.key === 'Escape' && !$('langs').hidden) { menu(false); $('lang').focus(); } });
+words();
 link(); awake(); if (m) api('/pair', {}).catch(() => {}); poll();   // just scanned: the code's window on the PC can close
 </script>
 </body>
