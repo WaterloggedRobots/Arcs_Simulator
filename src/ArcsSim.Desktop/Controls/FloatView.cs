@@ -34,13 +34,13 @@ public sealed class FloatView : Border
     {
         _main = main; _view = new Viewport3D { Follow = main, IsHitTestVisible = false, Focusable = false };
         main.CameraMoved += Redraw;
-        Background = B("#26272e"); BorderBrush = B("#4a4c58"); BorderThickness = new Thickness(1); CornerRadius = new CornerRadius(6);
+        Background = B("#242424"); BorderBrush = B("#515151"); BorderThickness = new Thickness(1); CornerRadius = new CornerRadius(6);
         BoxShadow = BoxShadows.Parse("0 4 14 0 #80000000"); ClipToBounds = false; IsVisible = false;
         HorizontalAlignment = HorizontalAlignment.Left; VerticalAlignment = VerticalAlignment.Top;
         _minBtn = new Button { Classes = { "tiny" }, Height = 18, Focusable = false, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 4, 0), Cursor = new Cursor(StandardCursorType.Arrow) };
         _minBtn.Click += (_, _) => { SetMini(!Mini); Edited?.Invoke(); };
         DockPanel.SetDock(_minBtn, Dock.Right);
-        var bar = new DockPanel { Height = Bar, Children = { _minBtn, new TextBlock { Text = "Robot Arm", FontSize = 11.5, Foreground = B("#c8c9d2"), Margin = new Thickness(9, 0, 4, 0), VerticalAlignment = VerticalAlignment.Center } } };
+        var bar = new DockPanel { Height = Bar, Children = { _minBtn, new TextBlock { Text = "Robot Arm", FontSize = 11.5, Foreground = B("#c2c2c2"), Margin = new Thickness(9, 0, 4, 0), VerticalAlignment = VerticalAlignment.Center } } };
         DockPanel.SetDock(bar, Dock.Top);
         _pic = new Border { Child = _view, Margin = new Thickness(3, 0, 3, 3), ClipToBounds = true };
         Child = new DockPanel { Children = { bar, _pic } };
@@ -62,7 +62,7 @@ public sealed class FloatView : Border
         Mini = mini; _pic.IsVisible = !mini;
         _minBtn.Content = new Avalonia.Controls.Shapes.Path
         {
-            Data = Geometry.Parse(mini ? "M1.5,2.5 L10.5,2.5 L10.5,9.5 L1.5,9.5 Z" : "M2,6 L10,6"), Stroke = B("#e8e8ea"), StrokeThickness = 1.4,
+            Data = Geometry.Parse(mini ? "M1.5,2.5 L10.5,2.5 L10.5,9.5 L1.5,9.5 Z" : "M2,6 L10,6"), Stroke = B("#dfdfdf"), StrokeThickness = 1.4,
             Width = 12, Height = 12, Stretch = Stretch.None, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
         };
         ToolTip.SetTip(_minBtn, mini ? "Restore" : "Minimise");

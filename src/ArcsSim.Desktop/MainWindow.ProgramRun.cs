@@ -25,7 +25,7 @@ public sealed partial class MainWindow
     // which arm the run buttons work on. A switch of its own, so that choosing the real arm here doesn't arm the jog keys
     ToggleSwitch _progSwitch; bool _progAtStart, _startPress;
 
-    static Control Glyph(string path, string fill = "#f0f0f3", double w = 14, double h = 14) => new Avalonia.Controls.Shapes.Path
+    static Control Glyph(string path, string fill = "#e1e1e1", double w = 14, double h = 14) => new Avalonia.Controls.Shapes.Path
     { Data = Geometry.Parse(path), Fill = Br(fill), Width = w, Height = h, Stretch = Stretch.None, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
 
     /// <summary>White triangle with an exclamation mark, for the red button.</summary>
@@ -99,7 +99,7 @@ public sealed partial class MainWindow
     {
         bool real = _playReal;
         _simTab.Classes.Set("on", !real); _realTab.Classes.Set("on", real);
-        _playLine.Background = Br(real ? "#e39a3c" : "#3d6ebd");
+        _playLine.Background = Br(real ? "#d98a45" : "#5791db");
         if (_progSwitch == null) return;
         if ((_progSwitch.IsChecked == true) != real) _progSwitch.IsChecked = real;
         if (!_progRunning) SyncPlayButton();
@@ -155,7 +155,7 @@ public sealed partial class MainWindow
         if (sig != _simSig)
         {
             _simSig = sig;
-            _simRun.Play.Content = Zoomed(Glyph(sig == "pause" ? PauseGlyph : PlayGlyph), LargeRun);
+            _simRun.Play.Content = Zoomed(Glyph(sig == "pause" ? PauseGlyph : PlayGlyph, sig == "play" ? "#5791db" : "#dedede"), LargeRun);
             ToolTip.SetTip(_simRun.Play, sig switch { "play" => "Simulate", "resume" => "Resume", _ => "Pause" });
             _simRun.Play.Classes.Set("resume", sig == "resume"); _simRun.Play.Classes.Set("sim", sig == "play");
         }
@@ -216,7 +216,7 @@ public sealed partial class MainWindow
             foreach (var s in RunSets)
             {
                 var m = new TextBlock { Text = "M", FontSize = 14, FontWeight = FontWeight.Bold, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center }; m.Classes.Add("noi18n");
-                s.Play.Content = Zoomed(sig == "move" ? m : Glyph(sig == "pause" ? PauseGlyph : PlayGlyph), s.Zoom);
+                s.Play.Content = Zoomed(sig == "move" ? m : Glyph(sig == "pause" ? PauseGlyph : PlayGlyph, sig == "play" ? "#5791db" : sig == "real" ? "#d98a45" : "#dedede"), s.Zoom);
                 ToolTip.SetTip(s.Play, sig switch { "play" => "Run the program on the sim arm", "real" => "Run the program on the real robot", "move" => "Move to start pose (Hold)", "resume" => "Resume the program", _ => "Pause the program" });
             }
         }
@@ -249,7 +249,7 @@ public sealed partial class MainWindow
     {
         var log = new ListBox
         {
-            Background = Br("#17181c"), BorderThickness = default, Padding = new Thickness(0, 4), ItemTemplate = new FuncDataTemplate<LogLine>((l, _) => l == null ? null : LogRow(l)),
+            Background = Br("#1a1a1a"), BorderThickness = default, Padding = new Thickness(0, 4), ItemTemplate = new FuncDataTemplate<LogLine>((l, _) => l == null ? null : LogRow(l)),
         };
         _logs.Add(log); log.Classes.Add("log");
         log.SelectionChanged += (_, _) => { if (log.SelectedItem is LogLine { Block: string id }) _prog.Canvas.Reveal(id); };
@@ -282,7 +282,7 @@ public sealed partial class MainWindow
     Control BuildProgramBody()
     {
         var side = BuildLog();
-        var split = new GridSplitter { Width = 5, Background = Br("#111216"), ResizeDirection = GridResizeDirection.Columns, HorizontalAlignment = HorizontalAlignment.Stretch };
+        var split = new GridSplitter { Width = 5, Background = Br("#181818"), ResizeDirection = GridResizeDirection.Columns, HorizontalAlignment = HorizontalAlignment.Stretch };
         _progBody = new Grid { IsVisible = false, ColumnDefinitions = new ColumnDefinitions { new ColumnDefinition(1, GridUnitType.Star) { MinWidth = 420 }, new ColumnDefinition(5, GridUnitType.Pixel), new ColumnDefinition(280, GridUnitType.Pixel) { MinWidth = 120 } } };
         _prog.IsVisible = true;
         _prog.Canvas.PaletteChanged += () => Avalonia.Threading.Dispatcher.UIThread.Post(FitLog);
@@ -317,13 +317,13 @@ public sealed partial class MainWindow
 
     static Control LogRow(LogLine l)
     {
-        var colour = l.Kind switch { "warning" => WarnText, "error" => ErrText, "print" => Br("#eceaf0"), "script" => Br("#a9c4dc"), _ => Br("#83848f") };
+        var colour = l.Kind switch { "warning" => WarnText, "error" => ErrText, "print" => Br("#e0e0e0"), "script" => Br("#a9c4dc"), _ => Br("#969696") };
         var t = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 12, Foreground = colour, Margin = new Thickness(10, 1, 8, 1) };
         t.Classes.Add("noi18n");
-        if (_logTime) t.Inlines.Add(new Run(l.At + " -> ") { Foreground = Br("#5d5e68"), FontSize = 10 });
+        if (_logTime) t.Inlines.Add(new Run(l.At + " -> ") { Foreground = Br("#676767"), FontSize = 10 });
         if (LogHead(l.Kind) is { Length: > 0 } h) t.Inlines.Add(new Run(I18n.T(h) + " ") { FontWeight = FontWeight.SemiBold });
         t.Inlines.Add(new Run(LogText(l)));
-        if (l.N > 1) t.Inlines.Add(new Run($"  ×{l.N}") { Foreground = Br("#83848f"), FontSize = 11 });
+        if (l.N > 1) t.Inlines.Add(new Run($"  ×{l.N}") { Foreground = Br("#969696"), FontSize = 11 });
         return t;
     }
 
@@ -478,7 +478,7 @@ public sealed partial class MainWindow
         return new Canvas
         {
             Width = 18, Height = 18, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
-            Children = { P("M4,0.7 L17.2,0.7 L17.2,17.3 L4,17.3 A2.2,2.2 0 0 1 1.8,15.1 L1.8,2.9 A2.2,2.2 0 0 1 4,0.7 Z", "#22303f", "#e8e8ea", 1.2), P("M1.8,15.1 A2.2,2.2 0 0 1 4,13.6 L17.2,13.6", null, "#e8e8ea", 1.1), logo },
+            Children = { P("M4,0.7 L17.2,0.7 L17.2,17.3 L4,17.3 A2.2,2.2 0 0 1 1.8,15.1 L1.8,2.9 A2.2,2.2 0 0 1 4,0.7 Z", "#22303f", "#dfdfdf", 1.2), P("M1.8,15.1 A2.2,2.2 0 0 1 4,13.6 L17.2,13.6", null, "#dfdfdf", 1.1), logo },
         };
     }
 
@@ -593,16 +593,16 @@ public sealed partial class MainWindow
         foreach (var i in items.OrderBy(i => B(i["ok"])))
         {
             bool ok = B(i["ok"]);
-            var t = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 12.5, MaxWidth = 480, Foreground = Br(ok ? "#dfe0e6" : "#ff6b6b") };
+            var t = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 12.5, MaxWidth = 480, Foreground = Br(ok ? "#d8d8d8" : "#ff6b6b") };
             t.Classes.Add("noi18n");
-            t.Inlines.Add(new Run(ok ? "✓  " : "✗  ") { Foreground = ok ? Br("#6ee08a") : ErrText, FontWeight = FontWeight.Bold });
+            t.Inlines.Add(new Run(ok ? "✓  " : "✗  ") { Foreground = ok ? Br("#5fb984") : ErrText, FontWeight = FontWeight.Bold });
             t.Inlines.Add(new Run(Str(i["name"])) { FontWeight = FontWeight.SemiBold });
-            t.Inlines.Add(new Run("   " + I18n.T(Str(i["note"]))) { Foreground = Br(ok ? "#9a9ba6" : "#ff9a9a") });
+            t.Inlines.Add(new Run("   " + I18n.T(Str(i["note"]))) { Foreground = Br(ok ? "#a8a8a8" : "#ff9a9a") });
             list.Children.Add(t);
         }
         if (Str(r["error"]) is string e) list.Children.Add(new TextBlock { Text = I18n.T(e), Foreground = ErrText, TextWrapping = TextWrapping.Wrap, MaxWidth = 480 });
         var body = new StackPanel { Spacing = 10, Children = { new ScrollViewer { Content = list, MaxHeight = 360, MinWidth = 380 } } };
-        var foot = new TextBlock { Text = (Str(r["made"]) != null ? I18n.T("A Python environment was made for the app") + ": " : I18n.T("Installed into") + " ") + (Str(r["made"]) ?? Str(r["python"])), FontSize = 11, Foreground = Br("#83848f"), TextWrapping = TextWrapping.Wrap, MaxWidth = 480 };
+        var foot = new TextBlock { Text = (Str(r["made"]) != null ? I18n.T("A Python environment was made for the app") + ": " : I18n.T("Installed into") + " ") + (Str(r["made"]) ?? Str(r["python"])), FontSize = 11, Foreground = Br("#969696"), TextWrapping = TextWrapping.Wrap, MaxWidth = 480 };
         foot.Classes.Add("noi18n"); body.Children.Add(foot);
         await Dialogs.Dialogs.Card(Str(r["error"]) != null ? "Nothing was installed" : bad == 0 ? "All libraries are installed" : $"{bad} of {items.Count} libraries failed", body, ("OK", "play", true)).ShowDialog<object>(FrontWindow);
     }

@@ -77,7 +77,7 @@ public sealed partial class MainWindow
         var menu = new Menu { Items = { file, edit, add, view, _layoutMenu, lang } };
         _menuBar = menu;
         menu.Classes.Add("bar");
-        return new Border { Background = Br("#22232a"), BorderBrush = LineB, BorderThickness = new Thickness(0, 0, 0, 1), Child = menu };
+        return new Border { Background = Br("#222222"), BorderBrush = LineB, BorderThickness = new Thickness(0, 0, 0, 1), Child = menu };
     }
     readonly Dictionary<string, MenuItem> _keyItems = new();
     MenuItem KeyItem(string id, MenuItem m) { _keyItems[id] = m; return m; }

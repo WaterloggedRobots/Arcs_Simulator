@@ -21,12 +21,12 @@ public sealed partial class MainWindow
     /// <summary>Outline clock (in program mode: back to the timeline).</summary>
     static Control ClockIcon() => new Avalonia.Controls.Shapes.Path
     {
-        Data = Geometry.Parse("M7,1 A6,6 0 1 1 6.99,1 Z M7,3.6 L7,7 L9.6,8.6"), Stroke = Br("#e8e8ea"), StrokeThickness = 1.3, StrokeLineCap = PenLineCap.Round,
+        Data = Geometry.Parse("M7,1 A6,6 0 1 1 6.99,1 Z M7,3.6 L7,7 L9.6,8.6"), Stroke = Br("#dfdfdf"), StrokeThickness = 1.3, StrokeLineCap = PenLineCap.Round,
         Width = 14, Height = 14, Stretch = Stretch.None, HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Center, VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
     };
     static Control CodeIcon() => new Avalonia.Controls.Shapes.Path
     {
-        Data = Geometry.Parse("M4.5,3 L1,7 L4.5,11 M12.5,3 L16,7 L12.5,11 M9.8,1.8 L7.2,12.2"), Stroke = Br("#e8e8ea"), StrokeThickness = 1.4, StrokeLineCap = PenLineCap.Round, StrokeJoin = PenLineJoin.Round,
+        Data = Geometry.Parse("M4.5,3 L1,7 L4.5,11 M12.5,3 L16,7 L12.5,11 M9.8,1.8 L7.2,12.2"), Stroke = Br("#dfdfdf"), StrokeThickness = 1.4, StrokeLineCap = PenLineCap.Round, StrokeJoin = PenLineJoin.Round,
         Width = 17, Height = 14, Stretch = Stretch.None, HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Center, VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
     };
 

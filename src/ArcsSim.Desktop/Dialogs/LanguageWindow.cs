@@ -19,12 +19,12 @@ public sealed class LanguageWindow : Window
         Title = "Language"; Icon = App.Icon;
         Width = 440; SizeToContent = SizeToContent.Height; CanResize = false;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
-        Background = Br("#2a2b31");
+        Background = Br("#242424");
         Opened += async (_, _) => { _st = (await Get("/api/settings"))["settings"] as JsonObject ?? new(); Build(); };
     }
 
     /// <summary>The page's wireframe globe (circle, meridian ellipse, three parallels).</summary>
-    public static Control Globe(double size = 14, string colour = "#c8c8cf") => new Avalonia.Controls.Shapes.Path
+    public static Control Globe(double size = 14, string colour = "#c0c0c0") => new Avalonia.Controls.Shapes.Path
     {
         Data = Geometry.Parse("M3,12 A9,9 0 1 1 21,12 A9,9 0 1 1 3,12 Z M8,12 A4,9 0 1 1 16,12 A4,9 0 1 1 8,12 Z M3,12 L21,12 M4.6,7.5 L19.4,7.5 M4.6,16.5 L19.4,16.5"),
         Stroke = Br(colour), StrokeThickness = 1.6, Width = size, Height = size, Stretch = Stretch.Uniform,
@@ -58,7 +58,7 @@ public sealed class LanguageWindow : Window
             Margin = new Thickness(18, 14, 18, 16),
             Children =
             {
-                new TextBlock { Text = "Language", FontSize = 20, FontWeight = FontWeight.Bold, Foreground = Br("#e8e8ea"), Margin = new Thickness(0, 0, 0, 12) },
+                new TextBlock { Text = "Language", FontSize = 20, FontWeight = FontWeight.Bold, Foreground = Br("#dfdfdf"), Margin = new Thickness(0, 0, 0, 12) },
                 row,
                 Note("Changes all languages in the app"),
                 msg,
@@ -67,5 +67,5 @@ public sealed class LanguageWindow : Window
         };
     }
 
-    static TextBlock Note(string t) => new() { Text = t, FontSize = 11, Foreground = Br("#8a8a92"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0) };
+    static TextBlock Note(string t) => new() { Text = t, FontSize = 11, Foreground = Br("#9c9c9c"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0) };
 }

@@ -43,7 +43,7 @@ public sealed partial class MainWindow
             Grid.SetColumn(b, ti++);
             _htabs[id] = b; tabs.Children.Add(b);
         }
-        var tabBar = new Border { Background = Br("#16171c"), BorderBrush = LineB, BorderThickness = new Thickness(0, 0, 0, 1), Child = tabs };
+        var tabBar = new Border { Background = Br("#1a1a1a"), BorderBrush = LineB, BorderThickness = new Thickness(0, 0, 0, 1), Child = tabs };
 
         Control Section(string id, params Control[] parts)
         {
@@ -52,7 +52,7 @@ public sealed partial class MainWindow
             d.Children.Add(parts[^1]);
             _hsecs[id] = d; return d;
         }
-        ScrollViewer List(out StackPanel sp) { sp = new StackPanel(); return new ScrollViewer { Content = sp, Background = Br("#121318") }; }
+        ScrollViewer List(out StackPanel sp) { sp = new StackPanel(); return new ScrollViewer { Content = sp, Background = Br("#191919") }; }
 
         // Objects
         _objCount = T("(0)", 12, MutedB);
@@ -99,7 +99,7 @@ public sealed partial class MainWindow
         var trSec = Section("tracked", Head("Tracked Points", _trackCount, EyeBtn("track")), List(out _trackList));
 
         var body = new Panel { Children = { objSec, wpSec, bm, trSec } };
-        var d = new DockPanel { Background = Br("#121318") };
+        var d = new DockPanel { Background = Br("#191919") };
         DockPanel.SetDock(tabBar, Dock.Top);
         d.Children.Add(tabBar); d.Children.Add(body);
         ShowTab("objects");
@@ -180,11 +180,11 @@ public sealed partial class MainWindow
         if (dot != null && label.StartsWith("↳ "))
         {
             // the page's order: child mark, then the cursor's colour dot, then the name
-            left.Children.Add(new TextBlock { Text = "↳", FontSize = 12.5, Foreground = fg ?? Br("#b0b0b8"), VerticalAlignment = VerticalAlignment.Center });
+            left.Children.Add(new TextBlock { Text = "↳", FontSize = 12.5, Foreground = fg ?? Br("#b3b3b3"), VerticalAlignment = VerticalAlignment.Center });
             label = label[2..];
         }
         if (dot != null) left.Children.Add(new Border { Width = 8, Height = 8, CornerRadius = new CornerRadius(4), Background = dot, VerticalAlignment = VerticalAlignment.Center });
-        var name = new TextBlock { Text = label, FontSize = 12.5, Foreground = fg ?? (selected ? Br("#e8e8ee") : Br("#b0b0b8")), TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center };
+        var name = new TextBlock { Text = label, FontSize = 12.5, Foreground = fg ?? (selected ? Br("#dfdfdf") : Br("#b3b3b3")), TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center };
         name.Classes.Add("noi18n"); // user names stay as typed (built-in names still translate)
         left.Children.Add(name);
         var dp = new DockPanel();
@@ -206,7 +206,7 @@ public sealed partial class MainWindow
     {
         int i = 0;
         foreach (var c in list.Children.OfType<Border>())
-            c.Background = c.Tag is true ? Br("#2a3140") : i++ % 2 == 0 ? Br("#16171c") : Br("#1c1d22");
+            c.Background = c.Tag is true ? Br("#383838") : i++ % 2 == 0 ? Br("#1a1a1a") : Br("#1e1e1e");
     }
 
     static string Mode(KeyModifiers m) => m.HasFlag(KeyModifiers.Control) || m.HasFlag(KeyModifiers.Meta) ? "add" : m.HasFlag(KeyModifiers.Shift) ? "range" : "replace";
@@ -215,7 +215,7 @@ public sealed partial class MainWindow
     static Control EyeIcon(double w) => new Avalonia.Controls.Shapes.Path
     {
         Data = Geometry.Parse("M1,6 Q7,-1.5 13,6 Q7,13.5 1,6 Z M9.3,6 A2.3,2.3 0 1 1 4.7,6 A2.3,2.3 0 1 1 9.3,6 Z"),
-        Stroke = Br("#d0d0d8"), StrokeThickness = 1.4, Width = w, Height = w * 0.72, Stretch = Stretch.Uniform,
+        Stroke = Br("#c9c9c9"), StrokeThickness = 1.4, Width = w, Height = w * 0.72, Stretch = Stretch.Uniform,
         HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
     };
 
@@ -262,18 +262,18 @@ public sealed partial class MainWindow
             bool act = B(arm["active"]); string bid = Str(arm["bot_id"]) ?? "sim_bot", sid = Str(arm["sim_id"]) ?? "sim", rid = Str(arm["real_id"]) ?? "real";
             bool armUp = B(arm["real_connected"]);
             var aid = Str(arm["id"]);
-            AddRow(Row(Str(arm["name"]) ?? "Aubo Arm", act && selKind == "bot", m => Select(bid, Mode(m)), rightClick: B(arm["default"]) ? null : () => ArmMenu(arm), fg: act || armList.Count == 1 ? null : Br("#b0b0b8")), bid, null);
-            AddRow(Row("↳ Sim Arm Cursor", act && selKind == "sim", m => Select(sid, Mode(m)), 1, dot: Br("#3aadc4")), sid, null);
+            AddRow(Row(Str(arm["name"]) ?? "Aubo Arm", act && selKind == "bot", m => Select(bid, Mode(m)), rightClick: B(arm["default"]) ? null : () => ArmMenu(arm), fg: act || armList.Count == 1 ? null : Br("#b3b3b3")), bid, null);
+            AddRow(Row("↳ Sim Arm Cursor", act && selKind == "sim", m => Select(sid, Mode(m)), 1, dot: Br("#5791db")), sid, null);
             AddChildren(objs, sid, 2, selObjs, itemVis, part);
             if (armUp)
             {
-                AddRow(Row("↳ Real Arm Cursor", act && selKind == "real", _ => Select(rid), 1, dot: Br("#e39a3c")), rid, null);
+                AddRow(Row("↳ Real Arm Cursor", act && selKind == "real", _ => Select(rid), 1, dot: Br("#d98a45")), rid, null);
                 AddChildren(objs, rid, 2, selObjs, itemVis, part);
                 // real_mirror ghosts of what rides on the Sim Arm Cursor (read-only)
                 foreach (var g in ((st["real_side"] as JsonObject)?["rows"] as JsonArray ?? new()).OfType<JsonObject>().Where(g => Str(g["arm"]) == aid))
                     _objList.Children.Add(Row("↳ " + Str(g["name"]) + " (ghost)", false, null, 2, fg: Br("#c89a6a")));
             }
-            else _objList.Children.Add(Row("↳ Robot Not Connected", false, null, 1, fg: Br("#7a7a84"))); // the page's stand-in for the real side
+            else _objList.Children.Add(Row("↳ Robot Not Connected", false, null, 1, fg: Br("#8a8a8a"))); // the page's stand-in for the real side
             AddChildren(objs, bid, 1, selObjs, itemVis, part);
         }
         AddChildren(objs, null, 0, selObjs, itemVis, part);
@@ -286,7 +286,7 @@ public sealed partial class MainWindow
         {
             int i = (int)D(k["index"]);
             var st2 = Str(k["status"]);
-            IBrush dot = st2 == "ok" ? Br("#6ee08a") : st2 == "fail" ? Br("#e25b5b") : st2 == "too_fast" ? Br("#f08a3a") : Br("#f2f2f2");
+            IBrush dot = st2 == "ok" ? Br("#5fb984") : st2 == "fail" ? Br("#d96e66") : st2 == "too_fast" ? Br("#f08a3a") : Br("#e2e2e2");
             var name = $"#{i}  {D(k["t"]):0.00}s";
             if (Str(k["clip_name"]) is string cn) name += "  · " + cn;
             _wpList.Children.Add(Row(name, selWps.Contains(i), m => SelectWaypoint(i, Mode(m)), dot: dot,
@@ -304,7 +304,7 @@ public sealed partial class MainWindow
             var go = Btn("→", "tiny sim"); go.Width = 30; go.FontSize = 14; ToolTip.SetTip(go, id == "real" ? "Move the sim arm to the real arm's pose" : "Move the sim arm here");
             if (id == "real" && !(p["online"] is JsonNode on && on.GetValue<bool>())) { go.IsEnabled = false; ToolTip.SetTip(go, "Robot not connected"); }
             go.Click += async (_, _) => { await Call("/api/point_go", new JsonObject { ["id"] = id, ["target"] = "sim" }); await PollStatus(); };
-            var pr = Row(Str(p["name"]) ?? id, selPoses.Contains(id), m => SelectPose(id, Mode(m)), fg: Br(id == "real" ? "#ffb450" : id == "home" ? "#b0b0b8" : "#f4a0c8"), right: go,
+            var pr = Row(Str(p["name"]) ?? id, selPoses.Contains(id), m => SelectPose(id, Mode(m)), fg: Br(id == "real" ? "#e0a56d" : id == "home" ? "#b3b3b3" : "#f4a0c8"), right: go,
                 rightClick: builtin ? null : () => PoseMenu(p));
             AttachPoseDrag(pr, id);   // into program mode's workspace, as a pose block
             _poseList.Children.Add(pr);
@@ -376,9 +376,9 @@ public sealed partial class MainWindow
                 rightClick: () => ObjectMenu(o, objs), dbl: async () => await RenameObject(o)), id, id);
             if (gimbal)
             {
-                AddRow(Row("↳ Sim Gimbal Cursor", sel.Contains(id) && part == "sim", _ => Select(id + "#sim"), indent + 1, dot: Br("#3aadc4")), id + "#sim", null);
+                AddRow(Row("↳ Sim Gimbal Cursor", sel.Contains(id) && part == "sim", _ => Select(id + "#sim"), indent + 1, dot: Br("#5791db")), id + "#sim", null);
                 if (o["gimbal_real"] is JsonNode gr && gr.GetValueKind() == System.Text.Json.JsonValueKind.True)
-                    AddRow(Row("↳ Real Gimbal Cursor", sel.Contains(id) && part == "real", _ => Select(id + "#real"), indent + 1, dot: Br("#e39a3c")), id + "#real", null);
+                    AddRow(Row("↳ Real Gimbal Cursor", sel.Contains(id) && part == "real", _ => Select(id + "#real"), indent + 1, dot: Br("#d98a45")), id + "#real", null);
             }
             if (indent < 8) AddChildren(objs, id, indent + 1, sel, itemVis, part);
         }
@@ -413,7 +413,7 @@ public sealed partial class MainWindow
             if (over == _dragOver) return;
             Stripe(_objList);
             _dragOver = over;
-            if (over != null && _dropIds[over].drop != _dragId) over.Background = Br("#33507a");
+            if (over != null && _dropIds[over].drop != _dragId) over.Background = Br("#494949");
         };
         row.PointerReleased += async (_, e) =>
         {
@@ -620,7 +620,7 @@ public sealed partial class MainWindow
         DockPanel.SetDock(_armRowText, Dock.Left);
         _armRow = new Border
         {
-            Padding = new Thickness(16, 0), Height = 32, Background = Br("#4a4a52"),
+            Padding = new Thickness(16, 0), Height = 32, Background = Br("#505050"),
             Child = new DockPanel { Children = { _armRowText, _armRowDetail } },
         };
         SetArmRow(null, false);
@@ -631,7 +631,7 @@ public sealed partial class MainWindow
     Control BuildPhoneRow()
     {
         var qr = Glyph("M0,0 H7 V7 H0 Z M1.5,1.5 V5.5 H5.5 V1.5 Z M2.7,2.7 H4.3 V4.3 H2.7 Z M11,0 H18 V7 H11 Z M12.5,1.5 V5.5 H16.5 V1.5 Z M13.7,2.7 H15.3 V4.3 H13.7 Z M0,11 H7 V18 H0 Z M1.5,12.5 V16.5 H5.5 V12.5 Z M2.7,13.7 H4.3 V15.3 H2.7 Z " +
-            "M8.2,1 H9.8 V4 H8.2 Z M8.2,6 H9.8 V9.8 H6 V8.2 H8.2 Z M1,8.2 H4 V9.8 H1 Z M11,8.2 H13.5 V9.8 H11 Z M15.5,8.2 H18 V11 H15.5 Z M8.2,12 H9.8 V18 H8.2 Z M11,11 H13.5 V13.5 H11 Z M13.5,13.5 H16 V16 H13.5 Z M16,16 H18 V18 H16 Z M11,16 H13 V18 H11 Z", "#5b8def", 18, 18);
+            "M8.2,1 H9.8 V4 H8.2 Z M8.2,6 H9.8 V9.8 H6 V8.2 H8.2 Z M1,8.2 H4 V9.8 H1 Z M11,8.2 H13.5 V9.8 H11 Z M15.5,8.2 H18 V11 H15.5 Z M8.2,12 H9.8 V18 H8.2 Z M11,11 H13.5 V13.5 H11 Z M13.5,13.5 H16 V16 H13.5 Z M16,16 H18 V18 H16 Z M11,16 H13 V18 H11 Z", "#5791db", 18, 18);
         var b = Btn("", "act outline"); b.Focusable = false;
         b.Content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Children = { qr, new TextBlock { Text = "Connect a phone", VerticalAlignment = VerticalAlignment.Center } } };
         b.Click += (_, _) => Dialogs.PhoneWindow.Pair(FrontWindow, () => Toast("✓ " + I18n.T("Phone connected")));
@@ -642,10 +642,11 @@ public sealed partial class MainWindow
     {
         if (_armRow == null) return;
         var (label, detail, bg, ok) = ArcsSim.Runtime.Sim.ArmLook(state, connected); string key = Str(state?["state"]);
-        _armLink = !connected ? ("Not connected", DevOff) : ok ? ("Connected", DevOn) : (label, bg == "#c0392b" ? "#ff7b70" : bg == "#d9822b" && key is not ("poweroff" or "poweroffing" or "disconnected" or "nocontroller" or "booting") ? "#e39a3c" : DevOff);
+        _armLink = !connected ? ("Not connected", DevOff) : ok ? ("Connected", DevOn) : (label, bg == "#c0392b" ? "#de8078" : bg == "#d9822b" && key is not ("poweroff" or "poweroffing" or "disconnected" or "nocontroller" or "booting") ? "#d98a45" : DevOff);
         ShowDevices();
         _armRowText.Text = "Robot: " + label;
         if (_armRowDetail.Text != detail) { _armRowDetail.Text = detail; ToolTip.SetTip(_armRow, detail.Length > 0 ? "Robot mode · safety mode: " + detail : null); }
+        bg = bg switch { "#2e8b57" => "#2f6b4a", "#c0392b" => "#b8262a", "#d9822b" => "#b3672a", _ => "#383838" };   // this window's own shades: the phone page gets ArmLook's
         if ((_armRow.Background as ISolidColorBrush)?.Color.ToString() != Color.Parse(bg).ToString()) _armRow.Background = Br(bg);
     }
 
@@ -653,7 +654,7 @@ public sealed partial class MainWindow
     Control BuildSidebar()
     {
         // a section of either panel, with a line under it
-        Border Section(Control c) => new() { Padding = new Thickness(16, 18), BorderBrush = Br("#3d3e47"), BorderThickness = new Thickness(0, 0, 0, 1), Child = c };
+        Border Section(Control c) => new() { Padding = new Thickness(16, 18), BorderBrush = Br("#3a3a3a"), BorderThickness = new Thickness(0, 0, 0, 1), Child = c };
 
         // what moves the real arm at once
         _moveBtn = Btn("Move", "act move big"); _moveBtn.IsEnabled = false;
@@ -679,7 +680,7 @@ public sealed partial class MainWindow
         _clearBakeBtn = Btn("🗑", "act outline-orange"); _clearBakeBtn.Width = 64; ToolTip.SetTip(_clearBakeBtn, "Clear bake");
         _clearBakeBtn.Click += async (_, _) => { await Call("/api/clear_bake"); await PollStatus(); };
         bake.Children.Add(new DockPanel { Children = { DockRight(_clearBakeBtn, new Thickness(8, 0, 0, 0)), _bakeBtn } });
-        _bakeHint = new TextBlock { FontSize = 11, Foreground = Br("#9a9aa3"), Margin = new Thickness(0, 6, 0, 0), TextWrapping = TextWrapping.Wrap };
+        _bakeHint = new TextBlock { FontSize = 11, Foreground = Br("#a8a8a8"), Margin = new Thickness(0, 6, 0, 0), TextWrapping = TextWrapping.Wrap };
         _statusLine = new StatusSink(this);   // messages drop down as bubbles at the top (MainWindow.Toasts)
         bake.Children.Add(_bakeHint);
 
@@ -714,10 +715,10 @@ public sealed partial class MainWindow
         var repeat = new StackPanel
         {
             Orientation = Orientation.Horizontal, Spacing = 6,
-            Children = { T("Repeat", 13, Br("#c8c8cf")), _repeat, _infBtn, new Border { Width = 18 }, T("Delay", 13, Br("#c8c8cf")), _delay, T("s", 11, Br("#8a8a92")) },
+            Children = { T("Repeat", 13, Br("#c0c0c0")), _repeat, _infBtn, new Border { Width = 18 }, T("Delay", 13, Br("#c0c0c0")), _delay, T("s", 11, Br("#9c9c9c")) },
         };
         // program mode has nothing to bake: the log takes that section's place and height
-        _bakeBox = Section(bake); _playLog = new Border { Height = 130, IsVisible = false, BorderBrush = Br("#3d3e47"), BorderThickness = new Thickness(0, 0, 0, 1), Child = BuildLog() };
+        _bakeBox = Section(bake); _playLog = new Border { Height = 130, IsVisible = false, BorderBrush = Br("#3a3a3a"), BorderThickness = new Thickness(0, 0, 0, 1), Child = BuildLog() };
         Border Last(Control c) { var b = Section(c); b.BorderThickness = default; return b; }
         _robotCells = new[] { Section(move), Section(BuildVoiceRow()), Last(BuildPhoneRow()) };   // MatchPanels spaces them
         var left = new StackPanel { Children = { BuildArmStatusRow(), _robotCells[0], _robotCells[1], _robotCells[2] } };
@@ -756,7 +757,7 @@ public sealed partial class MainWindow
 
     Control BuildSpeedSlider()
     {
-        var blue = Br("#3d7be0");
+        var blue = Br("#5791db");
         _speedSlider = new Slider { Minimum = 1, Maximum = 100, Value = 100, IsEnabled = false, Margin = new Thickness(0, -4, 0, 0) };
         foreach (var k in new[] { "SliderTrackValueFill", "SliderTrackValueFillPointerOver", "SliderTrackValueFillPressed", "SliderThumbBackground", "SliderThumbBackgroundPointerOver", "SliderThumbBackgroundPressed" })
             _speedSlider.Resources[k] = blue;

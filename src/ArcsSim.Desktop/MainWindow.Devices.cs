@@ -19,7 +19,7 @@ public sealed partial class MainWindow
         ["keyboard"] = "M3.5,6 H20.5 A2,2 0 0 1 22.5,8 V16.5 A2,2 0 0 1 20.5,18.5 H3.5 A2,2 0 0 1 1.5,16.5 V8 A2,2 0 0 1 3.5,6 Z M5,9.8 H5.1 M8.5,9.8 H8.6 M12,9.8 H12.1 M15.5,9.8 H15.6 M19,9.8 H19.1 M5,12.9 H5.1 M8.5,12.9 H8.6 M12,12.9 H12.1 M15.5,12.9 H15.6 M19,12.9 H19.1 M8,15.8 H16",
         ["phone"] = "M9,1.5 H15 A2.4,2.4 0 0 1 17.5,3.9 V20.1 A2.4,2.4 0 0 1 15,22.5 H9 A2.4,2.4 0 0 1 6.5,20.1 V3.9 A2.4,2.4 0 0 1 9,1.5 Z M10.5,19.6 H13.5",
     };
-    const string DevOn = "#4cd483", DevOff = "#6d6e77", JogSim = "#5b8def", JogReal = "#e39a3c";
+    const string DevOn = "#5fb984", DevOff = "#7b7b7b", JogSim = "#5791db", JogReal = "#d98a45";
 
     static Avalonia.Controls.Shapes.Path DeviceIcon(string kind, string colour) => new()
     {
@@ -58,7 +58,7 @@ public sealed partial class MainWindow
         }
         var box = _deviceBox = new Border
         {
-            Background = Br("#f0202126"), CornerRadius = new CornerRadius(6), Padding = new Thickness(4), Margin = new Thickness(10, 8, 0, 0),
+            Background = Br("#f0202020"), CornerRadius = new CornerRadius(6), Padding = new Thickness(4), Margin = new Thickness(10, 8, 0, 0),
             HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top, Child = grid,
         };
         // beside the switches at the right there is only room for the icons in a narrow view, and in a very narrow one for nothing
@@ -84,8 +84,8 @@ public sealed partial class MainWindow
             r.Box.IsVisible = r.Sign.IsVisible = there; r.Name.IsVisible = r.State.IsVisible = there && _deviceNames;
             bool off = colour == DevOff;
             r.Icon.Stroke = Br(colour); r.Name.Text = name; r.State.Text = state;
-            r.Name.Foreground = Br(off ? "#7d7e88" : "#ffffff");
-            r.State.Foreground = Br(moves ? lit : state == "Unlocked" ? DevOn : state == "Occupied" ? JogReal : off ? "#7d7e88" : colour == DevOn ? "#a9aab4" : colour);
+            r.Name.Foreground = Br(off ? "#8f8f8f" : "#ffffff");
+            r.State.Foreground = Br(moves ? lit : state == "Unlocked" ? DevOn : state == "Occupied" ? JogReal : off ? "#8f8f8f" : colour == DevOn ? "#b0b0b0" : colour);
             r.State.FontWeight = moves || state is "Unlocked" or "Occupied" ? FontWeight.Bold : FontWeight.Normal;
             r.Box.BorderBrush = on ? Br(lit) : Brushes.Transparent; r.Box.Background = on && moves ? Br("#40" + lit[1..]) : Brushes.Transparent;
             ToolTip.SetTip(r.Sign, name);
@@ -117,7 +117,7 @@ public sealed partial class MainWindow
         _moveBtn.Content = device == null ? "Move" : new StackPanel
         {
             Orientation = Orientation.Horizontal, Spacing = 8,
-            Children = { new TextBlock { Text = "Controlled by", FontSize = 14, Foreground = Br("#7d7e88"), VerticalAlignment = VerticalAlignment.Center }, Sized(DeviceIcon(device, "#7d7e88"), 22), new TextBlock { Text = device == "keyboard" ? "Keyboard" : device == "phone" ? "Phone" : "Controller", FontSize = 14, Foreground = Br("#7d7e88"), VerticalAlignment = VerticalAlignment.Center } },
+            Children = { new TextBlock { Text = "Controlled by", FontSize = 14, Foreground = Br("#8f8f8f"), VerticalAlignment = VerticalAlignment.Center }, Sized(DeviceIcon(device, "#8f8f8f"), 22), new TextBlock { Text = device == "keyboard" ? "Keyboard" : device == "phone" ? "Phone" : "Controller", FontSize = 14, Foreground = Br("#8f8f8f"), VerticalAlignment = VerticalAlignment.Center } },
         };
     }
 }

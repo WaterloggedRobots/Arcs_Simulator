@@ -103,14 +103,14 @@ public sealed partial class TimelineControl
                 foreach (var h in allHops) line.Add((0.5 * (h.t0 + h.t1), h.v));
                 line.Add((allHops[^1].t1, 0));
             }
-            ctx.DrawLine(new Pen(new SolidColorBrush(C("#2c2d35")), 1), new Point(LanesX, top + 0.5), new Point(w, top + 0.5));
+            ctx.DrawLine(new Pen(new SolidColorBrush(C("#2b2b2b")), 1), new Point(LanesX, top + 0.5), new Point(w, top + 0.5));
             if (row == 0) DrawSmoothBlocks(ctx, top, bot);
             foreach (var s in spans)
             {
                 double x0 = TimeToX(s.T0), x1 = TimeToX(s.T1);
                 if (x1 < LanesX - 20 || x0 > w + 20 || x1 - x0 < 1) continue;
                 bool man = Manual(s);
-                var lineCol = man || Locked ? C("#4a4b52") : C("#7fd1ff");
+                var lineCol = man || Locked ? C("#505050") : C("#7fd1ff");
                 // the speed: baked hops (one line through the middle of each hop: the arm's path buffer joins frames
                 // smoothly, so speed changes gradually between them), else the planned trapezoid
                 if (s.Hops.Count > 0 && _adrag == null && line.Count > 1)
@@ -159,12 +159,12 @@ public sealed partial class TimelineControl
                 // arrowheads: ▶ where speeding up ends, ◀ where slowing down starts
                 var (pa, pd) = ShapeAD(s);
                 bool exact = Backend.B(s.Shape?["exact"]);
-                var ac = man || Locked ? C("#55565e") : exact ? C("#ffd84a") : C("#b8b9c2");
+                var ac = man || Locked ? C("#5c5c5c") : exact ? C("#dfbf55") : C("#b8b8b8");
                 Arrow(ctx, x0 + (x1 - x0) * pa, top + TrackH / 2, true, ac);
                 Arrow(ctx, x0 + (x1 - x0) * pd, top + TrackH / 2, false, ac);
                 if (man)
                 {
-                    var mt = new FormattedText("manual", CultureInfo.InvariantCulture, FlowDirection.LeftToRight, Tf, 9.5, new SolidColorBrush(C("#6a6b74")));
+                    var mt = new FormattedText("manual", CultureInfo.InvariantCulture, FlowDirection.LeftToRight, Tf, 9.5, new SolidColorBrush(C("#777777")));
                     if (x1 - x0 > mt.Width + 30) ctx.DrawText(mt, new Point((x0 + x1) / 2 - mt.Width / 2, top + 2));
                 }
             }
@@ -214,7 +214,7 @@ public sealed partial class TimelineControl
         {
             var r = SmoothRect(b, top);
             bool on = b.r > 1e-6;
-            var col = b.man || Locked ? C("#4a4b52") : C("#b98cff");
+            var col = b.man || Locked ? C("#505050") : C("#b98cff");
             ctx.DrawRectangle(on ? new SolidColorBrush(col, 0.28) : null, new Pen(new SolidColorBrush(col, on ? 0.9 : 0.6), 1, on ? null : new DashStyle(new double[] { 2, 2 }, 0)), r, 4, 4);
             if (on)
             {
@@ -242,11 +242,11 @@ public sealed partial class TimelineControl
             double x0 = TimeToX(N(bar["t0"])), x1 = TimeToX(N(bar["t1"]));
             double bw = single ? 4 : Math.Max(4, Math.Abs(x1 - x0)), bx = single ? x0 - bw / 2 : Math.Min(x0, x1);
             var br = new Rect(bx, ly - 11, bw, 22);
-            var col = Locked ? C("#555555") : TargetColour(bar["name"]?.ToString());
+            var col = Locked ? C("#595959") : TargetColour(bar["name"]?.ToString());
             ctx.DrawRectangle(new SolidColorBrush(col, 0.85), null, br, 3, 3);
             if (!single)
             {
-                var lt = new FormattedText(LookLabel(bar), CultureInfo.InvariantCulture, FlowDirection.LeftToRight, Tf, 10, new SolidColorBrush(C("#141418")));
+                var lt = new FormattedText(LookLabel(bar), CultureInfo.InvariantCulture, FlowDirection.LeftToRight, Tf, 10, new SolidColorBrush(C("#191919")));
                 using (ctx.PushClip(br)) ctx.DrawText(lt, new Point(bx + 6, ly - lt.Height / 2));
             }
         }
@@ -262,7 +262,7 @@ public sealed partial class TimelineControl
                 StartPoint = new RelativePoint(0, 0.5, RelativeUnit.Relative), EndPoint = new RelativePoint(1, 0.5, RelativeUnit.Relative),
                 GradientStops = { new GradientStop(ca, 0), new GradientStop(cb, 1) },
             };
-            ctx.DrawRectangle(Locked ? new SolidColorBrush(C("#555555")) : grad, new Pen(Brushes.White, 1.5), rr, 4, 4);
+            ctx.DrawRectangle(Locked ? new SolidColorBrush(C("#595959")) : grad, new Pen(Brushes.White, 1.5), rr, 4, 4);
             ctx.DrawLine(new Pen(Brushes.White, 3), new Point(rr.X + 1.5, rr.Y + 4), new Point(rr.X + 1.5, rr.Bottom - 4));
             ctx.DrawLine(new Pen(Brushes.White, 3), new Point(rr.Right - 1.5, rr.Y + 4), new Point(rr.Right - 1.5, rr.Bottom - 4));
         }

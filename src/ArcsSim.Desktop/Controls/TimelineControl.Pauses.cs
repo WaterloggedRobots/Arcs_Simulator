@@ -53,18 +53,18 @@ public sealed partial class TimelineControl
             string st = grp.All(k => k["status"]?.ToString() == "ok") ? "ok" : grp.Any(k => k["status"]?.ToString() == "fail") ? "fail"
                 : grp.Any(k => k["status"]?.ToString() == "too_fast") ? "too_fast" : grp.Any(k => Backend.B(k["force_fk"])) ? "force_fk" : "unbaked";
             var col = st == "unbaked" ? C("#e8c36a") : KfColor.GetValueOrDefault(st, C("#e8c36a"));
-            if (Locked) col = C("#666666");
+            if (Locked) col = C("#6d6d6d");
             bool sel = grp.Any(k => SelectedKeys.Contains((int)N(k["index"])));
             if (open) r = new Rect(r.X + 6, cy - 9, Math.Max(12, r.Width - 12), 18);
-            ctx.DrawRectangle(new SolidColorBrush(col, open ? 0.35 : 1.0), sel ? new Pen(new SolidColorBrush(C("#ffd84a")), 2) : new Pen(new SolidColorBrush(C("#1d1e23")), 1), r, 6, 6);
+            ctx.DrawRectangle(new SolidColorBrush(col, open ? 0.35 : 1.0), sel ? new Pen(new SolidColorBrush(C("#dfbf55")), 2) : new Pen(new SolidColorBrush(C("#1e1e1e")), 1), r, 6, 6);
             if (open) continue;
             // two bars: a pause
             double bx = r.X + 8;
-            ctx.FillRectangle(new SolidColorBrush(C("#1d1e23")), new Rect(bx, cy - 5, 2.5, 10));
-            ctx.FillRectangle(new SolidColorBrush(C("#1d1e23")), new Rect(bx + 4.5, cy - 5, 2.5, 10));
+            ctx.FillRectangle(new SolidColorBrush(C("#1e1e1e")), new Rect(bx, cy - 5, 2.5, 10));
+            ctx.FillRectangle(new SolidColorBrush(C("#1e1e1e")), new Rect(bx + 4.5, cy - 5, 2.5, 10));
             double dur = grp.Max(DragT) - grp.Min(DragT);
             var lab = new FormattedText($"{dur.ToString("0.0#", CultureInfo.InvariantCulture)} s" + (grp.Count > 2 ? $" · {grp.Count}" : ""),
-                CultureInfo.InvariantCulture, FlowDirection.LeftToRight, Tf, 10.5, new SolidColorBrush(C("#1d1e23")));
+                CultureInfo.InvariantCulture, FlowDirection.LeftToRight, Tf, 10.5, new SolidColorBrush(C("#1e1e1e")));
             if (r.Width > lab.Width + 24) using (ctx.PushClip(r)) ctx.DrawText(lab, new Point(bx + 12, cy - lab.Height / 2));
         }
     }

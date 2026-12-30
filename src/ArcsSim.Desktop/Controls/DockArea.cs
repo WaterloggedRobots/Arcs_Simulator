@@ -51,7 +51,7 @@ public sealed class DockArea : Panel
     readonly Dictionary<string, (int col, int row, int at, double h, double share, List<string> mates)> _back = new();   // where the ones outside go back to
     readonly HashSet<string> _gone = new();   // of those, the deleted ones
     readonly List<(Border bar, int col, int row, int at)> _bars = new();
-    readonly Border _mark = new() { IsVisible = false, IsHitTestVisible = false, Background = new SolidColorBrush(Color.Parse("#903d7be0")), BorderBrush = new SolidColorBrush(Color.Parse("#7fa6ec")), BorderThickness = new Thickness(2), CornerRadius = new CornerRadius(4), ZIndex = 20 };
+    readonly Border _mark = new() { IsVisible = false, IsHitTestVisible = false, Background = new SolidColorBrush(Color.Parse("#905791db")), BorderBrush = new SolidColorBrush(Color.Parse("#95b7e6")), BorderThickness = new Thickness(2), CornerRadius = new CornerRadius(4), ZIndex = 20 };
     readonly TextBlock _markText = new() { FontSize = 14, FontWeight = FontWeight.SemiBold, Foreground = Brushes.White, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, TextAlignment = TextAlignment.Center };
     readonly Control _grip;
     // the three big columns' borders, while something is dragged
@@ -96,7 +96,7 @@ public sealed class DockArea : Panel
         p.Strip.PointerEntered += (_, _) => Shade(true); p.Strip.PointerExited += (_, _) => Shade(false); p.Strip.Classes.CollectionChanged += (_, _) => Shade(false);
         Handle(id, p.Strip); p.Strip.Tapped += (_, _) => Picked?.Invoke(id, p.Strip);
     }
-    static readonly IBrush BarB = new SolidColorBrush(Color.Parse("#16171b")), StripB = new SolidColorBrush(Color.Parse("#3d5a8f")), StripOnB = new SolidColorBrush(Color.Parse("#5b8def"));
+    static readonly IBrush BarB = new SolidColorBrush(Color.Parse("#1a1a1a")), StripB = new SolidColorBrush(Color.Parse("#575757")), StripOnB = new SolidColorBrush(Color.Parse("#5791db"));
 
     /// <summary>Nothing to show in it: only as thick as a bar, by which it can still be dragged. When it opens again it sizes itself,
     /// or has the size it was given by hand.</summary>

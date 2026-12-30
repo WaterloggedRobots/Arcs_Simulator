@@ -61,8 +61,8 @@ public sealed partial class TimelineControl : Control
 
     static readonly Dictionary<string, Color> KfColor = new()
     {
-        ["unbaked"] = C("#f2f2f2"), ["empty"] = C("#f2f2f2"), ["pending"] = C("#f2f2f2"), ["fail"] = C("#e25b5b"), ["out"] = C("#ff3b3b"),
-        ["uncalc"] = C("#8d8e96"), ["baked"] = C("#8d8e96"), ["too_fast"] = C("#f08a3a"), ["ok"] = C("#6ee08a"), ["fk"] = C("#4aa3ff"), ["force_fk"] = C("#4aa3ff"), ["gimbal"] = C("#2ec4b6"),
+        ["unbaked"] = C("#e2e2e2"), ["empty"] = C("#e2e2e2"), ["pending"] = C("#e2e2e2"), ["fail"] = C("#d96e66"), ["out"] = C("#ff3b3b"),
+        ["uncalc"] = C("#9e9e9e"), ["baked"] = C("#9e9e9e"), ["too_fast"] = C("#f08a3a"), ["ok"] = C("#5fb984"), ["fk"] = C("#4aa3ff"), ["force_fk"] = C("#4aa3ff"), ["gimbal"] = C("#2ec4b6"),
     };
     static Color C(string s) => Color.Parse(s);
     static readonly Typeface Tf = new("Inter, Segoe UI", FontStyle.Normal, FontWeight.Normal);
@@ -168,18 +168,18 @@ public sealed partial class TimelineControl : Control
     {
         var w = Bounds.Width; var h = Bounds.Height;
         ScrollY = Math.Clamp(ScrollY, 0, MaxScrollY);
-        ctx.FillRectangle(new SolidColorBrush(C("#16171b")), new Rect(0, 0, w, h));
+        ctx.FillRectangle(new SolidColorBrush(C("#1a1a1a")), new Rect(0, 0, w, h));
         // lanes
-        ctx.FillRectangle(new SolidColorBrush(C("#22232a")), new Rect(LanesX, RowY(0), LanesW, RowH(0)));
-        ctx.FillRectangle(new SolidColorBrush(C("#1b1c21")), new Rect(LanesX, RowY(0) + TrackH, LanesW, TrackH));
+        ctx.FillRectangle(new SolidColorBrush(C("#222222")), new Rect(LanesX, RowY(0), LanesW, RowH(0)));
+        ctx.FillRectangle(new SolidColorBrush(C("#1b1b1b")), new Rect(LanesX, RowY(0) + TrackH, LanesW, TrackH));
         ctx.DrawLine(new Pen(Brushes.Black, 1), new Point(0, RowY(1) + 0.5), new Point(w, RowY(1) + 0.5));
         for (int r = 0; r < Rows.Count; r++)
         {
-            ctx.FillRectangle(new SolidColorBrush(C(r % 2 == 0 ? "#1d1e23" : "#202127")), new Rect(LanesX, RowY(r + 1), LanesW, RowH(r + 1)));
-            if (HasSpeedLane(r + 1)) ctx.FillRectangle(new SolidColorBrush(C("#18191d")), new Rect(LanesX, RowY(r + 1) + TrackH, LanesW, TrackH));
+            ctx.FillRectangle(new SolidColorBrush(C(r % 2 == 0 ? "#1e1e1e" : "#202020")), new Rect(LanesX, RowY(r + 1), LanesW, RowH(r + 1)));
+            if (HasSpeedLane(r + 1)) ctx.FillRectangle(new SolidColorBrush(C("#1b1b1b")), new Rect(LanesX, RowY(r + 1) + TrackH, LanesW, TrackH));
             ctx.DrawLine(new Pen(Brushes.Black, 1), new Point(0, RowY(r + 2) + 0.5), new Point(w, RowY(r + 2) + 0.5));
         }
-        ctx.FillRectangle(new SolidColorBrush(C("#1a1b20")), new Rect(LanesX, 0, LanesW, RulerH));
+        ctx.FillRectangle(new SolidColorBrush(C("#1b1b1b")), new Rect(LanesX, 0, LanesW, RulerH));
         using (ctx.PushClip(new Rect(LanesX, 0, LanesW, h)))
         {
             double step = TickStep(), lastT = XToTime(w), firstT = Math.Max(0, Math.Floor(ScrollX / step) * step);
@@ -187,13 +187,13 @@ public sealed partial class TimelineControl : Control
             {
                 double x = Math.Round(TimeToX(t)) + 0.5;
                 bool major = Math.Abs(t - Math.Round(t)) < 1e-6, tenth = Math.Abs(t / 0.1 - Math.Round(t / 0.1)) < 1e-6;
-                ctx.DrawLine(new Pen(new SolidColorBrush(C(major ? "#6a6c78" : tenth ? "#3a3b44" : "#2a2b32")), 1), new Point(x, major ? 14 : tenth ? 18 : 22), new Point(x, RulerH));
-                if (major) ctx.DrawLine(new Pen(new SolidColorBrush(C("#2e2f38")), 1), new Point(x, RulerH), new Point(x, RowY(1 + Rows.Count)));
+                ctx.DrawLine(new Pen(new SolidColorBrush(C(major ? "#787878" : tenth ? "#3f3f3f" : "#282828")), 1), new Point(x, major ? 14 : tenth ? 18 : 22), new Point(x, RulerH));
+                if (major) ctx.DrawLine(new Pen(new SolidColorBrush(C("#2f2f2f")), 1), new Point(x, RulerH), new Point(x, RowY(1 + Rows.Count)));
             }
             double ls = LabelStep();
             for (double t = Math.Max(0, Math.Floor(ScrollX / ls) * ls); t <= lastT + 1e-9; t = Math.Round((t + ls) / ls) * ls)
             {
-                var ft = new FormattedText(Fmt(t, ls) + "s", CultureInfo.InvariantCulture, FlowDirection.LeftToRight, Tf, 10, new SolidColorBrush(C("#d0d0d6")));
+                var ft = new FormattedText(Fmt(t, ls) + "s", CultureInfo.InvariantCulture, FlowDirection.LeftToRight, Tf, 10, new SolidColorBrush(C("#c8c8c8")));
                 ctx.DrawText(ft, new Point(TimeToX(t) - ft.Width / 2, 3));
             }
 
@@ -206,7 +206,7 @@ public sealed partial class TimelineControl : Control
                 double a = N(sp["t0"]), b = N(sp["t1"]);
                 if (b < a) (a, b) = (b, a);
                 if (b <= a + 1e-6) continue;
-                var col = Locked ? C("#555555") : KfColor.GetValueOrDefault(st, KfColor["uncalc"]);
+                var col = Locked ? C("#595959") : KfColor.GetValueOrDefault(st, KfColor["uncalc"]);
                 ctx.DrawLine(new Pen(new SolidColorBrush(col), 5), new Point(TimeToX(a), cy), new Point(TimeToX(b), cy));
             }
             // sample frames
@@ -217,7 +217,7 @@ public sealed partial class TimelineControl : Control
                     double x = TimeToX(_sdrag is (int ds, int dk, _) && ds == (int)N(sm["seg"]) && dk == (int)N(sm["index"]) ? _sdragT : N(sm["t"]));
                     if (x < LanesX - 10 || x > w + 10) continue;
                     var st = sm["status"]?.ToString() ?? "ok";
-                    var col = Locked ? C("#555555") : KfColor.GetValueOrDefault(st, C("#888888"));
+                    var col = Locked ? C("#595959") : KfColor.GetValueOrDefault(st, C("#989898"));
                     bool sel = SelectedSample is (int s, int k) && (int)N(sm["seg"]) == s && (int)N(sm["index"]) == k;
                     ctx.DrawEllipse(new SolidColorBrush(col), sel ? new Pen(Brushes.White, 2) : null, new Point(x, cy), 4.5, 4.5);
                 }
@@ -233,10 +233,10 @@ public sealed partial class TimelineControl : Control
                 if (_drag != null && _drag.Any(d => d.idx == idx)) t = Math.Max(0, _drag.First(d => d.idx == idx).t0 + _dragDt);
                 double x = TimeToX(t);
                 var st = Backend.B(kf["force_fk"]) ? "force_fk" : kf["status"]?.ToString() ?? "unbaked";
-                var col = Locked ? C("#666666") : KfColor.GetValueOrDefault(st, KfColor["unbaked"]);
+                var col = Locked ? C("#6d6d6d") : KfColor.GetValueOrDefault(st, KfColor["unbaked"]);
                 var geo = new StreamGeometry();
                 using (var g = geo.Open()) { g.BeginFigure(new Point(x, cy - 12), true); g.LineTo(new Point(x + 11, cy)); g.LineTo(new Point(x, cy + 12)); g.LineTo(new Point(x - 11, cy)); g.EndFigure(true); }
-                Pen pen = SelectedKeys.Contains(idx) ? new Pen(new SolidColorBrush(C("#ffd84a")), 3) : Math.Abs(t - Playhead) < 1e-4 ? new Pen(Brushes.White, 2) : null;
+                Pen pen = SelectedKeys.Contains(idx) ? new Pen(new SolidColorBrush(C("#dfbf55")), 3) : Math.Abs(t - Playhead) < 1e-4 ? new Pen(Brushes.White, 2) : null;
                 ctx.DrawGeometry(new SolidColorBrush(col), pen, geo);
             }
             // the other clips: solid blocks covering their keyframes and frames
@@ -257,16 +257,16 @@ public sealed partial class TimelineControl : Control
                     {
                         bool rec = k["status"]?.ToString() == "ok";
                         if (rec && on == null) on = N(k["t"]);
-                        else if (!rec && on is double a) { ctx.FillRectangle(new SolidColorBrush(C("#6ee08a"), 0.18), new Rect(TimeToX(a), ly - 8, Math.Max(0, TimeToX(N(k["t"])) - TimeToX(a)), 16)); on = null; }
+                        else if (!rec && on is double a) { ctx.FillRectangle(new SolidColorBrush(C("#5fb984"), 0.18), new Rect(TimeToX(a), ly - 8, Math.Max(0, TimeToX(N(k["t"])) - TimeToX(a)), 16)); on = null; }
                     }
-                    if (on is double a2) ctx.FillRectangle(new SolidColorBrush(C("#6ee08a"), 0.18), new Rect(TimeToX(a2), ly - 8, Math.Max(0, w - TimeToX(a2)), 16));
+                    if (on is double a2) ctx.FillRectangle(new SolidColorBrush(C("#5fb984"), 0.18), new Rect(TimeToX(a2), ly - 8, Math.Max(0, w - TimeToX(a2)), 16));
                 }
                 var an = Rows[r]["anim"] as JsonObject; if (an == null) continue;
                 string oid = Rows[r]["oid"]?.ToString(); double ry = ly;
                 foreach (var hp in (an["hops"] as JsonArray ?? new()).OfType<JsonObject>())
                 {
                     double a = N(hp["t0"]), b = N(hp["t1"]); if (b <= a + 1e-6) continue;
-                    var col = Locked ? C("#555555") : KfColor.GetValueOrDefault(hp["status"]?.ToString() ?? "ok", KfColor["uncalc"]);
+                    var col = Locked ? C("#595959") : KfColor.GetValueOrDefault(hp["status"]?.ToString() ?? "ok", KfColor["uncalc"]);
                     ctx.DrawLine(new Pen(new SolidColorBrush(col), 4), new Point(TimeToX(a), ry), new Point(TimeToX(b), ry));
                 }
                 if (ShowSamples)
@@ -275,7 +275,7 @@ public sealed partial class TimelineControl : Control
                         bool dragging = _rdrag is var (ro, rs, rk, _) && ro == oid && rs == (int)N(sm["seg"]) && rk == (int)N(sm["k"]);
                         double x = TimeToX(dragging ? _sdragT : N(sm["t"]));
                         if (x < LanesX - 10 || x > w + 10) continue;
-                        var col = Locked ? C("#555555") : KfColor.GetValueOrDefault(sm["status"]?.ToString() ?? "ok", C("#888888"));
+                        var col = Locked ? C("#595959") : KfColor.GetValueOrDefault(sm["status"]?.ToString() ?? "ok", C("#989898"));
                         ctx.DrawEllipse(new SolidColorBrush(col), null, new Point(x, ry), 3.5, 3.5);
                     }
                 foreach (var kf in (an["keys"] as JsonArray ?? new()).OfType<JsonObject>())
@@ -284,74 +284,74 @@ public sealed partial class TimelineControl : Control
                     if (_drag != null && _dragRow == oid && _drag.Any(d => d.idx == idx)) t = Math.Max(0, _drag.First(d => d.idx == idx).t0 + _dragDt);
                     double x = TimeToX(t);
                     var st = kf["status"]?.ToString() ?? "ok";
-                    var col = Locked ? C("#666666") : KfColor.GetValueOrDefault(st, KfColor["unbaked"]);
+                    var col = Locked ? C("#6d6d6d") : KfColor.GetValueOrDefault(st, KfColor["unbaked"]);
                     var geo = new StreamGeometry();
                     using (var g = geo.Open()) { g.BeginFigure(new Point(x, ry - 10), true); g.LineTo(new Point(x + 9, ry)); g.LineTo(new Point(x, ry + 10)); g.LineTo(new Point(x - 9, ry)); g.EndFigure(true); }
                     bool sel = SelRowOid == oid && SelRowKeys.Contains(idx);
                     bool live = kf["live"] is JsonNode lv && lv.GetValueKind() == System.Text.Json.JsonValueKind.True;   // a "real pose at run" gimbal frame: hollow
-                    ctx.DrawGeometry(live ? new SolidColorBrush(C("#1d1e23")) : new SolidColorBrush(col), sel ? new Pen(new SolidColorBrush(C("#ffd84a")), 3) : live ? new Pen(new SolidColorBrush(col), 2) : null, geo);
+                    ctx.DrawGeometry(live ? new SolidColorBrush(C("#1e1e1e")) : new SolidColorBrush(col), sel ? new Pen(new SolidColorBrush(C("#dfbf55")), 3) : live ? new Pen(new SolidColorBrush(col), 2) : null, geo);
                 }
             }
             DrawSpeedLanes(ctx, w);
             // playhead
             double px = Math.Round(TimeToX(Playhead)) + 0.5;
-            ctx.DrawLine(new Pen(new SolidColorBrush(C("#e8e8ea")), 1.5), new Point(px, 0), new Point(px, h));
+            ctx.DrawLine(new Pen(new SolidColorBrush(C("#dfdfdf")), 1.5), new Point(px, 0), new Point(px, h));
             var head = new StreamGeometry();
             using (var g = head.Open()) { g.BeginFigure(new Point(px - 6, 0), true); g.LineTo(new Point(px + 6, 0)); g.LineTo(new Point(px + 6, 8)); g.LineTo(new Point(px, 14)); g.LineTo(new Point(px - 6, 8)); g.EndFigure(true); }
-            ctx.DrawGeometry(new SolidColorBrush(C("#e8e8ea")), null, head);
+            ctx.DrawGeometry(new SolidColorBrush(C("#dfdfdf")), null, head);
         }
         if (DropHint is double dh)
         {
             double dx = Math.Round(TimeToX(dh)) + 0.5;
-            ctx.DrawLine(new Pen(new SolidColorBrush(C("#6ee08a")), 2, new DashStyle(new double[] { 3, 2 }, 0)), new Point(dx, RulerH), new Point(dx, h));
-            var lab = new FormattedText($"place at {dh.ToString("0.00", CultureInfo.InvariantCulture)} s", CultureInfo.InvariantCulture, FlowDirection.LeftToRight, Tf, 10.5, new SolidColorBrush(C("#6ee08a")));
+            ctx.DrawLine(new Pen(new SolidColorBrush(C("#5fb984")), 2, new DashStyle(new double[] { 3, 2 }, 0)), new Point(dx, RulerH), new Point(dx, h));
+            var lab = new FormattedText($"place at {dh.ToString("0.00", CultureInfo.InvariantCulture)} s", CultureInfo.InvariantCulture, FlowDirection.LeftToRight, Tf, 10.5, new SolidColorBrush(C("#5fb984")));
             ctx.DrawText(lab, new Point(dx + 5, RulerH + 2));
         }
         // names column
         DrawRulerOnTop(ctx, w, h);
-        ctx.FillRectangle(new SolidColorBrush(C("#1a1b20")), new Rect(0, 0, NamesW, RulerH));
-        ctx.FillRectangle(new SolidColorBrush(C("#22232a")), new Rect(0, RowY(0), NamesW, RowH(0)));
-        ctx.FillRectangle(new SolidColorBrush(C("#16171b")), new Rect(0, RowY(1 + Rows.Count), NamesW, Math.Max(0, h - RowY(1 + Rows.Count))));
+        ctx.FillRectangle(new SolidColorBrush(C("#1b1b1b")), new Rect(0, 0, NamesW, RulerH));
+        ctx.FillRectangle(new SolidColorBrush(C("#222222")), new Rect(0, RowY(0), NamesW, RowH(0)));
+        ctx.FillRectangle(new SolidColorBrush(C("#1a1a1a")), new Rect(0, RowY(1 + Rows.Count), NamesW, Math.Max(0, h - RowY(1 + Rows.Count))));
         ctx.DrawLine(new Pen(Brushes.Black, 1), new Point(NamesW - 0.5, 0), new Point(NamesW - 0.5, h));
-        var name = new FormattedText(ArmLabel, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, Tf, 11.5, new SolidColorBrush(C("#c8c8cf")));
+        var name = new FormattedText(ArmLabel, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, Tf, 11.5, new SolidColorBrush(C("#c0c0c0")));
         ctx.DrawText(name, new Point(10, RowY(0) + RowH(0) / 2 - name.Height / 2));
         for (int r = 0; r < Rows.Count; r++)
         {
             double y = RowY(r + 1);
             double rh = RowH(r + 1);
-            ctx.FillRectangle(new SolidColorBrush(C(r % 2 == 0 ? "#1d1e23" : "#202127")), new Rect(0, y, NamesW, rh));
+            ctx.FillRectangle(new SolidColorBrush(C(r % 2 == 0 ? "#1e1e1e" : "#202020")), new Rect(0, y, NamesW, rh));
             ctx.DrawLine(new Pen(Brushes.Black, 1), new Point(0, y + rh + 0.5), new Point(NamesW, y + rh + 0.5));
             bool gim = IsGimbalRow(r), arm = IsArmRow(r);
             if (IsAudioRow(r)) { DrawAudioName(ctx, r, y); continue; }
             if (IsLookRow(r) || IsRecRow(r))
             {
                 bool dev = IsDevRow(r), look = IsLookRow(r);
-                var tn = new FormattedText((look ? "◎ " : dev ? "▭ " : "● ") + (Rows[r]["name"]?.ToString() ?? ""), CultureInfo.InvariantCulture, FlowDirection.LeftToRight, Tf, 11, new SolidColorBrush(C(look ? "#9db8ff" : "#c8c8cf")));
+                var tn = new FormattedText((look ? "◎ " : dev ? "▭ " : "● ") + (Rows[r]["name"]?.ToString() ?? ""), CultureInfo.InvariantCulture, FlowDirection.LeftToRight, Tf, 11, new SolidColorBrush(C(look ? "#9db8ff" : "#c0c0c0")));
                 using (ctx.PushClip(new Rect(0, y, NamesW - (look ? 8 : dev ? 84 : 62), TrackH))) ctx.DrawText(tn, new Point(10, y + TrackH / 2 - tn.Height / 2));
                 if (!look)
                 {
                     GlyphButton(ctx, RowPlus(r, "real"), C(!Locked ? "#2f9e57" : "#2f4a38"), "▶");
                     GlyphButton(ctx, RowPlus(r, "sim"), C(!Locked ? "#c24444" : "#4a2f2f"), "❚❚");
-                    if (dev) GlyphButton(ctx, DevDel(r), C("#3a3b42"), "✕");
+                    if (dev) GlyphButton(ctx, DevDel(r), C("#3e3e3e"), "✕");
                 }
                 continue;
             }
             if (arm)
             {
-                var an2 = new FormattedText(Rows[r]["name"]?.ToString() ?? "", CultureInfo.InvariantCulture, FlowDirection.LeftToRight, Tf, 11.5, new SolidColorBrush(C("#8f93a0")));
+                var an2 = new FormattedText(Rows[r]["name"]?.ToString() ?? "", CultureInfo.InvariantCulture, FlowDirection.LeftToRight, Tf, 11.5, new SolidColorBrush(C("#a3a3a3")));
                 using (ctx.PushClip(new Rect(0, y, NamesW - 8, TrackH))) ctx.DrawText(an2, new Point(10, y + TrackH / 2 - an2.Height / 2));
                 continue;
             }
             var rn = new FormattedText((gim ? "◇ " : "◆ ") + (Rows[r]["name"]?.ToString() ?? ""), CultureInfo.InvariantCulture, FlowDirection.LeftToRight, Tf, 11, new SolidColorBrush(C(gim ? "#5fd6cb" : "#b9a3e8")));
             using (ctx.PushClip(new Rect(0, y, NamesW - (gim ? 62 : 40), rh))) ctx.DrawText(rn, new Point(10, y + rh / 2 - rn.Height / 2));
             bool rok = Rows[r]["real_ok"] is JsonNode ro && ro.GetValueKind() == System.Text.Json.JsonValueKind.True;
-            if (gim) PlusButton(ctx, RowPlus(r, "real"), C(rok && !Locked ? "#e39a3c" : "#5a4a36"));
-            PlusButton(ctx, RowPlus(r, "sim"), C(!Locked ? "#3d6ebd" : "#33405a"));
+            if (gim) PlusButton(ctx, RowPlus(r, "real"), C(rok && !Locked ? "#d98a45" : "#3a3a3a"));
+            PlusButton(ctx, RowPlus(r, "sim"), C(!Locked ? "#5791db" : "#3a3a3a"));
         }
-        PlusButton(ctx, RealPlus, C(RealOk && !Locked ? "#e39a3c" : "#5a4a36"));
-        PlusButton(ctx, SimPlus, C(!Locked ? "#3d6ebd" : "#33405a"));
-        if (DevMode) PlusButton(ctx, DevAddRect, C(!Locked ? "#5a5b66" : "#3a3b42"));
-        ctx.FillRectangle(new SolidColorBrush(C("#1a1b20")), new Rect(0, 0, NamesW, RulerH));
+        PlusButton(ctx, RealPlus, C(RealOk && !Locked ? "#d98a45" : "#3a3a3a"));
+        PlusButton(ctx, SimPlus, C(!Locked ? "#5791db" : "#3a3a3a"));
+        if (DevMode) PlusButton(ctx, DevAddRect, C(!Locked ? "#636363" : "#3e3e3e"));
+        ctx.FillRectangle(new SolidColorBrush(C("#1b1b1b")), new Rect(0, 0, NamesW, RulerH));
         ctx.DrawLine(new Pen(Brushes.Black, 1), new Point(NamesW - 0.5, 0), new Point(NamesW - 0.5, RulerH));
     }
 
@@ -359,7 +359,7 @@ public sealed partial class TimelineControl : Control
     void DrawRulerOnTop(DrawingContext ctx, double w, double h)
     {
         if (ScrollY <= 0) return;
-        ctx.FillRectangle(new SolidColorBrush(C("#1a1b20")), new Rect(LanesX, 0, LanesW, RulerH));
+        ctx.FillRectangle(new SolidColorBrush(C("#1b1b1b")), new Rect(LanesX, 0, LanesW, RulerH));
         using (ctx.PushClip(new Rect(LanesX, 0, LanesW, RulerH)))
         {
             double step = TickStep(), lastT = XToTime(w), firstT = Math.Max(0, Math.Floor(ScrollX / step) * step);
@@ -367,19 +367,19 @@ public sealed partial class TimelineControl : Control
             {
                 double x = Math.Round(TimeToX(t)) + 0.5;
                 bool major = Math.Abs(t - Math.Round(t)) < 1e-6, tenth = Math.Abs(t / 0.1 - Math.Round(t / 0.1)) < 1e-6;
-                ctx.DrawLine(new Pen(new SolidColorBrush(C(major ? "#6a6c78" : tenth ? "#3a3b44" : "#2a2b32")), 1), new Point(x, major ? 14 : tenth ? 18 : 22), new Point(x, RulerH));
+                ctx.DrawLine(new Pen(new SolidColorBrush(C(major ? "#787878" : tenth ? "#3f3f3f" : "#282828")), 1), new Point(x, major ? 14 : tenth ? 18 : 22), new Point(x, RulerH));
             }
             double ls = LabelStep();
             for (double t = Math.Max(0, Math.Floor(ScrollX / ls) * ls); t <= lastT + 1e-9; t = Math.Round((t + ls) / ls) * ls)
             {
-                var ft = new FormattedText(Fmt(t, ls) + "s", CultureInfo.InvariantCulture, FlowDirection.LeftToRight, Tf, 10, new SolidColorBrush(C("#d0d0d6")));
+                var ft = new FormattedText(Fmt(t, ls) + "s", CultureInfo.InvariantCulture, FlowDirection.LeftToRight, Tf, 10, new SolidColorBrush(C("#c8c8c8")));
                 ctx.DrawText(ft, new Point(TimeToX(t) - ft.Width / 2, 3));
             }
             double px = Math.Round(TimeToX(Playhead)) + 0.5;
-            ctx.DrawLine(new Pen(new SolidColorBrush(C("#e8e8ea")), 1.5), new Point(px, 0), new Point(px, RulerH));
+            ctx.DrawLine(new Pen(new SolidColorBrush(C("#dfdfdf")), 1.5), new Point(px, 0), new Point(px, RulerH));
             var head = new StreamGeometry();
             using (var g = head.Open()) { g.BeginFigure(new Point(px - 6, 0), true); g.LineTo(new Point(px + 6, 0)); g.LineTo(new Point(px + 6, 8)); g.LineTo(new Point(px, 14)); g.LineTo(new Point(px - 6, 8)); g.EndFigure(true); }
-            ctx.DrawGeometry(new SolidColorBrush(C("#e8e8ea")), null, head);
+            ctx.DrawGeometry(new SolidColorBrush(C("#dfdfdf")), null, head);
         }
         ctx.DrawLine(new Pen(Brushes.Black, 1), new Point(0, RulerH - 0.5), new Point(w, RulerH - 0.5));
     }
@@ -408,10 +408,16 @@ public sealed partial class TimelineControl : Control
             + (string.IsNullOrEmpty(bar["tool"]?.ToString()) ? "" : $"\ntool  {bar["tool"]}") + $"\npos offset  {V(bar["pos_offset"])}\nrot offset  {V(bar["offset"])}";
     }
 
+    static void GButton(DrawingContext ctx, Rect r)
+    {
+        var bg = new LinearGradientBrush { StartPoint = new RelativePoint(0, 0, RelativeUnit.Relative), EndPoint = new RelativePoint(1, 1, RelativeUnit.Relative), GradientStops = { new GradientStop(C("#393939"), 0), new GradientStop(C("#2a2a2a"), 1) } };
+        ctx.DrawRectangle(bg, new Pen(new SolidColorBrush(C("#4d4d4d")), 1), r.Deflate(0.5), 4, 4);
+    }
+
     static void PlusButton(DrawingContext ctx, Rect r, Color c)
     {
-        ctx.FillRectangle(new SolidColorBrush(c), r, 3);
-        var p = new Pen(Brushes.White, 1.6);
+        GButton(ctx, r); if (c.R == c.G && c.G == c.B) c = C("#6a6a6a");
+        var p = new Pen(new SolidColorBrush(c), 1.8);
         ctx.DrawLine(p, new Point(r.Center.X - 4, r.Center.Y), new Point(r.Center.X + 4, r.Center.Y));
         ctx.DrawLine(p, new Point(r.Center.X, r.Center.Y - 4), new Point(r.Center.X, r.Center.Y + 4));
     }
@@ -441,12 +447,12 @@ public sealed partial class TimelineControl : Control
             var r = ClipRect(grp);
             string st = grp.All(k => k["status"]?.ToString() == "ok") ? "ok" : grp.Any(k => k["status"]?.ToString() == "fail") ? "fail"
                 : grp.Any(k => k["status"]?.ToString() == "too_fast") ? "too_fast" : "unbaked";
-            var col = KfColor.GetValueOrDefault(st, C("#c8c8ce")); if (st == "unbaked") col = C("#c8c8ce");
-            if (Locked) col = C("#666666");
+            var col = KfColor.GetValueOrDefault(st, C("#c0c0c0")); if (st == "unbaked") col = C("#c0c0c0");
+            if (Locked) col = C("#6d6d6d");
             bool sel = grp.Any(k => SelectedKeys.Contains((int)N(k["index"])));
             if (!open) r = new Rect(r.X - 12, cy - 13, r.Width + 24, 26);   // cover the end keyframes' diamonds too
-            ctx.DrawRectangle(new SolidColorBrush(col, open ? 0.55 : 1.0), sel ? new Pen(new SolidColorBrush(C("#ffd84a")), 2) : null, r, 6, 6);
-            var cname = new FormattedText(grp[0]["clip_name"]?.ToString() ?? "path", CultureInfo.InvariantCulture, FlowDirection.LeftToRight, Tf, 10.5, new SolidColorBrush(C("#1d1e23")));
+            ctx.DrawRectangle(new SolidColorBrush(col, open ? 0.55 : 1.0), sel ? new Pen(new SolidColorBrush(C("#dfbf55")), 2) : null, r, 6, 6);
+            var cname = new FormattedText(grp[0]["clip_name"]?.ToString() ?? "path", CultureInfo.InvariantCulture, FlowDirection.LeftToRight, Tf, 10.5, new SolidColorBrush(C("#1e1e1e")));
             using (ctx.PushClip(r)) ctx.DrawText(cname, new Point(r.X + 8, cy - cname.Height / 2));
         }
     }

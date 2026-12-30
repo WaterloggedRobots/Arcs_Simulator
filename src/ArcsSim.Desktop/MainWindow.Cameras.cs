@@ -36,12 +36,12 @@ public sealed partial class MainWindow
         _camTabs = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2, VerticalAlignment = VerticalAlignment.Bottom };
         _camBar = new Border
         {
-            Background = Br("#121316"), BorderBrush = PanelB, BorderThickness = new Thickness(0, 0, 0, 1), Padding = new Thickness(6, 0), ClipToBounds = true, IsVisible = false,
+            Background = Br("#191919"), BorderBrush = PanelB, BorderThickness = new Thickness(0, 0, 0, 1), Padding = new Thickness(6, 0), ClipToBounds = true, IsVisible = false,
             Child = new ScrollViewer { Content = _camTabs, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Hidden, VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled },
         };
         _camBody = new Grid();
         _noCams = new TextBlock { Text = "No cameras", Foreground = MutedB, FontSize = 13, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };   // in a window of its own
-        var body = new Panel { Background = Br("#2a2a2a"), Children = { _noCams, _camBody } };
+        var body = new Panel { Background = Br("#242424"), Children = { _noCams, _camBody } };
         var col = new Grid { RowDefinitions = new RowDefinitions("Auto,*") };
         _camBar.Height = 28; col.Children.Add(_camBar);
         Grid.SetRow(body, 1); col.Children.Add(body);
@@ -150,7 +150,7 @@ public sealed partial class MainWindow
                 v.Name = c.name;
                 var label = new Border
                 {
-                    Background = Br("#b0141518"), CornerRadius = new CornerRadius(3), Padding = new Thickness(6, 2), Margin = new Thickness(6),
+                    Background = Br("#b01a1a1a"), CornerRadius = new CornerRadius(3), Padding = new Thickness(6, 2), Margin = new Thickness(6),
                     HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top, IsHitTestVisible = false,
                     Child = T(c.name, 11, TextB), IsVisible = shown.Count > 1,
                 };
@@ -216,7 +216,7 @@ public sealed partial class MainWindow
     /// <summary>Over a script camera's picture: a click, or a box dragged, goes to the script in the picture's pixels.</summary>
     Control ClickLayer(CamView v)
     {
-        var box = new Avalonia.Controls.Shapes.Rectangle { Stroke = Br("#e05555"), StrokeThickness = 2, IsVisible = false, IsHitTestVisible = false };
+        var box = new Avalonia.Controls.Shapes.Rectangle { Stroke = Br("#de8078"), StrokeThickness = 2, IsVisible = false, IsHitTestVisible = false };
         var layer = new Canvas { Background = Brushes.Transparent, Cursor = new Cursor(StandardCursorType.Cross), Children = { box } };
         Point? from = null;
         // where the picture sits in the layer (Stretch.Uniform)

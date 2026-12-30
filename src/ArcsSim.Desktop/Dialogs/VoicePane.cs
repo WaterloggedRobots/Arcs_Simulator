@@ -49,7 +49,7 @@ public sealed class VoicePane : Grid
         foreach (var (label, c) in new (string, Control)[] { ("Language", _lang), ("Microphone", _mic), ("Unit if none is said", _unit), ("Largest move (mm)", _maxMove), ("Largest turn (°)", _maxTurn) })
         {
             var p = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Margin = new Thickness(0, 0, 16, 6) };
-            p.Children.Add(new TextBlock { Text = label, FontSize = 12, Foreground = Br("#c8c8cf"), VerticalAlignment = VerticalAlignment.Center });
+            p.Children.Add(new TextBlock { Text = label, FontSize = 12, Foreground = Br("#c0c0c0"), VerticalAlignment = VerticalAlignment.Center });
             p.Children.Add(c); opts.Children.Add(p);
         }
 
@@ -62,7 +62,7 @@ public sealed class VoicePane : Grid
         var head = new Grid { ColumnDefinitions = Cols(), Margin = new Thickness(0, 0, 12, 4) };
         foreach (var (i, t, own) in new[] { (1, "On", false), (2, "Command", false), (3, "Value", false), (4, "English", true), (5, "普通话", true), (6, "粵語", true), (7, "Ask first", false) })
         {
-            var h = new TextBlock { Text = t, FontSize = 12, FontWeight = FontWeight.SemiBold, Foreground = Br("#9a9aa3"), Margin = new Thickness(4, 0) };
+            var h = new TextBlock { Text = t, FontSize = 12, FontWeight = FontWeight.SemiBold, Foreground = Br("#a8a8a8"), Margin = new Thickness(4, 0) };
             if (own) h.Classes.Add("noi18n");
             Grid.SetColumn(h, i); head.Children.Add(h);
         }
@@ -112,7 +112,7 @@ public sealed class VoicePane : Grid
     }
 
     static Button Btn(string text, string classes) { var b = new Button { Content = text }; foreach (var c in classes.Split(' ')) b.Classes.Add(c); return b; }
-    static TextBlock Note(string t) => new() { Text = t, FontSize = 11, Foreground = Br("#8a8a92"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0) };
+    static TextBlock Note(string t) => new() { Text = t, FontSize = 11, Foreground = Br("#9c9c9c"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0) };
 
     // ------------------------------------------------------------------ settings
     async Task LoadSettings()
@@ -159,8 +159,8 @@ public sealed class VoicePane : Grid
         CheckBox Check(string key) { var b = new CheckBox { IsChecked = c[key] == null || B(c[key]), MinWidth = 0, Padding = new Thickness(0), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center }; b.IsCheckedChanged += (_, _) => Dirty(); return b; }
         TextBox Cell(string key) { var b = new TextBox { Text = Str(c[key]) ?? "", TextWrapping = TextWrapping.Wrap, Margin = new Thickness(2, 3), VerticalAlignment = VerticalAlignment.Center }; b.TextChanged += (_, _) => { if (b.IsLoaded) Dirty(); }; return b; }
         l.On = Check("on"); l.Ask = Check("ask"); l.Value = Cell("value"); l.En = Cell("en"); l.Zh = Cell("zh"); l.Yue = Cell("yue");
-        l.No = new TextBlock { FontSize = 11, Foreground = Br("#6a6b72"), VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center };
-        l.Slot = new TextBlock { FontSize = 11, Foreground = Br("#7fa6ec"), Margin = new Thickness(8, 1, 0, 0) }; l.Slot.Classes.Add("noi18n");
+        l.No = new TextBlock { FontSize = 11, Foreground = Br("#767676"), VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center };
+        l.Slot = new TextBlock { FontSize = 11, Foreground = Br("#95b7e6"), Margin = new Thickness(8, 1, 0, 0) }; l.Slot.Classes.Add("noi18n");
         l.Action = new ComboBox { ItemsSource = _actions.Select(a => I18n.T(a.title)).ToList(), HorizontalAlignment = HorizontalAlignment.Stretch }; l.Action.Classes.Add("noi18n");
         void Slot()
         {
@@ -173,7 +173,7 @@ public sealed class VoicePane : Grid
         var g = new Grid { ColumnDefinitions = Cols() };
         var act = new StackPanel { Margin = new Thickness(2, 3), VerticalAlignment = VerticalAlignment.Center, Children = { l.Action, l.Slot } };
         int i = 0; foreach (var x in new Control[] { l.No, l.On, act, l.Value, l.En, l.Zh, l.Yue, l.Ask, del }) { Grid.SetColumn(x, i++); g.Children.Add(x); }
-        l.Row = new Border { BorderBrush = Br("#34353e"), BorderThickness = new Thickness(0, 0, 0, 1), Padding = new Thickness(0, 2), Child = g };
+        l.Row = new Border { BorderBrush = Br("#373737"), BorderThickness = new Thickness(0, 0, 0, 1), Padding = new Thickness(0, 2), Child = g };
         del.Click += (_, _) => { _lines.Remove(l); _rows.Children.Remove(l.Row); Number(); Dirty(); };
         _lines.Add(l); _rows.Children.Add(l.Row); Number();
     }

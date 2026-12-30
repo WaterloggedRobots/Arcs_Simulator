@@ -247,7 +247,7 @@ public sealed partial class ProgramCanvas
     static Geometry Shape(Node n) => n.IsStack ? StackShape(n) : ValueShape(n.Sp.Out, n.Rect);
 
     // ------------------------------------------------------------------ drawing
-    static readonly IBrush Dark = B("#1d1e24"), LitB = B("#f1f1f4"), HoleB = B("#50000000"), ResB = B("#66000000"), ResTxt = B("#e8f4ff"), WarnTxt = B("#ffd84a"), ErrB = B("#8e1f1f"), White60 = B("#a0ffffff");
+    static readonly IBrush Dark = B("#1e1e1e"), LitB = B("#e2e2e2"), HoleB = B("#50000000"), ResB = B("#66000000"), ResTxt = B("#e8f4ff"), WarnTxt = B("#dfbf55"), ErrB = B("#8e1f1f"), White60 = B("#a0ffffff");
     static SolidColorBrush B(string c) => new(Color.Parse(c));
     static readonly Dictionary<string, (IBrush fill, IPen edge)> _cols = new();
     static (IBrush fill, IPen edge) Col(string hex)
@@ -256,11 +256,11 @@ public sealed partial class ProgramCanvas
         var c = Color.Parse(hex);
         return _cols[hex] = (new SolidColorBrush(c), new Pen(new SolidColorBrush(Color.FromRgb((byte)(c.R * 0.62), (byte)(c.G * 0.62), (byte)(c.B * 0.62))), 1));
     }
-    static readonly IPen SelPen = new Pen(Brushes.White, 2), RunPen = new Pen(B("#ffd34d"), 3), ErrPen = new Pen(B("#ff4d4d"), 2.5), SnapPen = new Pen(B("#ffffff"), 2.5);
+    static readonly IPen SelPen = new Pen(Brushes.White, 2), RunPen = new Pen(B("#dfbf55"), 3), ErrPen = new Pen(B("#ff4d4d"), 2.5), SnapPen = new Pen(B("#ffffff"), 2.5);
 
     static readonly IPen FolderPen = new Pen(Brushes.White, 1.2);
     static readonly IPen RefreshPen = new Pen(Brushes.White, 1.8);
-    static readonly IBrush SimMark = Brush.Parse("#2f7bf0"), RealMark = Brush.Parse("#f0932b");
+    static readonly IBrush SimMark = Brush.Parse("#5791db"), RealMark = Brush.Parse("#d98a45");
     static readonly IPen MarkPen = new Pen(Brush.Parse("#a0ffffff"), 1);
     static readonly Geometry RefreshArc = Geometry.Parse("M 3.6,-3.1 A 4.8,4.8 0 1 0 4.8,0.8"), RefreshTip = Geometry.Parse("M 6,-6.2 L 6,-0.9 L 0.9,-2.6 Z");
 

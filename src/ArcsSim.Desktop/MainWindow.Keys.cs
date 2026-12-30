@@ -201,7 +201,7 @@ public partial class MainWindow
         _override = on;
         double pct = on ? Keymap.SpeedOverridePct : _overrideSaved;
         if (on) _overrideSaved = _speedSlider.Value;
-        foreach (var s in Sets) { s._speedSend.Stop(); s.SetSpeedColour(on ? "#e04848" : "#3d7be0"); s.ShowSpeed(pct); }
+        foreach (var s in Sets) { s._speedSend.Stop(); s.SetSpeedColour(on ? "#e04848" : "#5791db"); s.ShowSpeed(pct); }
         _speedEdited = DateTime.UtcNow;
         _ = Call("/api/speed_fraction", new JsonObject { ["percent"] = Math.Round(pct) });
     }

@@ -92,7 +92,7 @@ public sealed partial class MainWindow
         var sw = new ToggleSwitch { IsChecked = isOn, Margin = new Thickness(4, 0) };
         sw.Classes.Add(cls);
         sw.IsCheckedChanged += (_, _) => { if (!_syncing) changed(sw.IsChecked == true); };
-        return new StackPanel { Orientation = Orientation.Horizontal, Children = { T(off, 12, MutedB), sw, T(on, 12, Br("#7fa6ec")) } };
+        return new StackPanel { Orientation = Orientation.Horizontal, Children = { T(off, 12, MutedB), sw, T(on, 12, Br("#95b7e6")) } };
     }
 
     void RenderProps(JsonObject obj)
@@ -130,7 +130,7 @@ public sealed partial class MainWindow
         }
         _propsBody.Children.Add(Triple(new[] { "x", "y", "z" }, new[] { "x", "y", "z" }, editable, CommitIk));
         _propsBody.Children.Add(Triple(new[] { "rx", "ry", "rz" }, new[] { "rx", "ry", "rz" }, editable, CommitIk));
-        _propsBody.Children.Add(new Border { Height = 1, Background = Br("#2a2b31"), Margin = new Thickness(10, 12, 10, 0) });
+        _propsBody.Children.Add(new Border { Height = 1, Background = Br("#242424"), Margin = new Thickness(10, 12, 10, 0) });
         _propsBody.Children.Add(Sec("FK", Switch("rad", "deg", _deg, on => { _deg = on; _propKey = null; RenderProps(_status["object"] as JsonObject); })));
         for (int i = 0; i < 6; i++)
         {
@@ -138,7 +138,7 @@ public sealed partial class MainWindow
             var l = T($"J{i + 1}", 12, MutedB);
             var f = Field("j" + i, editable, CommitQ); Grid.SetColumn(f, 1);
             var u = T(_deg ? "deg" : "rad", 12, MutedB); u.Margin = new Thickness(8, 0, 0, 0); Grid.SetColumn(u, 2);
-            var spd = T(kind is "sim" or "real" ? "0.0 °/s" : "", 12, Br("#c8c8cf")); Grid.SetColumn(spd, 3); _labels["qd" + i] = spd;
+            var spd = T(kind is "sim" or "real" ? "0.0 °/s" : "", 12, Br("#c0c0c0")); Grid.SetColumn(spd, 3); _labels["qd" + i] = spd;
             g.Children.Add(l); g.Children.Add(f); g.Children.Add(u); g.Children.Add(spd);
             _propsBody.Children.Add(g);
         }
@@ -203,7 +203,7 @@ public sealed partial class MainWindow
             else await Call("/api/object_props", new JsonObject { ["id"] = oid, ["remove_camera"] = true });
             _propKey = null; await PollStatus();
         };
-        _propsBody.Children.Add(new Border { Height = 1, Background = Br("#2a2b31"), Margin = new Thickness(10, 14, 10, 0) });
+        _propsBody.Children.Add(new Border { Height = 1, Background = Br("#242424"), Margin = new Thickness(10, 14, 10, 0) });
         _propsBody.Children.Add(Sec("Camera", rm));
         var master = (StackPanel)Switch("Off", "On", CamOn(cam), on => _ = TurnCamera(oid, on));
         ToolTip.SetTip(master, "Camera on / off"); master.Margin = new Thickness(10, 2); master.Children.Insert(0, new TextBlock { Text = "Enabled", FontSize = 12, Foreground = TextB, Width = 70, VerticalAlignment = VerticalAlignment.Center });
@@ -212,13 +212,13 @@ public sealed partial class MainWindow
         {
             AddCamDevice(cam, oid);
             if (Str(cam["type"]) is "opencv" or "cv") AddCamScript(cam, oid);
-            _camErr = (oid, new TextBlock { Classes = { "noi18n" }, FontSize = 11, Foreground = Br("#e05555"), Margin = new Thickness(10, 4), TextWrapping = TextWrapping.Wrap });
+            _camErr = (oid, new TextBlock { Classes = { "noi18n" }, FontSize = 11, Foreground = Br("#de8078"), Margin = new Thickness(10, 4), TextWrapping = TextWrapping.Wrap });
             ShowCamError(oid, cam); _propsBody.Children.Add(_camErr.text);
         }
         AddCamMarker(cam, oid);
         AddCamRecord(cam, oid);
         if (B(cam["rec_on"]))
-            _propsBody.Children.Add(new TextBlock { Text = "● Recording in the camera", FontSize = 11, Foreground = Br("#e05555"), Margin = new Thickness(10, 2) });
+            _propsBody.Children.Add(new TextBlock { Text = "● Recording in the camera", FontSize = 11, Foreground = Br("#de8078"), Margin = new Thickness(10, 2) });
     }
 
     /// <summary>Script: the ones in user_files/cam_scripts, or a file; under it the fields the script asks for (its `inputs`).</summary>
@@ -458,7 +458,7 @@ public sealed partial class MainWindow
         ToolTip.SetTip(model, "Gimbal model file");
         model.SelectionChanged += (_, _) => { if (!_syncing && model.SelectedItem is string f && f != cur) _ = GimbalPost(oid, new JsonObject { ["cfg"] = new JsonObject { ["model"] = f } }); };
         _propsBody.Children.Add(Labelled("Model", model));
-        if (Str((gim["model"] as JsonObject)?["error"]) is { Length: > 0 } merr) _propsBody.Children.Add(Note(merr, "#e05555"));
+        if (Str((gim["model"] as JsonObject)?["error"]) is { Length: > 0 } merr) _propsBody.Children.Add(Note(merr, "#de8078"));
         var cal = Btn("Recalibrate (home pose)", "act outline"); cal.Height = 30; cal.Margin = new Thickness(10, 6); cal.HorizontalAlignment = HorizontalAlignment.Stretch;
         ToolTip.SetTip(cal, "Set gimbal zero pose");
         cal.Click += async (_, _) => await GimbalPost(oid, new JsonObject { ["action"] = "calibrate" });
@@ -522,7 +522,7 @@ public sealed partial class MainWindow
         var use2 = Btn("Copy real pose to sim", "act outline"); use2.Height = 30; use2.Margin = new Thickness(10, 6); use2.HorizontalAlignment = HorizontalAlignment.Stretch;
         use2.Click += async (_, _) => await GimbalPost(oid, new JsonObject { ["action"] = "use_read" });
         _propsBody.Children.Add(use2);
-        _propsBody.Children.Add(GLabel("gerr", Br("#e05555")));
+        _propsBody.Children.Add(GLabel("gerr", Br("#de8078")));
     }
 
     void FillGimbal(JsonObject g, string part)

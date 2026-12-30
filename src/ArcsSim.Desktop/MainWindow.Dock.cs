@@ -56,7 +56,7 @@ public sealed partial class MainWindow
     Button CloseButton(string id)
     {
         var b = Btn("", "close"); b.Focusable = false; b.VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center;
-        b.Content = new Avalonia.Controls.Shapes.Path { Data = Avalonia.Media.Geometry.Parse("M1,1 L8,8 M8,1 L1,8"), Stroke = Br("#a5a6b0"), StrokeThickness = 1.3, StrokeLineCap = Avalonia.Media.PenLineCap.Round, Width = 9, Height = 9, Stretch = Avalonia.Media.Stretch.None };
+        b.Content = new Avalonia.Controls.Shapes.Path { Data = Avalonia.Media.Geometry.Parse("M1,1 L8,8 M8,1 L1,8"), Stroke = Br("#aeaeae"), StrokeThickness = 1.3, StrokeLineCap = Avalonia.Media.PenLineCap.Round, Width = 9, Height = 9, Stretch = Avalonia.Media.Stretch.None };
         ToolTip.SetTip(b, "Delete panel");
         b.Click += async (_, _) => await Main.AskDeletePanel(id);
         return b;

@@ -28,7 +28,7 @@ public partial class MainWindow
 
     Control BuildVoiceRow()
     {
-        _voiceDot = new Ellipse { Width = 16, Height = 16, Fill = Br("#e5443b") };
+        _voiceDot = new Ellipse { Width = 16, Height = 16, Fill = Br("#d96e66") };
         _voiceSquare = new Border { Width = 14, Height = 14, CornerRadius = new CornerRadius(2), Background = Brushes.White, IsVisible = false };
         _voiceRec = Btn("", "act outline"); _voiceRec.Focusable = false;   // the keyboard keeps jogging
         _voiceRec.Width = 36; _voiceRec.Padding = new Thickness(0);
@@ -65,7 +65,7 @@ public partial class MainWindow
         _voiceBox.TextChanged += (_, _) => VoiceGoDraw();
         _voiceBox.AddHandler(PointerPressedEvent, (_, _) => _ = VoiceHold(), Avalonia.Interactivity.RoutingStrategies.Tunnel);
 
-        _voiceInfo = new TextBlock { FontSize = 11, Foreground = Br("#7fa6ec"), TextTrimming = TextTrimming.CharacterEllipsis, TextAlignment = TextAlignment.Right, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0), Classes = { "noi18n" } };
+        _voiceInfo = new TextBlock { FontSize = 11, Foreground = Br("#95b7e6"), TextTrimming = TextTrimming.CharacterEllipsis, TextAlignment = TextAlignment.Right, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0), Classes = { "noi18n" } };
         var label = _voiceLabel = new TextBlock { Text = "Voice Control", Classes = { "field" } };
         // which arm the moves go to; gives way to what was understood
         _voiceArm = new TextBlock { FontSize = 12, FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center, Classes = { "noi18n" } };
@@ -80,13 +80,13 @@ public partial class MainWindow
         var two = new Grid { ColumnDefinitions = new ColumnDefinitions("*,8,*"), Margin = new Thickness(0, 10, 0, 0), Children = { _voiceNo, _voiceYes } }; Grid.SetColumn(_voiceYes, 2);
         _voiceCard = new Border
         {
-            Background = Br("#33343c"), BorderBrush = Br("#e39a3c"), BorderThickness = new Thickness(1), Padding = new Thickness(12, 10),   // square: a popup's corners may not be see-through
+            Background = Br("#353535"), BorderBrush = Br("#d98a45"), BorderThickness = new Thickness(1), Padding = new Thickness(12, 10),   // square: a popup's corners may not be see-through
             Child = new StackPanel { Children = { _voiceAskText, two } },
         };
         // over the box: the countdown filling it, and its edge in the colour of what is going on
         _voiceBar = new Border { CornerRadius = new CornerRadius(4), HorizontalAlignment = HorizontalAlignment.Left, IsHitTestVisible = false, IsVisible = false };
         _voiceFrame = new Border { CornerRadius = new CornerRadius(4), BorderThickness = new Thickness(2), IsHitTestVisible = false, IsVisible = false };
-        _voiceHint = new TextBlock { FontSize = 12, Height = 16, Margin = new Thickness(0, 3, 0, 0), Foreground = Br("#a5a6b0"), TextTrimming = TextTrimming.CharacterEllipsis, Classes = { "noi18n" } };
+        _voiceHint = new TextBlock { FontSize = 12, Height = 16, Margin = new Thickness(0, 3, 0, 0), Foreground = Br("#aeaeae"), TextTrimming = TextTrimming.CharacterEllipsis, Classes = { "noi18n" } };
         _voiceRun = new DispatcherTimer(TimeSpan.FromMilliseconds(25), DispatcherPriority.Render, (_, _) => VoiceLook()); _voiceRun.Stop();
         var row = new DockPanel { Children = { _voiceRec, DockRight(_voiceGo, new Thickness(8, 0, 0, 0)), new Panel { Children = { _voiceBox, _voiceBar, _voiceFrame } } } };
         // over what is above, so nothing jumps and it stays in the window
@@ -174,7 +174,7 @@ public partial class MainWindow
         _voiceGo.IsEnabled = _voiceCancels || _voiceLock == null && !string.IsNullOrWhiteSpace(_voiceBox.Text); _voiceGo.Classes.Set("outline-red", _voiceCancels);
         _voiceGo.Content = _voiceCancels ? "✕ " + I18n.T("Cancel") : new Avalonia.Controls.Shapes.Path
         {
-            Data = Geometry.Parse("M16,2 V7.5 A2.5,2.5 0 0 1 13.5,10 H2.5 M6.5,6 L2.5,10 L6.5,14"), Width = 18, Height = 16, Stretch = Stretch.None, Stroke = Br(_voiceGo.IsEnabled ? "#ffffff" : "#6a6b72"),
+            Data = Geometry.Parse("M16,2 V7.5 A2.5,2.5 0 0 1 13.5,10 H2.5 M6.5,6 L2.5,10 L6.5,14"), Width = 18, Height = 16, Stretch = Stretch.None, Stroke = Br(_voiceGo.IsEnabled ? "#ffffff" : "#767676"),
             StrokeThickness = 2, StrokeLineCap = PenLineCap.Round, StrokeJoin = PenLineJoin.Round, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
         };
         ToolTip.SetTip(_voiceGo, _voiceCancels ? null : "Enter");
@@ -191,12 +191,12 @@ public partial class MainWindow
         if (_voiceOn) { edge = "#c93a32"; text = I18n.T("Click the red square when finished"); arm = ""; }
         else if (_voiceCount != null)
         {
-            edge = real ? "#e39a3c" : "#3d6ebd"; part = _voiceWait <= 0 ? 0 : Math.Clamp(1 - left / _voiceWait, 0, 1);
+            edge = real ? "#d98a45" : "#5791db"; part = _voiceWait <= 0 ? 0 : Math.Clamp(1 - left / _voiceWait, 0, 1);
             text = string.Format(I18n.T("starts in {0} s"), Math.Max(1, Math.Ceiling(left))) + " · " + I18n.T("Enter key = now");
         }
-        else if (st == "running") { edge = real ? "#e39a3c" : "#3d6ebd"; text = I18n.T("under way…"); }
+        else if (st == "running") { edge = real ? "#d98a45" : "#5791db"; text = I18n.T("under way…"); }
         else if (over && st == "done") { edge = "#2f8f58"; text = I18n.T("done"); done = true; }
-        else if (over && st == "cancelled") { edge = "#6b6d78"; text = I18n.T("cancelled"); }
+        else if (over && st == "cancelled") { edge = "#797979"; text = I18n.T("cancelled"); }
         else { arm = ""; if (_voiceLock != null) text = I18n.T(_voiceLock); }
         if (_voiceCount == null) _voiceRun.Stop();
         _voiceFrame.IsVisible = edge != null; if (edge != null) { _voiceFrame.BorderBrush = Br(edge); _voiceBar.Background = Br("#66" + edge[1..]); }
@@ -205,7 +205,7 @@ public partial class MainWindow
         if (_voiceHint.Tag as string == arm + "|" + text) return;
         _voiceHint.Tag = arm + "|" + text;
         _voiceHint.Inlines.Clear();
-        if (arm != "") _voiceHint.Inlines.Add(new Avalonia.Controls.Documents.Run(arm + (text != "" ? " · " : "")) { Foreground = Br(real ? "#f0b060" : "#a5a6b0"), FontWeight = real ? FontWeight.SemiBold : FontWeight.Normal });
+        if (arm != "") _voiceHint.Inlines.Add(new Avalonia.Controls.Documents.Run(arm + (text != "" ? " · " : "")) { Foreground = Br(real ? "#e0a56d" : "#aeaeae"), FontWeight = real ? FontWeight.SemiBold : FontWeight.Normal });
         _voiceHint.Inlines.Add(new Avalonia.Controls.Documents.Run(text));
     }
     TextBlock _voiceTick;
@@ -260,12 +260,12 @@ public partial class MainWindow
         bool cancels = _voiceOn || _voiceWaits != null || state == "recognising" && !_voiceDropped;
         if (_voiceCancels && !cancels) _voiceCancelled = DateTime.UtcNow;
         _voiceCancels = cancels; VoiceGoDraw();
-        bool free = _voiceLock == null; var red = free ? "#e5443b" : "#55565f";
+        bool free = _voiceLock == null; var red = free ? "#d96e66" : "#5d5d5d";
         _voiceRec.IsEnabled = free || _voiceOn; _voiceBox.IsEnabled = free || _voiceWaits != null; _voiceLabel.Opacity = free ? 1 : 0.5;
         if (((_voiceDot as Ellipse).Fill as ISolidColorBrush)?.Color != Color.Parse(red)) (_voiceDot as Ellipse).Fill = Br(red);
         if (_voiceArmReal != JogsReal || _voiceArm.Tag as string != I18n.Lang)
         {
-            _voiceArmReal = JogsReal; _voiceArm.Tag = I18n.Lang; var colour = JogsReal ? "#f0b060" : "#7fa6ec"; var t = I18n.T(JogsReal ? "real arm" : "sim arm");
+            _voiceArmReal = JogsReal; _voiceArm.Tag = I18n.Lang; var colour = JogsReal ? "#e0a56d" : "#95b7e6"; var t = I18n.T(JogsReal ? "real arm" : "sim arm");
             _voiceArm.Text = char.ToUpper(t[0]) + t[1..]; _voiceArm.Foreground = Br(colour); _voiceArmSign.Child = DeviceIcon("arm", colour);
         }
         _voiceDot.IsVisible = !_voiceOn; _voiceSquare.IsVisible = _voiceOn;
@@ -299,8 +299,8 @@ public partial class MainWindow
         VoiceLook();
         if (ask)
         {
-            _voiceAskText.Text = VoiceName(c) + "?"; _voiceAskText.Foreground = Br(real ? "#f0b060" : "#e8e8ea");
-            _voiceCard.BorderBrush = Br(real ? "#e39a3c" : "#3d6ebd");
+            _voiceAskText.Text = VoiceName(c) + "?"; _voiceAskText.Foreground = Br(real ? "#e0a56d" : "#dfdfdf");
+            _voiceCard.BorderBrush = Br(real ? "#d98a45" : "#5791db");
             _voiceYes.Classes.Set("real", real); _voiceYes.Classes.Set("play", !real);
             _voiceYes.Content = I18n.T("Confirm") + $" ({Math.Ceiling(D(c["left_s"])):0})";
         }

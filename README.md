@@ -1226,6 +1226,11 @@ rejects: read them with `Sim.Num` (the window read every waypoint index as 0).
 
 Avalonia colours with alpha are `#AARRGGBB` (not CSS `#RRGGBBAA`).
 
+Colours of the window: neutral greys (panel `#242424` on `#1b1b1b`), text `#dedede` rather than white, so the contrast
+(about 11.6:1) stays easy on the eyes over a long session, blue `#5791db` = sim, orange `#d98a45` = real. The phone app
+has its own darker, stronger set. Buttons are dark with a coloured outline and a weak light from the top left
+(`App.axaml`, `ButtonLight.cs`).
+
 ## Testing
 
 Built and checked on Linux (the Windows app cross-built with
