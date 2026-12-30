@@ -56,7 +56,7 @@ public final class Main extends Activity {
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
         store = getSharedPreferences("pcs", MODE_PRIVATE);
-        final FrameLayout root = new FrameLayout(this); web = new WebView(this); web.setBackgroundColor(0xff26272c); web.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        final FrameLayout root = new FrameLayout(this); web = new WebView(this); web.setBackgroundColor(0xff161616); web.setOverScrollMode(View.OVER_SCROLL_NEVER);
         root.addView(web, -1, -1); setContentView(root);
         root.setOnApplyWindowInsetsListener(new View.OnApplyWindowInsetsListener() {   // full screen: the keyboard pushes the page up only this way
             @Override public WindowInsets onApplyWindowInsets(View v, WindowInsets i) { v.setPadding(i.getSystemWindowInsetLeft(), i.getSystemWindowInsetTop(), i.getSystemWindowInsetRight(), i.getSystemWindowInsetBottom()); return i; }

@@ -307,31 +307,39 @@ the PC's program and the app itself seldom needs an update.
 phone shows. Or scan the QR code, which needs no question. After that it connects by itself whenever the PC's phone server is on. The app takes only the certificate it saw the first time.
 Finding uses UDP port 5444, the rest is as for the web page.
 
-Swipe sideways to go from page to page (Menu, Voice Control, Jog Control, Timeline, Load Path, Camera, Look At); the tiles go there directly. The robot status bar
-is on every page but Settings, and Stop on every page that can move the arm.
+The start page lists **Previous PCs** by name and what is **New on this Wi-Fi** with its address.
 
-**Jog Control and Timeline have an upright and a sideways layout** and follow how the phone is held, whatever Android's own rotation lock says; the other pages stay upright. The layout stands still under a finger,
-and on Jog Control while the gyro is on, because the phone is tilted then to turn the tool. Any version of the app but the very first (1.0) can do this; 1.0 still works, with Jog Control always sideways and Timeline always upright.
+**Everywhere**: the bar at the bottom has the four pages Voice, Jog, Timeline and Camera, with Stop in the middle. The robot status is a bubble at the top left, Settings the round button at the top right.
+Swipe sideways to go from page to page; on Voice the history and the commands come first. Blue means the simulated arm, orange the real one. To swap the arm on any page, hold one of the page buttons for 2 s: a ring fills round the
+finger, then the new colour spreads over the page. It doesn't swap while something plays or a lock is held. Timeline and Camera also have the two switches for it.
 
-**Picture on Jog Control and Timeline**: the camera button shows it, the two buttons in it switch between the camera and the **sim view**, the PC's 3D view as it stands in the window (the picture stops while that window is
-minimised). As on the Camera page it can float as a small window that is dragged, or fill the screen: on Jog Control sideways it lies behind the controls (upright it has no full screen), on Timeline Play and Stop stay on it. With a click track script a
-tap in the camera's picture picks the target here too. On a short phone held upright the Timeline's picture only floats. Without a camera that is on, the sim view comes up.
+**Jog and Timeline have an upright and a sideways layout** and follow how the phone is held, whatever Android's own rotation lock says; the other pages stay upright. The layout stands still under a finger,
+and on Jog while the gyro is on, because the phone is tilted then to turn the tool. Any version of the app but the very first (1.0) can do this; 1.0 still works, with Jog always sideways and Timeline always upright.
 
-- **Voice Control** and **Jog Control** are as on the web page. Jog Control also has **Move to Pose**: hold it and the real arm goes to the sim arm's pose; let go and it stops.
+**Picture on Jog and Timeline**: the camera button shows it. The flower switches it to the camera, the cube to the **sim view**, the PC's 3D view as it stands in the window (the picture stops while that window is
+minimised). It can float as a small window that is dragged, or fill the screen: on Jog sideways it lies behind the controls (upright it has no full screen), on Timeline Play and Stop stay on it. With a click track script a
+tap in the camera's picture picks the target here too. Without a camera that is on, the sim view comes up.
+
+- **Voice**: hold the button and speak, or type. A command that waits shows its time, with a cross and Do It Now.
+- **Jog**: hold a lock button and use the sticks. The round ones move X / Y and Pitch / Roll, the narrow ones Z and Yaw. The gyro button turns the tool with the phone and locks the rotation sticks. The arrow to a bar is **Move to Pose**: hold it
+  and the real arm goes to the sim arm's pose; let go and it stops.
 - **Timeline**: tap or drag to move the playhead, tap a waypoint for its time and the bin, tap a span for its transition and its speed-up and slow-down time. The yellow arrowheads
-  on the speed track are the same as in the window. The blue + adds a waypoint from the sim arm at the playhead, the orange one from the real arm. Only Auto, Speed points, Linear and Manual can be picked
-  here. Sim plays and pauses. For Real the big button is Upload, then the start pose (hold it), then Run; a real path can't be paused, only stopped.
-  It works on the timeline also while the PC is in program mode: what is changed is there when the window goes back to the timeline. Whoever presses play decides what runs, each device what it shows, one at a time: the other one has to stop first (the program's Stop button stops the phone's path too). Voice commands go by the PC's mode.
-- **Load Path**: the saved paths.
-- **Camera**: Camera swaps between all cameras there are, those on the arm first. Enable switches the shown one on. A phone can add one camera only, on the Sim Arm Cursor (at 0, 0, 0 and -90, 0, 180, which looks along the
-  tool with the picture upright), and only while the cursor has none; further cameras are added on the PC. All settings are here; the place is on the arm, or in the scene for a camera without a parent. With a click track
-  script, tap the thing in the picture; what the script wants to know (the distance) is asked in a pop-up. Swipe the picture up for full screen, down for a small window that can be dragged.
-- **Look At**: for the Sim Arm Cursor only. What looks is always a camera on the arm that is on: the one picked on the Camera page if it is one, else the one Look At uses now, else the first. There is no tool or offset to set
-  here, and without such a camera the page is off. Target None leaves the tool alone; *Live Tracking* shows for the primary target only. On the PC the tool and the offset stay free.
-- **Program** (the PC's side is there, the app has no page for it yet): `/api/phone/do` with the page `prog` gives the program, its version, the results, the run and the log; `prog_set` takes the whole program after every block that is joined, taken off or
-  changed, as the window sends its own. The newest change is the program on both sides, one undo step each; where the stacks lie is each device's own affair. It also runs, steps, pauses and stops the program (`prog_run`, `prog_step`, `prog_stop`; held `/api/phone/move` with
-  `to: "prog"` for the start pose), whichever side of the panel the window shows. `/api/phone/blocks` lists every block to draw.
+  on the speed track are the same as in the window. The blue + adds a waypoint from the sim arm at the playhead, the orange one from the real arm. The name of the path opens the saved paths. Only Auto, Speed points, Linear and Manual can be picked
+  here. The big button bakes, then plays and pauses; for the real arm it is Upload, then the start pose (hold it), then Run. A real path can't be paused, only stopped.
+  The record button starts a recording of the arm's camera at the playhead (or of the first camera when none is on the arm); pressed inside a recording it ends it there. The green track shows them, as the camera's track does on the PC.
+  All this works also while the PC is in program mode: what is changed is there when the window goes back to the timeline. Whoever presses play decides what runs, one at a time: the other one has to stop first (the program's Stop button stops the phone's path too). Voice commands go by the PC's mode.
+- **Program**: the button at the top left of Timeline swaps to it and back. The blocks look and work as in the window: drag them, tap one to copy or delete it, tap a value, a list or an empty input to fill it. The blocks list comes out at the left edge, the log at the
+  right one; two fingers zoom, a double tap on the grid goes back to the start block. Run, pause, one block at a time, and the two + buttons for a Sim pose or Real pose block are at the bottom; there is no sim / real switch, the held page button does it.
+  The whole program goes to the PC after every block that is joined, taken off or changed, and the PC's changes come here. The newest change is the program on both sides, one undo step each; where the stacks lie is each device's own affair. No editing while a program runs.
+- **Camera**: the settings of the picked camera. The list of cameras swaps between all there are, those on the arm first. A phone can add one camera only, on the Sim Arm Cursor (at 0, 0, 0 and -90, 0, 180, which looks along the
+  tool with the picture upright), and only while the cursor has none; further cameras are added on the PC. The place is on the arm, or in the scene for a camera without a parent. The round button records by hand. With a click track
+  script, tap the thing in the picture; what the script wants to know (the distance) is asked in a pop-up. Swipe the picture up for full screen, down for a small window.
+- **Look At**: the second tab of Camera, for the Sim Arm Cursor only. What looks is always a camera on the arm that is on: the picked one if it is one, else the one Look At uses now, else the first. There is no tool or offset to set
+  here, and without such a camera the tab is off. Target None leaves the tool alone; *Live Tracking* shows for the primary target only. On the PC the tool and the offset stay free.
 - **Settings**: the connection, the language (English / Chinese, this phone only), the jog speed, about.
+
+The page is three files that `PhoneHost.cs` puts together, so a phone loads one: `app.html`, its look `app.css`, and `app_blocks.js`, which draws the blocks from what `/api/phone/blocks` tells of them. The typeface is Sofia Sans Semi Condensed
+(SIL Open Font License, `backend/wwwroot/vendor/`); the start page inside the app has its own copy in `phone-app/assets/`.
 
 **When the phone is lost** (`PhoneMove.cs`): jogging, Move to Pose and the move to the start pose stop after 0.3 s without word. A real path that the phone started is stopped after 3 s.
 **None of this is a safety stop**: keep the emergency stop within reach.
@@ -339,9 +347,10 @@ tap in the camera's picture picks the target here too. On a short phone held upr
 | Call (`https`, port 5443) | What it does |
 |---|---|
 | `POST /api/phone/ask` `{name}`, `GET ?token=` | asks to be let in, without a key: the PC shows the question for 60 s; the answer is `wait`, `no`, or `yes` with the key |
-| `POST /api/phone/move` | a held move, repeated while the button is held: `to` = `pose` or `start` |
-| `POST /api/phone/do` | `act` of the timeline, camera and Look At pages |
-| `GET /api/voice?page=time` (`paths`, `cam`, `look`) | the status with what that page shows |
+| `POST /api/phone/move` | a held move, repeated while the button is held: `to` = `pose`, `start` or `prog` (the program's start pose) |
+| `POST /api/phone/do` | `act` of the timeline, camera, Look At and program pages (`prog_set`, `prog_run`, `prog_step`, `prog_stop`, ...) |
+| `GET /api/phone/blocks` | every block there is, to draw them |
+| `GET /api/voice?page=time` (`paths`, `cam`, `look`, `prog`) | the status with what that page shows |
 
 ## Robot connection
 

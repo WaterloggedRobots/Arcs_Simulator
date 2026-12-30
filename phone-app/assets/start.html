@@ -5,57 +5,60 @@
 <title>ARCS Simulator</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <style>
+/* The look of the PC's pages (backend/wwwroot/app.css): Graphite, a soft light from the top left. */
+@font-face{font-family:"Sofia Sans Semi Condensed";src:url(sofia-sans-semi-condensed.woff2) format("woff2");font-weight:400 800}
 *{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
 html,body{height:100%;margin:0}
-body{--c:#3d6ebd;--cell:#1b1c21;--key:linear-gradient(#3d3e47,#2f3037);--edge:#111216;--line:#45464e;--soft:#c8c8cf;color-scheme:dark;color:#fff;font:16px/1.35 system-ui,Roboto,"Noto Sans SC",sans-serif;overflow:hidden;-webkit-user-select:none;user-select:none;
- background:linear-gradient(45deg,#303138 25%,transparent 25% 75%,#303138 75%) 0 0/6px 6px,linear-gradient(45deg,#303138 25%,transparent 25% 75%,#303138 75%) 3px 3px/6px 6px,#26272c}
+body{--a:#3F8CFF;--m1:#B4B4B4;--ln:#303030;--bf:linear-gradient(135deg,#2b2b2b,#1b1b1b);--bs:inset 1px 1px 0 #ffffff24,inset 0 0 0 1px #ffffff14,0 6px 14px #00000066;color-scheme:dark;background:#161616;color:#F2F2F2;font:17px/1.3 "Sofia Sans Semi Condensed","Noto Sans SC",sans-serif;overflow:hidden;-webkit-user-select:none;user-select:none}
 [hidden]{display:none!important}
-button{font:inherit;font-weight:600;color:#fff;border:0;border-radius:12px;background:none;touch-action:manipulation;padding:0}
+button{font:inherit;color:inherit;border:0;background:none;touch-action:manipulation;padding:0}
 button:focus-visible{outline:3px solid #fff;outline-offset:2px}
 svg{fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;width:24px;height:24px;flex:none}
-#load{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;text-align:center;padding:24px}
-#load img{width:132px;height:132px}#load p{margin:0;font-size:21px;font-weight:700}#load span{color:var(--soft);min-height:22px}
-.bar{width:180px;height:4px;border-radius:2px;background:#111216;overflow:hidden}.bar i{display:block;width:40%;height:100%;border-radius:2px;background:var(--c);animation:run 1.2s ease-in-out infinite}@keyframes run{from{transform:translateX(-100%)}to{transform:translateX(250%)}}
-main{height:100%;display:flex;flex-direction:column;gap:14px;padding:26px 16px 22px;overflow-y:auto}
-.top{display:flex;align-items:center;gap:12px}h1{font-size:23px;line-height:1.2;margin:0;flex:1}
-.cell{background:var(--cell);border:2px solid var(--c);border-radius:12px}
-.row{display:flex;align-items:center;gap:13px;width:100%;min-height:66px;padding:9px 14px;text-align:left}.row+.row{border-top:1px solid var(--line)}.row div{flex:1}.row b,.row small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.row small{color:var(--soft);font-weight:400;font-size:13px}.row em{font-style:normal;font-size:14px;color:var(--soft)}.row em.occ{color:#f0b429}button.row:active{background:#2a2b32}
-.key{background:var(--key);border:2px solid var(--c);box-shadow:0 4px 0 var(--edge);display:flex;align-items:center;justify-content:center;gap:10px;min-height:58px;padding:0 16px;flex:none}.key:active{transform:translateY(3px);box-shadow:0 1px 0 var(--edge)}.key.ic{min-height:46px;width:52px;padding:0}
-.spin{width:22px;height:22px;border-radius:50%;border:3px solid var(--line);border-top-color:var(--c);animation:turn 1s linear infinite;flex:none}@keyframes turn{to{transform:rotate(360deg)}}
-.small{font-size:14px;color:var(--soft)}#note{padding:13px 14px;border-color:#e05555}
-#over{position:fixed;inset:0;z-index:9;background:#000a;display:flex;align-items:center;justify-content:center;padding:18px}#over>div{width:100%;max-width:350px;background:var(--cell);border:2px solid var(--c);border-radius:14px;padding:20px;display:flex;flex-direction:column;gap:14px}#over b{font-size:18px}
-#num{font-size:46px;font-weight:800;letter-spacing:.18em;text-align:center;font-variant-numeric:tabular-nums;padding-left:.18em}
-@media(prefers-reduced-motion:reduce){.bar i,.spin{animation-duration:4s}}
+h1{font-size:27px;font-weight:700;line-height:1.15;margin:0;flex:1}h2{font-size:17px;font-weight:500;color:var(--m1);margin:0 0 4px}
+.b{background:var(--bf);box-shadow:var(--bs);border-radius:12px;height:50px;width:50px;display:flex;align-items:center;justify-content:center;flex:none}.b:active{filter:brightness(1.25)}
+.b.on{width:100%;height:64px;border-radius:16px;color:var(--a);box-shadow:inset 0 0 0 1.5px var(--a),0 6px 14px #00000066}.b.on svg{width:32px;height:32px}
+#load{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:20px;text-align:center;padding:24px}
+#load img{width:120px;height:120px}#load p{margin:0;font-size:24px;font-weight:700}#load span{color:var(--m1);min-height:22px}
+.bar{width:180px;height:4px;border-radius:2px;background:#0E0E0E;overflow:hidden}.bar i{display:block;width:40%;height:100%;border-radius:2px;background:var(--a);animation:run 1.2s ease-in-out infinite}@keyframes run{from{transform:translateX(-100%)}to{transform:translateX(250%)}}
+main{height:100%;max-width:620px;margin:0 auto;display:flex;flex-direction:column;gap:16px;padding:18px 20px 20px}
+.top{display:flex;align-items:center;gap:12px;flex:none}.list{flex:1 1 0;min-height:0;overflow-y:auto;scrollbar-width:none;display:flex;flex-direction:column;gap:20px}
+.row{display:flex;align-items:center;gap:14px;width:100%;min-height:62px;padding:8px 0;text-align:left;border-bottom:1px solid var(--ln)}.row div{flex:1}.row b,.row small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.row b{font-size:19px;font-weight:600}.row small{color:var(--m1);font-size:15px}.row.dull b,.row.dull svg{opacity:.55}button.row:active{background:#1f1f1f}
+.sm{font-size:16px;color:var(--m1)}.hint{color:var(--m1);text-align:center;flex:none}#note{padding:12px 14px;border-radius:12px;background:#7A2320;flex:none}
+#over{position:fixed;inset:0;z-index:9;background:#000000A0;display:flex;align-items:flex-end;justify-content:center;padding:12px}#over>div{width:100%;max-width:560px;background:#202020;box-shadow:inset 0 0 0 1px #ffffff1c;border-radius:20px;padding:20px 18px 18px;display:flex;flex-direction:column;gap:8px}#over #title{font-size:24px;font-weight:700;line-height:1.2}#over .b{width:100%;margin-top:10px}
+#num{font-size:64px;font-weight:700;letter-spacing:.08em;text-align:center;font-variant-numeric:tabular-nums;padding:14px 0 14px .08em;line-height:1}
+@media(prefers-reduced-motion:reduce){.bar i{animation-duration:4s}}
 </style>
 </head>
 <body>
 <div id="load"><img src="icon.png" alt=""><p>AUBO ARCS Simulator</p><div class="bar"><i></i></div><span id="what" role="status"></span></div>
 <main id="link" hidden>
- <div class="top"><h1 data-t="Connect to the PC"></h1><button class="key ic" id="lang" aria-label="Language / 语言"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M8 12a4 9 0 1 1 8 0a4 9 0 1 1-8 0M4.600 7.500h14.800M4.600 16.500h14.800"/></svg></button></div>
- <div class="cell" id="note" role="alert" hidden></div>
- <div class="cell"><div id="pcs"></div><div class="row"><span class="spin"></span><div class="small" data-t="Searching on this Wi-Fi…"></div></div></div>
- <button class="key" id="scan"><svg viewBox="0 0 24 24"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2.500v2.500H14zM20 14v2.500M17 20h3v-1M14 20h.500"/></svg><span data-t="Scan the QR code"></span></button>
- <span class="small" data-t="On the PC: click Connect a phone"></span>
+ <div class="top"><h1 data-t="Connect to the PC"></h1><button class="b" id="lang" aria-label="Language / 语言"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M8 12a4 9 0 1 1 8 0a4 9 0 1 1-8 0M4.600 7.500h14.800M4.600 16.500h14.800"/></svg></button></div>
+ <div id="note" role="alert" hidden></div>
+ <div class="list"><section id="old"><h2 data-t="Previous PCs"></h2><div></div></section><section id="new"><h2 data-t="New on this Wi-Fi"></h2><div></div></section><div class="sm" data-t="Searching…" role="status"></div></div>
+ <div class="hint" data-t="On the PC, click Connect a phone. Then pick it here or scan its code."></div>
+ <button class="b on" id="scan"><svg viewBox="0 0 24 24"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2.500v2.500H14zM20 14v2.500M17 20h3v-1M14 20h.500"/></svg></button>
 </main>
-<div id="over" hidden><div role="dialog" aria-modal="true"><b id="title"></b><div id="num" hidden></div><span id="text" class="small"></span><button class="key" id="no"></button></div></div>
+<div id="over" hidden><div role="dialog" aria-modal="true"><b id="title"></b><span id="text" class="sm"></span><div id="num" hidden></div><button class="b" id="no"></button></div></div>
 <script>
 'use strict';
 const $ = s => document.querySelector(s), app = window.ArcsShell, st = JSON.parse(app.state());
-const ZH = { 'Connect to the PC': '连接电脑', 'Searching on this Wi-Fi…': '正在此 Wi-Fi 上搜索…', 'Scan the QR code': '扫描二维码', 'On the PC: click Connect a phone': '在电脑上点击“连接手机”', 'Connecting to {}…': '正在连接 {}…', Connect: '连接', Occupied: '被占用', 'Not found': '未找到', Cancel: '取消', 'Allow this phone on the PC': '请在电脑上允许此手机', 'The PC shows the same number.': '电脑上会显示相同的号码。', 'Another phone is connected to {}.': '已有另一部手机连接到 {}。',
+const ZH = { 'Connect to the PC': '连接电脑', 'Previous PCs': '以前的电脑', 'New on this Wi-Fi': '此 Wi-Fi 上的新电脑', 'Searching…': '正在搜索…', 'Scan the QR code': '扫描二维码', 'On the PC, click Connect a phone. Then pick it here or scan its code.': '在电脑上点击“连接手机”，然后在这里选择它，或扫描二维码。', Ready: '就绪', 'In use by another phone': '另一部手机正在使用', 'Connecting to {}…': '正在连接 {}…', Occupied: '被占用', 'Not found': '未找到', Cancel: '取消', 'Allow this phone on the PC': '请在电脑上允许此手机', 'The PC shows the same number.': '电脑上会显示相同的号码。', 'Another phone is connected to {}.': '已有另一部手机连接到 {}。',
   'Occupied: another phone is connected': '被占用：已有另一部手机连接', 'The PC said no': '电脑拒绝了连接', 'The PC did not answer': '电脑没有回应', 'The PC has a new key: connect again': '电脑的密钥已更新：请重新连接', 'This is not the PC you connected to': '这不是您连接过的电脑', 'The program on the PC is older than this app': '电脑上的程序版本比此应用旧', 'The camera is not allowed': '未允许使用相机', "The camera can't be opened": '无法打开相机', 'Another phone is asking right now': '另一部手机正在请求连接' };
 let lang = st.lang, pcs = new Map(), open = '', asked = null, going = false;
 const T = (s, a) => ((lang.startsWith('zh') && ZH[s]) || s).replace('{}', a);
 const mine = c => st.pcs.find(p => p.cert === c), last = mine(st.last);
-function words() { document.documentElement.lang = lang; for (const e of document.querySelectorAll('[data-t]')) e.textContent = T(e.dataset.t); $('#what').textContent = last && st.auto ? T('Connecting to {}…', last.name) : ''; if (st.note) { $('#note').hidden = false; $('#note').textContent = T(st.note); } list(); }
+function words() { document.documentElement.lang = lang; for (const e of document.querySelectorAll('[data-t]')) e.textContent = T(e.dataset.t); $('#scan').setAttribute('aria-label', T('Scan the QR code')); $('#what').textContent = last && st.auto ? T('Connecting to {}…', last.name) : ''; if (st.note) { $('#note').hidden = false; $('#note').textContent = T(st.note); } list(); }
 function enter(p) { if (going) return; going = true; $('#load').hidden = false; $('#link').hidden = true; $('#what').textContent = T('Connecting to {}…', p.name); app.open(p.cert, p.ip, p.port); }
 let shown = '';
+/** Two lists: PCs this phone was connected to, by name, and the others on this Wi-Fi, with their addresses. */
 function list() {
-  const l = [...pcs.values(), ...st.pcs.filter(p => !pcs.has(p.cert)).map(p => ({ ...p, off: true }))], is = JSON.stringify([lang, l.map(p => [p.name, p.ip, p.busy, p.off, p.cert])]); if (is === shown) return; shown = is;
-  $('#pcs').replaceChildren(...l.map(p => {
-    const b = document.createElement('button'), d = document.createElement('div'), n = document.createElement('b'), a = document.createElement('small'), e = document.createElement('em'); b.className = 'row'; b.innerHTML = '<svg viewBox="0 0 24 24"><path d="M3 4h18v12H3ZM12 16v4M8 20h8"/></svg>';
-    n.textContent = p.name; a.textContent = p.ip; e.textContent = T(p.off ? 'Not found' : p.busy ? 'Occupied' : 'Connect'); if (p.busy) e.className = 'occ'; d.append(n, a); b.append(d, e); b.onclick = () => tap(p); return b;
-  }));
-  if (l.length) $('#pcs').style.borderBottom = '1px solid var(--line)'; else $('#pcs').style.borderBottom = '';
+  const old = st.pcs.map(p => pcs.get(p.cert) || { ...p, off: true }), fresh = [...pcs.values()].filter(p => !mine(p.cert)), is = JSON.stringify([lang, old, fresh].concat([old, fresh].flat().map(p => p.cert)), (k, v) => k === 'at' ? 0 : v); if (is === shown) return; shown = is;
+  const row = (p, sub) => {
+    const b = document.createElement('button'), d = document.createElement('div'), n = document.createElement('b'), a = document.createElement('small'); b.className = 'row' + (p.off || p.busy ? ' dull' : '');
+    b.innerHTML = '<svg viewBox="0 0 24 24"><path d="M3 4h18v12H3ZM12 16v4M8 20h8"/></svg>'; n.textContent = p.name; a.textContent = sub; d.append(n, a); b.append(d); b.onclick = () => tap(p); return b;
+  };
+  $('#old').hidden = !old.length; $('#old div').replaceChildren(...old.map(p => row(p, T(p.off ? 'Not found' : p.busy ? 'In use by another phone' : 'Ready'))));
+  $('#new').hidden = !fresh.length; $('#new div').replaceChildren(...fresh.map(p => row(p, p.ip + (p.busy ? ', ' + T('In use by another phone').replace(/^I/, 'i') : ''))));
 }
 function tap(p) {
   if (p.off) { box(T('Connecting to {}…', p.name), '', ''); open = p.cert; app.probe(p.cert); return; }
@@ -63,7 +66,7 @@ function tap(p) {
   if (p.busy) return box(T('Occupied'), T('Another phone is connected to {}.', p.name), '');
   asked = p; box(T('Connecting to {}…', p.name), '', ''); app.ask(p.cert, p.ip, p.port, p.name);
 }
-function box(title, text, num) { $('#over').hidden = false; $('#title').textContent = title; $('#text').textContent = text; $('#text').hidden = !text; $('#num').hidden = !num; $('#num').textContent = num; $('#no').textContent = title === T('Occupied') || !asked && !open ? 'OK' : T('Cancel'); }
+function box(title, text, num) { $('#over').hidden = false; $('#title').textContent = title; $('#text').textContent = text; $('#text').hidden = !text; $('#num').hidden = !num; $('#num').textContent = num; const ok = title === T('Occupied') || !asked && !open; $('#no').innerHTML = `<svg viewBox="0 0 24 24"><path d="${ok ? 'M5 12.5l4.5 4.5L19 7.5' : 'M5 5l14 14M19 5L5 19'}"/></svg>`; $('#no').setAttribute('aria-label', ok ? 'OK' : T('Cancel')); }
 function shut() { $('#over').hidden = true; if (asked) app.stopAsking(); asked = null; open = ''; }
 function page() { if (!going) { $('#load').hidden = true; $('#link').hidden = false; } }
 $('#no').onclick = shut; $('#scan').onclick = () => { shut(); app.scan(); };

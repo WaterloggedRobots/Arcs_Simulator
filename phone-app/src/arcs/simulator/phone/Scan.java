@@ -49,17 +49,17 @@ public final class Scan extends Activity implements SurfaceHolder.Callback, Came
         view = new SurfaceView(this); view.getHolder().addCallback(this); root.addView(view, new FrameLayout.LayoutParams(-1, -1, Gravity.CENTER));
         root.addView(new Frame(), -1, -1);
         hint = text(zh ? "对准电脑上的二维码" : "Point at the QR code on the PC"); FrameLayout.LayoutParams a = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.CENTER_HORIZONTAL); a.topMargin = dp(70); root.addView(hint, a);
-        TextView no = text(zh ? "取消" : "Cancel"); GradientDrawable g = new GradientDrawable(); g.setColor(0xff34353d); g.setCornerRadius(dp(12)); g.setStroke(dp(2), 0xff3d6ebd); no.setBackground(g); no.setMinHeight(dp(56));
+        TextView no = text(zh ? "取消" : "Cancel"); GradientDrawable g = new GradientDrawable(); g.setColor(0xff202020); g.setCornerRadius(dp(12)); g.setStroke(dp(2), 0xff3F8CFF); no.setBackground(g); no.setMinHeight(dp(56));
         no.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { finish(); } });
         FrameLayout.LayoutParams c = new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM); c.setMargins(dp(20), 0, dp(20), dp(40)); root.addView(no, c);
         setContentView(root);
     }
-    private TextView text(String s) { TextView t = new TextView(this); t.setText(s); t.setTextColor(0xffffffff); t.setTextSize(17); t.setGravity(Gravity.CENTER); t.setPadding(dp(16), dp(8), dp(16), dp(8)); t.setBackgroundColor(0xb01b1c21); return t; }
+    private TextView text(String s) { TextView t = new TextView(this); t.setText(s); t.setTextColor(0xffffffff); t.setTextSize(17); t.setGravity(Gravity.CENTER); t.setPadding(dp(16), dp(8), dp(16), dp(8)); t.setBackgroundColor(0xb0161616); return t; }
 
     private final class Frame extends View {
         private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
         Frame() { super(Scan.this); }
-        @Override protected void onDraw(Canvas c) { float s = getWidth() * .7f, x = (getWidth() - s) / 2, y = (getHeight() - s) / 2; p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(dp(3)); p.setColor(0xff3d6ebd); c.drawRoundRect(new RectF(x, y, x + s, y + s), dp(14), dp(14), p); }
+        @Override protected void onDraw(Canvas c) { float s = getWidth() * .7f, x = (getWidth() - s) / 2, y = (getHeight() - s) / 2; p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(dp(3)); p.setColor(0xff3F8CFF); c.drawRoundRect(new RectF(x, y, x + s, y + s), dp(14), dp(14), p); }
     }
 
     @Override protected void onResume() { super.onResume(); work = Executors.newSingleThreadExecutor(); if (there) open(); }
