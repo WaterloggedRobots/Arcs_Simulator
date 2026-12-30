@@ -173,14 +173,14 @@ public static partial class Routes
         o["robot"] = _phoneRobot?.DeepClone();
     }
 
-    /// <summary>The cameras that give a picture now.</summary>
+    /// <summary>The cameras that give a picture now, then those that are on but don't yet.</summary>
     static JsonArray PhoneCams()
     {
-        lock (S.Lock) return new JsonArray(S.Objects.Where(HasPicture).OrderBy(o => S.CursorChildren().Contains(o) ? 0 : 1)
-            .Select(o => (JsonNode)new JsonObject { ["id"] = Str(o["id"]), ["name"] = Str(o["name"]) }).ToArray());
+        lock (S.Lock) return new JsonArray(S.Objects.Where(o => HasPicture(o) || o["camera"] is JsonObject c && Sim.CamMaster(c)).OrderBy(o => (HasPicture(o) ? 0 : 2) + (S.CursorChildren().Contains(o) ? 0 : 1))
+            .Select(o => (JsonNode)new JsonObject { ["id"] = Str(o["id"]), ["name"] = Str(o["name"]), ["type"] = Str(o["camera"]["type"]) ?? "sim", ["marker"] = Str(o["camera"]["marker"]), ["picture"] = HasPicture(o) }).ToArray());
     }
 
-    /// <summary>A camera's newest picture, once it is another one than `last` (its ETag): the phone asks for one at a time, so a slow
+    /// <summary>A camera's newest picture, or the 3D view's (PhoneView.Scene), once it is another one than `last` (its ETag): the phone asks for one at a time, so a slow
     /// Wi-Fi gets fewer pictures, never old ones. An `img` with the stream itself can't send the key.</summary>
     static async Task PhoneCam(HttpContext cx)
     {

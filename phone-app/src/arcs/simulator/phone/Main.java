@@ -4,6 +4,7 @@ import android.Manifest;
 import android.app.Activity;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.pm.ActivityInfo;
 import android.content.pm.PackageManager;
 import android.graphics.Rect;
 import android.net.Uri;
@@ -84,7 +85,7 @@ public final class Main extends Activity {
         web.evaluateJavascript("!!(window.arcsBack&&arcsBack())", new ValueCallback<String>() { @Override public void onReceiveValue(String v) { if (!"true".equals(v)) moveTaskToBack(true); } });
     }
 
-    private void start(String why, boolean go) { pc = null; note = why; auto = go; mic = null; awake(false); web.loadUrl("file:///android_asset/start.html"); search(); }
+    private void start(String why, boolean go) { pc = null; setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT); note = why; auto = go; mic = null; awake(false); web.loadUrl("file:///android_asset/start.html"); search(); }
     private void awake(boolean on) { if (on) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); }
     private void js(final String f, final Object a) { runOnUiThread(new Runnable() { @Override public void run() { if (pc == null && !isDestroyed()) web.evaluateJavascript("window." + f + "&&" + f + "(" + a + ")", null); } }); }
 
@@ -116,6 +117,11 @@ public final class Main extends Activity {
         // the PC's page
         @JavascriptInterface public String pc() { JSONObject o = pc; return o == null ? "" : o.optString("name"); }
         @JavascriptInterface public void ready(final boolean on) { runOnUiThread(new Runnable() { @Override public void run() { awake(on && pc != null); } }); }
+        /** How the window follows the phone: "up" always upright, "free" as it is held (Android's own rotation lock doesn't count), "stay" as it is now. */
+        @JavascriptInterface public void turn(final String how) {
+            final int o = "free".equals(how) ? ActivityInfo.SCREEN_ORIENTATION_SENSOR : "stay".equals(how) ? ActivityInfo.SCREEN_ORIENTATION_LOCKED : ActivityInfo.SCREEN_ORIENTATION_PORTRAIT;
+            runOnUiThread(new Runnable() { @Override public void run() { if (pc != null) setRequestedOrientation(o); } });
+        }
         @JavascriptInterface public void leave() { back("", false); }
         @JavascriptInterface public void unpaired() { JSONObject o = pc; if (o != null) forget(o.optString("cert")); back("The PC has a new key: connect again", false); }
         private void back(final String why, final boolean go) { runOnUiThread(new Runnable() { @Override public void run() { if (pc != null) start(why, go); } }); }

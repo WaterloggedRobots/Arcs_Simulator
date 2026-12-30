@@ -480,7 +480,7 @@ $('bot').onclick = async () => {
 let camOn = false, cams = [], camAt = 0, camRun = 0;
 async function camera(on) {
   const run = ++camRun; camOn = false;
-  if (on) { try { cams = (await api('/api/jog/cams', undefined, 3000)).cams; } catch { cams = []; } if (run !== camRun) return; if (!cams.length) jsay('No camera is streaming on the PC'); camOn = cams.length > 0; }
+  if (on) { try { cams = (await api('/api/jog/cams', undefined, 3000)).cams.filter(c => c.picture); } catch { cams = []; } if (run !== camRun) return; if (!cams.length) jsay('No camera is streaming on the PC'); camOn = cams.length > 0; }
   $('cam').classList.toggle('on', camOn); $('cam').setAttribute('aria-pressed', camOn); $('next').hidden = !(camOn && cams.length > 1);
   const v = $('view'), wipe = () => { if (v.src) URL.revokeObjectURL(v.src); v.removeAttribute('src'); };
   wipe(); drawJog(); if (!camOn) return;

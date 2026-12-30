@@ -15,7 +15,7 @@ Both run `Build.java`, which compiles, packs and signs the app and puts `ArcsPho
 
 | File | |
 |---|---|
-| `src/.../Main.java` | the frame: the web view, the PCs it knows, the certificate check, the microphone |
+| `src/.../Main.java` | the frame: the web view, the PCs it knows, the certificate check, the microphone, which pages turn with the phone |
 | `src/.../Net.java` | finding the PC on the Wi-Fi, asking to be let in |
 | `src/.../Scan.java` | the QR code scanner |
 | `assets/start.html` | the loading screen and the list of PCs |

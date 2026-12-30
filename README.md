@@ -297,6 +297,13 @@ Finding uses UDP port 5444, the rest is as for the web page.
 Swipe sideways to go from page to page (Menu, Voice Control, Jog Control, Timeline, Load Path, Camera, Look At); the tiles go there directly. The robot status bar
 is on every page but Settings, and Stop on every page that can move the arm.
 
+**Jog Control and Timeline have an upright and a sideways layout** and follow how the phone is held, whatever Android's own rotation lock says; the other pages stay upright. The layout stands still under a finger,
+and on Jog Control while the gyro is on, because the phone is tilted then to turn the tool. This needs version 1.1 of the app; 1.0 still works, with Jog Control always sideways and Timeline always upright.
+
+**Picture on Jog Control and Timeline**: the camera button shows it, the two buttons in it switch between the camera and the **sim view**, the PC's 3D view as it stands in the window (the picture stops while that window is
+minimised). As on the Camera page it can float as a small window that is dragged, or fill the screen: on Jog Control sideways it lies behind the controls (upright it has no full screen), on Timeline Play and Stop stay on it. With a click track script a
+tap in the camera's picture picks the target here too. On a short phone held upright the Timeline's picture only floats. Without a camera that is on, the sim view comes up.
+
 - **Voice Control** and **Jog Control** are as on the web page. Jog Control also has **Move to Pose**: hold it and the real arm goes to the sim arm's pose; let go and it stops.
 - **Timeline**: tap or drag to move the playhead, tap a waypoint for its time and the bin, tap a span for its transition and its speed-up and slow-down time. The yellow arrowheads
   on the speed track are the same as in the window. The blue + adds a waypoint from the sim arm at the playhead, the orange one from the real arm. Only Auto, Speed points, Linear and Manual can be picked

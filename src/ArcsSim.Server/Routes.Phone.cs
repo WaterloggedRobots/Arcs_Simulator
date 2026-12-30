@@ -158,6 +158,7 @@ public static partial class Routes
                 ["at_start"] = S.ProgramMode || S.RealAtStart(), ["phase"] = S.Rp.Phase ?? "", ["head"] = S.Playhead,
             };
             if (S.ProgramMode && S.ProgStatus() is JsonObject ps) { p["at_start"] = ps["at_start"]?.DeepClone(); p["empty"] = ps["empty"]?.DeepClone(); p["run"] = new JsonObject { ["paused"] = ps["run"]?["paused"]?.DeepClone(), ["error"] = ps["run"]?["error"]?.DeepClone() }; }
+            if (page is "jog" or "time" or "cam" or "look") p["ask"] = S.CamAskStatus();   // where a camera's picture can be tapped
             switch (page)
             {
                 case "time":
@@ -194,7 +195,6 @@ public static partial class Routes
                         };
                     }).ToArray());
                     p["scripts"] = new JsonArray(CamScripts.List().Select(f => (JsonNode)System.IO.Path.GetFileNameWithoutExtension(f)).ToArray());
-                    p["ask"] = S.CamAskStatus();
                     p["look"] = S.TrackStatus(S.SimTrack);
                     p["targets"] = new JsonArray(S.Objects.Where(x => !S.CursorChildren().Contains(x)).Select(x => (JsonNode)new JsonObject { ["id"] = Str(x["id"]), ["name"] = Str(x["name"]) }).ToArray());
                     break;

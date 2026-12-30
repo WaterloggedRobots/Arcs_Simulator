@@ -5,7 +5,7 @@ using SkiaSharp;
 
 namespace ArcsSim.Desktop;
 
-/// <summary>What a phone needs from the window: the pictures of a Sim camera it looks at (Server/PhoneView.cs), and the answer when one that found
+/// <summary>What a phone needs from the window: the pictures of a Sim camera or of the 3D view it looks at (Server/PhoneView.cs), and the answer when one that found
 /// this PC by itself wants in (Server/PhoneLink.cs).</summary>
 public sealed partial class MainWindow
 {
@@ -18,11 +18,12 @@ public sealed partial class MainWindow
         if (this != Main || _phoneDrawing || Server.PhoneView.Wanted is not string id || Environment.TickCount64 - _phoneDrawn < 66) return;
         var view = _sets.Select(s => s._view).FirstOrDefault(v => v.Live);
         if (view?.Scene == null) return;
-        if (!_camPoses.TryGetValue(id, out var p)) return;
+        (System.Numerics.Vector3, System.Numerics.Vector3, System.Numerics.Vector3, float)? pov = null;   // the 3D view: as it stands in the window
+        if (id != Server.PhoneView.Scene) { if (!_camPoses.TryGetValue(id, out var p)) return; pov = (p.eye, p.fwd, p.up, _camFov.TryGetValue(id, out var f) ? f : 60f); }
         _phoneDrawing = true; _phoneDrawn = Environment.TickCount64;
         view.Capture(new Viewport3D.CaptureJob
         {
-            Scenes = new() { view.Scene }, W = PhoneW, H = PhoneH, HidePick = "obj:" + id, Pov = (p.eye, p.fwd, p.up, _camFov.TryGetValue(id, out var f) ? f : 60f),
+            Scenes = new() { view.Scene }, W = PhoneW, H = PhoneH, HidePick = "obj:" + id, Pov = pov,
             Done = (job, err) =>
             {
                 if (err != null || job.Frames.Count == 0) { _phoneDrawing = false; return; }
