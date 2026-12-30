@@ -1060,7 +1060,11 @@ a free Camera object right of the arm base (move it to where the real camera sta
 The bar of Saved Paths is the handle between the two lists of Bookmarks: drag it up or down to share the height
 (`bookmarks_split`). Bookmarks › Saved Points always starts with two built-in points that can't be
 removed: **Real pose** (orange; Go (→) moves the sim arm to the real arm's current
-reading, greyed out while offline) and **Home**.
+reading, greyed out while offline) and **Home**. A point's → follows Jog Mode: blue
+in Sim, a click puts the sim arm there; orange in Real, the real arm moves there while
+the button is held (`/api/point_go` with target `real`, released by `/api/move_release`)
+and stops when it is let go. It is the same joint move as Move, at the Move to Pose speed,
+and off whenever Move is off; it doesn't move the sim arm, and jogging doesn't re-aim it.
 
 The floor and its grid are left out while the eye is under them (a white
 outline of the floor shows instead): the world view checks only when its camera

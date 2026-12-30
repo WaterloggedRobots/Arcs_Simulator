@@ -51,6 +51,7 @@ public partial class MainWindow
         var c = d["controller"] as JsonObject ?? new();
         bool on = B(c["connected"]), real = Str(d["target"]) == "real";
         _padSync = true; _padSwitch.IsChecked = real; _padSync = false;
+        if (real != _pointReal && !_pointHeld) { _pointReal = real; ShowPointButtons(); }
         if (Copy) { ShowDevices(); return; }
         _padDevice = c; ShowDevices();
         if (on != _padOn)

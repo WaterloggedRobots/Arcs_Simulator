@@ -111,7 +111,7 @@ public sealed partial class MainWindow
     void ShowMoveBtn(string device)
     {
         if (_moveBtn == null) return;
-        _moveBtn.IsEnabled = _moveConnected && device == null;
+        _moveBtn.IsEnabled = _moveConnected && device == null; ShowPointButtons();
         if (_moveShows == (device ?? "") && _moveBtn.Content != null) return;
         _moveShows = device ?? "";
         _moveBtn.Content = device == null ? "Move" : new StackPanel

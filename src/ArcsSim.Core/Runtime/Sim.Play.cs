@@ -51,7 +51,7 @@ public sealed partial class Sim
     /// <summary>Move to Pose joint speed / acceleration at 100% on the pendant (rad/s, rad/s²); the controller scales
     /// both by the pendant's speed %. AUBO's own moveJoint defaults (60°/s, 80°/s²).</summary>
     public double HoldVel = 60 * MathX.Deg, HoldAcc = 80 * MathX.Deg;
-    public bool Holding, HoldArrived; string _holdMode; double[] _holdQ;
+    public bool Holding, HoldArrived; string _holdMode; double[] _holdQ; bool _holdFollows;
     /// <summary>The arm's last state read (RobotArcs.ReadState), null while offline.</summary>
     public JsonObject ArmState;
     static double Now => Stopwatch.GetTimestamp() / (double)Stopwatch.Frequency;
@@ -338,6 +338,7 @@ public sealed partial class Sim
     {
         if (!Robot.HasConnected) { Log.Info("hold move: no robot"); return false; }
         if (ProgramOnReal) { Log.Info("hold move: a program is running"); return false; }
+        _holdFollows = q == null;   // Move: jogging the sim arm meanwhile re-aims it (FollowReal); a hold to a point keeps its point
         q ??= SimQ;
         bool resend = Holding && _holdQ != null;
         _holdQ = (double[])q.Clone(); _holdMode = "fk"; HoldArrived = false;

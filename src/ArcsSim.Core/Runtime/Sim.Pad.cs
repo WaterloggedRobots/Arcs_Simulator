@@ -101,11 +101,11 @@ public sealed partial class Sim
     /// <summary>While Hold to move is held, keep the real arm aimed at the jogged sim pose.</summary>
     void FollowReal(bool force)
     {
-        if (!_padDirty || !Holding) return;
+        if (!_padDirty || !Holding || !_holdFollows) return;
         double now = Now;
         if (!force && now - _padLastFollow < 0.25) return;
         _padLastFollow = now; _padDirty = false;
-        StartHoldMove(SimQ, "fk");
+        StartHoldMove(null, "fk");
     }
 
     // ---------------------------------------------------------------- real jog

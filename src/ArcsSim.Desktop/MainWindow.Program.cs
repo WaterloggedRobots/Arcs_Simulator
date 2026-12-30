@@ -192,7 +192,7 @@ public sealed partial class MainWindow
     }
 
     void AttachPoseDrag(Control row, string id) =>
-        row.AddHandler(PointerPressedEvent, (_, e) => { if (_progMode && e.GetCurrentPoint(row).Properties.IsLeftButtonPressed) _posePress = (id, e.GetPosition(_bodies["lists"])); }, Avalonia.Interactivity.RoutingStrategies.Tunnel);
+        row.AddHandler(PointerPressedEvent, (_, e) => { if (_progMode && !(_pointReal && e.Source is Visual v && Avalonia.VisualTree.VisualExtensions.FindAncestorOfType<Button>(v, true) != null) && e.GetCurrentPoint(row).Properties.IsLeftButtonPressed) _posePress = (id, e.GetPosition(_bodies["lists"])); }, Avalonia.Interactivity.RoutingStrategies.Tunnel);
 
     /// <summary>The program panel's workspace at this screen point.</summary>
     Controls.ProgramCanvas CanvasAt(PixelPoint at, out Point p)
