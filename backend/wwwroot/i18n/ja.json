@@ -1028,7 +1028,7 @@
     "D-pad right": "十字キー右",
     "Left stick (press)": "左スティック(押し込み)",
     "Right stick (press)": "右スティック(押し込み)",
-    "Left stick: move X / Y. Right stick: roll / pitch. Jog speeds are on the Keyboard tab. The sticks and the arm jog buttons only work while the controller's own jog safety button is held. Changes take effect on Apply.": "左スティック:X / Y 移動。右スティック:ロール / ピッチ。ジョグ速度はキーボードタブにあります。スティックとジョグボタンは、コントローラー自身のジョグ安全ボタンを押している間だけ有効です。「適用」で反映されます。",
+    "Left stick: move X / Y. Right stick: yaw / pitch. Jog speeds are on the Keyboard tab. The sticks and the arm jog buttons only work while the controller's own jog safety button is held. Changes take effect on Apply.": "左スティック:X / Y 移動。右スティック:ヨー / ピッチ。ジョグ速度はキーボードタブにあります。スティックとジョグボタンは、コントローラー自身のジョグ安全ボタンを押している間だけ有効です。「適用」で反映されます。",
     "While the Speed override key (Preferences > Keymapping) is held, the teach pendant's speed % and the arm jog speed are set to this; letting go puts them back. The Move to Pose slider shows it in red.": "速度オーバーライドキー(環境設定 > キー割り当て)を押している間、ティーチペンダントの速度 % とアームジョグ速度がこの値になり、離すと元に戻ります。姿勢へ移動のスライダーが赤で表示します。",
     "Linear acceleration (m/s²)": "直線加速度 (m/s²)",
     "Rotation acceleration (°/s²)": "回転加速度 (°/s²)",
