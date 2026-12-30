@@ -9,7 +9,7 @@ Only needed after a change in this folder. The app's pages are not here but in `
 - **Windows**: double-click `build.bat`. It uses the JDK and SDK of Android Studio if that is installed, else it downloads both once into `tools\` (about 500 MB); Google's licence has to be accepted once with `y`.
 - **Linux**: `./build.sh` (packages: `openjdk-17-jdk-headless aapt apksigner zipalign dalvik-exchange libandroid-23-java`, or an Android SDK in `ANDROID_HOME`).
 
-Both run `Build.java`, which compiles, packs and signs the app and puts `ArcsPhone.apk` here. Raise `versionCode` in `AndroidManifest.xml` for every new version.
+Both run `Build.java`, which compiles, packs and signs the app and puts `ArcsPhone.apk` here. The version is the PC program's, from the file `VERSION` one folder up; `version.py` there raises it and makes the APK.
 
 ## What is here
 

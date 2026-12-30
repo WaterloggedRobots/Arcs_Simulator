@@ -21,11 +21,15 @@ public class Build {
     static void build() throws Exception {
         Path sdk = sdk(), jar = newest(sdk.resolve("platforms")).resolve("android.jar"), bt = Files.isDirectory(sdk.resolve("build-tools")) ? newest(sdk.resolve("build-tools")) : null;
         System.out.println("SDK: " + sdk + "\nplatform: " + jar.getParent().getFileName() + (bt == null ? "" : ", build tools " + bt.getFileName()));
+        // the PC program's number: 0.20.3 is 20003 for Android, which only installs a higher one over the app
+        String version = Files.readString(HERE.resolveSibling("VERSION")).trim(); String[] n = version.split("\\.");
+        String code = String.valueOf(Integer.parseInt(n[0]) * 1000000 + Integer.parseInt(n[1]) * 1000 + Integer.parseInt(n[2]));
+        System.out.println("version " + version + " (" + code + ")");
         Path zxing = HERE.resolve("libs/zxing-core-3.5.3.jar");   // reads the QR code
         if (Files.exists(OUT)) try (Stream<Path> s = Files.walk(OUT)) { for (Path p : s.sorted(Comparator.reverseOrder()).toList()) Files.delete(p); }
         Path classes = Files.createDirectories(OUT.resolve("classes")), gen = Files.createDirectories(OUT.resolve("gen")), dex = Files.createDirectories(OUT.resolve("dex")), raw = OUT.resolve("raw.apk"), even = OUT.resolve("aligned.apk"), apk = OUT.resolve("ArcsPhone.apk");
 
-        run(List.of(tool(bt, "aapt"), "package", "-f", "-M", "AndroidManifest.xml", "-S", "res", "-A", "assets", "-I", jar.toString(), "-J", gen.toString(), "-F", raw.toString(), "--target-sdk-version", "34", "--min-sdk-version", "26"));
+        run(List.of(tool(bt, "aapt"), "package", "-f", "-M", "AndroidManifest.xml", "-S", "res", "-A", "assets", "-I", jar.toString(), "-J", gen.toString(), "-F", raw.toString(), "--target-sdk-version", "34", "--min-sdk-version", "26", "--version-name", version, "--version-code", code));
         List<String> javac = new ArrayList<>(List.of("-encoding", "UTF-8", "-source", "8", "-target", "8", "-Xlint:-options", "-nowarn", "-bootclasspath", jar.toString(), "-cp", zxing.toString(), "-d", classes.toString()));
         for (Path d : List.of(HERE.resolve("src"), gen)) try (Stream<Path> s = Files.walk(d)) { s.filter(p -> p.toString().endsWith(".java")).forEach(p -> javac.add(p.toString())); }
         if (javax.tools.ToolProvider.getSystemJavaCompiler() == null) throw new Stop("this is a Java without a compiler: a JDK is needed");

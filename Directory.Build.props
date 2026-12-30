@@ -1,0 +1,7 @@
+<Project>
+  <!-- The one version number of the PC program and the phone app: the file VERSION, raised by version.py -->
+  <PropertyGroup>
+    <Version>$([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)VERSION').Trim())</Version>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+  </PropertyGroup>
+</Project>

@@ -193,13 +193,11 @@ public static class PhoneHost
 
     static string NameOf(HttpRequest r) { try { var n = Uri.UnescapeDataString(r.Headers["X-Phone-Name"].ToString()); return n == "" ? "" : PhoneLink.Clean(n); } catch { return ""; } }
 
-    static readonly string Version = File.GetLastWriteTime(Environment.ProcessPath ?? "").ToString("yyyy-MM-dd");   // the build's day: the app has no version number
-
     static IResult Page(string file)
     {
         var html = File.ReadAllText(System.IO.Path.Combine(ServerHost.WwwRoot, file));
         var lang = Settings.Str(Settings.Load(), "language", "en");
-        html = html.Replace("/*{{gyro}}*/", File.ReadAllText(System.IO.Path.Combine(ServerHost.WwwRoot, "gyro.js"))).Replace("{{version}}", HtmlEncoder.Default.Encode(Version));
+        html = html.Replace("/*{{gyro}}*/", File.ReadAllText(System.IO.Path.Combine(ServerHost.WwwRoot, "gyro.js"))).Replace("{{version}}", HtmlEncoder.Default.Encode(AppVersion.Number));
         return Results.Content(html.Replace("{{lang}}", HtmlEncoder.Default.Encode(lang))
             .Replace("\"{{dicts}}\"", new JsonObject(new[] { "zh-CN", lang }.Distinct().Where(l => l != "en").Select(l => KeyValuePair.Create(l, (JsonNode)Routes.PhoneWords(l)))).ToJsonString()), "text/html; charset=utf-8");   // ToJsonString writes < as \u003C
     }

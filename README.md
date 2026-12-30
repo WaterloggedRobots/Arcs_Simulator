@@ -50,6 +50,19 @@ Last, it downloads the speech model for voice control once (163 MB) into
 `build.bat --no-pause` skips the final pause; `--no-python` skips the Python
 step, `--no-voice` the speech model.
 
+## Version number
+
+The PC program and the phone app share one number, kept in the file `VERSION`. The window shows it in the corner of the speed
+graph, the phone under Settings, About, next to the PC's. `python version.py BRANCH` raises it before a push to that branch
+(it needs what [the phone app's build](phone-app/README.md#building-it) needs, because it makes the APK again):
+
+- each push: +0.0.1
+- each new branch: +0.1, and the last number starts at 0 again (0.21.0)
+
+The numbers don't have to match for the two to work together: the PC lets any version of the app in, and an app older than the
+PC program only lacks what changed in the app itself, as its pages come from the PC. App 1.0 and 1.1 are from before the shared
+number and older than 0.20.2, which installs over them.
+
 ## Run
 
 - `dist\ArcsSimulator\ArcsSimulator.exe`. The core runs in-process: the window
@@ -298,7 +311,7 @@ Swipe sideways to go from page to page (Menu, Voice Control, Jog Control, Timeli
 is on every page but Settings, and Stop on every page that can move the arm.
 
 **Jog Control and Timeline have an upright and a sideways layout** and follow how the phone is held, whatever Android's own rotation lock says; the other pages stay upright. The layout stands still under a finger,
-and on Jog Control while the gyro is on, because the phone is tilted then to turn the tool. This needs version 1.1 of the app; 1.0 still works, with Jog Control always sideways and Timeline always upright.
+and on Jog Control while the gyro is on, because the phone is tilted then to turn the tool. Any version of the app but the very first (1.0) can do this; 1.0 still works, with Jog Control always sideways and Timeline always upright.
 
 **Picture on Jog Control and Timeline**: the camera button shows it, the two buttons in it switch between the camera and the **sim view**, the PC's 3D view as it stands in the window (the picture stops while that window is
 minimised). As on the Camera page it can float as a small window that is dragged, or fill the screen: on Jog Control sideways it lies behind the controls (upright it has no full screen), on Timeline Play and Stop stay on it. With a click track script a

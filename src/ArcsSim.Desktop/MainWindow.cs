@@ -393,7 +393,7 @@ public sealed partial class MainWindow : Window
     Control BuildSpeedGraph()
     {
         _spdNow = T("0.00 m/s", 13);
-        _spd.Corner = "v_beta10.06 · C# native";
+        _spd.Corner = $"v{AppVersion.Number} · C# native";
         var export = Btn("", "tiny"); export.Width = 32; export.Content = Glyph(ExportGlyph); ToolTip.SetTip(export, "Export");
         export.Click += async (_, _) => await ExportSpeed();
         var legend = new StackPanel

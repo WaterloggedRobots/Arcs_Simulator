@@ -10,7 +10,7 @@ Branch `c-sharp-avalonia`: the C# (.NET 8) edition of the AUBO ARCS Simulator, a
 - `src/ArcsSim.Server`: the `/api/...` routes (`Routes.cs`, also registered in `Routes.Local` so the window calls them in-process via `Routes.Call`) and the threads (`ServerHost`). Kestrel only starts with `--web`.
 - `src/ArcsSim.Desktop`: the Avalonia 11 window (`ArcsSimulator.exe`) with a Silk.NET OpenGL 3D view.
 - `backend/`: runtime assets, not code to build: `python/` (child-process helpers: `script_host.py`, `webcam_proc.py`, `run_script.py`, `aubo_login_blob.py`; `program_runtime.py` is no helper but the top part of exported programs), `robot/aubo-i5-full-master/aubo_description` (URDF + meshes), `wwwroot/` (web page for `--web`), `layouts.json` (the default panel layouts), `state/` (autosave, git-ignored).
-- `phone-app/`: the Android app, a thin Java frame (find the PC, QR code, certificate, microphone) around `backend/wwwroot/app.html`, which the PC serves at `/app`. Rebuild and commit `ArcsPhone.apk` after a change in there (`build.sh` works on Linux: apt `aapt apksigner zipalign dalvik-exchange`, `libandroid-23-java`); raise `versionCode`. Same keystore always, or phones refuse the update.
+- `phone-app/`: the Android app, a thin Java frame (find the PC, QR code, certificate, microphone) around `backend/wwwroot/app.html`, which the PC serves at `/app`. Rebuild and commit `ArcsPhone.apk` after a change in there (`build.sh` works on Linux: apt `aapt apksigner zipalign dalvik-exchange`, `libandroid-23-java`). Same keystore always, or phones refuse the update.
 - `user_files/`: default user data shipped into dist plus the owner's saved paths.
 
 ## Build and dist
@@ -30,6 +30,7 @@ Branch `c-sharp-avalonia`: the C# (.NET 8) edition of the AUBO ARCS Simulator, a
 
 ## Conventions
 
+- **Version, on every push** (owner's rule): right before pushing, run `python3 version.py BRANCH` with the owner's branch the push goes to (`phone-app`, not a `claude/...` helper copy) and commit `VERSION` and `phone-app/ArcsPhone.apk` with the change. +0.0.1 per push, 0.x.0 for the first push of a new branch; the PC program and the phone app always get the same number. If the push is refused because someone else pushed first: merge, settle a conflict in those two files with either side, run it again. A different number alone must never keep a phone out, only a change that really can't work with an older app. In replies to the owner, name the version pushed.
 - Commit titles: short, sentence-style, describing the behaviour change. British spelling in UI text and docs ("colour", "centre").
 - Hover hints say what the item is in a few words ("Emergency stop"), never how it works or what it does in detail; that goes in the README.
 - A save (`.arcspath`) that is changed or added in `user_files/paths` always gets the time in its file name and title ("Block demo 2026-12-24 1010", Hong Kong time), never the old name again, so a build adds it to dist as a new save. Other than "Block demo*" they are git-ignored: `git add -f`.
