@@ -224,6 +224,7 @@ public sealed partial class Sim
                     if (v == null) { _pk.Note("the Sim Arm Cursor's camera is a simulated view: its state is fixed in the export"); return st == "on" ? "True" : "False"; }
                     return v + (st switch { "recording" => ".is_recording()", "sending pictures" => ".is_sending()", _ => ".is_on()" });
                 }
+                case "ik": return $"robot.ik_solvable({In(b, "a")}, {In(b, "b")}{(b["way"]?.ToString() == "end pose only" ? ", line=False" : "")})";
                 case "is_moving": return "robot.is_moving()";
                 case "timer": return "timer()";
                 case "cmp":

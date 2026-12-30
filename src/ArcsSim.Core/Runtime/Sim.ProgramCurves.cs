@@ -148,7 +148,7 @@ public sealed partial class Sim
             {
                 var arc = ArcThrough(_ev.Pose, via, to) ?? throw new ProgError(id, NoArc);
                 Pace(id, mv = ArcMove(arc), time, out pct, out slow);
-                way = ToolWay(_ev.Q, mv, arc.At, () => new ProgError(id, "the arm can't reach along this arc"), () => new ProgError(id, "this arc passes a singularity or a joint limit"));
+                way = _ev.ToolWay(_ev.Q, mv, arc.At, () => new ProgError(id, "the arm can't reach along this arc"), () => new ProgError(id, "this arc passes a singularity or a joint limit"));
                 return true;
             });
             Curve(id, mv, way, pct, slow);

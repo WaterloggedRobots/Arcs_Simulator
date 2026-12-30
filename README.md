@@ -554,7 +554,7 @@ one, so saved points and paths still drag over, and shortcuts work in both. Code
   its `↻` stores the arm's pose again. *Offset* adds along the base's axes or the first pose's
   own (tool) axes. *Read pose* and *primary target* are read when the program
   reaches the block; the target gives the position, the tool keeps its
-  orientation. With no primary target it is *None* (see None and try). *Read pose* is meant for *Offset*: dropped straight into any
+  orientation. With no primary target it is *None* (see None and try). *Read pose* is meant for *Offset* and *IK solvable*: dropped straight into any
   other input, the window asks whether you meant the sim cursor's pose (Cancel
   undoes the drop). Saved points drag in from Bookmarks and follow the bookmark.
 - **Variables**: *name → value*, so `i → i + 1` counts up. A click on the name lists
@@ -572,6 +572,11 @@ one, so saved points and paths still drag over, and shortcuts work in both. Code
 - **Conditions, maths**: *if*, *if / else* and *if / else if / else*; remainder,
   rounding, sin / cos / tan (degrees), min / max, random, one value of a pose or
   of joints, and a timer that doesn't count pauses. *Wait for continue* pauses the program until Resume.
+- **IK solvable** *from* one pose *to* another (in Conditions) is *True* when the arm can get from the first to the second, else
+  *False*. Nothing moves. *Straight line* checks both poses and the whole line between them, every 5 mm or 1°, just as *move to* does before it
+  sets off: a singularity or a joint limit on the way is *False* too. *End pose only* checks the two poses and not the way, which is what counts
+  for *move joints*. The poses are taken as they are, also while Look At is on. A pose that is *None* stops the program, as in every other
+  block. The answer is under the block once it has run.
 - **Threads**: *split into a new thread* makes a *thread start* an arrow points
   to; its blocks run beside the main program and share its variables. Blocks that
   move the arm only work in the main program (checked before the start). An error in

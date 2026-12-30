@@ -613,6 +613,22 @@ class Robot:
             raise ProgramError("the arm can't reach this pose")
         return Joints(float(x) for x in q)
 
+    def ik_solvable(self, a, b, line=True):
+        """Can the arm get from pose a to pose b? line: along the straight line move() takes; else only both poses count."""
+        a, b, base = as_pose(a), as_pose(b), self.arm.base
+        q0 = a.q if a.q is not None else self.arm.solve_any(base @ matrix(a), np.array(self.read_joints()))
+        if q0 is None:
+            return False
+        q0, a, end = np.array(q0), matrix(a), matrix(b)
+        if not line:
+            return b.q is not None or self.arm.solve_any(base @ end, q0) is not None
+        turn = float(np.linalg.norm(vec_rot(end[:3, :3] @ a[:3, :3].T)))
+        speed = Speed(float(np.linalg.norm(end[:3, 3] - a[:3, 3])), turn, 100, self.setup["max_mps"])
+        try:
+            return speed.nothing() or bool(self._line(q0, a, end, speed))
+        except ProgramError:
+            return False
+
     def offset_pose(self, a, b, frame="base"):
         """b added to a: along the base's axes, or along a's own (tool) axes."""
         a, b = matrix(as_pose(a)), matrix(as_pose(b))

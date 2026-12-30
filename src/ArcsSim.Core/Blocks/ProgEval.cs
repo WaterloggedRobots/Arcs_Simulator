@@ -115,6 +115,41 @@ public sealed class ProgEval
     /// <summary>The joints that reach a pose, from the solution nearest `seed`, or null.</summary>
     public double[] Ik(double[] pose, double[] seed) => S.Kin.IkBest(S.WorldFromAubo(pose), seed, 1e-4, 5e-4);
 
+    /// <summary>The joints along the straight line between two poses, from the joints q0 at the first; ProgError when the arm can't go that way.</summary>
+    public List<double[]> LineWay(string id, double[] q0, double[] from, double[] to, ProgMove mv)
+    {
+        var a = Of(from); var b = Of(to);
+        return ToolWay(q0, mv, u => new Pose(Vec3.Lerp(a.P, b.P, u), Quat.Slerp(a.Q, b.Q, u)),
+            () => new ProgError(id, "the arm can't reach along this straight line (try move joints)"), () => new ProgError(id, "this straight line passes a singularity or a joint limit (try move joints)"));
+    }
+
+    /// <summary>Joints every 5 mm / 1° of the tool's way (`at`: where it is after a part of it, 0 to 1), each solved from the one before.</summary>
+    public List<double[]> ToolWay(double[] q0, ProgMove mv, Func<double, Pose> at, Func<ProgError> unreachable, Func<ProgError> singular)
+    {
+        int n = (int)Math.Clamp(Math.Ceiling(Math.Max(mv.Dist / 0.005, mv.Turn / MathX.Deg)), 1, 2000);
+        var o = new List<double[]> { q0 };
+        for (int i = 1; i <= n; i++)
+        {
+            double u = (double)i / n;
+            var p = S.ArmBase * at(u);
+            var q = S.Kin.Ik(p, o[^1], 1e-4, 5e-4);
+            if (q == null) throw unreachable();
+            q = S.Kin.UnwrapToward(q, o[^1]);
+            if (!S.Kin.WithinLimits(q) || MathX.MaxAbsDiff(q, o[^1]) > 20 * MathX.Deg) throw singular();
+            o.Add(q);
+        }
+        return o;
+    }
+
+    /// <summary>Is there IK for both poses, and (line) for every step of the straight line between them, as a move to block goes?</summary>
+    bool Solvable(ProgVal a, ProgVal b, bool line)
+    {
+        if ((a.Q ?? Ik(a.V, QNow())) is not double[] q0) return false;
+        if (!line) return b.Q != null || Ik(b.V, q0) != null;
+        var mv = ProgMove.Line(a.V, b.V, 100);
+        try { return mv.Nothing || LineWay(null, q0, a.V, b.V, mv) != null; } catch (ProgError) { return false; }
+    }
+
     double[] QNow() => Q ?? (Q = Ik(Pose, S.SimQ)) ?? S.SimQ;
 
     /// <summary>What an input holds: its block's value, else its typed number.</summary>
@@ -168,6 +203,8 @@ public sealed class ProgEval
             case "true": return ProgVal.Bool(true);
             case "false": return ProgVal.Bool(false);
             case "target_seen": return ProgVal.Bool(S.PrimaryTargetPos() != null);
+            case "ik":   // thousands of steps on a long line: not worked out again at every edit
+                return Live ? ProgVal.Bool(Solvable(In(b, "a"), In(b, "b"), b["way"]?.ToString() != "end pose only")) : throw new ProgUnknown();
             case "cam_is": return Live ? ProgVal.Bool(CamIs(ProgBlocks.Plugged(b, "cam")?["ref"]?.ToString() ?? throw new ProgError(id, ProgBlocks.Needs("cam")), b["state"]?.ToString())) : throw new ProgUnknown();
             case "not": return ProgVal.Bool(!In(b, "a").True);
             case "logic":

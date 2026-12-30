@@ -170,6 +170,7 @@ public static class ProgBlocks
         Add("cond", "false", "bool", "#3a9a52", "False", "Always false");
         Add("cond", "cam_is", "bool", "#3f8a7a", "{cam:cam} is [state:on|sending pictures|recording]", "Camera state");
         Add("cond", "target_seen", "bool", "#4a8f5e", "primary target seen", "Target is seen");
+        Add("cond", "ik", "bool", "#2f8f6a", "IK solvable from {a:pose}\nto {b:pose} [way:straight line|end pose only]", "Arm can get from one pose to another");
 
         Add("math", "arith", "num", "#5c7f1f", "{a:num} [op:+|-|×|÷] {b:num}", "Arithmetic on two numbers");
 
