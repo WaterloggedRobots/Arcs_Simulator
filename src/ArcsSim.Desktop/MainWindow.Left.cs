@@ -247,7 +247,7 @@ public sealed partial class MainWindow
             string.Join(",", poses.Select(p => $"{p["id"]}:{p["name"]}")), string.Join(",", paths.Select(p => $"{p["id"]}:{p["name"]}:{p["store"]}")), tracked.Count, itemVis.ToJsonString(),
             string.Join(",", (st["arms"] as JsonArray ?? new()).OfType<JsonObject>().Select(a => $"{a["id"]}:{a["name"]}:{a["active"]}:{a["real_connected"]}")),
             (st["real_side"] as JsonObject)?["rows"]?.ToJsonString());
-        if (sig == _hierSig || _dragId != null || _pathPress != null || _posePress != null) return;
+        if (sig == _hierSig || _dragId != null || _pathPress != null || _posePress != null || _pointHeld) return;   // a rebuilt row would drop the held button
         _hierSig = sig;
 
         // ---- objects (index.html hierarchy): Aubo Arm, with its Sim / Real Arm Cursors and what rides on them,
@@ -296,20 +296,18 @@ public sealed partial class MainWindow
         _wpCount.Text = $"({kfs.Count})";
 
         // ---- saved points / paths
-        _poseList.Children.Clear();
+        _poseList.Children.Clear(); _pointBtns.Clear();
         foreach (var p in poses)
         {
             var id = Str(p["id"]);
             bool builtin = id is "home" or "real";
-            var go = Btn("→", "tiny sim"); go.Width = 30; go.FontSize = 14; ToolTip.SetTip(go, id == "real" ? "Move the sim arm to the real arm's pose" : "Move the sim arm here");
-            if (id == "real" && !(p["online"] is JsonNode on && on.GetValue<bool>())) { go.IsEnabled = false; ToolTip.SetTip(go, "Robot not connected"); }
-            go.Click += async (_, _) => { await Call("/api/point_go", new JsonObject { ["id"] = id, ["target"] = "sim" }); await PollStatus(); };
+            var go = PointButton(id, id != "real" || p["online"] is JsonNode on && on.GetValue<bool>());
             var pr = Row(Str(p["name"]) ?? id, selPoses.Contains(id), m => SelectPose(id, Mode(m)), fg: Br(id == "real" ? "#e0a56d" : id == "home" ? "#b3b3b3" : "#f4a0c8"), right: go,
                 rightClick: builtin ? null : () => PoseMenu(p));
             AttachPoseDrag(pr, id);   // into program mode's workspace, as a pose block
             _poseList.Children.Add(pr);
         }
-        Stripe(_poseList);
+        Stripe(_poseList); ShowPointButtons();
         _poseCount.Text = $"({poses.Count})";
         _pathList.Children.Clear();
         foreach (var p in paths)
@@ -335,6 +333,39 @@ public sealed partial class MainWindow
         }
         Stripe(_trackList);
         _trackCount.Text = $"({tracked.Count})";
+    }
+
+    readonly List<(string id, Button go, bool online)> _pointBtns = new();
+    bool _pointReal, _pointHeld;   // Jog Mode is Real as the buttons show it; a button is moving the real arm
+
+    /// <summary>A saved point's → follows Jog Mode: blue = a click puts the sim arm there, orange = the real arm moves there while it is held.</summary>
+    Button PointButton(string id, bool online)
+    {
+        var go = Btn("→", "tiny sim"); go.Width = 30; go.FontSize = 14; bool pressedReal = false;
+        go.AddHandler(PointerPressedEvent, (_, _) => pressedReal = _pointReal, Avalonia.Interactivity.RoutingStrategies.Tunnel);
+        HoldButton(go, async () =>
+        {
+            var r = await Call("/api/point_go", new JsonObject { ["id"] = id, ["target"] = "real" });
+            if (!B(r["ok"])) SetNote(Str(r["error"]) ?? "The move did not start");
+        }, () => _pointReal && PadTarget == "real", held => { _pointHeld = held; if (!held) ShowPointButtons(); });
+        go.Click += async (_, _) =>
+        {
+            if (pressedReal || _pointReal) { pressedReal = false; return; }   // the end of a hold, even if the mode changed meanwhile
+            await Call("/api/point_go", new JsonObject { ["id"] = id, ["target"] = "sim" }); await PollStatus();
+        };
+        _pointBtns.Add((id, go, online));
+        return go;
+    }
+
+    void ShowPointButtons()
+    {
+        if (_pointHeld) return;
+        foreach (var (id, go, online) in _pointBtns)
+        {
+            go.Classes.Set("real", _pointReal); go.Classes.Set("sim", !_pointReal);
+            go.IsEnabled = _pointReal ? id != "real" && _moveBtn?.IsEnabled == true : online;   // the real arm is at its own pose already
+            ToolTip.SetTip(go, _pointReal ? "Move the real arm here (Hold)" : !online ? "Robot not connected" : id == "real" ? "Move the sim arm to the real arm's pose" : "Move the sim arm here");
+        }
     }
 
     static readonly string[] BuiltInParents = { "sim", "sim_cursor", "real", "real_cursor", "sim_bot" };
@@ -520,7 +551,7 @@ public sealed partial class MainWindow
     {
         var id = Str(p["id"]);
         Popup(_poseList,
-            ("Move real arm here (hold)…", async () => await Dialogs.Dialogs.Info(this, "Saved point", "Select the point and hold Move in the panel below to drive the real arm there.")),
+            ("Move real arm here (hold)…", async () => await Dialogs.Dialogs.Info(this, "Saved point", "Set Jog Mode to Real, then hold the point's → button.")),
             ("Rename…", async () =>
             {
                 var n = await Dialogs.Dialogs.Prompt(this, "Rename", "Saved point name:", Str(p["name"]));
@@ -741,13 +772,13 @@ public sealed partial class MainWindow
     /// <summary>A short message in the status line, kept for 8 s over the status polls.</summary>
     void SetNote(string text) => Toast(text);
 
-    /// <summary>Runs start while the button is held; `when` is asked at each press.</summary>
-    void HoldButton(Button b, Func<Task> start, Func<bool> when = null)
+    /// <summary>Runs start while the button is held; `when` is asked at each press, `held` told as a hold begins and ends.</summary>
+    void HoldButton(Button b, Func<Task> start, Func<bool> when = null, Action<bool> held = null)
     {
         bool holding = false; Task started = Task.CompletedTask;
         // a release waits for its press to reach the arm first, so a short click can't stop before it starts
-        async Task Release() { if (!holding) return; holding = false; try { await started; } catch { } await Call("/api/move_release"); }
-        b.AddHandler(PointerPressedEvent, async (_, e) => { if (!b.IsEnabled || !e.GetCurrentPoint(b).Properties.IsLeftButtonPressed || when?.Invoke() == false) return; holding = true; started = start(); await started; }, Avalonia.Interactivity.RoutingStrategies.Tunnel);
+        async Task Release() { if (!holding) return; holding = false; try { await started; } catch { } await Call("/api/move_release"); held?.Invoke(false); }
+        b.AddHandler(PointerPressedEvent, async (_, e) => { if (!b.IsEnabled || !e.GetCurrentPoint(b).Properties.IsLeftButtonPressed || when?.Invoke() == false) return; holding = true; held?.Invoke(true); started = start(); await started; }, Avalonia.Interactivity.RoutingStrategies.Tunnel);
         b.AddHandler(PointerReleasedEvent, async (_, _) => await Release(), Avalonia.Interactivity.RoutingStrategies.Tunnel);
         b.AddHandler(PointerCaptureLostEvent, async (_, _) => await Release());
     }
