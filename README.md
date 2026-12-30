@@ -869,8 +869,8 @@ Ported with those settings (`Sim.Dense.cs`, `Sim.Pad.cs`, `Sim.Live.cs`,
   (bottom right of the tab; Defaults puts them all back). *Keyboard* lists the
   binds by group; click one and press the new key or keys (a combo, shown as
   `Ctrl + Shift + S`) under a dark "Press New Key Bind Button(s)" cover over the
-  whole app; Esc alone cancels, × clears. Two actions on one combo are filled red. Defaults: arm jog Y / H (±x), G / J (±y), T / U (±z), O / L (±roll),
-  K / ; (±pitch), I / P (±yaw), only while the keyboard's jog safety button M is held; R / E add a waypoint at the sim / real cursor;
+  whole app; Esc alone cancels, × clears. Two actions on one combo are filled red. Defaults: arm jog Y / H (±x), G / J (±y), T / U (±z), O / L (∓pitch),
+  K / ; (∓yaw), I / P (±roll), only while the keyboard's jog safety button M is held; R / E add a waypoint at the sim / real cursor;
   Delete; Ctrl+B bake; Space Simulate / Pause; Tab switches Jog Mode
   between Sim and Real; F front view (the only View action). **Jog safety button** (keyboard M, controller
   LS = the left stick pressed in): a device jogs only while its own one is held. With its button taken

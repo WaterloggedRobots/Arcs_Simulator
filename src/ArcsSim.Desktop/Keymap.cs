@@ -24,12 +24,12 @@ public static class Keymap
         new("jog_y-", "Move −Y", Jog, true, "J", null),
         new("jog_z+", "Move +Z", Jog, true, "T", "LB"),
         new("jog_z-", "Move −Z", Jog, true, "U", "LT"),
-        new("jog_roll+", "Roll + (about X)", Jog, true, "O", "RT"),
-        new("jog_roll-", "Roll − (about X)", Jog, true, "L", "RB"),
-        new("jog_pitch+", "Pitch + (about Y)", Jog, true, "K", null),
-        new("jog_pitch-", "Pitch − (about Y)", Jog, true, "OemSemicolon", null),
-        new("jog_yaw+", "Yaw + (about Z)", Jog, true, "I", null),
-        new("jog_yaw-", "Yaw − (about Z)", Jog, true, "P", null),
+        new("jog_roll+", "Roll + (about X)", Jog, true, "I", "RT"),
+        new("jog_roll-", "Roll − (about X)", Jog, true, "P", "RB"),
+        new("jog_pitch+", "Pitch + (about Y)", Jog, true, "L", null),
+        new("jog_pitch-", "Pitch − (about Y)", Jog, true, "O", null),
+        new("jog_yaw+", "Yaw + (about Z)", Jog, true, "OemSemicolon", null),
+        new("jog_yaw-", "Yaw − (about Z)", Jog, true, "K", null),
         new("jog_safety", "Jog safety button (hold to jog)", Jog, true, "M", "LS"),
         new("jog_target", "Switch Sim / Real bot", Jog, false, "Tab", "START"),
         new("speed_override", "Speed override (hold)", Jog, true, "", ""),
@@ -76,9 +76,12 @@ public static class Keymap
             if (a.Keys) keys[a.Id] = Norm(kb?[a.Id] is JsonNode k ? k.ToString() : a.Key ?? "");
             if (a.PadOk) pad[a.Id] = pd?[a.Id] is JsonNode p ? p.ToString() : a.Pad ?? "";
         }
-        // RB / RT were yaw before they were roll: where the user has put something else on one, that stays the only action on it
-        foreach (var id in new[] { "jog_roll+", "jog_roll-" })
-            if (pd?[id] == null && pd != null && pd.Any(x => x.Key != id && x.Value?.ToString() == pad[id])) pad[id] = "";
+        // the rotations have changed places on their keys and buttons: where the user has put something else on one, that stays the only action on it
+        foreach (var id in new[] { "jog_roll+", "jog_roll-", "jog_pitch+", "jog_pitch-", "jog_yaw+", "jog_yaw-" })
+        {
+            if (kb != null && kb[id] == null && kb.Any(x => x.Key != id && Norm(x.Value?.ToString()) == keys[id])) keys[id] = "";
+            if (pd != null && pd[id] == null && pd.Any(x => x.Key != id && x.Value?.ToString() == pad[id])) pad[id] = "";
+        }
         // LS came later as the controller's safety button: where the user has put something else on it, RS, else both share LS
         if (pd?["jog_safety"] == null && pad.Any(x => x.Key != "jog_safety" && x.Value == pad["jog_safety"]))
             pad["jog_safety"] = pad.ContainsValue("RS") ? "LS" : "RS";
