@@ -1028,7 +1028,7 @@
     "D-pad right": "방향 패드 오른쪽",
     "Left stick (press)": "왼쪽 스틱(누르기)",
     "Right stick (press)": "오른쪽 스틱(누르기)",
-    "Left stick: move X / Y. Right stick: roll / pitch. Jog speeds are on the Keyboard tab. The sticks and the arm jog buttons only work while the controller's own jog safety button is held. Changes take effect on Apply.": "왼쪽 스틱: X / Y 이동. 오른쪽 스틱: 롤 / 피치. 조그 속도는 키보드 탭에 있습니다. 스틱과 조그 버튼은 컨트롤러 자체의 조그 안전 버튼을 누르고 있는 동안에만 작동합니다. 적용을 눌러야 반영됩니다.",
+    "Left stick: move X / Y. Right stick: yaw / pitch. Jog speeds are on the Keyboard tab. The sticks and the arm jog buttons only work while the controller's own jog safety button is held. Changes take effect on Apply.": "왼쪽 스틱: X / Y 이동. 오른쪽 스틱: 요 / 피치. 조그 속도는 키보드 탭에 있습니다. 스틱과 조그 버튼은 컨트롤러 자체의 조그 안전 버튼을 누르고 있는 동안에만 작동합니다. 적용을 눌러야 반영됩니다.",
     "While the Speed override key (Preferences > Keymapping) is held, the teach pendant's speed % and the arm jog speed are set to this; letting go puts them back. The Move to Pose slider shows it in red.": "속도 오버라이드 키(환경설정 > 키 매핑)를 누르는 동안 티치 펜던트 속도 %와 암 조그 속도가 이 값이 되고, 놓으면 원래대로 돌아갑니다. 자세로 이동 슬라이더가 빨간색으로 표시합니다.",
     "Linear acceleration (m/s²)": "직선 가속도 (m/s²)",
     "Rotation acceleration (°/s²)": "회전 가속도 (°/s²)",

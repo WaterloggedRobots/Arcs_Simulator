@@ -229,8 +229,8 @@ The page (`backend/wwwroot/phone.html`), from the top:
 
 - **Lock buttons** in both top corners are the phone's jog safety button. Hold either one to jog; the padlocks
   open while one is held. Let go of it and the arm stops.
-- Left stick x / y, right stick roll / pitch, the same directions, dead zone and curve as the game controller's.
-  Under the locks: Z− / Z+ (LT / LB) and Yaw− / Yaw+ (RT / RB). The speed is the one of Move Robot to Pose.
+- Left stick x / y, right stick yaw / pitch (up Pitch−, left Yaw−), the same directions, dead zone and curve as the game controller's.
+  Under the locks: Z− / Z+ (LT / LB) and Roll+ / Roll− (RT / RB). The speed is the one of Move Robot to Pose.
 - **Sim / Real** is the PC's Jog Mode, and gives every outline its colour. It can't be switched while a lock is held,
   nor to Real without a robot.
 - **Camera** shows a camera of the scene behind the controls, over Wi-Fi, with what its script draws on it; with more than one, the button
@@ -321,7 +321,7 @@ minimised). It can float as a small window that is dragged, or fill the screen: 
 tap in the camera's picture picks the target here too. Without a camera that is on, the sim view comes up. Jog starts with the sim view on, Timeline without a picture; each keeps its own choice until the app is closed.
 
 - **Voice**: hold the button and speak, or type. A command that waits shows its time, with a cross and Do It Now.
-- **Jog**: hold the long lock button, with one finger or more, and use the sticks. The round ones move X / Y and Pitch / Roll, the narrow ones Z and Yaw. The gyro button turns the tool with the phone and locks the rotation sticks. The arrow to a bar is **Move to Pose**: hold it
+- **Jog**: hold the long lock button, with one finger or more, and use the sticks. The round ones move X / Y and Pitch / Yaw (up Pitch−, left Yaw−), the narrow ones Z and Roll. The gyro button turns the tool with the phone and locks the rotation sticks. The arrow to a bar is **Move to Pose**: hold it
   and the real arm goes to the sim arm's pose; let go and it stops. The two crossed arrows are **Auto level**, as beside Move on the PC: J4 turns to the End Effector Level. In orange hold it, the real arm stops when it is let go; in blue a tap
   levels the sim arm.
 - **Timeline**: tap or drag to move the playhead, tap a waypoint for its time and the bin, tap a span for its transition and its speed-up and slow-down time. The yellow arrowheads
@@ -891,7 +891,7 @@ Ported with those settings (`Sim.Dense.cs`, `Sim.Pad.cs`, `Sim.Live.cs`,
   is on this tab too.
   *Controller* (the window widens for it and goes back to its size on leaving):
   Xbox / PS4 menu (PS4 is empty for now); the Xbox picture has a menu for each
-  button with a line to it. Sticks stay on x / y and roll / pitch.
+  button with a line to it. Sticks stay on x / y and yaw / pitch (right stick up −pitch, left −yaw).
 - **Messages** (`MainWindow.Toasts.cs`): every message (errors, "jog moves the …",
   controller connected, saved, upload phase …) drops down as a small bubble at
   the top middle of the window and fades after about 4 s. A new bubble drops in
@@ -914,7 +914,7 @@ Ported with those settings (`Sim.Dense.cs`, `Sim.Pad.cs`, `Sim.Live.cs`,
   whatever Keymapping > Controller puts on them (defaults: A add waypoint, B
   delete, X bake, Y sim / real run flow, D-pad playhead / zoom (held: repeat),
   View holds the real arm to the sim pose, Menu toggles sim / real, LB / LT ±z,
-  RB / RT ±yaw). Connecting / disconnecting and controller warnings show as message bubbles.
+  RB / RT ∓roll). Connecting / disconnecting and controller warnings show as message bubbles.
 - **Timeline edits** (`Sim.Timeline.cs`, right-click a keyframe): Merge (two
   keyframes at one pose), Force FK (the span moves in joint space; only its
   keyframes are solved) and, on a placed saved path, Unwrap path.

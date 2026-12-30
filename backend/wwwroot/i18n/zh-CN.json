@@ -1028,7 +1028,7 @@
     "D-pad right": "十字键右",
     "Left stick (press)": "左摇杆(按下)",
     "Right stick (press)": "右摇杆(按下)",
-    "Left stick: move X / Y. Right stick: roll / pitch. Jog speeds are on the Keyboard tab. The sticks and the arm jog buttons only work while the controller's own jog safety button is held. Changes take effect on Apply.": "左摇杆:移动 X / Y。右摇杆:横滚 / 俯仰。点动速度在“键盘”页。只有按住手柄自己的点动安全按钮时,摇杆和点动按钮才有效。点击“应用”后生效。",
+    "Left stick: move X / Y. Right stick: yaw / pitch. Jog speeds are on the Keyboard tab. The sticks and the arm jog buttons only work while the controller's own jog safety button is held. Changes take effect on Apply.": "左摇杆:移动 X / Y。右摇杆:偏航 / 俯仰。点动速度在“键盘”页。只有按住手柄自己的点动安全按钮时,摇杆和点动按钮才有效。点击“应用”后生效。",
     "While the Speed override key (Preferences > Keymapping) is held, the teach pendant's speed % and the arm jog speed are set to this; letting go puts them back. The Move to Pose slider shows it in red.": "按住速度覆盖键(首选项 > 按键映射)时,示教器速度 % 和机械臂点动速度设为此值;松开后恢复。“移动到姿态”滑块以红色显示。",
     "Linear acceleration (m/s²)": "线加速度 (m/s²)",
     "Rotation acceleration (°/s²)": "旋转加速度 (°/s²)",

@@ -7,13 +7,13 @@ namespace ArcsSim.Desktop;
 /// <summary>
 /// Game controller (gamepad.py): Xbox, PlayStation 4 / 5 and most other pads, by USB or wireless, read
 /// through SDL2 (Silk.NET.SDL, which ships SDL2.dll). The sticks jog (left stick up +x, left +y; right stick
-/// left +roll, up +pitch); every button runs the action Preferences > Keymapping > Controller puts on it
+/// left -yaw, up -pitch); every button runs the action Preferences > Keymapping > Controller puts on it
 /// (Keymap, dispatched by MainWindow.Keys).
 /// The first controller found is used; a new one is picked up when it is plugged in or turned on.
 /// </summary>
 public static unsafe class Gamepad
 {
-    public const string Mapping = "left stick up +x, left +y; right stick left +roll, up +pitch; buttons as set in Preferences > Keymapping > Controller";
+    public const string Mapping = "left stick up +x, left +y; right stick left -yaw, up -pitch; buttons as set in Preferences > Keymapping > Controller";
     const double RepeatAfterS = 0.4, RepeatEveryS = 0.1, Deadzone = 0.12, TriggerOn = 0.5, LoopS = 0.03, ScanS = 1.0;
 
     /// <summary>Button labels per controller family, for Preferences.</summary>
@@ -147,7 +147,7 @@ public static unsafe class Gamepad
         bool Bt(GameControllerButton b) => _sdl.GameControllerGetButton(_ctrl, b) != 0;
         double lx = Ax(GameControllerAxis.Leftx), ly = -Ax(GameControllerAxis.Lefty), rx = Ax(GameControllerAxis.Rightx), ry = -Ax(GameControllerAxis.Righty);
         var lin = new[] { Axis(ly, 1), -Axis(lx, 1), 0 };       // left stick up = +x, left = +y (linear)
-        var rot = new[] { -Axis(rx), Axis(ry), 0 };             // right stick left = +roll, up = +pitch
+        var rot = new[] { 0, -Axis(ry), Axis(rx) };             // right stick left = -yaw, up = -pitch
         var bs = new HashSet<string>();
         void On(bool b, string n) { if (b) bs.Add(n); }
         On(Bt(GameControllerButton.A), "A"); On(Bt(GameControllerButton.B), "B"); On(Bt(GameControllerButton.X), "X"); On(Bt(GameControllerButton.Y), "Y");
@@ -160,7 +160,7 @@ public static unsafe class Gamepad
         return (lin, rot, bs);
     }
 
-    /// <summary>The sticks now: x, y, 0, roll, pitch, 0 in -1..1 (zero while no controller is connected).</summary>
+    /// <summary>The sticks now: x, y, 0, 0, pitch, yaw in -1..1 (zero while no controller is connected).</summary>
     public static volatile double[] Sticks = new double[6];
     /// <summary>The buttons held now (Keymap.PadButtons names).</summary>
     public static volatile string[] Held = Array.Empty<string>();
