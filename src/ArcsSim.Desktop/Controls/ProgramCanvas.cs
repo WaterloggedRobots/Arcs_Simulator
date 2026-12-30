@@ -179,8 +179,8 @@ public sealed partial class ProgramCanvas : Control
     static string Note(string group) => group switch { "motion" => "★ Drag saved paths in from Bookmarks", "pose" => "★ Drag saved points in from Bookmarks", "look" or "cam" => "Drag objects in from the Objects list", _ => null };
 
     // ------------------------------------------------------------------ render
-    static readonly IBrush WorkB = B("#1a1b20"), PalB = B("#202127"), CatB = B("#26272e"), CatOn = B("#33353f"), HeadT = B("#b9bac4"), HeadLit = B("#ffffff"), CatT = B("#e4e5ec"), DotB = B("#30323b");
-    static readonly IPen LineP = new Pen(B("#111111"), 1), EdgeP = new Pen(B("#5a86d4"), 3), ChevP = new Pen(B("#e8e8ea"), 1.5, lineCap: PenLineCap.Round);
+    static readonly IBrush WorkB = B("#1b1b1b"), PalB = B("#202020"), CatB = B("#242424"), CatOn = B("#373737"), HeadT = B("#b8b8b8"), HeadLit = B("#ffffff"), CatT = B("#dddddd"), DotB = B("#666666");
+    static readonly IPen LineP = new Pen(B("#161616"), 1), EdgeP = new Pen(B("#5791db"), 3), ChevP = new Pen(B("#dfdfdf"), 1.5, lineCap: PenLineCap.Round);
 
     public override void Render(DrawingContext g)
     {
@@ -209,7 +209,7 @@ public sealed partial class ProgramCanvas : Control
         else g.FillRectangle(CatB, new Rect(0, 0, MiniW, all.Height));
         if (_listNote != null)
         {
-            g.FillRectangle(B("#c8101014"), new Rect(0, 0, PaletteW, all.Height));
+            g.FillRectangle(B("#c8171717"), new Rect(0, 0, PaletteW, all.Height));
             double fs = 19; FormattedText t; do t = Txt(I18n.T(_listNote), Brushes.White, fs); while (t.Width > PaletteW - 24 && !_mini && (fs -= 0.5) >= 11);
             if (!_mini) g.DrawText(t, new Point((PaletteW - t.Width) / 2, (all.Height - t.Height) / 2));
             else
@@ -219,7 +219,7 @@ public sealed partial class ProgramCanvas : Control
             }
         }
         var mb = MiniBtn; double mx = mb.Center.X, my = mb.Center.Y, k = _mini ? 1 : -1;
-        g.DrawRectangle(B(IsPointerOver && mb.Contains(_mouse) ? "#4a4c58" : "#34353e"), null, mb, 4, 4);
+        g.DrawRectangle(B(IsPointerOver && mb.Contains(_mouse) ? "#515151" : "#373737"), null, mb, 4, 4);
         foreach (double o in new[] { -2.5, 2.5 }) { g.DrawLine(ChevP, new Point(mx + o - 2 * k, my - 4), new Point(mx + o + 2 * k, my)); g.DrawLine(ChevP, new Point(mx + o + 2 * k, my), new Point(mx + o - 2 * k, my + 4)); }
         g.DrawLine(_sizing || IsPointerOver && OnListEdge(_mouse) && _drag == null && _panning == null ? EdgeP : LineP, new Point(PaletteW, 0), new Point(PaletteW, all.Height));
 

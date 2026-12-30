@@ -334,7 +334,7 @@ void main() {
     void RenderAll(RenderScene s, int w, int h, Matrix4x4 vp, Vector3 eye, bool povMode, bool gizmo, bool floor = true)
     {
         _gl.Viewport(0, 0, (uint)w, (uint)h);
-        _gl.ClearColor(0x21 / 255f, 0x22 / 255f, 0x24 / 255f, 1);
+        _gl.ClearColor(0x1f / 255f, 0x1f / 255f, 0x1f / 255f, 1);
         _gl.ClearDepth(1);
         _gl.Clear((uint)(ClearBufferMask.ColorBufferBit | ClearBufferMask.DepthBufferBit));
         _gl.Enable(EnableCap.DepthTest);
@@ -348,8 +348,8 @@ void main() {
         // floor, grid, world axes
         if (floor)   // left out while the camera is under it
         {
-            Draw(new DrawItem { Mesh = _floor, Model = Matrix4x4.CreateScale(4, 4, 0.004f) * Matrix4x4.CreateTranslation(0, 0, -0.002f), Color = SceneBuilder.Hex(0x5a5a5a) });
-            DrawLines(_gridPts, SceneBuilder.Hex(0x484848));
+            Draw(new DrawItem { Mesh = _floor, Model = Matrix4x4.CreateScale(4, 4, 0.004f) * Matrix4x4.CreateTranslation(0, 0, -0.002f), Color = SceneBuilder.Hex(0x3a3a3a) });
+            DrawLines(_gridPts, SceneBuilder.Hex(0x4c4c4c));
         }
         else DrawLines(FloorOutline, SceneBuilder.Hex(0xffffff));   // hidden floor: its white outline shows where it is
         if (!povMode)   // world axes are a helper: camera views leave them out

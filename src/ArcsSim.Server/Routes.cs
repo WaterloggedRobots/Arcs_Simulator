@@ -134,6 +134,7 @@ public static partial class Routes
             .Replace("{{ ui_lang|default(\"en\")|tojson }}", JsonSerializer.Serialize(lang))
             .Replace("{{ ui_dict|default(None)|tojson }}", dict?.ToJsonString() ?? "null")
             .Replace("{{ ui_languages|default([])|tojson }}", Languages.ToJsonString())
+            .Replace("{{ version }}", AppVersion.Number)
             .Replace("{{ viser_url }}", "/viewer?role=world")
             .Replace("{{ viser_cam_url }}", "/viewer?role=camera")
             .Replace("{% include \"i18n_runtime.js\" %}", _i18nJs);

@@ -130,12 +130,12 @@ public sealed partial class PreferencesWindow
         var buttons = new Dictionary<string, Button>();
         foreach (var g in Keymap.Actions.Where(a => a.Keys).GroupBy(a => a.Group))
         {
-            list.Children.Add(new TextBlock { Text = g.Key, FontSize = 12, FontWeight = FontWeight.SemiBold, Foreground = Br("#9fb6e8"), Margin = new Thickness(0, 10, 0, 2) });
+            list.Children.Add(new TextBlock { Text = g.Key, FontSize = 12, FontWeight = FontWeight.SemiBold, Foreground = Br("#95b7e6"), Margin = new Thickness(0, 10, 0, 2) });
             foreach (var a in g)
             {
                 var row = new Grid { ColumnDefinitions = new ColumnDefinitions("*,190,28"), Margin = new Thickness(0, 1) };
-                var lab = new TextBlock { Text = a.Label, FontSize = 12, Foreground = Br("#c8c8cf"), TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) };
-                var bind = new Button { Background = Br("#1c1d22"), BorderBrush = Br("#3a3b44"), BorderThickness = new Thickness(1), HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Center, Padding = new Thickness(6, 4), FontSize = 12 };
+                var lab = new TextBlock { Text = a.Label, FontSize = 12, Foreground = Br("#c0c0c0"), TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) };
+                var bind = new Button { Background = Br("#1e1e1e"), BorderBrush = Br("#3f3f3f"), BorderThickness = new Thickness(1), HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Center, Padding = new Thickness(6, 4), FontSize = 12 };
                 bind.Classes.Add("noi18n");
                 var id = a.Id;
                 bind.Click += (_, _) => StartCapture(id);
@@ -168,11 +168,11 @@ public sealed partial class PreferencesWindow
                 // the same combo on two actions
                 var clash = c == "" ? new List<string>() : _pk.Where(x => x.Key != id && x.Value == c)
                     .Select(x => I18n.T(Keymap.ById[x.Key].Label)).ToList();
-                b.Foreground = Br(c == "" ? "#6a6b72" : "#e8e8ea");
+                b.Foreground = Br(c == "" ? "#767676" : "#dfdfdf");
                 // the same combo on another action: filled red (hovered / pressed too)
-                b.Background = Br(clash.Count > 0 ? "#b83a3a" : "#1c1d22");
-                b.Resources["ButtonBackgroundPointerOver"] = Br(clash.Count > 0 ? "#c94848" : "#2a2b33");
-                b.Resources["ButtonBackgroundPressed"] = Br(clash.Count > 0 ? "#a83232" : "#33343c");
+                b.Background = Br(clash.Count > 0 ? "#b83a3a" : "#1e1e1e");
+                b.Resources["ButtonBackgroundPointerOver"] = Br(clash.Count > 0 ? "#c94848" : "#282828");
+                b.Resources["ButtonBackgroundPressed"] = Br(clash.Count > 0 ? "#a83232" : "#353535");
                 ToolTip.SetTip(b, clash.Count > 0 ? I18n.T("Also used by:") + " " + string.Join(", ", clash) : null);
             }
         };
@@ -249,7 +249,7 @@ public sealed partial class PreferencesWindow
         var type = new ComboBox { ItemsSource = types, Width = 160 };
         type.Classes.Add("noi18n");
         type.SelectedIndex = Settings.Str(_st, "pad_layout", "xbox") == "ps4" ? 1 : 0;
-        var dev = new TextBlock { FontSize = 11.5, Foreground = Br("#9a9aa3"), TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(14, 0, 0, 0) };
+        var dev = new TextBlock { FontSize = 11.5, Foreground = Br("#a8a8a8"), TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(14, 0, 0, 0) };
         dev.Classes.Add("noi18n");
         var top = new DockPanel { Children = { Top2(new TextBlock { Text = "Controller", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) }), Top2(type), dev } };
         sp.Children.Add(top);
@@ -260,7 +260,7 @@ public sealed partial class PreferencesWindow
             dev.Text = on ? $"{Str(c["name"])} — {Str(c["type"]) ?? "controller"}" : I18n.T("No controller connected") + (string.IsNullOrEmpty(Str(c["error"])) ? "" : $" ({Str(c["error"])})");
         }));
         var xbox = XboxPane();
-        var ps4 = new TextBlock { Text = "PS4 layout: not set up yet.", Foreground = Br("#8a8a92"), Margin = new Thickness(0, 30, 0, 0) };
+        var ps4 = new TextBlock { Text = "PS4 layout: not set up yet.", Foreground = Br("#9c9c9c"), Margin = new Thickness(0, 30, 0, 0) };
         var host = new ContentControl();
         void Pick()
         {
@@ -280,11 +280,11 @@ public sealed partial class PreferencesWindow
     Control XboxPane()
     {
         var canvas = new Canvas { Width = CanvasW, Height = CanvasH, Margin = new Thickness(0, 10, 0, 0) };
-        var line = Br("#c8c8cf"); var dim = Br("#6a6b72");
+        var line = Br("#c0c0c0"); var dim = Br("#767676");
         void Add(Control c, double x = 0, double y = 0) { Canvas.SetLeft(c, x); Canvas.SetTop(c, y); canvas.Children.Add(c); }
         Avalonia.Controls.Shapes.Path P(string d, IBrush stroke, double w = 2, IBrush fill = null) => new() { Data = Geometry.Parse(d), Stroke = stroke, StrokeThickness = w, Fill = fill };
         // body (local 0..364 x 0..250), placed at (268, 110)
-        Add(P("M 60,20 C 100,2 140,12 182,12 C 224,12 264,2 304,20 C 344,40 362,120 364,180 C 366,232 330,252 300,226 C 274,204 260,176 236,170 L 128,170 C 104,176 90,204 64,226 C 34,252 -2,232 0,180 C 2,120 20,40 60,20 Z", line, 2.2, Br("#202128")), 268, 110);
+        Add(P("M 60,20 C 100,2 140,12 182,12 C 224,12 264,2 304,20 C 344,40 362,120 364,180 C 366,232 330,252 300,226 C 274,204 260,176 236,170 L 128,170 C 104,176 90,204 64,226 C 34,252 -2,232 0,180 C 2,120 20,40 60,20 Z", line, 2.2, Br("#202020")), 268, 110);
         // bumpers and triggers
         Add(P("M 46,16 C 60,0 100,-6 124,0", line, 5), 268, 106);
         Add(P("M 318,16 C 304,0 264,-6 240,0", line, 5), 268, 106);
@@ -316,7 +316,7 @@ public sealed partial class PreferencesWindow
             {
                 var (btn, bx, by, _) = list[i];
                 double rowY = 4 + i * 58, boxX = side ? CanvasW - 250 : 0;
-                Add(new TextBlock { Text = Keymap.PadLabel(btn), FontSize = 11, FontWeight = FontWeight.SemiBold, Foreground = Br("#9fb6e8") }, boxX, rowY);
+                Add(new TextBlock { Text = Keymap.PadLabel(btn), FontSize = 11, FontWeight = FontWeight.SemiBold, Foreground = Br("#95b7e6") }, boxX, rowY);
                 var cb = new ComboBox { ItemsSource = items, Width = 250, FontSize = 11.5 };
                 var b = btn;
                 cb.SelectionChanged += async (_, _) =>
@@ -331,8 +331,8 @@ public sealed partial class PreferencesWindow
                 Add(cb, boxX, rowY + 16);
                 combos[btn] = cb;
                 double lx = side ? boxX - 4 : boxX + 254, ly = rowY + 32;
-                Add(new Line { StartPoint = new Point(lx, ly), EndPoint = new Point(bx, by), Stroke = Br("#5a7fc0"), StrokeThickness = 1.2 });
-                Add(new Ellipse { Width = 6, Height = 6, Fill = Br("#5a7fc0") }, bx - 3, by - 3);
+                Add(new Line { StartPoint = new Point(lx, ly), EndPoint = new Point(bx, by), Stroke = Br("#5791db"), StrokeThickness = 1.2 });
+                Add(new Ellipse { Width = 6, Height = 6, Fill = Br("#5791db") }, bx - 3, by - 3);
             }
         _renderPad = () =>
         {

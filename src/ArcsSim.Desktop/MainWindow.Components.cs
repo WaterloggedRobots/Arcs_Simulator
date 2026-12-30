@@ -92,7 +92,7 @@ public sealed partial class MainWindow
         return rm;
     }
 
-    void Divider() => _propsBody.Children.Add(new Border { Height = 1, Background = Br("#2a2b31"), Margin = new Thickness(10, 14, 10, 0) });
+    void Divider() => _propsBody.Children.Add(new Border { Height = 1, Background = Br("#242424"), Margin = new Thickness(10, 14, 10, 0) });
 
     Control Labelled(string label, Control c) => new DockPanel { Margin = new Thickness(10, 4), Children = { new TextBlock { Text = label, FontSize = 12, Foreground = MutedB, Width = 70, VerticalAlignment = VerticalAlignment.Center }, c } };
 
@@ -166,11 +166,11 @@ public sealed partial class MainWindow
         _propsBody.Children.Add(Labelled("Target", combo));
         if (simGimbal)
         {
-            if (Str((obj["gimbal"] as JsonObject)?["look_err"]) is { Length: > 0 } le) _propsBody.Children.Add(Note(le, "#e05555"));
+            if (Str((obj["gimbal"] as JsonObject)?["look_err"]) is { Length: > 0 } le) _propsBody.Children.Add(Note(le, "#de8078"));
             _propsBody.Children.Add(Note("Turns only the model's aim joints (others held at 0) so the lens points at the target, live; it overrides the gimbal frames. During a run the real gimbal follows in short moves."));
             return;
         }
-        if (B(rec["error"])) _propsBody.Children.Add(Note("The target is gone: pick another one.", "#e05555"));
+        if (B(rec["error"])) _propsBody.Children.Add(Note("The target is gone: pick another one.", "#de8078"));
         // Tool: aim from an object on the Sim Arm Cursor (its local transform fills the offsets and follows it)
         var tools = (rec["tools"] as JsonArray ?? new()).OfType<JsonObject>().Select(t => (id: Str(t["id"]), name: Str(t["name"]))).ToList();
         var toolNames = new List<string> { "(cursor)" }; toolNames.AddRange(tools.Select(t => t.name));
@@ -269,7 +269,7 @@ public sealed partial class MainWindow
         _propsBody.Children.Add(Sec("Collider", RemoveBtn("Remove the Collider component", () => Post(new JsonObject { ["act"] = "remove" }))));
         _propsBody.Children.Add(Check("Enabled", B(rec["enabled"]), on => _ = Post(new JsonObject { ["enabled"] = on })));
         _propsBody.Children.Add(Check("Stop simulation if collide", B(rec["stop"]), on => _ = Post(new JsonObject { ["stop"] = on })));
-        if (B(obj["collision"])) _propsBody.Children.Add(Note("Touching another collider", "#e05555"));
+        if (B(obj["collision"])) _propsBody.Children.Add(Note("Touching another collider", "#de8078"));
         if (kind == "bot" || simGimbal || rec["items"] is not JsonArray items)
         {
             var m = Field("cmargin", true, () => _ = Post(new JsonObject { ["margin"] = Parse(_fields["cmargin"].Text) ?? 0 }));

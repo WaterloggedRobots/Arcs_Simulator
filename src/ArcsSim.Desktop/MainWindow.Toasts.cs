@@ -33,7 +33,7 @@ public partial class MainWindow
         return _toasts;
     }
 
-    static readonly IBrush WarnText = new SolidColorBrush(Color.Parse("#ffd84a")), ErrText = new SolidColorBrush(Color.Parse("#ff6b6b"));
+    static readonly IBrush WarnText = new SolidColorBrush(Color.Parse("#dfbf55")), ErrText = new SolidColorBrush(Color.Parse("#ff6b6b"));
 
     /// <summary>Show a message bubble (each call its own bubble, even when the same text is still shown). Every bubble is grey;
     /// a warning's text is yellow. An error (<see cref="ToastError"/>) is red.</summary>
@@ -51,8 +51,8 @@ public partial class MainWindow
         var shift = new TranslateTransform(0, -40);
         var box = new Border
         {
-            Child = tb, Background = new SolidColorBrush(Color.Parse("#ee2b2c33")), CornerRadius = new CornerRadius(14), Padding = new Thickness(14, 6),
-            BorderBrush = new SolidColorBrush(Color.Parse("#4a4b55")), BorderThickness = new Thickness(1),
+            Child = tb, Background = new SolidColorBrush(Color.Parse("#ee2a2a2a")), CornerRadius = new CornerRadius(14), Padding = new Thickness(14, 6),
+            BorderBrush = new SolidColorBrush(Color.Parse("#515151")), BorderThickness = new Thickness(1),
             HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Top, Opacity = 0, RenderTransform = shift,
             BoxShadow = BoxShadows.Parse("0 3 10 0 #66000000"), Cursor = new Cursor(StandardCursorType.Hand),
         };

@@ -193,13 +193,11 @@ public static class PhoneHost
 
     static string NameOf(HttpRequest r) { try { var n = Uri.UnescapeDataString(r.Headers["X-Phone-Name"].ToString()); return n == "" ? "" : PhoneLink.Clean(n); } catch { return ""; } }
 
-    static readonly string Version = File.GetLastWriteTime(Environment.ProcessPath ?? "").ToString("yyyy-MM-dd");   // the build's day: the app has no version number
-
     static IResult Page(string file)
     {
         var html = File.ReadAllText(System.IO.Path.Combine(ServerHost.WwwRoot, file));
         var lang = Settings.Str(Settings.Load(), "language", "en");
-        html = html.Replace("/*{{gyro}}*/", File.ReadAllText(System.IO.Path.Combine(ServerHost.WwwRoot, "gyro.js"))).Replace("{{version}}", HtmlEncoder.Default.Encode(Version));
+        html = html.Replace("/*{{gyro}}*/", File.ReadAllText(System.IO.Path.Combine(ServerHost.WwwRoot, "gyro.js"))).Replace("{{version}}", HtmlEncoder.Default.Encode(AppVersion.Number));
         foreach (var (mark, part) in new[] { ("/*{{css}}*/", "app.css"), ("/*{{blocks}}*/", "app_blocks.js") }) if (html.Contains(mark)) html = html.Replace(mark, File.ReadAllText(System.IO.Path.Combine(ServerHost.WwwRoot, part)));
         if (html.Contains("{{font}}")) html = html.Replace("{{font}}", Convert.ToBase64String(File.ReadAllBytes(System.IO.Path.Combine(ServerHost.WwwRoot, "vendor", "sofia-sans-semi-condensed.woff2"))));   // the phone may have no internet
         return Results.Content(html.Replace("{{lang}}", HtmlEncoder.Default.Encode(lang))

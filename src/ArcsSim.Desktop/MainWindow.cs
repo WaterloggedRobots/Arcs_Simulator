@@ -20,7 +20,7 @@ namespace ArcsSim.Desktop;
 /// </summary>
 public sealed partial class MainWindow : Window
 {
-    public static readonly IBrush BgB = Br("#1c1d21"), PanelB = Br("#2a2b31"), MutedB = Br("#9a9aa3"), TextB = Br("#e8e8ea"), LineB = Br("#111111");
+    public static readonly IBrush BgB = Br("#1e1e1e"), PanelB = Br("#242424"), MutedB = Br("#a8a8a8"), TextB = Br("#dfdfdf"), LineB = Br("#161616");
     public static SolidColorBrush Br(string c) => new(Color.Parse(c));
 
     readonly Viewport3D _view;
@@ -159,7 +159,7 @@ public sealed partial class MainWindow : Window
         };
         var hud = new Border
         {
-            Background = Br("#e8202021"), CornerRadius = new CornerRadius(6), Padding = new Thickness(10, 8), Margin = new Thickness(0, 8, 10, 0),
+            Background = Br("#e81e1e1e"), CornerRadius = new CornerRadius(6), Padding = new Thickness(10, 8), Margin = new Thickness(0, 8, 10, 0),
             HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top,
             Child = new StackPanel { Spacing = 2, Children = { HudRow("Axes Mode", "Local", _axesSwitch, "Global"), HudRow("Path Window", "Off", pathWin, "On"), BuildPadHud(HudRow) } },
         };
@@ -346,7 +346,7 @@ public sealed partial class MainWindow : Window
             if (_tlScrollSync) return;
             _tl.ScrollY = e.NewValue; _tl.InvalidateVisual();
         };
-        var d = new DockPanel { Background = Br("#16171b") };
+        var d = new DockPanel { Background = Br("#1a1a1a") };
         DockPanel.SetDock(head, Dock.Top);
         DockPanel.SetDock(_tlScroll, Dock.Bottom);
         DockPanel.SetDock(_tlVScroll, Dock.Right);
@@ -393,13 +393,13 @@ public sealed partial class MainWindow : Window
     Control BuildSpeedGraph()
     {
         _spdNow = T("0.00 m/s", 13);
-        _spd.Corner = "v_beta10.06 · C# native";
+        _spd.Corner = $"v{AppVersion.Number} · C# native";
         var export = Btn("", "tiny"); export.Width = 32; export.Content = Glyph(ExportGlyph); ToolTip.SetTip(export, "Export");
         export.Click += async (_, _) => await ExportSpeed();
         var legend = new StackPanel
         {
             Orientation = Orientation.Horizontal, Spacing = 6, Margin = new Thickness(0, 0, 10, 0), VerticalAlignment = VerticalAlignment.Center,
-            Children = { T("Sim EE", 11.5, Br("#3aadc4"), FontWeight.SemiBold), T("·", 11.5, MutedB), T("Real EE", 11.5, Br("#e39a3c"), FontWeight.SemiBold) },
+            Children = { T("Sim EE", 11.5, Br("#5791db"), FontWeight.SemiBold), T("·", 11.5, MutedB), T("Real EE", 11.5, Br("#d98a45"), FontWeight.SemiBold) },
         };
         var head = _bars["speed"] = new Border
         {

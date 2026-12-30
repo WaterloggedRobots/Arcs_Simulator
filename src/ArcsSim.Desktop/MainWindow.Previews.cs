@@ -91,7 +91,7 @@ public sealed partial class MainWindow
     {
         readonly string _pid;
         readonly Image _img = new() { Width = 320, Height = 200, Stretch = Stretch.Uniform, IsVisible = false };
-        readonly TextBlock _msg = new() { Text = "Loading preview…", Foreground = new SolidColorBrush(Color.Parse("#b0b0b8")), FontSize = 12, Width = 320, Height = 200, TextAlignment = TextAlignment.Center, Padding = new Thickness(0, 90, 0, 0) };
+        readonly TextBlock _msg = new() { Text = "Loading preview…", Foreground = new SolidColorBrush(Color.Parse("#b3b3b3")), FontSize = 12, Width = 320, Height = 200, TextAlignment = TextAlignment.Center, Padding = new Thickness(0, 90, 0, 0) };
         DispatcherTimer _timer;
         List<Bitmap> _frames;
         int _k;

@@ -76,7 +76,7 @@ public sealed class ViewCube : Control
             var geo = new StreamGeometry();
             using (var g = geo.Open()) { g.BeginFigure(f.poly[0], true); for (int i = 1; i < 4; i++) g.LineTo(f.poly[i]); g.EndFigure(true); }
             byte a = front ? (byte)(_hover == f.name ? 235 : 200) : (byte)60;
-            var fill = new SolidColorBrush(_hover == f.name && front ? Color.FromArgb(a, 0x3d, 0x6e, 0xbd) : Color.FromArgb(a, 0x3a, 0x3c, 0x44));
+            var fill = new SolidColorBrush(_hover == f.name && front ? Color.FromArgb(a, 0x57, 0x91, 0xdb) : Color.FromArgb(a, 0x33, 0x33, 0x33));
             ctx.DrawGeometry(fill, edge, geo);
             if (!front) continue;
             float facing = -f.depth;             // 1 = square on
@@ -91,7 +91,7 @@ public sealed class ViewCube : Control
             ToScreen(c, out var d);
             if (d > -0.3f * Half) continue;
             var p = P(c);
-            ctx.DrawEllipse(new SolidColorBrush(Color.FromArgb(_hover == Key(c) ? (byte)255 : (byte)150, 0xe3, 0x9a, 0x3c)), null, p, 4, 4);
+            ctx.DrawEllipse(new SolidColorBrush(Color.FromArgb(_hover == Key(c) ? (byte)255 : (byte)150, 0xa8, 0xa8, 0xa8)), null, p, 4, 4);
         }
     }
 

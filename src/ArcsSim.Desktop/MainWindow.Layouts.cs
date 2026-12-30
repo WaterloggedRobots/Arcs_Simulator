@@ -70,7 +70,7 @@ public sealed partial class MainWindow
     /// <summary>A tick's place before a menu entry; it shows while on() holds.</summary>
     Control Tick(Func<bool> on)
     {
-        var t = new Avalonia.Controls.Shapes.Path { Data = Geometry.Parse("M1,6 L4.5,9.5 L11,2.5"), Stroke = Br("#5b8def"), StrokeThickness = 2, StrokeLineCap = PenLineCap.Round, StrokeJoin = PenLineJoin.Round, Width = 12, Height = 12, Stretch = Stretch.None, Margin = new Thickness(0, 0, 8, 0), VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center };
+        var t = new Avalonia.Controls.Shapes.Path { Data = Geometry.Parse("M1,6 L4.5,9.5 L11,2.5"), Stroke = Br("#5791db"), StrokeThickness = 2, StrokeLineCap = PenLineCap.Round, StrokeJoin = PenLineJoin.Round, Width = 12, Height = 12, Stretch = Stretch.None, Margin = new Thickness(0, 0, 8, 0), VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center };
         _ticks.Add((t, on)); return t;
     }
 
@@ -81,7 +81,7 @@ public sealed partial class MainWindow
     static Avalonia.Controls.Shapes.Path BaseIcon(bool rows) => new()
     {
         Data = Geometry.Parse(rows ? "M0,0 h13 v3 h-13 Z M0,5 h13 v3 h-13 Z M0,10 h13 v3 h-13 Z" : "M0,0 h3 v13 h-3 Z M5,0 h3 v13 h-3 Z M10,0 h3 v13 h-3 Z"),
-        Fill = Br("#a5a6b0"), Width = 13, Height = 13, Stretch = Stretch.None, Margin = new Thickness(0, 0, 9, 0), VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
+        Fill = Br("#aeaeae"), Width = 13, Height = 13, Stretch = Stretch.None, Margin = new Thickness(0, 0, 9, 0), VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
     };
 
     MenuItem FormatEntry(string text, bool rows) =>
@@ -95,7 +95,7 @@ public sealed partial class MainWindow
         var m = MenuEntry(row, () => UseLayout(name)); if (shipped) return m;
         text.Classes.Add("noi18n");
         var less = Btn("", "close"); less.Focusable = false;
-        less.Content = new Avalonia.Controls.Shapes.Path { Data = Geometry.Parse("M1,4.5 H8"), Stroke = Br("#d0d1d8"), StrokeThickness = 1.6, StrokeLineCap = PenLineCap.Round, Width = 9, Height = 9, Stretch = Stretch.None };
+        less.Content = new Avalonia.Controls.Shapes.Path { Data = Geometry.Parse("M1,4.5 H8"), Stroke = Br("#c9c9c9"), StrokeThickness = 1.6, StrokeLineCap = PenLineCap.Round, Width = 9, Height = 9, Stretch = Stretch.None };
         ToolTip.SetTip(less, "Delete layout");
         row.Children.Insert(0, DockRight(less, new Thickness(16, 0, 0, 0)));
         // the whole press belongs to the "-": the row under it must not be chosen too

@@ -29,8 +29,8 @@ public sealed partial class PreferencesWindow
     {
         _lvSaved = _lvPending = Math.Clamp(Settings.Num(_st, "ee_level_j4_deg", 0), -180, 180);
         // the settings' own tones: dark fields, grey outlines, the blue accent
-        var bg = Br("#202126"); var edge = Br("#3a3b42"); var guide = Br("#303138");
-        var body = Br("#3a3c44"); var outline = Br("#8a8c96"); var hollow = Br("#26272c"); var accent = Br("#4a8fe7");
+        var bg = Br("#202020"); var edge = Br("#3e3e3e"); var guide = Br("#323232");
+        var body = Br("#3f3f3f"); var outline = Br("#9e9e9e"); var hollow = Br("#242424"); var accent = Br("#5791db");
         var sp = new StackPanel();
         sp.Children.Add(Note("Auto level turns J4 to this angle."));
         sp.Children[^1].Margin = new Thickness(0, 0, 0, 10);
@@ -44,7 +44,7 @@ public sealed partial class PreferencesWindow
         canvas.Children.Add(new Line { StartPoint = new Point(cx, 0), EndPoint = new Point(cx, LvH), Stroke = guide, StrokeThickness = 1 });
         void Tag(string t, double x, double y, HorizontalAlignment ha)
         {
-            var tb = new TextBlock { Text = t, FontSize = 10.5, Foreground = Br("#6e6f78") };
+            var tb = new TextBlock { Text = t, FontSize = 10.5, Foreground = Br("#7c7c7c") };
             tb.Classes.Add("noi18n");
             tb.Measure(Size.Infinity);
             double w = tb.DesiredSize.Width;
@@ -79,10 +79,10 @@ public sealed partial class PreferencesWindow
         canvas.Children.Add(wrist);
 
         // the value box at the end of the tool's line, with its degree sign (stays upright)
-        var box = new TextBox { Width = 66, Height = 30, MinHeight = 30, FontSize = 13, Padding = new Thickness(4, 0), Background = Br("#16171b"), BorderBrush = edge, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(4), TextAlignment = TextAlignment.Center, HorizontalContentAlignment = HorizontalAlignment.Center, VerticalContentAlignment = VerticalAlignment.Center, Cursor = new Cursor(StandardCursorType.Ibeam) };
+        var box = new TextBox { Width = 66, Height = 30, MinHeight = 30, FontSize = 13, Padding = new Thickness(4, 0), Background = Br("#1a1a1a"), BorderBrush = edge, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(4), TextAlignment = TextAlignment.Center, HorizontalContentAlignment = HorizontalAlignment.Center, VerticalContentAlignment = VerticalAlignment.Center, Cursor = new Cursor(StandardCursorType.Ibeam) };
         box.Classes.Add("noi18n");
         ToolTip.SetTip(box, "J4 angle for Auto level");
-        var deg = new TextBlock { Text = "°", FontSize = 20, Foreground = Br("#c8c8cf"), Margin = new Thickness(2, -5, 0, 0), VerticalAlignment = VerticalAlignment.Top };
+        var deg = new TextBlock { Text = "°", FontSize = 20, Foreground = Br("#c0c0c0"), Margin = new Thickness(2, -5, 0, 0), VerticalAlignment = VerticalAlignment.Top };
         var field = new StackPanel { Orientation = Orientation.Horizontal, Children = { box, deg } };
         canvas.Children.Add(field);
 

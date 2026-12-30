@@ -25,7 +25,7 @@ public sealed partial class MainWindow
     static Control PopIcon(bool back) => new Avalonia.Controls.Shapes.Path
     {
         Data = Geometry.Parse("M6,2.5 L1.5,2.5 L1.5,12.5 L11.5,12.5 L11.5,8 " + (back ? "M12.5,1.5 L6.5,7.5 M6.5,3.5 L6.5,7.5 L10.5,7.5" : "M6.5,7.5 L12.5,1.5 M8.5,1.5 L12.5,1.5 L12.5,5.5")),
-        Stroke = Br("#e8e8ea"), StrokeThickness = 1.3, StrokeLineCap = PenLineCap.Round, StrokeJoin = PenLineJoin.Round,
+        Stroke = Br("#dfdfdf"), StrokeThickness = 1.3, StrokeLineCap = PenLineCap.Round, StrokeJoin = PenLineJoin.Round,
         Width = 14, Height = 14, Stretch = Stretch.None, HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Center, VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
     };
 
@@ -87,13 +87,13 @@ public sealed partial class MainWindow
     /// <summary>What stands in the panel's place while it has its own window.</summary>
     Control BuildPopNote()
     {
-        _popText = new TextBlock { FontSize = 14, Foreground = Br("#9a9ba6"), TextAlignment = TextAlignment.Center, TextWrapping = TextWrapping.Wrap };
+        _popText = new TextBlock { FontSize = 14, Foreground = Br("#a8a8a8"), TextAlignment = TextAlignment.Center, TextWrapping = TextWrapping.Wrap };
         var back = Btn("Put back", "tiny"); back.Width = double.NaN; back.Padding = new Thickness(12, 0);
         back.Click += (_, _) => _panelWin?.Close();
         var show = Btn("Show window", "tiny"); show.Width = double.NaN; show.Padding = new Thickness(12, 0);
         show.Click += (_, _) => { if (_panelWin is not Window w) return; if (w.WindowState == WindowState.Minimized) w.WindowState = WindowState.Normal; OwnPanel(true); w.Activate(); };
         var row = new StackPanel { Orientation = Avalonia.Layout.Orientation.Horizontal, Spacing = 8, HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Center, Children = { show, back } };
-        var note = new Border { Background = Br("#1b1c21"), ClipToBounds = true, Child = new StackPanel { Spacing = 10, Margin = new Thickness(16, 6), VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center, Children = { _popText, row } } };
+        var note = new Border { Background = Br("#1b1b1b"), ClipToBounds = true, Child = new StackPanel { Spacing = 10, Margin = new Thickness(16, 6), VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center, Children = { _popText, row } } };
         return note;
     }
 
@@ -125,7 +125,7 @@ public sealed partial class MainWindow
         _floatBtn = Btn("", "tiny"); _floatBtn.Width = 32; _floatBtn.IsVisible = false; ToolTip.SetTip(_floatBtn, "Floating sim view");
         _floatBtn.Content = new Avalonia.Controls.Shapes.Path
         {
-            Data = Geometry.Parse("M6,11.5 L1.5,11.5 L1.5,2.5 L13.5,2.5 L13.5,6 M8,8 L14,8 L14,12.5 L8,12.5 Z"), Stroke = Br("#e8e8ea"), StrokeThickness = 1.3, StrokeJoin = PenLineJoin.Round,
+            Data = Geometry.Parse("M6,11.5 L1.5,11.5 L1.5,2.5 L13.5,2.5 L13.5,6 M8,8 L14,8 L14,12.5 L8,12.5 Z"), Stroke = Br("#dfdfdf"), StrokeThickness = 1.3, StrokeJoin = PenLineJoin.Round,
             Width = 15, Height = 14, Stretch = Stretch.None, HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Center, VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
         };
         _floatBtn.Click += (_, _) => { _floatOn = !_floatOn; SyncFloat(); Settings.Save(new JsonObject { ["prog_float_on"] = _floatOn }); };

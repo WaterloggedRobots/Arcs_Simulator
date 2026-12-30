@@ -34,14 +34,14 @@ public sealed class PhoneWindow : Window
     {
         _pairing = pairing;
         Title = pairing ? "Connect a phone" : "Phone"; Icon = App.Icon; Width = 460; SizeToContent = SizeToContent.Height; CanResize = false;
-        WindowStartupLocation = WindowStartupLocation.CenterOwner; Background = Br("#2a2b31");
+        WindowStartupLocation = WindowStartupLocation.CenterOwner; Background = Br("#242424");
         _on = new ToggleSwitch { Margin = new Thickness(0) };
         _on.IsCheckedChanged += async (_, _) => { if (!_filling) await Do("phone_set", new JsonObject { ["on"] = _on.IsChecked == true }); };
         _qr = new Image { Width = 260, Height = 260 }; RenderOptions.SetBitmapInterpolationMode(_qr, BitmapInterpolationMode.None);
         _ip = new ComboBox { HorizontalAlignment = HorizontalAlignment.Stretch }; _ip.Classes.Add("noi18n");
         ToolTip.SetTip(_ip, "PC address");
         _ip.SelectionChanged += (_, _) => { if (!_filling) ShowCode(); };
-        _address = new TextBlock { FontSize = 13, HorizontalAlignment = HorizontalAlignment.Center, Foreground = Br("#c8c8cf") }; _address.Classes.Add("noi18n");
+        _address = new TextBlock { FontSize = 13, HorizontalAlignment = HorizontalAlignment.Center, Foreground = Br("#c0c0c0") }; _address.Classes.Add("noi18n");
         _state = new TextBlock { FontSize = 13, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 10, 0, 0) };
         var copy = new Button { Content = "Copy link" }; var renew = new Button { Content = "New code" }; _out = new Button { Content = "Disconnect", IsVisible = false, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 8, 0, 0) };
         foreach (var b in new[] { copy, renew, _out }) { b.Classes.Add("act"); b.Classes.Add("outline"); b.Height = 32; b.FontSize = 13; }
@@ -82,7 +82,7 @@ public sealed class PhoneWindow : Window
         };
     }
 
-    static TextBlock Note(string t) => new() { Text = t, FontSize = 12, Foreground = Br("#9a9aa3"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0) };
+    static TextBlock Note(string t) => new() { Text = t, FontSize = 12, Foreground = Br("#a8a8a8"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0) };
     JsonObject Picked() => _ip.SelectedIndex >= 0 && _ip.SelectedIndex < _list.Count ? _list[_ip.SelectedIndex] : null;
 
     async Task Do(string act, JsonObject b = null)
@@ -105,7 +105,7 @@ public sealed class PhoneWindow : Window
             _state.IsVisible = on || err != "";
             _state.Text = err != "" ? err : list.Count == 0 ? "This PC isn't on a network" : n == 0 ? "Waiting for a phone…" : I18n.T("1 phone connected") + ": " + Str(r["phone"]);
             _out.IsVisible = n > 0;
-            _state.Foreground = Br(err != "" || list.Count == 0 ? "#ff8f80" : n > 0 ? "#6fd3a5" : "#c8c8cf");
+            _state.Foreground = Br(err != "" || list.Count == 0 ? "#ff8f80" : n > 0 ? "#6fd3a5" : "#c0c0c0");
             ShowCode();
             double joined = D(r["joined"]);
             if (_joined < 0) _joined = joined;

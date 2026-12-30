@@ -13,7 +13,7 @@ public static class Dialogs
         var w = new Window
         {
             Title = title, Icon = App.Icon, SizeToContent = SizeToContent.WidthAndHeight, CanResize = false, WindowStartupLocation = WindowStartupLocation.CenterOwner,
-            ShowInTaskbar = false, Background = new SolidColorBrush(Color.Parse("#2a2b31")), MinWidth = 320,
+            ShowInTaskbar = false, Background = new SolidColorBrush(Color.Parse("#242424")), MinWidth = 320,
         };
         var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 14, 0, 0) };
         foreach (var (text, cls, result) in buttons)
@@ -31,7 +31,7 @@ public static class Dialogs
         return w;
     }
 
-    internal static TextBlock Note(string text) => new() { Text = text, TextWrapping = TextWrapping.Wrap, MaxWidth = 300, FontSize = 12, Foreground = new SolidColorBrush(Color.Parse("#bbbbbb")) };
+    internal static TextBlock Note(string text) => new() { Text = text, TextWrapping = TextWrapping.Wrap, MaxWidth = 300, FontSize = 12, Foreground = new SolidColorBrush(Color.Parse("#b8b8b8")) };
 
     /// <summary>The popped-out panel when it is the window in front.</summary>
     internal static Window Front(Window owner) => owner is MainWindow m ? m.FrontWindow : owner;

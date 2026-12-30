@@ -22,7 +22,7 @@ public sealed partial class PreferencesWindow : Window
         Title = "Preferences"; Icon = App.Icon;
         Width = 720; Height = 640; CanResize = false;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
-        Background = Br("#2a2b31");
+        Background = Br("#242424");
         WireCapture();
         Opened += async (_, _) => { _st = (await Get("/api/settings"))["settings"] as JsonObject ?? new(); Build(); };
     }
@@ -71,9 +71,9 @@ public sealed partial class PreferencesWindow : Window
         Redraw(_panes[id]);
     }
 
-    static TextBlock Label(string t) => new() { Text = t, FontSize = 12.5, Foreground = Br("#c8c8cf"), Margin = new Thickness(0, 10, 0, 4) };
-    static TextBlock Note(string t) => new() { Text = t, FontSize = 11, Foreground = Br("#8a8a92"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0) };
-    static TextBlock Head(string t) => new() { Text = t, FontSize = 13, FontWeight = FontWeight.SemiBold, Margin = new Thickness(0, 14, 0, 0), Foreground = Br("#e8e8ea") };
+    static TextBlock Label(string t) => new() { Text = t, FontSize = 12.5, Foreground = Br("#c0c0c0"), Margin = new Thickness(0, 10, 0, 4) };
+    static TextBlock Note(string t) => new() { Text = t, FontSize = 11, Foreground = Br("#9c9c9c"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0) };
+    static TextBlock Head(string t) => new() { Text = t, FontSize = 13, FontWeight = FontWeight.SemiBold, Margin = new Thickness(0, 14, 0, 0), Foreground = Br("#dfdfdf") };
 
     async Task Save(JsonObject changes)
     {
@@ -100,7 +100,7 @@ public sealed partial class PreferencesWindow : Window
         var sw = new ToggleSwitch { IsChecked = Settings.Bool(_st, key, def), OnContent = "", OffContent = "" };
         sw.IsCheckedChanged += async (_, _) => await Save(new JsonObject { [key] = sw.IsChecked == true });
         if (tip != null) ToolTip.SetTip(sw, tip);
-        return new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, Children = { new TextBlock { Text = "Off", VerticalAlignment = VerticalAlignment.Center, Foreground = Br("#9a9aa3") }, sw, new TextBlock { Text = "On", VerticalAlignment = VerticalAlignment.Center } } };
+        return new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, Children = { new TextBlock { Text = "Off", VerticalAlignment = VerticalAlignment.Center, Foreground = Br("#a8a8a8") }, sw, new TextBlock { Text = "On", VerticalAlignment = VerticalAlignment.Center } } };
     }
 
     Control RobotPane()
@@ -135,8 +135,8 @@ public sealed partial class PreferencesWindow : Window
         var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("40,*,8,*"), Margin = new Thickness(0, 6, 0, 0) };
         grid.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
         void Cell(Control c, int r, int col) { Grid.SetRow(c, r); Grid.SetColumn(c, col); grid.Children.Add(c); }
-        Cell(new TextBlock { Text = "Speed (°/s)", FontSize = 11, Foreground = Br("#9a9aa3") }, 0, 1);
-        Cell(new TextBlock { Text = "Accel (°/s²)", FontSize = 11, Foreground = Br("#9a9aa3") }, 0, 3);
+        Cell(new TextBlock { Text = "Speed (°/s)", FontSize = 11, Foreground = Br("#a8a8a8") }, 0, 1);
+        Cell(new TextBlock { Text = "Accel (°/s²)", FontSize = 11, Foreground = Br("#a8a8a8") }, 0, 3);
         var vBoxes = new TextBox[6]; var aBoxes = new TextBox[6];
         async void CommitLimits()
         {
@@ -272,7 +272,7 @@ public sealed partial class PreferencesWindow : Window
     static Control FxLine(string lead, (string w, int n, bool good)[] list)
     {
         var wp = new WrapPanel { Margin = new Thickness(0, -1, 0, 7) };
-        wp.Children.Add(new TextBlock { Text = lead, FontSize = 10.5, Foreground = Br("#6e6f78"), Margin = new Thickness(0, 0, 4, 0) });
+        wp.Children.Add(new TextBlock { Text = lead, FontSize = 10.5, Foreground = Br("#7c7c7c"), Margin = new Thickness(0, 0, 4, 0) });
         foreach (var (w, n, good) in list)
         {
             var arrow = n switch { 2 => "⇈", 1 => "↑", -1 => "↓", -2 => "⇊", _ => "" };
@@ -281,7 +281,7 @@ public sealed partial class PreferencesWindow : Window
                 Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 10, 0),
                 Children =
                 {
-                    new TextBlock { Text = w, FontSize = 10.5, Foreground = Br("#8a8a92") },
+                    new TextBlock { Text = w, FontSize = 10.5, Foreground = Br("#9c9c9c") },
                     new TextBlock { Text = arrow, FontSize = 10.5, FontWeight = FontWeight.SemiBold, Foreground = Br(good ? "#4cc38a" : "#e5484d"), Margin = new Thickness(2, 0, 0, 0) },
                 },
             });
@@ -307,7 +307,7 @@ public sealed partial class PreferencesWindow : Window
     Control RtmPane()
     {
         var sp = new StackPanel();
-        sp.Children.Add(new TextBlock { Text = "Look At Live (Simulate and the streamed Run) and the Sim Arm Cursor's own Look At. Changes apply at once, also during a run. Hover a field for what it does.", FontSize = 11, Foreground = Br("#8a8a92"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 6) });
+        sp.Children.Add(new TextBlock { Text = "Look At Live (Simulate and the streamed Run) and the Sim Arm Cursor's own Look At. Changes apply at once, also during a run. Hover a field for what it does.", FontSize = 11, Foreground = Br("#9c9c9c"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 6) });
         var presets = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
         foreach (var (id, label) in new[] { ("low", "Least lag"), ("default", "Defaults"), ("smooth", "Smoothest") })
         {
@@ -318,12 +318,12 @@ public sealed partial class PreferencesWindow : Window
         sp.Children.Add(presets);
         foreach (var (group, rows) in RtmRows)
         {
-            sp.Children.Add(new TextBlock { Text = group, FontSize = 12.5, FontWeight = FontWeight.SemiBold, Foreground = Br("#cfd2da"), Margin = new Thickness(0, 12, 0, 2) });
+            sp.Children.Add(new TextBlock { Text = group, FontSize = 12.5, FontWeight = FontWeight.SemiBold, Foreground = Br("#cacaca"), Margin = new Thickness(0, 12, 0, 2) });
             foreach (var (k, label, tip, opts) in rows)
             {
                 var g = new Grid { ColumnDefinitions = new ColumnDefinitions("*,150"), Margin = new Thickness(0, 2) };
                 ToolTip.SetTip(g, tip);
-                g.Children.Add(new TextBlock { Text = label, FontSize = 12, Foreground = Br("#c8c8cf"), VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap });
+                g.Children.Add(new TextBlock { Text = label, FontSize = 12, Foreground = Br("#c0c0c0"), VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap });
                 Control field, fx = null;
                 if (opts != null)
                 {
@@ -438,7 +438,7 @@ public sealed class ConsoleWindow : Window
     ConsoleWindow()
     {
         Title = "Console"; Width = 820; Height = 460;
-        Background = new SolidColorBrush(Color.Parse("#16171b"));
+        Background = new SolidColorBrush(Color.Parse("#1a1a1a"));
         Content = new ScrollViewer { Content = _text };
         var timer = new Avalonia.Threading.DispatcherTimer(TimeSpan.FromMilliseconds(500), Avalonia.Threading.DispatcherPriority.Background, (_, _) => Pump());
         timer.Start();

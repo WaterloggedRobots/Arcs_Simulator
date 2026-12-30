@@ -23,14 +23,14 @@ public static class TimelineDialogs
 
         public override void Render(DrawingContext ctx)
         {
-            ctx.FillRectangle(new SolidColorBrush(Color.Parse("#121318")), new Rect(Bounds.Size), 6);
-            var grid = new Pen(new SolidColorBrush(Color.Parse("#26272e")), 1);
+            ctx.FillRectangle(new SolidColorBrush(Color.Parse("#191919")), new Rect(Bounds.Size), 6);
+            var grid = new Pen(new SolidColorBrush(Color.Parse("#242424")), 1);
             for (int i = 0; i <= 4; i++)
             {
                 ctx.DrawLine(grid, P(i / 4.0, 0), P(i / 4.0, 1));
                 ctx.DrawLine(grid, P(0, i / 4.0), P(1, i / 4.0));
             }
-            ctx.DrawLine(new Pen(new SolidColorBrush(Color.Parse("#3a3b44")), 1, new DashStyle(new double[] { 3, 3 }, 0)), P(0, 0), P(1, 1));
+            ctx.DrawLine(new Pen(new SolidColorBrush(Color.Parse("#3f3f3f")), 1, new DashStyle(new double[] { 3, 3 }, 0)), P(0, 0), P(1, 1));
             var geo = new StreamGeometry();
             using (var g = geo.Open())
             {
@@ -38,10 +38,10 @@ public static class TimelineDialogs
                 g.CubicBezierTo(P(C1[0], C1[1]), P(C2[0], C2[1]), P(1, 1));
                 g.EndFigure(false);
             }
-            ctx.DrawGeometry(null, new Pen(new SolidColorBrush(Color.Parse("#6ee08a")), 2.5), geo);
-            var hp = new Pen(new SolidColorBrush(Color.Parse("#8d8e96")), 1);
+            ctx.DrawGeometry(null, new Pen(new SolidColorBrush(Color.Parse("#5fb984")), 2.5), geo);
+            var hp = new Pen(new SolidColorBrush(Color.Parse("#9e9e9e")), 1);
             ctx.DrawLine(hp, P(0, 0), P(C1[0], C1[1])); ctx.DrawLine(hp, P(1, 1), P(C2[0], C2[1]));
-            foreach (var c in new[] { C1, C2 }) ctx.DrawEllipse(new SolidColorBrush(Color.Parse("#ffd84a")), null, P(c[0], c[1]), 6, 6);
+            foreach (var c in new[] { C1, C2 }) ctx.DrawEllipse(new SolidColorBrush(Color.Parse("#dfbf55")), null, P(c[0], c[1]), 6, 6);
             var ft = new FormattedText("time →", System.Globalization.CultureInfo.InvariantCulture, FlowDirection.LeftToRight, Typeface.Default, 10, Brushes.Gray);
             ctx.DrawText(ft, new Point(Bounds.Width - Pad - ft.Width, Bounds.Height - 15));
             ctx.DrawText(new FormattedText("progress ↑", System.Globalization.CultureInfo.InvariantCulture, FlowDirection.LeftToRight, Typeface.Default, 10, Brushes.Gray), new Point(4, 3));
@@ -82,15 +82,15 @@ public static class TimelineDialogs
         public JsonArray Before, After; public string Label = "";
         public override void Render(DrawingContext ctx)
         {
-            ctx.FillRectangle(new SolidColorBrush(Color.Parse("#16171b")), new Rect(Bounds.Size), 4);
+            ctx.FillRectangle(new SolidColorBrush(Color.Parse("#1a1a1a")), new Rect(Bounds.Size), 4);
             var all = (Before ?? new()).Concat(After ?? new()).OfType<JsonObject>().ToList();
             if (all.Count < 2) return;
             double t0 = all.Min(p => D(p["t"])), t1 = all.Max(p => D(p["t"])), v0 = Math.Min(0, all.Min(p => D(p["v"]))), v1 = Math.Max(0, all.Max(p => D(p["v"])));
             if (t1 - t0 < 1e-9 || v1 - v0 < 1e-9) return;
             double W = Bounds.Width, H = Bounds.Height;
             Point P(JsonObject p) => new((D(p["t"]) - t0) / (t1 - t0) * (W - 8) + 4, H - 4 - (D(p["v"]) - v0) / (v1 - v0) * (H - 8));
-            if (v0 < 0) { double y = H - 4 - (0 - v0) / (v1 - v0) * (H - 8); ctx.DrawLine(new Pen(new SolidColorBrush(Color.Parse("#2e2f38")), 1), new Point(0, y), new Point(W, y)); }
-            foreach (var (pts, col) in new[] { (Before, "#8d8e96"), (After, "#4aa3ff") })
+            if (v0 < 0) { double y = H - 4 - (0 - v0) / (v1 - v0) * (H - 8); ctx.DrawLine(new Pen(new SolidColorBrush(Color.Parse("#2f2f2f")), 1), new Point(0, y), new Point(W, y)); }
+            foreach (var (pts, col) in new[] { (Before, "#9e9e9e"), (After, "#4aa3ff") })
             {
                 var l = (pts ?? new()).OfType<JsonObject>().ToList();
                 for (int k = 1; k < l.Count; k++) ctx.DrawLine(new Pen(new SolidColorBrush(Color.Parse(col)), 1.5), P(l[k - 1]), P(l[k]));

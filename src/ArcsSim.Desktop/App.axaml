@@ -3,29 +3,29 @@
              x:Class="ArcsSim.Desktop.App"
              RequestedThemeVariant="Dark">
   <Application.Resources>
-    <SolidColorBrush x:Key="Bg">#1c1d21</SolidColorBrush>
-    <SolidColorBrush x:Key="Panel">#2a2b31</SolidColorBrush>
-    <SolidColorBrush x:Key="Text">#e8e8ea</SolidColorBrush>
-    <SolidColorBrush x:Key="Muted">#9a9aa3</SolidColorBrush>
+    <SolidColorBrush x:Key="Bg">#1e1e1e</SolidColorBrush>
+    <SolidColorBrush x:Key="Panel">#242424</SolidColorBrush>
+    <SolidColorBrush x:Key="Text">#dfdfdf</SolidColorBrush>
+    <SolidColorBrush x:Key="Muted">#a8a8a8</SolidColorBrush>
     <FontFamily x:Key="UiFont">Segoe UI, Inter, sans-serif</FontFamily>
   </Application.Resources>
   <Application.Styles>
-    <FluentTheme DensityStyle="Compact" />
+    <FluentTheme DensityStyle="Compact"><FluentTheme.Palettes><ColorPaletteResources x:Key="Dark" BaseHigh="#dedede" Accent="#5791db" RegionColor="#242424" AltHigh="#191919" ChromeMediumLow="#2c2c2c" ChromeLow="#242424" ChromeMedium="#2c2c2c" /></FluentTheme.Palettes></FluentTheme>
 
     <Style Selector="Window">
-      <Setter Property="Background" Value="#1c1d21" />
+      <Setter Property="Background" Value="#1e1e1e" />
       <Setter Property="FontFamily" Value="{StaticResource UiFont}" />
-      <Setter Property="Foreground" Value="#e8e8ea" />
+      <Setter Property="Foreground" Value="#dfdfdf" />
       <Setter Property="FontSize" Value="13" />
     </Style>
-    <Style Selector="TextBlock.muted"><Setter Property="Foreground" Value="#9a9aa3" /></Style>
-    <Style Selector="TextBlock.field"><Setter Property="Foreground" Value="#c8c8cf" /><Setter Property="FontSize" Value="13" /><Setter Property="Margin" Value="0,0,0,6" /></Style>
-    <Style Selector="TextBlock.small"><Setter Property="FontSize" Value="11" /><Setter Property="Foreground" Value="#8a8a92" /></Style>
+    <Style Selector="TextBlock.muted"><Setter Property="Foreground" Value="#a8a8a8" /></Style>
+    <Style Selector="TextBlock.field"><Setter Property="Foreground" Value="#c0c0c0" /><Setter Property="FontSize" Value="13" /><Setter Property="Margin" Value="0,0,0,6" /></Style>
+    <Style Selector="TextBlock.small"><Setter Property="FontSize" Value="11" /><Setter Property="Foreground" Value="#9c9c9c" /></Style>
     <Style Selector="TextBlock.h2"><Setter Property="FontSize" Value="13" /><Setter Property="FontWeight" Value="SemiBold" /></Style>
     <Style Selector="TextBlock.sec"><Setter Property="FontSize" Value="14" /><Setter Property="FontWeight" Value="SemiBold" /></Style>
 
     <!-- menu bar -->
-    <Style Selector="Menu.bar"><Setter Property="Background" Value="#22232a" /><Setter Property="Height" Value="32" /></Style>
+    <Style Selector="Menu.bar"><Setter Property="Background" Value="#222222" /><Setter Property="Height" Value="32" /></Style>
     <Style Selector="Menu.bar > MenuItem"><Setter Property="Padding" Value="14,0" /><Setter Property="Height" Value="32" /><Setter Property="FontSize" Value="13" /></Style>
     <Style Selector="MenuItem"><Setter Property="FontSize" Value="13" /></Style>
 
@@ -37,46 +37,61 @@
       <Setter Property="Height" Value="36" />
       <Setter Property="CornerRadius" Value="6" />
       <Setter Property="FontSize" Value="14" />
-      <Setter Property="Foreground" Value="White" />
+      <Setter Property="Foreground" Value="#e6e6e6" />
       <Setter Property="BorderThickness" Value="0" />
     </Style>
-    <Style Selector="Button.act /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="#3d6ebd" /></Style>
-    <Style Selector="Button.bake /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="#3fb888" /></Style>
-    <Style Selector="Button.play /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="#3d6ebd" /></Style>
-    <Style Selector="Button.real /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="#e39a3c" /></Style>
-    <Style Selector="Button.stop /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="#e0684c" /></Style>
-    <Style Selector="Button.outline /template/ ContentPresenter#PART_ContentPresenter">
-      <Setter Property="Background" Value="Transparent" /><Setter Property="BorderBrush" Value="#3d6ebd" /><Setter Property="BorderThickness" Value="1.5" />
+    <!-- dark buttons with a soft light (ButtonLight.cs) and a coloured outline: blue = sim, orange = real, red = stops or moves the arm -->
+    <Style Selector="Button.act /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource LightButton}" /><Setter Property="BorderBrush" Value="#464646" /><Setter Property="BorderThickness" Value="1" /><Setter Property="BoxShadow" Value="inset 1 1 1 0 #16ffffff, inset -1 -2 4 0 #24000000, 2 3 7 0 #57000000" />
     </Style>
-    <Style Selector="Button.outline"><Setter Property="Foreground" Value="#7fa6ec" /></Style>
-    <Style Selector="Button.outline-orange /template/ ContentPresenter#PART_ContentPresenter">
-      <Setter Property="Background" Value="Transparent" /><Setter Property="BorderBrush" Value="#e39a3c" /><Setter Property="BorderThickness" Value="1.5" />
+    <Style Selector="Button.act.play /template/ ContentPresenter#PART_ContentPresenter,
+                     Button.act.bake /template/ ContentPresenter#PART_ContentPresenter,
+                     Button.act.outline /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="BorderBrush" Value="#d85791db" /><Setter Property="BorderThickness" Value="1.5" /><Setter Property="BoxShadow" Value="inset 1 1 2 0 #10ffffff, inset 0 0 10 0 #0e5791db, 0 0 7 0 #0e5791db, 2 3 7 0 #57000000" />
     </Style>
-    <Style Selector="Button.outline-red /template/ ContentPresenter#PART_ContentPresenter">
-      <Setter Property="Background" Value="#3a2224" /><Setter Property="BorderBrush" Value="#d24b43" /><Setter Property="BorderThickness" Value="1.5" />
+    <Style Selector="Button.act.play,
+                     Button.act.bake,
+                     Button.act.outline">
+      <Setter Property="Foreground" Value="#95b7e6" />
     </Style>
-    <Style Selector="Button.outline-red"><Setter Property="Foreground" Value="#ff9b93" /></Style>
-    <Style Selector="Button.outline-orange"><Setter Property="Foreground" Value="#e39a3c" /></Style>
-    <Style Selector="Button.move /template/ ContentPresenter#PART_ContentPresenter">
-      <Setter Property="Background" Value="#2b2024" /><Setter Property="BorderBrush" Value="#a12a2a" /><Setter Property="BorderThickness" Value="2" />
+    <Style Selector="Button.act.real /template/ ContentPresenter#PART_ContentPresenter,
+                     Button.act.outline-orange /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="BorderBrush" Value="#d8d98a45" /><Setter Property="BorderThickness" Value="1.5" /><Setter Property="BoxShadow" Value="inset 1 1 2 0 #10ffffff, inset 0 0 10 0 #0ed98a45, 0 0 7 0 #0ed98a45, 2 3 7 0 #57000000" />
     </Style>
-    <Style Selector="Button.move"><Setter Property="Foreground" Value="#e58a84" /><Setter Property="Padding" Value="4,0" /></Style>
+    <Style Selector="Button.act.real,
+                     Button.act.outline-orange">
+      <Setter Property="Foreground" Value="#e0a56d" />
+    </Style>
+    <Style Selector="Button.act.stop /template/ ContentPresenter#PART_ContentPresenter,
+                     Button.act.outline-red /template/ ContentPresenter#PART_ContentPresenter,
+                     Button.act.move /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="BorderBrush" Value="#d8d96e66" /><Setter Property="BorderThickness" Value="1.5" /><Setter Property="BoxShadow" Value="inset 1 1 2 0 #10ffffff, inset 0 0 10 0 #0ed96e66, 0 0 7 0 #0ed96e66, 2 3 7 0 #57000000" />
+    </Style>
+    <Style Selector="Button.act.stop,
+                     Button.act.outline-red,
+                     Button.act.move">
+      <Setter Property="Foreground" Value="#e0958e" />
+    </Style>
+    <Style Selector="Button.act.move /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="BorderBrush" Value="#8f4543" />
+    </Style>
+    <Style Selector="Button.move"><Setter Property="Padding" Value="4,0" /></Style>
     <Style Selector="Button.act.big"><Setter Property="Height" Value="44" /></Style>
     <Style Selector="Button.act:pointerover /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Opacity" Value="0.88" /></Style>
-    <Style Selector="Button.act:pointerover"><Setter Property="Foreground" Value="White" /></Style>
-    <Style Selector="Button.outline:pointerover"><Setter Property="Foreground" Value="#9fc0ff" /></Style>
-    <Style Selector="Button.outline-orange:pointerover"><Setter Property="Foreground" Value="#f0b060" /></Style>
+    <Style Selector="Button.act:pointerover"><Setter Property="Foreground" Value="#e6e6e6" /></Style>
+    <Style Selector="Button.act.play:pointerover, Button.act.bake:pointerover, Button.act.outline:pointerover"><Setter Property="Foreground" Value="#b3cdf0" /></Style>
+    <Style Selector="Button.act.real:pointerover, Button.act.outline-orange:pointerover"><Setter Property="Foreground" Value="#edbd8f" /></Style>
     <Style Selector="Button.act:disabled /template/ ContentPresenter#PART_ContentPresenter">
-      <Setter Property="Background" Value="#26272d" /><Setter Property="BorderBrush" Value="#26272d" /><Setter Property="Foreground" Value="#6a6b72" />
+      <Setter Property="Background" Value="{DynamicResource LightOff}" /><Setter Property="BorderBrush" Value="#353535" /><Setter Property="BorderThickness" Value="1" /><Setter Property="Foreground" Value="#6a6a6a" /><Setter Property="BoxShadow" Value="0 0 0 0 #00000000" />
     </Style>
 
     <!-- emergency stop -->
     <Style Selector="Button.estop">
       <Setter Property="Height" Value="44" /><Setter Property="Padding" Value="2" /><Setter Property="CornerRadius" Value="14" /><Setter Property="HorizontalAlignment" Value="Stretch" />
-      <Setter Property="HorizontalContentAlignment" Value="Center" /><Setter Property="VerticalContentAlignment" Value="Center" /><Setter Property="Foreground" Value="White" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" /><Setter Property="VerticalContentAlignment" Value="Center" /><Setter Property="Foreground" Value="#e6e6e6" />
     </Style>
     <Style Selector="Button.estop /template/ ContentPresenter#PART_ContentPresenter">
-      <Setter Property="Background" Value="#a93434" /><Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Background" Value="{DynamicResource LightStop}" /><Setter Property="BorderThickness" Value="0" /><Setter Property="BoxShadow" Value="inset 1 1 1 0 #22ffffff, inset -2 -3 5 0 #30000000, 3 5 12 0 #57000000" />
     </Style>
     <Style Selector="Button.estop:pointerover /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="#c23e3e" /></Style>
 
@@ -86,20 +101,20 @@
       <Setter Property="HorizontalContentAlignment" Value="Center" /><Setter Property="VerticalContentAlignment" Value="Center" />
     </Style>
     <Style Selector="Button.close /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="Transparent" /><Setter Property="BorderThickness" Value="0" /></Style>
-    <Style Selector="Button.close:pointerover /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="#4a4b55" /></Style>
+    <Style Selector="Button.close:pointerover /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="#515151" /></Style>
 
     <!-- Sim / Real tabs over the run buttons -->
     <Style Selector="Button.armtab">
       <Setter Property="Width" Value="60" /><Setter Property="Height" Value="28" /><Setter Property="Padding" Value="4,0" /><Setter Property="CornerRadius" Value="6,6,0,0" />
-      <Setter Property="FontSize" Value="13" /><Setter Property="FontWeight" Value="SemiBold" /><Setter Property="Foreground" Value="#8a8a93" /><Setter Property="BorderThickness" Value="0" />
+      <Setter Property="FontSize" Value="13" /><Setter Property="FontWeight" Value="SemiBold" /><Setter Property="Foreground" Value="#9c9c9c" /><Setter Property="BorderThickness" Value="0" />
       <Setter Property="HorizontalContentAlignment" Value="Center" /><Setter Property="VerticalContentAlignment" Value="Center" />
     </Style>
-    <Style Selector="Button.armtab /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="Transparent" /><Setter Property="BorderBrush" Value="#45464e" /><Setter Property="BorderThickness" Value="1.5,1.5,1.5,0" /></Style>
-    <Style Selector="Button.armtab:pointerover /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="#2f3038" /></Style>
-    <Style Selector="Button.armtab.sim.on"><Setter Property="Foreground" Value="#7fa6ec" /></Style>
-    <Style Selector="Button.armtab.real.on"><Setter Property="Foreground" Value="#e39a3c" /></Style>
-    <Style Selector="Button.armtab.sim.on /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="BorderBrush" Value="#3d6ebd" /></Style>
-    <Style Selector="Button.armtab.real.on /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="BorderBrush" Value="#e39a3c" /></Style>
+    <Style Selector="Button.armtab /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="Transparent" /><Setter Property="BorderBrush" Value="#4b4b4b" /><Setter Property="BorderThickness" Value="1.5,1.5,1.5,0" /></Style>
+    <Style Selector="Button.armtab:pointerover /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="#2f2f2f" /></Style>
+    <Style Selector="Button.armtab.sim.on"><Setter Property="Foreground" Value="#95b7e6" /></Style>
+    <Style Selector="Button.armtab.real.on"><Setter Property="Foreground" Value="#d98a45" /></Style>
+    <Style Selector="Button.armtab.sim.on /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="BorderBrush" Value="#5791db" /></Style>
+    <Style Selector="Button.armtab.real.on /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="BorderBrush" Value="#d98a45" /></Style>
     <Style Selector="Button.armtab:disabled"><Setter Property="Opacity" Value="0.45" /></Style>
 
     <!-- small square buttons (hierarchy +, eye, timeline tools) -->
@@ -107,51 +122,78 @@
       <Setter Property="Width" Value="24" /><Setter Property="Height" Value="22" /><Setter Property="Padding" Value="0" />
       <Setter Property="CornerRadius" Value="4" /><Setter Property="FontSize" Value="13" />
       <Setter Property="HorizontalContentAlignment" Value="Center" /><Setter Property="VerticalContentAlignment" Value="Center" />
-      <Setter Property="Foreground" Value="#e8e8ea" />
+      <Setter Property="Foreground" Value="#dfdfdf" />
     </Style>
-    <Style Selector="Button.tiny /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="#34353e" /></Style>
-    <Style Selector="Button.tiny.sim /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="#3d6ebd" /></Style>
-    <Style Selector="Button.tiny.real /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="#e39a3c" /></Style>
-    <Style Selector="Button.tiny.resume /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="#6b6d78" /></Style>
+    <Style Selector="Button.tiny /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource LightButton}" /><Setter Property="BorderBrush" Value="#444444" /><Setter Property="BorderThickness" Value="1" /><Setter Property="BoxShadow" Value="inset 1 1 1 0 #14ffffff, 1 2 4 0 #50000000" />
+    </Style>
+    <Style Selector="Button.tiny.sim /template/ ContentPresenter#PART_ContentPresenter,
+                     Button.tiny.on /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="BorderBrush" Value="#d85791db" /><Setter Property="BorderThickness" Value="1.3" /><Setter Property="BoxShadow" Value="inset 1 1 2 0 #10ffffff, inset 0 0 10 0 #0e5791db, 0 0 7 0 #0e5791db, 2 3 7 0 #57000000" />
+    </Style>
+    <Style Selector="Button.tiny.sim,
+                     Button.tiny.on">
+      <Setter Property="Foreground" Value="#5791db" />
+    </Style>
+    <Style Selector="Button.tiny.real /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="BorderBrush" Value="#d8d98a45" /><Setter Property="BorderThickness" Value="1.3" /><Setter Property="BoxShadow" Value="inset 1 1 2 0 #10ffffff, inset 0 0 10 0 #0ed98a45, 0 0 7 0 #0ed98a45, 2 3 7 0 #57000000" />
+    </Style>
+    <Style Selector="Button.tiny.real">
+      <Setter Property="Foreground" Value="#d98a45" />
+    </Style>
+    <Style Selector="Button.tiny:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="BorderBrush" Value="#6a6a6a" />
+    </Style>
+    <Style Selector="Button.tiny.sim:pointerover /template/ ContentPresenter#PART_ContentPresenter,
+                     Button.tiny.on:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="BorderBrush" Value="#95b7e6" />
+    </Style>
+    <Style Selector="Button.tiny.real:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="BorderBrush" Value="#e0a56d" />
+    </Style>
+    <Style Selector="Button.tiny.resume /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource LightResume}" />
+    </Style>
+    <Style Selector="Button.tiny.alarm /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource LightStop}" /><Setter Property="BorderThickness" Value="0" />
+    </Style>
     <Style Selector="Button.tiny.run:disabled"><Setter Property="Opacity" Value="0.35" /></Style>
-    <Style Selector="Button.tiny.alarm /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="#d02222" /></Style>
     <Style Selector="Button.tiny.alarm:pointerover /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="#ee3030" /></Style>
     <Style Selector="ListBox.log ListBoxItem"><Setter Property="Padding" Value="0,1" /><Setter Property="MinHeight" Value="0" /></Style>
-    <Style Selector="Button.tiny.on /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="#243044" /><Setter Property="BorderBrush" Value="#5a86d4" /></Style>
 
     <!-- hierarchy tabs -->
     <Style Selector="Button.htab">
       <Setter Property="FontSize" Value="9.5" /><Setter Property="FontWeight" Value="SemiBold" /><Setter Property="Padding" Value="10,5,10,5" />
-      <Setter Property="CornerRadius" Value="7,7,0,0" /><Setter Property="Foreground" Value="#8a8a93" />
+      <Setter Property="CornerRadius" Value="7,7,0,0" /><Setter Property="Foreground" Value="#9c9c9c" />
       <Setter Property="HorizontalAlignment" Value="Stretch" /><Setter Property="VerticalAlignment" Value="Bottom" /><Setter Property="HorizontalContentAlignment" Value="Center" /><Setter Property="MinHeight" Value="0" />
     </Style>
     <!-- folder-style tabs: they overlap (negative margins, ZIndex in code); the open one is the panel's colour and covers the bar's bottom line -->
-    <Style Selector="Button.htab /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="#1f2025" /><Setter Property="BorderBrush" Value="#3a3b42" /><Setter Property="BorderThickness" Value="1,1,1,0" /></Style>
-    <Style Selector="Button.htab:pointerover /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="#25262c" /><Setter Property="BorderBrush" Value="#45464e" /></Style>
-    <Style Selector="Button.htab.on /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="#2a2b31" /><Setter Property="BorderBrush" Value="#55565e" /></Style>
-    <Style Selector="Button.htab.on"><Setter Property="Foreground" Value="#e8e8ee" /><Setter Property="Padding" Value="10,7,10,6" /></Style>
+    <Style Selector="Button.htab /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="#202020" /><Setter Property="BorderBrush" Value="#3e3e3e" /><Setter Property="BorderThickness" Value="1,1,1,0" /></Style>
+    <Style Selector="Button.htab:pointerover /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="#242424" /><Setter Property="BorderBrush" Value="#4b4b4b" /></Style>
+    <Style Selector="Button.htab.on /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="#242424" /><Setter Property="BorderBrush" Value="#5c5c5c" /></Style>
+    <Style Selector="Button.htab.on"><Setter Property="Foreground" Value="#dfdfdf" /><Setter Property="Padding" Value="10,7,10,6" /></Style>
 
     <!-- inputs -->
     <Style Selector="TextBox">
-      <Setter Property="Background" Value="#16171b" /><Setter Property="BorderBrush" Value="#2a2b31" /><Setter Property="Foreground" Value="#e8e8ea" />
+      <Setter Property="Background" Value="#1a1a1a" /><Setter Property="BorderBrush" Value="#353535" /><Setter Property="Foreground" Value="#dfdfdf" />
       <Setter Property="FontSize" Value="12" /><Setter Property="MinHeight" Value="26" /><Setter Property="Padding" Value="8,4" /><Setter Property="CornerRadius" Value="5" />
     </Style>
-    <Style Selector="TextBox:focus /template/ Border#PART_BorderElement"><Setter Property="Background" Value="#16171b" /><Setter Property="BorderBrush" Value="#3d6ebd" /></Style>
-    <Style Selector="TextBox:pointerover /template/ Border#PART_BorderElement"><Setter Property="Background" Value="#1a1b20" /></Style>
-    <Style Selector="TextBox.big:disabled /template/ Border#PART_BorderElement"><Setter Property="Background" Value="#25262b" /><Setter Property="BorderBrush" Value="#25262b" /></Style>
+    <Style Selector="TextBox:focus /template/ Border#PART_BorderElement"><Setter Property="Background" Value="#1a1a1a" /><Setter Property="BorderBrush" Value="#5791db" /></Style>
+    <Style Selector="TextBox:pointerover /template/ Border#PART_BorderElement"><Setter Property="Background" Value="#1b1b1b" /></Style>
+    <Style Selector="TextBox.big:disabled /template/ Border#PART_BorderElement"><Setter Property="Background" Value="#1b1b1b" /><Setter Property="BorderBrush" Value="#1b1b1b" /></Style>
     <Style Selector="TextBox.big"><Setter Property="FontSize" Value="14" /><Setter Property="MinHeight" Value="34" /></Style>
-    <Style Selector="ComboBox"><Setter Property="Background" Value="#16171b" /><Setter Property="FontSize" Value="12" /></Style>
+    <Style Selector="ComboBox"><Setter Property="Background" Value="#1a1a1a" /><Setter Property="FontSize" Value="12" /></Style>
     <Style Selector="ToggleSwitch"><Setter Property="OnContent" Value="" /><Setter Property="OffContent" Value="" /><Setter Property="MinWidth" Value="0" /></Style>
-    <Style Selector="ToggleSwitch:checked /template/ Border#SwitchKnobBounds"><Setter Property="Background" Value="#e39a3c" /></Style>
+    <Style Selector="ToggleSwitch:checked /template/ Border#SwitchKnobBounds"><Setter Property="Background" Value="#d98a45" /></Style>
     <!-- Sim / Real switches: blue on Sim, orange on Real -->
-    <Style Selector="ToggleSwitch.simreal /template/ Border#OuterBorder"><Setter Property="Background" Value="#3d6ebd" /><Setter Property="BorderBrush" Value="#3d6ebd" /></Style>
-    <Style Selector="ToggleSwitch.simreal /template/ Ellipse#SwitchKnobOff"><Setter Property="Fill" Value="White" /></Style>
-    <Style Selector="ToggleSwitch.blue:checked /template/ Border#SwitchKnobBounds"><Setter Property="Background" Value="#3d6ebd" /></Style>
+    <Style Selector="ToggleSwitch.simreal /template/ Border#OuterBorder"><Setter Property="Background" Value="#5791db" /><Setter Property="BorderBrush" Value="#5791db" /></Style>
+    <Style Selector="ToggleSwitch.simreal /template/ Ellipse#SwitchKnobOff"><Setter Property="Fill" Value="#e6e6e6" /></Style>
+    <Style Selector="ToggleSwitch.blue:checked /template/ Border#SwitchKnobBounds"><Setter Property="Background" Value="#5791db" /></Style>
     <Style Selector="ListBox"><Setter Property="Background" Value="Transparent" /></Style>
     <Style Selector="ListBoxItem"><Setter Property="Padding" Value="10,5" /><Setter Property="MinHeight" Value="0" /></Style>
-    <Style Selector="ListBoxItem:nth-child(odd)"><Setter Property="Background" Value="#16171c" /></Style>
-    <Style Selector="ListBoxItem:nth-child(even)"><Setter Property="Background" Value="#1c1d22" /></Style>
-    <Style Selector="ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="#2a3140" /></Style>
-    <Style Selector="ListBoxItem:pointerover /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="#2a2b32" /></Style>
+    <Style Selector="ListBoxItem:nth-child(odd)"><Setter Property="Background" Value="#1a1a1a" /></Style>
+    <Style Selector="ListBoxItem:nth-child(even)"><Setter Property="Background" Value="#1e1e1e" /></Style>
+    <Style Selector="ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="#383838" /></Style>
+    <Style Selector="ListBoxItem:pointerover /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="#282828" /></Style>
   </Application.Styles>
 </Application>

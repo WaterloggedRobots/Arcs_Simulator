@@ -66,7 +66,7 @@ public partial class TimelineControl
     {
         if (rc.Right < LanesX || rc.X > Bounds.Width) return;
         bool sel = SelRowOid == Rows[r]["oid"]?.ToString() && _selClip == c["id"]?.ToString();
-        ctx.DrawRectangle(new SolidColorBrush(C("#1f4a46")), new Pen(new SolidColorBrush(sel ? C("#ffd84a") : accent), sel ? 2 : 1), rc, 3, 3);
+        ctx.DrawRectangle(new SolidColorBrush(C("#1f4a46")), new Pen(new SolidColorBrush(sel ? C("#dfbf55") : accent), sel ? 2 : 1), rc, 3, 3);
         using (ctx.PushClip(rc.Deflate(1)))
         {
             // waveform: peaks of the part of the file this clip plays
@@ -117,8 +117,8 @@ public partial class TimelineControl
     {
         var tn = new FormattedText("♪ " + (Rows[r]["name"]?.ToString() ?? "Audio"), CultureInfo.InvariantCulture, FlowDirection.LeftToRight, Tf, 11, new SolidColorBrush(C("#8fd8cf")));
         using (ctx.PushClip(new Rect(0, y, NamesW - 62, RowH(r + 1)))) ctx.DrawText(tn, new Point(10, y + RowH(r + 1) / 2 - tn.Height / 2));
-        PlusButton(ctx, AudioPlus(r), C(!Locked ? "#3a8f86" : "#2f4442"));
-        GlyphButton(ctx, AudioDel(r), C("#3a3b42"), "✕");
+        PlusButton(ctx, AudioPlus(r), C(!Locked ? "#3a8f86" : "#3c3c3c"));
+        GlyphButton(ctx, AudioDel(r), C("#3e3e3e"), "✕");
     }
 
     bool AudioNamePressed(Point p)

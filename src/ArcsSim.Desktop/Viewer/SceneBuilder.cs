@@ -47,6 +47,7 @@ public static class SceneBuilder
     public static Vector4 Css(string s, float a = 1)
     {
         if (string.IsNullOrEmpty(s) || s[0] != '#') return Hex(0x9a9a9a, a);
+        s = s switch { "#3fae6a" => "#5fb984", "#e39a3b" => "#d98a45", "#d24a4a" => "#d96e66", _ => s };   // a span's status (Sim.SegColor) in the timeline's shades
         return Hex(Convert.ToUInt32(s[1..], 16), a);
     }
 
@@ -116,7 +117,7 @@ public static class SceneBuilder
         {
             List<LinkVisual> vis; lock (robot.Visuals) vis = robot.Visuals.ToList();
             // owners whose colliders touch are tinted red while Simulate runs (colliders.HIT_RGB)
-            AddRobot(s, vis, f["sim"] as JsonObject, hits.Contains("sim_bot") ? Hex(0xe62828, 0.75f) : Hex(0x5a96e6, 0.6f), "bot");
+            AddRobot(s, vis, f["sim"] as JsonObject, hits.Contains("sim_bot") ? Hex(0xe62828, 0.75f) : Hex(0x5791db, 0.6f), "bot");
             if (f["real"] is JsonObject real) AddRobot(s, vis, real, null, "real");
         }
         s.Names["bot"] = "Aubo Arm"; s.Names["sim"] = "Sim Arm Cursor"; s.Names["real"] = "Real Arm Cursor";
@@ -124,8 +125,8 @@ public static class SceneBuilder
         // cursors
         var mk = Mark(s);
         bool simSel = f["sim_cursor_sel"] is JsonNode ss && (bool)ss;
-        AddCursor(s, PoseM(f["sim_cursor"]), simSel ? 0xffd34d : 0x50c8ff, 0x50c8ff, "sim");
-        if (f["real_cursor"] != null) AddCursor(s, PoseM(f["real_cursor"]), 0xffb450, 0xffb450, "real");
+        AddCursor(s, PoseM(f["sim_cursor"]), simSel ? 0xdfbf55 : 0x5791db, 0x5791db, "sim");
+        if (f["real_cursor"] != null) AddCursor(s, PoseM(f["real_cursor"]), 0xd98a45, 0xd98a45, "real");
         Helpers(s, mk);
 
         // the other Aubo Arms (arms.py): robot, cursors, waypoints and path, picked as "...@arm"
@@ -136,20 +137,20 @@ public static class SceneBuilder
             if (rm != null)
             {
                 List<LinkVisual> av; lock (rm.Visuals) av = rm.Visuals.ToList();
-                AddRobot(s, av, a["sim"] as JsonObject, Hex(0x5a96e6, 0.45f), "bot@" + aid);
+                AddRobot(s, av, a["sim"] as JsonObject, Hex(0x5791db, 0.45f), "bot@" + aid);
                 if (a["real"] is JsonObject ar) AddRobot(s, av, ar, null, "real@" + aid);
             }
             s.Names["bot@" + aid] = aname; s.Names["sim@" + aid] = aname + " · Sim Arm Cursor"; s.Names["real@" + aid] = aname + " · Real Arm Cursor";
             mk = Mark(s);
-            AddCursor(s, PoseM(a["sim_cursor"]), 0x50c8ff, 0x50c8ff, "sim@" + aid);
-            if (a["real_cursor"] != null) AddCursor(s, PoseM(a["real_cursor"]), 0xffb450, 0xffb450, "real@" + aid);
+            AddCursor(s, PoseM(a["sim_cursor"]), 0x5791db, 0x5791db, "sim@" + aid);
+            if (a["real_cursor"] != null) AddCursor(s, PoseM(a["real_cursor"]), 0xd98a45, 0xd98a45, "real@" + aid);
             foreach (var w in (a["waypoints"] as JsonArray ?? new()).OfType<JsonObject>())
             {
                 var m = PoseM(w["p"]); var st = w["status"]?.ToString();
-                long col = st == "fail" ? 0xd24a4a : st == "too_fast" ? 0xe39a3b : 0xc8c8c8;
+                long col = st == "fail" ? 0xd24a4a : st == "too_fast" ? 0xd98a45 : 0xc8c8c8;
                 var id = $"wp:{(int)N(w["i"])}@{aid}";
                 Add(s, Sphere, Matrix4x4.CreateScale(0.018f) * m, Hex(col, 0.8f), id);
-                Arrow(s, m, Vector3.UnitZ, 0.05f, Hex(0x50a0ff), id);
+                Arrow(s, m, Vector3.UnitZ, 0.05f, Hex(0x5791db), id);
                 s.Names[id] = $"{aname} · Waypoint #{(int)N(w["i"])}";
             }
             foreach (var p in (a["paths"] as JsonArray ?? new()).OfType<JsonObject>())
@@ -169,10 +170,10 @@ public static class SceneBuilder
         {
             var m = PoseM(w["p"]); var st = w["status"]?.ToString();
             bool sel = w["sel"] is JsonNode sn && (bool)sn;
-            long col = sel ? 0xffd34d : st == "fail" ? 0xd24a4a : st == "too_fast" ? 0xe39a3b : 0xf0f0f0;
+            long col = sel ? 0xdfbf55 : st == "fail" ? 0xd24a4a : st == "too_fast" ? 0xd98a45 : 0xf0f0f0;
             var id = "wp:" + (int)N(w["i"]);
             Add(s, Sphere, Matrix4x4.CreateScale(0.02f) * m, Hex(col), id);
-            Arrow(s, m, Vector3.UnitZ, 0.06f, Hex(0x50a0ff), id);
+            Arrow(s, m, Vector3.UnitZ, 0.06f, Hex(0x5791db), id);
             Arrow(s, m, Vector3.UnitX, 0.04f, Hex(0xd24a4a), id);
             s.Names[id] = "Waypoint #" + (int)N(w["i"]);
         }
@@ -198,7 +199,7 @@ public static class SceneBuilder
         {
             var id = $"sample:{(int)N(d[0])}:{(int)N(d[1])}";
             var m = Matrix4x4.CreateScale(0.006f) * Matrix4x4.CreateTranslation((float)N(d[2]), (float)N(d[3]), (float)N(d[4]));
-            Add(s, SmallSphere, m, Hex((int)N(d[5]) == 1 ? 0xffd34d : 0xbfc5cc), id);
+            Add(s, SmallSphere, m, Hex((int)N(d[5]) == 1 ? 0xdfbf55 : 0xbfc5cc), id);
             s.Names[id] = $"Sample s{(int)N(d[0])}.{(int)N(d[1])}";
         }
         // bezier handles
@@ -207,7 +208,7 @@ public static class SceneBuilder
             var p = V3(c["p"]); var a = V3(c["anchor"]);
             bool sel = c["sel"] is JsonNode sn && (bool)sn;
             var id = $"ctrl:{(int)N(c["i"])}:{c["which"]}";
-            Add(s, Sphere, Matrix4x4.CreateScale(0.018f) * Matrix4x4.CreateTranslation(p), Hex(sel ? 0xffd34d : 0xd08cff), id);
+            Add(s, Sphere, Matrix4x4.CreateScale(0.018f) * Matrix4x4.CreateTranslation(p), Hex(sel ? 0xdfbf55 : 0xd08cff), id);
             s.Lines.Add(new LineBatch { Pts = Dashed(a, p, 0.012f, 0.008f), Color = Hex(0xe0b0ff), Owner = id });
             s.Names[id] = c["which"]?.ToString() == "in" ? "In handle" : "Out handle";
         }
@@ -249,7 +250,7 @@ public static class SceneBuilder
             if (p["p"] == null) continue;
             var id = "pose:" + p["id"];
             bool sel = p["sel"] is JsonNode sn && (bool)sn;
-            Add(s, Octa, Matrix4x4.CreateScale(0.015f) * Matrix4x4.CreateTranslation(V3(p["p"])), Hex(sel ? 0xffd34d : 0x8fd18f), id);
+            Add(s, Octa, Matrix4x4.CreateScale(0.015f) * Matrix4x4.CreateTranslation(V3(p["p"])), Hex(sel ? 0xdfbf55 : 0x8fd18f), id);
             s.Names[id] = p["name"]?.ToString() ?? "Saved point";
         }
         // measure line, tracked points
@@ -315,7 +316,7 @@ public static class SceneBuilder
         var scale = sc != null && sc.Count >= 3 ? Matrix4x4.CreateScale((float)N(sc[0]), (float)N(sc[1]), (float)N(sc[2])) : Matrix4x4.Identity;
         var world = scale * m;
         bool sel = o["sel"] is JsonNode sn && (bool)sn;
-        var col = ghost ? Hex(0xe39a3c, 0.4f) : Hex(hit ? 0xe62828 : sel ? 0xffd34d : 0x9fb3c8, 0.9f);
+        var col = ghost ? Hex(0xd98a45, 0.4f) : Hex(hit ? 0xe62828 : sel ? 0xdfbf55 : 0x9fb3c8, 0.9f);
         switch (o["kind"]?.ToString())
         {
             case "cube": Add(s, Box, Matrix4x4.CreateScale(0.1f) * world, col, id); break;
@@ -326,13 +327,13 @@ public static class SceneBuilder
                 break;
             case "mesh":
                 var mesh = userMesh(o["mesh_path"]?.ToString());
-                if (mesh != null) Add(s, mesh, world, ghost ? col : Hex(hit ? 0xe62828 : sel ? 0xffd34d : 0x9fb3c8, 0.95f), id);
+                if (mesh != null) Add(s, mesh, world, ghost ? col : Hex(hit ? 0xe62828 : sel ? 0xdfbf55 : 0x9fb3c8, 0.95f), id);
                 else Axes(s, world, 0.08f);
                 break;
             default:
                 Axes(s, world, 0.08f);
                 // an invisible ball so an Empty can be clicked
-                if (!ghost) s.Transparent.Add(new DrawItem { Mesh = SmallSphere, Model = Matrix4x4.CreateScale(0.015f) * world, Color = Hex(sel ? 0xffd34d : 0x9fb3c8, sel ? 0.9f : 0.35f), Pick = id, Lit = false, NoPov = true });
+                if (!ghost) s.Transparent.Add(new DrawItem { Mesh = SmallSphere, Model = Matrix4x4.CreateScale(0.015f) * world, Color = Hex(sel ? 0xdfbf55 : 0x9fb3c8, sel ? 0.9f : 0.35f), Pick = id, Lit = false, NoPov = true });
                 break;
         }
         if (o["camera"] is JsonNode cn && (bool)cn)
@@ -340,7 +341,7 @@ public static class SceneBuilder
             // a camera looks along its -z, y up; the frustum is drawn 21x the old 8 cm (too small to see)
             Vector3[] f = { new(0, 0, 0), new(-0.04f, -0.03f, -0.08f), new(0, 0, 0), new(0.04f, -0.03f, -0.08f), new(0, 0, 0), new(0.04f, 0.03f, -0.08f), new(0, 0, 0), new(-0.04f, 0.03f, -0.08f),
                 new(-0.04f, -0.03f, -0.08f), new(0.04f, -0.03f, -0.08f), new(0.04f, -0.03f, -0.08f), new(0.04f, 0.03f, -0.08f), new(0.04f, 0.03f, -0.08f), new(-0.04f, 0.03f, -0.08f), new(-0.04f, 0.03f, -0.08f), new(-0.04f, -0.03f, -0.08f) };
-            s.Lines.Add(new LineBatch { Pts = f.SelectMany(p => { var w = Vector3.Transform(p * 21f, world); return new[] { w.X, w.Y, w.Z }; }).ToArray(), Color = ghost ? Hex(0xe39a3c, 0.6f) : Hex(0x66d9ef), Owner = id, NoPov = true });
+            s.Lines.Add(new LineBatch { Pts = f.SelectMany(p => { var w = Vector3.Transform(p * 21f, world); return new[] { w.X, w.Y, w.Z }; }).ToArray(), Color = ghost ? Hex(0xd98a45, 0.6f) : Hex(0x66d9ef), Owner = id, NoPov = true });
         }
     }
 
@@ -370,14 +371,14 @@ public static class SceneBuilder
             foreach (var (ax, len) in new[] { (Vector3.UnitZ, 0.10f), (Vector3.UnitX, 0.04f) })
                 foreach (var it in ArrowItems(m, ax, len, Hex(colour), pick)) { it.NoPov = true; s.Opaque.Add(it); }
         }
-        Parts(gs["handle"] as JsonArray, Hex(hit ? 0xe62828 : sel && part == null ? 0xffd34d : 0x96969e, 0.7f), id);
-        if (!(gs["handle"] is JsonArray ha && ha.Count > 0)) Add(s, Sphere, Matrix4x4.CreateScale(0.02f) * world, Hex(sel && part == null ? 0xffd34d : 0x96969e, 0.7f), id);
-        Parts(gs["sim"] as JsonArray, Hex(hit ? 0xe62828 : sel && part == "sim" ? 0xffd34d : 0x50c8ff, 0.55f), id + "#sim");
-        CamArrows(gs["sim_cam"] as JsonObject, sel && part == "sim" ? 0xffd34d : 0x50c8ff, id + "#sim");
+        Parts(gs["handle"] as JsonArray, Hex(hit ? 0xe62828 : sel && part == null ? 0xdfbf55 : 0x96969e, 0.7f), id);
+        if (!(gs["handle"] is JsonArray ha && ha.Count > 0)) Add(s, Sphere, Matrix4x4.CreateScale(0.02f) * world, Hex(sel && part == null ? 0xdfbf55 : 0x96969e, 0.7f), id);
+        Parts(gs["sim"] as JsonArray, Hex(hit ? 0xe62828 : sel && part == "sim" ? 0xdfbf55 : 0x5791db, 0.55f), id + "#sim");
+        CamArrows(gs["sim_cam"] as JsonObject, sel && part == "sim" ? 0xdfbf55 : 0x5791db, id + "#sim");
         if (gs["real"] is JsonArray ra)
         {
-            Parts(ra, Hex(sel && part == "real" ? 0xffd34d : 0xffb450, 0.55f), id + "#real");
-            CamArrows(gs["real_cam"] as JsonObject, sel && part == "real" ? 0xffd34d : 0xffb450, id + "#real");
+            Parts(ra, Hex(sel && part == "real" ? 0xdfbf55 : 0xd98a45, 0.55f), id + "#real");
+            CamArrows(gs["real_cam"] as JsonObject, sel && part == "real" ? 0xdfbf55 : 0xd98a45, id + "#real");
         }
     }
 

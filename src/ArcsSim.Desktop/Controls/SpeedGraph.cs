@@ -64,7 +64,7 @@ public sealed class SpeedGraph : Control
     public Func<double, double> MapX, MapT; public Func<double> MapLeft;
 
     static readonly Typeface Tf = new("Inter, Segoe UI");
-    static readonly IBrush SimB = new SolidColorBrush(Color.Parse("#3aadc4")), RealB = new SolidColorBrush(Color.Parse("#e39a3c"));
+    static readonly IBrush SimB = new SolidColorBrush(Color.Parse("#5791db")), RealB = new SolidColorBrush(Color.Parse("#d98a45"));
 
     public void CopyFrom(SpeedGraph o) { _pts.Clear(); _pts.AddRange(o._pts); }
 
@@ -87,15 +87,15 @@ public sealed class SpeedGraph : Control
     public override void Render(DrawingContext ctx)
     {
         var w = Bounds.Width; var h = Bounds.Height;
-        ctx.FillRectangle(new SolidColorBrush(Color.Parse("#16171b")), new Rect(0, 0, w, h));
+        ctx.FillRectangle(new SolidColorBrush(Color.Parse("#1a1a1a")), new Rect(0, 0, w, h));
         double left = MapX != null ? Math.Max(44, MapLeft?.Invoke() ?? 44) : 44, bottom = h - 18, top = 10;
         double tEnd = _pts.Count > 0 ? _pts[^1].t : 0, t0 = Math.Max(0, tEnd - Window), t1 = Math.Max(Window, tEnd);
         if (tEnd < Window) t0 = 0;
         if (MapX != null) { t0 = Math.Max(0, MapT(left)); t1 = MapT(w - 6); }
         var vis = _pts.Where(p => p.t >= t0 - 0.2 && p.t <= t1 + 0.2).ToList();
         double vmax = Math.Max(0.05, vis.Count > 0 ? vis.Max(p => Math.Max(p.sim, p.real)) * 1.15 : 0.29);
-        var grid = new Pen(new SolidColorBrush(Color.Parse("#26272e")), 1);
-        var lbl = new SolidColorBrush(Color.Parse("#8a8a92"));
+        var grid = new Pen(new SolidColorBrush(Color.Parse("#242424")), 1);
+        var lbl = new SolidColorBrush(Color.Parse("#9c9c9c"));
         foreach (var f in new[] { 0.0, 0.5, 1.0 })
         {
             double y = bottom - (bottom - top) * f;
@@ -106,7 +106,7 @@ public sealed class SpeedGraph : Control
         }
         double X(double t) => MapX != null ? MapX(t) : left + (t - t0) / Math.Max(1e-6, t1 - t0) * (w - 6 - left);
         double Y(double v) => bottom - (bottom - top) * Math.Min(1, v / vmax);
-        ctx.DrawLine(new Pen(new SolidColorBrush(Color.Parse("#e8e8ea")), 1), new Point(left, top), new Point(left, bottom));
+        ctx.DrawLine(new Pen(new SolidColorBrush(Color.Parse("#dfdfdf")), 1), new Point(left, top), new Point(left, bottom));
         var tl = new FormattedText($"{t0:0.00}s", CultureInfo.InvariantCulture, FlowDirection.LeftToRight, Tf, 9.5, lbl);
         ctx.DrawText(tl, new Point(left, bottom + 3));
         var corner = new FormattedText(Corner, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, Tf, 10, lbl);
@@ -132,18 +132,18 @@ public sealed class SpeedGraph : Control
         if (Playhead >= t0 - 1e-9 && Playhead <= t1 + 1e-9)
         {
             double px = Math.Round(X(Playhead)) + 0.5;
-            var phB = new SolidColorBrush(Color.Parse("#e8e8ea"));
+            var phB = new SolidColorBrush(Color.Parse("#dfdfdf"));
             ctx.DrawLine(new Pen(phB, 1.5), new Point(px, 0), new Point(px, bottom));
             var head = new StreamGeometry();
             using (var g = head.Open()) { g.BeginFigure(new Point(px - 6, 0), true); g.LineTo(new Point(px + 6, 0)); g.LineTo(new Point(px + 6, 8)); g.LineTo(new Point(px, 14)); g.LineTo(new Point(px - 6, 8)); g.EndFigure(true); }
             ctx.DrawGeometry(phB, null, head);
-            var pl = new FormattedText($"{Playhead:0.00}s", CultureInfo.InvariantCulture, FlowDirection.LeftToRight, Tf, 9.5, new SolidColorBrush(Color.Parse("#c8c8c8")));
+            var pl = new FormattedText($"{Playhead:0.00}s", CultureInfo.InvariantCulture, FlowDirection.LeftToRight, Tf, 9.5, new SolidColorBrush(Color.Parse("#bebebe")));
             ctx.DrawText(pl, new Point(Math.Min(w - 6 - corner.Width - 12 - pl.Width, Math.Max(left + 40, px - pl.Width / 2)), bottom + 3));
         }
         // hover: a faint line and a dot on each graph at the pointer's time
         if (_hoverX is double hx && hx >= left && hx <= w - 6)
         {
-            ctx.DrawLine(new Pen(new SolidColorBrush(Color.Parse("#8a8a92")), 1, new DashStyle(new double[] { 2, 2 }, 0)), new Point(hx, top), new Point(hx, bottom));
+            ctx.DrawLine(new Pen(new SolidColorBrush(Color.Parse("#9c9c9c")), 1, new DashStyle(new double[] { 2, 2 }, 0)), new Point(hx, top), new Point(hx, bottom));
             var (sv, rv) = At(TimeAtX(hx));
             if (double.IsFinite(sv)) ctx.DrawEllipse(SimB, new Pen(Brushes.White, 1), new Point(hx, Y(sv)), 4, 4);
             if (double.IsFinite(rv)) ctx.DrawEllipse(RealB, new Pen(Brushes.White, 1), new Point(hx, Y(rv)), 4, 4);
@@ -151,10 +151,10 @@ public sealed class SpeedGraph : Control
             var ci = CultureInfo.InvariantCulture;
             string text = $"{TimeAtX(hx).ToString("0.00", ci)} s\nSim     " + (double.IsFinite(sv) ? sv.ToString("0.000", ci) + " m/s" : "–")
                 + "\nActual  " + (double.IsFinite(rv) && rv > 1e-5 ? rv.ToString("0.000", ci) + " m/s" : "–");
-            var ft = new FormattedText(text, ci, FlowDirection.LeftToRight, new Typeface("Consolas, Menlo, monospace"), 11, new SolidColorBrush(Color.Parse("#e8e8ea")));
+            var ft = new FormattedText(text, ci, FlowDirection.LeftToRight, new Typeface("Consolas, Menlo, monospace"), 11, new SolidColorBrush(Color.Parse("#dfdfdf")));
             double bx = hx + 12 + ft.Width + 12 > w ? hx - 12 - ft.Width - 12 : hx + 12, by = top + 2;
             var box = new Rect(bx, by, ft.Width + 12, ft.Height + 8);
-            ctx.DrawRectangle(new SolidColorBrush(Color.Parse("#26272e"), 0.95), new Pen(new SolidColorBrush(Color.Parse("#4a4b55")), 1), box, 4, 4);
+            ctx.DrawRectangle(new SolidColorBrush(Color.Parse("#242424"), 0.95), new Pen(new SolidColorBrush(Color.Parse("#515151")), 1), box, 4, 4);
             ctx.DrawText(ft, new Point(bx + 6, by + 4));
         }
     }
