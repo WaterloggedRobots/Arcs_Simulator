@@ -590,7 +590,7 @@ public sealed partial class ProgramCanvas : Control
             AddStack((JsonArray)d.Blocks.DeepClone(), Math.Round(w.X - d.Grab.X), Math.Round(w.Y - d.Grab.Y));
         }
         // read pose straight into an input is often a mix-up with the sim arm's pose: nothing is sent until the window has asked
-        if (d.Snap?.Slot != null && AskRead != null && ProgBlocks.Type((JsonObject)d.Snap.Slot["b"]) == "cur" && d.Snap.Owner.Sp.Type != "offset"
+        if (d.Snap?.Slot != null && AskRead != null && ProgBlocks.Type((JsonObject)d.Snap.Slot["b"]) == "cur" && d.Snap.Owner.Sp.Type is not ("offset" or "ik")
             && !(d.From?.Parent?.Id == d.Snap.Owner.Id && d.From.Slot == d.Snap.Piece.It.Key)) { Rebuild(); AskRead(firstId); return; }
         // an object needs the right component: the window asks the core before anything is sent
         if (isObj && d.Snap?.Slot != null && AskObject != null) { Rebuild(); AskObject(firstId); return; }

@@ -290,7 +290,7 @@ async function drop() {
   if (g.isNew && PB.ARM[first.type]) { const r = await act('prog_block', { type: first.type }); if (r.ok) first.q = r.block.q; }   // it holds the pose the arm has now
   if (first.type === 'obj' && g.at?.slot) { const o = PB.byId(g.doc, g.at.of), other = PB.slotsOf(o).filter(i => i.key !== g.at.slot).map(i => o.in[i.key]?.b).find(x => x?.type === 'obj')?.ref, r = await act('prog_check', { ref: first.ref, accepts: g.at.it.accepts, other }); if (!r.ok) return render(); }
   const put = () => edited(PB.join(g.doc, g.bl, g.at, g.x, g.y, g.isNew), { pick: g.isNew && !PB.SP[first.type].bodies.length ? null : PG.pick });
-  if (first.type === 'cur' && g.at?.slot && PB.byId(g.doc, g.at.of).type !== 'offset') { const { at } = g, of = at.of, key = at.slot; return sheet('Use read pose here?', [T('Keep read pose'), T('Use sim cursor pose')], -1, i => { if (!i) return put(); PG.doc = g.doc; act('prog_block', { type: 'sim_pose' }).then(r => { if (r.ok) { g.bl = [r.block]; put(); } else { PG.ver = null; fresh(); } }); }, { text: 'It is read when the block runs: the pose the arm has at that moment.' }); }
+  if (first.type === 'cur' && g.at?.slot && !['offset', 'ik'].includes(PB.byId(g.doc, g.at.of).type)) { const { at } = g, of = at.of, key = at.slot; return sheet('Use read pose here?', [T('Keep read pose'), T('Use sim cursor pose')], -1, i => { if (!i) return put(); PG.doc = g.doc; act('prog_block', { type: 'sim_pose' }).then(r => { if (r.ok) { g.bl = [r.block]; put(); } else { PG.ver = null; fresh(); } }); }, { text: 'It is read when the block runs: the pose the arm has at that moment.' }); }
   put();
 }
 const fingersOn = new Map(); let wd = null, pinch = null, tapAt = -1e9;

@@ -554,7 +554,7 @@ one, so saved points and paths still drag over, and shortcuts work in both. Code
   its `↻` stores the arm's pose again. *Offset* adds along the base's axes or the first pose's
   own (tool) axes. *Read pose* and *primary target* are read when the program
   reaches the block; the target gives the position, the tool keeps its
-  orientation. With no primary target it is *None* (see None and try). *Read pose* is meant for *Offset*: dropped straight into any
+  orientation. With no primary target it is *None* (see None and try). *Read pose* is meant for *Offset* and *IK solvable*: dropped straight into any
   other input, the window asks whether you meant the sim cursor's pose (Cancel
   undoes the drop). Saved points drag in from Bookmarks and follow the bookmark.
 - **Variables**: *name → value*, so `i → i + 1` counts up. A click on the name lists
