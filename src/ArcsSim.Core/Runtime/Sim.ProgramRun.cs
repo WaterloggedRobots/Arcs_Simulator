@@ -479,7 +479,7 @@ public sealed partial class Sim
         // ------------------------------------------------------------ values
         void Noted(string id, string type, ProgVal v)
         {
-            if (type is "joint_pose" or "offset" or "pose_joints" or "offset_joints" or "cur" or "target") _r.Results[id] = v.ToString();
+            if (type is "joint_pose" or "offset" or "pose_joints" or "offset_joints" or "cur" or "target" or "ik") _r.Results[id] = v.ToString();
         }
 
         /// <summary>Not as asked, but the program goes on: a line in the log and a note on the block.</summary>
@@ -826,7 +826,7 @@ public sealed partial class Sim
                 mv = joint ? ProgMove.Joints(q0, target, pct) : ProgMove.Line(pose, target, pct);
                 if (time is double t && !mv.Nothing) { _r.Results[id] = TimeText(mv, t, out pct, out slow); _s.Version++; }
                 mv.At(pct);
-                way = joint ? new List<double[]> { q0, target } : LineWay(id, q0, target, mv);
+                way = joint ? new List<double[]> { q0, target } : _ev.LineWay(id, q0, _ev.Pose, target, mv);
                 return true;
             });
             return Ride(id, mv, way, pct, slow, joint, target, () => joint ? _r.Bot.MoveJointCode(target, mv.A, mv.V) : _r.Bot.MoveLineCode(target, mv.A, mv.V));
@@ -938,32 +938,6 @@ public sealed partial class Sim
                 var a = _s.ArmBase.Inverse() * _s.Kin.Fk(q.Take(_s.Kin.Dof).ToArray()); var t = ProgEval.Of(target);
                 return (a.P - t.P).Length < 0.003 && a.Q.AngleTo(t.Q) < 0.02;
             });
-        }
-
-        /// <summary>The joints along the straight line.</summary>
-        List<double[]> LineWay(string id, double[] q0, double[] to, ProgMove mv)
-        {
-            var a = ProgEval.Of(_ev.Pose); var b = ProgEval.Of(to);
-            return ToolWay(q0, mv, u => new Pose(Vec3.Lerp(a.P, b.P, u), Quat.Slerp(a.Q, b.Q, u)),
-                () => new ProgError(id, "the arm can't reach along this straight line (try move joints)"), () => new ProgError(id, "this straight line passes a singularity or a joint limit (try move joints)"));
-        }
-
-        /// <summary>Joints every 5 mm / 1° of the tool's way (`at`: where it is after a part of it, 0 to 1), each solved from the one before.</summary>
-        List<double[]> ToolWay(double[] q0, ProgMove mv, Func<double, Pose> at, Func<ProgError> unreachable, Func<ProgError> singular)
-        {
-            int n = (int)Math.Clamp(Math.Ceiling(Math.Max(mv.Dist / 0.005, mv.Turn / MathX.Deg)), 1, 2000);
-            var o = new List<double[]> { q0 };
-            for (int i = 1; i <= n; i++)
-            {
-                double u = (double)i / n;
-                var p = _s.ArmBase * at(u);
-                var q = _s.Kin.Ik(p, o[^1], 1e-4, 5e-4);
-                if (q == null) throw unreachable();
-                q = _s.Kin.UnwrapToward(q, o[^1]);
-                if (!_s.Kin.WithinLimits(q) || MathX.MaxAbsDiff(q, o[^1]) > 20 * MathX.Deg) throw singular();
-                o.Add(q);
-            }
-            return o;
         }
     }
 }

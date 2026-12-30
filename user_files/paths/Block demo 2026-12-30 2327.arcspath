@@ -2,7 +2,7 @@
   "format": "arcspath",
   "version": 3,
   "saved_at": "2026-12-24T01:37:45",
-  "title": "Block demo 2026-12-29 1803",
+  "title": "Block demo 2026-12-30 2327",
   "spacing": 0.05,
   "cursor": {
     "ik": [
@@ -908,6 +908,12 @@
               "id": "b262",
               "type": "call",
               "name": "maths",
+              "in": {}
+            },
+            {
+              "id": "ik54",
+              "type": "call",
+              "name": "IK",
               "in": {}
             },
             {
@@ -4281,6 +4287,633 @@
                   ]
                 }
               ]
+            }
+          ]
+        },
+        {
+          "x": 6200,
+          "y": 760,
+          "blocks": [
+            {
+              "id": "ik1",
+              "type": "define",
+              "name": "IK",
+              "in": {}
+            },
+            {
+              "id": "ik2",
+              "type": "print",
+              "in": {
+                "v": {
+                  "v": "4b. IK solvable between two poses"
+                }
+              }
+            },
+            {
+              "id": "ik13",
+              "type": "ifelse",
+              "body": [
+                {
+                  "id": "ik8",
+                  "type": "pass",
+                  "in": {}
+                }
+              ],
+              "else": [
+                {
+                  "id": "ik9",
+                  "type": "warn",
+                  "in": {
+                    "v": {
+                      "v": "check failed: IK 5 cm up"
+                    }
+                  }
+                },
+                {
+                  "id": "ik12",
+                  "type": "set_var",
+                  "name": "wrong",
+                  "in": {
+                    "v": {
+                      "v": 0,
+                      "b": {
+                        "id": "ik11",
+                        "type": "arith",
+                        "op": "+",
+                        "in": {
+                          "a": {
+                            "v": 0,
+                            "b": {
+                              "id": "ik10",
+                              "type": "var",
+                              "name": "wrong",
+                              "in": {}
+                            }
+                          },
+                          "b": {
+                            "v": 1
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              ],
+              "in": {
+                "c": {
+                  "b": {
+                    "id": "ik7",
+                    "type": "ik",
+                    "way": "straight line",
+                    "in": {
+                      "a": {
+                        "b": {
+                          "id": "ik3",
+                          "type": "cur",
+                          "in": {}
+                        }
+                      },
+                      "b": {
+                        "b": {
+                          "id": "ik6",
+                          "type": "offset",
+                          "frame": "base",
+                          "in": {
+                            "a": {
+                              "b": {
+                                "id": "ik4",
+                                "type": "cur",
+                                "in": {}
+                              }
+                            },
+                            "b": {
+                              "b": {
+                                "id": "ik5",
+                                "type": "pose",
+                                "units": "deg",
+                                "in": {
+                                  "x": {
+                                    "v": 0
+                                  },
+                                  "y": {
+                                    "v": 0
+                                  },
+                                  "z": {
+                                    "v": 0.05
+                                  },
+                                  "rx": {
+                                    "v": 0
+                                  },
+                                  "ry": {
+                                    "v": 0
+                                  },
+                                  "rz": {
+                                    "v": 0
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "id": "ik23",
+              "type": "ifelse",
+              "body": [
+                {
+                  "id": "ik18",
+                  "type": "pass",
+                  "in": {}
+                }
+              ],
+              "else": [
+                {
+                  "id": "ik19",
+                  "type": "warn",
+                  "in": {
+                    "v": {
+                      "v": "check failed: IK out of reach"
+                    }
+                  }
+                },
+                {
+                  "id": "ik22",
+                  "type": "set_var",
+                  "name": "wrong",
+                  "in": {
+                    "v": {
+                      "v": 0,
+                      "b": {
+                        "id": "ik21",
+                        "type": "arith",
+                        "op": "+",
+                        "in": {
+                          "a": {
+                            "v": 0,
+                            "b": {
+                              "id": "ik20",
+                              "type": "var",
+                              "name": "wrong",
+                              "in": {}
+                            }
+                          },
+                          "b": {
+                            "v": 1
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              ],
+              "in": {
+                "c": {
+                  "b": {
+                    "id": "ik17",
+                    "type": "not",
+                    "in": {
+                      "a": {
+                        "b": {
+                          "id": "ik16",
+                          "type": "ik",
+                          "way": "end pose only",
+                          "in": {
+                            "a": {
+                              "b": {
+                                "id": "ik14",
+                                "type": "pose",
+                                "units": "deg",
+                                "in": {
+                                  "x": {
+                                    "v": 0.5
+                                  },
+                                  "y": {
+                                    "v": 0.1
+                                  },
+                                  "z": {
+                                    "v": 0.4
+                                  },
+                                  "rx": {
+                                    "v": 180
+                                  },
+                                  "ry": {
+                                    "v": 0
+                                  },
+                                  "rz": {
+                                    "v": 0
+                                  }
+                                }
+                              }
+                            },
+                            "b": {
+                              "b": {
+                                "id": "ik15",
+                                "type": "pose",
+                                "units": "deg",
+                                "in": {
+                                  "x": {
+                                    "v": 1.6
+                                  },
+                                  "y": {
+                                    "v": 0
+                                  },
+                                  "z": {
+                                    "v": 0.4
+                                  },
+                                  "rx": {
+                                    "v": 180
+                                  },
+                                  "ry": {
+                                    "v": 0
+                                  },
+                                  "rz": {
+                                    "v": 0
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "id": "ik33",
+              "type": "ifelse",
+              "body": [
+                {
+                  "id": "ik28",
+                  "type": "pass",
+                  "in": {}
+                }
+              ],
+              "else": [
+                {
+                  "id": "ik29",
+                  "type": "warn",
+                  "in": {
+                    "v": {
+                      "v": "check failed: IK from out of reach"
+                    }
+                  }
+                },
+                {
+                  "id": "ik32",
+                  "type": "set_var",
+                  "name": "wrong",
+                  "in": {
+                    "v": {
+                      "v": 0,
+                      "b": {
+                        "id": "ik31",
+                        "type": "arith",
+                        "op": "+",
+                        "in": {
+                          "a": {
+                            "v": 0,
+                            "b": {
+                              "id": "ik30",
+                              "type": "var",
+                              "name": "wrong",
+                              "in": {}
+                            }
+                          },
+                          "b": {
+                            "v": 1
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              ],
+              "in": {
+                "c": {
+                  "b": {
+                    "id": "ik27",
+                    "type": "not",
+                    "in": {
+                      "a": {
+                        "b": {
+                          "id": "ik26",
+                          "type": "ik",
+                          "way": "end pose only",
+                          "in": {
+                            "a": {
+                              "b": {
+                                "id": "ik24",
+                                "type": "pose",
+                                "units": "deg",
+                                "in": {
+                                  "x": {
+                                    "v": 1.6
+                                  },
+                                  "y": {
+                                    "v": 0
+                                  },
+                                  "z": {
+                                    "v": 0.4
+                                  },
+                                  "rx": {
+                                    "v": 180
+                                  },
+                                  "ry": {
+                                    "v": 0
+                                  },
+                                  "rz": {
+                                    "v": 0
+                                  }
+                                }
+                              }
+                            },
+                            "b": {
+                              "b": {
+                                "id": "ik25",
+                                "type": "pose",
+                                "units": "deg",
+                                "in": {
+                                  "x": {
+                                    "v": 0.5
+                                  },
+                                  "y": {
+                                    "v": 0.1
+                                  },
+                                  "z": {
+                                    "v": 0.4
+                                  },
+                                  "rx": {
+                                    "v": 180
+                                  },
+                                  "ry": {
+                                    "v": 0
+                                  },
+                                  "rz": {
+                                    "v": 0
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "id": "ik34",
+              "type": "comment",
+              "text": "both poses are fine, the line goes through the base",
+              "in": {}
+            },
+            {
+              "id": "ik43",
+              "type": "ifelse",
+              "body": [
+                {
+                  "id": "ik38",
+                  "type": "pass",
+                  "in": {}
+                }
+              ],
+              "else": [
+                {
+                  "id": "ik39",
+                  "type": "warn",
+                  "in": {
+                    "v": {
+                      "v": "check failed: IK both ends"
+                    }
+                  }
+                },
+                {
+                  "id": "ik42",
+                  "type": "set_var",
+                  "name": "wrong",
+                  "in": {
+                    "v": {
+                      "v": 0,
+                      "b": {
+                        "id": "ik41",
+                        "type": "arith",
+                        "op": "+",
+                        "in": {
+                          "a": {
+                            "v": 0,
+                            "b": {
+                              "id": "ik40",
+                              "type": "var",
+                              "name": "wrong",
+                              "in": {}
+                            }
+                          },
+                          "b": {
+                            "v": 1
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              ],
+              "in": {
+                "c": {
+                  "b": {
+                    "id": "ik37",
+                    "type": "ik",
+                    "way": "end pose only",
+                    "in": {
+                      "a": {
+                        "b": {
+                          "id": "ik35",
+                          "type": "pose",
+                          "units": "deg",
+                          "in": {
+                            "x": {
+                              "v": 0.5
+                            },
+                            "y": {
+                              "v": 0.1
+                            },
+                            "z": {
+                              "v": 0.4
+                            },
+                            "rx": {
+                              "v": 180
+                            },
+                            "ry": {
+                              "v": 0
+                            },
+                            "rz": {
+                              "v": 0
+                            }
+                          }
+                        }
+                      },
+                      "b": {
+                        "b": {
+                          "id": "ik36",
+                          "type": "pose",
+                          "units": "deg",
+                          "in": {
+                            "x": {
+                              "v": -0.5
+                            },
+                            "y": {
+                              "v": 0.1
+                            },
+                            "z": {
+                              "v": 0.4
+                            },
+                            "rx": {
+                              "v": 180
+                            },
+                            "ry": {
+                              "v": 0
+                            },
+                            "rz": {
+                              "v": 0
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "id": "ik53",
+              "type": "ifelse",
+              "body": [
+                {
+                  "id": "ik48",
+                  "type": "pass",
+                  "in": {}
+                }
+              ],
+              "else": [
+                {
+                  "id": "ik49",
+                  "type": "warn",
+                  "in": {
+                    "v": {
+                      "v": "check failed: IK along the line"
+                    }
+                  }
+                },
+                {
+                  "id": "ik52",
+                  "type": "set_var",
+                  "name": "wrong",
+                  "in": {
+                    "v": {
+                      "v": 0,
+                      "b": {
+                        "id": "ik51",
+                        "type": "arith",
+                        "op": "+",
+                        "in": {
+                          "a": {
+                            "v": 0,
+                            "b": {
+                              "id": "ik50",
+                              "type": "var",
+                              "name": "wrong",
+                              "in": {}
+                            }
+                          },
+                          "b": {
+                            "v": 1
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              ],
+              "in": {
+                "c": {
+                  "b": {
+                    "id": "ik47",
+                    "type": "not",
+                    "in": {
+                      "a": {
+                        "b": {
+                          "id": "ik46",
+                          "type": "ik",
+                          "way": "straight line",
+                          "in": {
+                            "a": {
+                              "b": {
+                                "id": "ik44",
+                                "type": "pose",
+                                "units": "deg",
+                                "in": {
+                                  "x": {
+                                    "v": 0.5
+                                  },
+                                  "y": {
+                                    "v": 0.1
+                                  },
+                                  "z": {
+                                    "v": 0.4
+                                  },
+                                  "rx": {
+                                    "v": 180
+                                  },
+                                  "ry": {
+                                    "v": 0
+                                  },
+                                  "rz": {
+                                    "v": 0
+                                  }
+                                }
+                              }
+                            },
+                            "b": {
+                              "b": {
+                                "id": "ik45",
+                                "type": "pose",
+                                "units": "deg",
+                                "in": {
+                                  "x": {
+                                    "v": -0.5
+                                  },
+                                  "y": {
+                                    "v": 0.1
+                                  },
+                                  "z": {
+                                    "v": 0.4
+                                  },
+                                  "rx": {
+                                    "v": 180
+                                  },
+                                  "ry": {
+                                    "v": 0
+                                  },
+                                  "rz": {
+                                    "v": 0
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
             }
           ]
         }

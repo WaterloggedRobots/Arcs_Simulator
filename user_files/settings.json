@@ -173,5 +173,58 @@
     }
   ],
   "robot_ip": "",
-  "robot_port": ""
+  "robot_port": "",
+  "dock": {
+    "v": 3,
+    "base": "columns",
+    "cols": [
+      [
+        "lists",
+        "estop",
+        "robot"
+      ],
+      [
+        [
+          "cams",
+          "view"
+        ],
+        "timeline",
+        "speed"
+      ],
+      [
+        "props",
+        "estop#2",
+        "play"
+      ]
+    ],
+    "h": {
+      "estop": 88,
+      "estop#2": 88,
+      "robot": 383,
+      "play": 383,
+      "timeline": 303,
+      "speed": 168,
+      "view": 385,
+      "lists": 385,
+      "props": 385,
+      "cams": 385
+    },
+    "s": {
+      "view": 896
+    },
+    "auto": [
+      "cams"
+    ],
+    "w": [
+      319,
+      800,
+      377
+    ],
+    "own": {},
+    "open": [],
+    "window": {
+      "max": true
+    }
+  },
+  "phone_on": true
 }
