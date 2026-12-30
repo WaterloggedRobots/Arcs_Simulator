@@ -26,6 +26,8 @@ public sealed partial class Sim
         public bool Real;
         /// <summary>One move on its own (a voice command), not the block program: the sim arm stays where it ends, the playhead doesn't move.</summary>
         public bool Single;
+        /// <summary>Started on a phone.</summary>
+        public bool Phone;
         /// <summary>An uploaded path is on the arm: it goes first.</summary>
         public bool DropPath;
         /// <summary>Single moves: told how it ended (null = there, else why not), under the lock.</summary>
@@ -62,6 +64,9 @@ public sealed partial class Sim
     sealed class ProgCut : Exception { }
 
     public bool ProgramRunning => _run.Active;
+    /// <summary>The block program runs, not a voice command's single move.</summary>
+    public bool BlocksRunning => _run.Active && !_run.Single;
+    public bool BlocksFromPhone => BlocksRunning && _run.Phone;
     public bool ProgramOnReal => _run.Active && _run.Real;
 
     /// <summary>What stops a run before it starts: missing inputs, objects without the component, scripts that aren't there,
@@ -160,7 +165,7 @@ public sealed partial class Sim
     public JsonObject RunProgram(bool real, bool step = false)
     {
         JsonObject Err(string e, string block = null) => ProgRefuse(e, block);
-        if (!ProgramMode) return new JsonObject { ["ok"] = false, ["error"] = "not in program mode" };
+        if (ProgramOff) return new JsonObject { ["ok"] = false, ["error"] = "not in program mode" };
         if (TimelinePlaying) return Err("the timeline is playing from the phone: stop it first");
         if (EditsLocked) return new JsonObject { ["ok"] = false, ["error"] = "already running" };
         if (Holding || _jog.Jogging) return Err("let go of the arm first");
@@ -174,7 +179,7 @@ public sealed partial class Sim
         bool drop = Rp.Uploaded && !Rp.Live;
         if (drop) { Rp.Uploaded = false; Rp.Phase = "stopped"; }
         EachArm(() => { if (Rp.Uploaded) StopRealPath(); return true; });
-        StartRun(new ProgRun { Real = real, Paused = step, StepReq = step ? 1 : 0, StartQ = q0, DropPath = drop }, main, defs, heads);
+        StartRun(new ProgRun { Real = real, Phone = _onProgram, Paused = step, StepReq = step ? 1 : 0, StartQ = q0, DropPath = drop }, main, defs, heads);
         return new JsonObject { ["ok"] = true };
     }
 

@@ -85,7 +85,7 @@ public sealed partial class Sim
     /// <summary>Move the real arm to the start pose for as long as the button is held (/api/move_release ends it).</summary>
     JsonObject GoToProgStart()
     {
-        if (!ProgramMode || EditsLocked) return new JsonObject { ["ok"] = false, ["error"] = "not now" };
+        if (ProgramOff || EditsLocked) return new JsonObject { ["ok"] = false, ["error"] = "not now" };
         if (!RobotConnected || RealQ == null) return ProgRefuse("the robot isn't connected");
         if (ArmTrouble(ArmState) is string why) return ProgRefuse("the robot can't move: " + why);
         double[] q; try { q = ProgStartQ(RealQ); } catch (ProgError e) { return ProgRefuse(e); }

@@ -308,12 +308,16 @@ tap in the camera's picture picks the target here too. On a short phone held upr
 - **Timeline**: tap or drag to move the playhead, tap a waypoint for its time and the bin, tap a span for its transition and its speed-up and slow-down time. The yellow arrowheads
   on the speed track are the same as in the window. The blue + adds a waypoint from the sim arm at the playhead, the orange one from the real arm. Only Auto, Speed points, Linear and Manual can be picked
   here. Sim plays and pauses. For Real the big button is Upload, then the start pose (hold it), then Run; a real path can't be paused, only stopped.
-  It works on the timeline also while the PC is in program mode: what is changed is there when the window goes back to the timeline. Whoever presses play decides what runs, the phone the timeline
-  and the PC its program, one at a time: the other one has to stop first (the program's Stop button stops the phone's path too). Voice commands go by the PC's mode.
+  It works on the timeline also while the PC is in program mode: what is changed is there when the window goes back to the timeline. Whoever presses play decides what runs, each device what it shows, one at a time: the other one has to stop first (the program's Stop button stops the phone's path too). Voice commands go by the PC's mode.
 - **Load Path**: the saved paths.
-- **Camera**: Enable takes the camera that is a child of the Sim Arm Cursor. Without one it adds one there at 0, 0, 0 and -90, 0, 180, which looks along the tool with the picture upright.
-  All its settings are here. With a click track script, tap the thing in the picture; what the script wants to know (the distance) is asked in a pop-up. Swipe the picture up for full screen, down for a small window that can be dragged.
-- **Look At**: for the Sim Arm Cursor only, and only while the camera is on. Without an offset in the window it takes the camera as the tool, at 0, 0, 0 and 90, 0, 0. Target None leaves the tool alone; *Live Tracking* shows for the primary target only.
+- **Camera**: Camera swaps between all cameras there are, those on the arm first. Enable switches the shown one on. A phone can add one camera only, on the Sim Arm Cursor (at 0, 0, 0 and -90, 0, 180, which looks along the
+  tool with the picture upright), and only while the cursor has none; further cameras are added on the PC. All settings are here; the place is on the arm, or in the scene for a camera without a parent. With a click track
+  script, tap the thing in the picture; what the script wants to know (the distance) is asked in a pop-up. Swipe the picture up for full screen, down for a small window that can be dragged.
+- **Look At**: for the Sim Arm Cursor only. What looks is always a camera on the arm that is on: the one picked on the Camera page if it is one, else the one Look At uses now, else the first. There is no tool or offset to set
+  here, and without such a camera the page is off. Target None leaves the tool alone; *Live Tracking* shows for the primary target only. On the PC the tool and the offset stay free.
+- **Program** (the PC's side is there, the app has no page for it yet): `/api/phone/do` with the page `prog` gives the program, its version, the results, the run and the log; `prog_set` takes the whole program after every block that is joined, taken off or
+  changed, as the window sends its own. The newest change is the program on both sides, one undo step each; where the stacks lie is each device's own affair. It also runs, steps, pauses and stops the program (`prog_run`, `prog_step`, `prog_stop`; held `/api/phone/move` with
+  `to: "prog"` for the start pose), whichever side of the panel the window shows. `/api/phone/blocks` lists every block to draw.
 - **Settings**: the connection, the language (English / Chinese, this phone only), the jog speed, about.
 
 **When the phone is lost** (`PhoneMove.cs`): jogging, Move to Pose and the move to the start pose stop after 0.3 s without word. A real path that the phone started is stopped after 3 s.

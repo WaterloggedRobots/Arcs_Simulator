@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using ArcsSim.Blocks;
 using ArcsSim.MathUtil;
 using ArcsSim.Python;
 using ArcsSim.Runtime;
@@ -21,26 +22,72 @@ public static partial class Routes
         {
             var b = await Body(r);
             JsonObject o;
-            try { o = Sim.OnTimeline(() => PhoneDo(Str(b["act"]) ?? "", b)); } catch (Exception e) { Log.Error("phone " + Str(b["act"]), e); o = new JsonObject { ["ok"] = false, ["error"] = e.Message }; }
-            PhonePage(o, Str(b["page"]) ?? "");
+            string act = Str(b["act"]) ?? "";
+            try { o = act.StartsWith("prog_") ? Sim.OnProgram(() => PhoneProgram(act, b)) : Sim.OnTimeline(() => PhoneDo(act, b)); } catch (Exception e) { Log.Error("phone " + act, e); o = new JsonObject { ["ok"] = false, ["error"] = e.Message }; }
+            PhonePage(o, Str(b["page"]) ?? "", D(b["prog"]), D(b["log"]));
             return Json(o);
         });
+        app.MapGet("/api/phone/blocks", () => Json(PhoneBlocks()));
         app.MapGet("/api/phone/devices", () => Json(new JsonObject { ["ok"] = true, ["devices"] = WebcamHost.ListDevices() }));
     }
 
+    static double? Q(HttpRequest r, string key) => double.TryParse(r.Query[key], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var v) ? v : null;
     static JsonObject Say(string error) => new() { ["ok"] = false, ["error"] = error };
 
     const string PcRuns = "The PC is running its program";
-    /// <summary>The program and the timeline take turns on the arm: the PC's play button runs what its window shows, the phone's always the timeline.</summary>
+    /// <summary>The program and the timeline take turns on the arm: whoever presses play gets what that device shows.</summary>
     static JsonObject TakeTimeline()
     {
         lock (S.Lock)
         {
-            if (S.ProgramRunning) return Say(S.ProgramMode ? PcRuns : "Stop playback first");
+            if (S.ProgramRunning) return Say(S.BlocksFromPhone ? "The program is running: stop it first" : S.ProgramMode ? PcRuns : "Stop playback first");
             if (S.ProgramMode) S.ProgHighlight(null);   // the sim arm leaves the pose block that is picked on the PC
             return null;
         }
     }
+
+    /// <summary>The program page. Each block joined, taken off or changed on the phone comes as the whole program (prog_set), as the window's own
+    /// changes do: the newest one is the program, and both sides read it again when its version moves. It works whichever side of the panel
+    /// the window shows.</summary>
+    static JsonObject PhoneProgram(string act, JsonObject b)
+    {
+        JsonObject Act(string a) => S.ProgramAct(new JsonObject { ["act"] = a });
+        lock (S.Lock)
+            switch (act)
+            {
+                case "prog_get": return new JsonObject { ["ok"] = true, ["program"] = S.ProgDoc.DeepClone(), ["version"] = S.ProgVersion };
+                case "prog_set": return b["program"] is JsonObject doc && doc["stacks"] is JsonArray ? Undoably(() => S.SetProgram(doc)) : Say("program?");
+                case "prog_block": return S.ProgNewBlock(Str(b["type"])) is JsonObject nb ? new JsonObject { ["ok"] = true, ["block"] = nb } : Say(Str(b["type"]) == "real_pose" ? "Robot not connected" : "unknown block");
+                case "prog_check": return S.ProgramAct(new JsonObject { ["act"] = "check_obj", ["ref"] = b["ref"]?.DeepClone(), ["accepts"] = b["accepts"]?.DeepClone(), ["other"] = b["other"]?.DeepClone() });
+                case "prog_run" or "prog_step":
+                {
+                    bool real = Sim.Truthy(b["real"]);
+                    if (S.BlocksRunning) return act == "prog_step" ? S.StepProgram(1) : Act("pause");
+                    if (real && JogLock.Owner != null) return Say("Occupied: another device has the arm");
+                    var r = act == "prog_step" ? S.StepProgram(1, real) : S.RunProgram(real);
+                    if (real && Sim.Truthy(r["ok"])) PhoneMove.Running();
+                    return r;
+                }
+                case "prog_stop": return Act("stop");
+                case "prog_log_clear": return Act("log_clear");
+                default: return Say("unknown: " + act);
+            }
+    }
+
+    /// <summary>Every block there is, for a phone to draw the same ones: groups in their order, then type, colour, rows and mouths of each.</summary>
+    static JsonObject PhoneBlocks() => new()
+    {
+        ["ok"] = true,
+        ["groups"] = new JsonArray(ProgBlocks.Groups.Select(g => (JsonNode)new JsonObject { ["id"] = g.id, ["name"] = g.name }).ToArray()),
+        ["blocks"] = new JsonArray(ProgBlocks.All.Select(s => (JsonNode)new JsonObject
+        {
+            ["type"] = s.Type, ["group"] = s.Group, ["out"] = s.Out, ["colour"] = s.Color, ["hidden"] = s.Hidden, ["grows"] = s.Grows, ["bodies"] = new JsonArray(s.Bodies.Select(x => (JsonNode)x).ToArray()),
+            ["rows"] = new JsonArray(s.Rows.Select(row => (JsonNode)new JsonArray(row.Select(i => (JsonNode)new JsonObject
+            {
+                ["kind"] = i.Kind, ["text"] = i.Text, ["key"] = i.Key, ["accepts"] = i.Accepts, ["def"] = i.Kind == "slot" ? i.Def : null, ["options"] = i.Options == null ? null : new JsonArray(i.Options.Select(x => (JsonNode)x).ToArray()), ["variable"] = i.Variable,
+            }).ToArray())).ToArray()),
+        }).ToArray()),
+    };
 
     /// <summary>One by one what a phone may change; the rest of the app's routes are not there for it.</summary>
     static JsonObject PhoneDo(string act, JsonObject b)
@@ -89,7 +136,7 @@ public static partial class Routes
             case "cam_on":
                 return Undoably(() =>
                 {
-                    var o = Mine(Str(b["id"])) ?? S.CursorChildren().FirstOrDefault(x => x["camera"] is JsonObject);
+                    var o = AnyCam(Str(b["id"])) ?? ArmCam();   // none yet: this one is the only camera a phone adds, more come from the PC
                     if (o == null) return new JsonObject { ["ok"] = S.AddCursorCamera() != null, ["made"] = true };
                     S.UpdateObject(Str(o["id"]), null, null, null, null, null, new JsonObject { ["enabled"] = true }, false);
                     return new JsonObject { ["ok"] = true };
@@ -97,15 +144,17 @@ public static partial class Routes
             case "cam_off":
                 return Undoably(() =>
                 {
-                    if (Mine(Str(b["id"])) is not JsonObject o) return Say("No camera on the arm");
+                    if (AnyCam(Str(b["id"])) is not JsonObject o) return Say("That camera is gone");
                     S.UpdateObject(Str(o["id"]), null, null, null, null, null, new JsonObject { ["enabled"] = false }, false);
-                    bool look = Sim.Truthy(S.SimTrack["on"]); if (look) S.SetTrack(new JsonObject { ["on"] = false });
+                    bool look = Sim.Truthy(S.SimTrack["on"]) && Mine(Str(o["id"])) != null; if (look) S.SetTrack(new JsonObject { ["on"] = false });
                     return new JsonObject { ["ok"] = true, ["look_off"] = look };
                 });
+            case "cam_add":
+                return Undoably(() => ArmCam() != null ? Say("There is a camera on the arm already: add more on the PC") : S.AddCursorCamera() is JsonObject made ? new JsonObject { ["ok"] = true, ["id"] = Str(made["id"]) } : Say("The camera could not be added"));
             case "cam_set":
                 return Undoably(() =>
                 {
-                    if (Mine(Str(b["id"])) is not JsonObject o || b["camera"] is not JsonObject set) return Say("No camera on the arm");
+                    if (AnyCam(Str(b["id"])) is not JsonObject o || b["camera"] is not JsonObject set) return Say("That camera is gone");
                     var c = new JsonObject();
                     foreach (var k in new[] { "cv_index", "index_typed", "use_script", "marker", "manual", "recording" }) if (set[k] != null) c[k] = set[k].DeepClone();
                     if (Str(set["type"]) is "sim" or "webcam" or "opencv" or "sony") c["type"] = Str(set["type"]);
@@ -121,27 +170,29 @@ public static partial class Routes
             case "cam_pose":
                 return Undoably(() =>
                 {
-                    if (Mine(Str(b["id"])) is not JsonObject o) return Say("No camera on the arm");
+                    if (AnyCam(Str(b["id"])) is not JsonObject o) return Say("That camera is gone");
                     var rpy = Arr(b["rpy"]);
-                    S.UpdateObject(Str(o["id"]), null, Arr(b["pos"]), rpy is { Length: >= 3 } ? Quat.FromRpy(rpy[0] * MathX.Deg, rpy[1] * MathX.Deg, rpy[2] * MathX.Deg).ToArray() : null, null, "local", null, false);
+                    S.UpdateObject(Str(o["id"]), null, Arr(b["pos"]), rpy is { Length: >= 3 } ? Quat.FromRpy(rpy[0] * MathX.Deg, rpy[1] * MathX.Deg, rpy[2] * MathX.Deg).ToArray() : null, null, HasParent(o) ? "local" : "world", null, false);
                     return new JsonObject { ["ok"] = true };
                 });
             case "cam_click": return Pass("/api/cam_click", "id", "u", "v");
             case "cam_inputs": return Pass("/api/cam_inputs", "id", "inputs");   // without inputs: its question was closed
 
             // ---- Look At, on the Sim Arm Cursor only
-            case "look":
+            case "look":   // its offset is always that of a camera on the arm; without one it can only be switched off
                 return Undoably(() =>
                 {
+                    var arm = LookCam(Str(b["id"]));
+                    if (arm == null && !(b["on"] != null && !Sim.Truthy(b["on"]))) return Say(NoLookCam);
                     var set = new JsonObject { ["added"] = true };
-                    foreach (var k in new[] { "on", "name", "tool", "live", "pos_offset", "offset" }) if (b[k] != null) set[k] = b[k].DeepClone();
+                    foreach (var k in arm == null ? new[] { "on" } : new[] { "on", "name", "live" }) if (b[k] != null) set[k] = b[k].DeepClone();
+                    if (arm != null) set["tool"] = Str(arm["id"]);
                     return S.SetTrack(set);
                 });
-            case "look_open":   // no offset yet: the camera on the arm is what looks
+            case "look_open":   // while it is off, the camera on the arm is made ready to be what looks
                 return Undoably(() =>
                 {
-                    bool none = string.IsNullOrEmpty(Str(S.SimTrack["tool"])) && new[] { "offset", "pos_offset" }.All(k => (Arr(S.SimTrack[k]) ?? new double[0]).All(v => Math.Abs(v) < 1e-9));
-                    if (none && (Mine(Str(b["id"])) ?? S.CursorChildren().FirstOrDefault(o => o["camera"] is JsonObject)) is JsonObject cam) S.SetTrack(new JsonObject { ["added"] = true, ["tool"] = Str(cam["name"]) ?? Str(cam["id"]) });
+                    if (LookCam(Str(b["id"])) is JsonObject cam && !Sim.Truthy(S.SimTrack["on"])) S.SetTrack(new JsonObject { ["added"] = true, ["tool"] = Str(cam["id"]) });
                     return new JsonObject { ["ok"] = true };
                 });
             default: return Say("unknown: " + act);
@@ -151,19 +202,31 @@ public static partial class Routes
     /// <summary>A change made here is one undo step, as one from the window is.</summary>
     static JsonObject Undoably(Func<JsonObject> fn) { lock (S.Lock) { S.EnsureBase(); var r = fn(); S.Commit(); return r; } }
 
-    /// <summary>A camera that sits on the Sim Arm Cursor: the only ones the phone changes.</summary>
-    static JsonObject Mine(string id) => id == null ? null : S.CursorChildren().FirstOrDefault(o => Str(o["id"]) == id && o["camera"] is JsonObject);
+    const string NoLookCam = "Look At needs a camera on the arm";
+    static JsonObject AnyCam(string id) => id == null ? null : S.Objects.FirstOrDefault(o => Str(o["id"]) == id && o["camera"] is JsonObject);
+    /// <summary>A camera that sits on the Sim Arm Cursor.</summary>
+    static JsonObject Mine(string id) => AnyCam(id) is JsonObject o && S.CursorChildren().Contains(o) ? o : null;
+    /// <summary>The cameras on the arm, those that are on first.</summary>
+    static IEnumerable<JsonObject> ArmCams() => S.CursorChildren().Where(o => o["camera"] is JsonObject).OrderBy(o => Sim.CamMaster(o["camera"] as JsonObject) ? 0 : 1);
+    static JsonObject ArmCam() => ArmCams().FirstOrDefault();
+    /// <summary>What Look At turns to its target: the camera picked on the phone if it is on the arm, else the one it uses now, else the first; it has to be on.</summary>
+    static JsonObject LookCam(string id)
+    {
+        var l = ArmCams().Where(o => Sim.CamMaster(o["camera"] as JsonObject)).ToList(); string now = Str(S.SimTrack["tool"]);
+        return l.FirstOrDefault(o => Str(o["id"]) == id) ?? l.FirstOrDefault(o => !string.IsNullOrEmpty(now) && (Str(o["name"]) == now || Str(o["id"]) == now)) ?? l.FirstOrDefault();
+    }
+    static bool HasParent(JsonObject o) => !string.IsNullOrEmpty(Str(o["parent_id"]));
 
     static bool HasPicture(JsonObject o) => Str(o["id"]) is string id && o["camera"] is JsonObject c && (S.CamFrames.ContainsKey(id) || Sim.CamMaster(c) && Str(c["type"]) == "sim");
 
-    /// <summary>What one page of the app shows: "time", "paths", "cam", "look". A bake holds the lock for long: then only how far it is.</summary>
-    static void PhonePage(JsonObject o, string page)
+    /// <summary>What one page of the app shows: "time", "prog", "paths", "cam", "look"; `prog` and `log`: the program's version and the log's number the phone has. A bake holds the lock for long: then only how far it is.</summary>
+    static void PhonePage(JsonObject o, string page, double? prog = null, double? log = null)
     {
         o["baking"] = S.Baking ? new JsonObject { ["done"] = S.BakeProgress.done, ["total"] = S.BakeProgress.total } : null;
         if (!Monitor.TryEnter(S.Lock, 60)) return;
         try
         {
-            var p = new JsonObject { ["arm_name"] = S.ArmName(), ["pc_runs"] = S.ProgramMode && S.ProgramRunning, ["locked"] = S.EditsLocked, ["move"] = S.HoldMoveStatus(), ["fraction"] = S.RobotConnected ? S.Robot.Fraction : null };
+            var p = new JsonObject { ["arm_name"] = S.ArmName(), ["pc_runs"] = S.ProgramMode && S.ProgramRunning && !S.BlocksFromPhone, ["blocks_run"] = S.BlocksRunning, ["locked"] = S.EditsLocked, ["move"] = S.HoldMoveStatus(), ["fraction"] = S.RobotConnected ? S.Robot.Fraction : null };
             p["play"] = new JsonObject
             {
                 ["sim"] = S.Pb.Active, ["paused"] = S.Pb.Paused, ["real"] = S.Rp.Active || S.ProgramOnReal, ["uploading"] = S.Rp.Uploading, ["uploaded"] = S.Rp.Uploaded,
@@ -185,6 +248,16 @@ public static partial class Routes
                     p["pending"] = (int)(Sim.Num(speeds["pending"]) ?? 0);
                     break;
                 }
+                case "prog":
+                {
+                    var st = Sim.OnProgram(S.ProgStatus);
+                    st.Remove("mode"); p["prog"] = st;
+                    if (prog != S.ProgVersion) p["program"] = S.ProgDoc.DeepClone();
+                    if (log != D(st["log_seq"])) { var l = S.ProgramAct(new JsonObject { ["act"] = "log" }); p["log"] = new JsonObject { ["seq"] = l["seq"]?.DeepClone(), ["lines"] = l["lines"]?.DeepClone() }; }
+                    JsonArray Names(IEnumerable<JsonObject> l) => new(l.Select(x => (JsonNode)new JsonObject { ["id"] = Str(x["id"]), ["name"] = Str(x["name"]) }).ToArray());
+                    p["names"] = new JsonObject { ["objects"] = Names(S.Objects), ["points"] = Names(S.ListSimPoses().OfType<JsonObject>().Where(x => Str(x["id"]) != "real")), ["paths"] = Names(S.SavedPaths) };
+                    break;
+                }
                 case "paths":
                     p["paths"] = new JsonArray(S.SavedPaths.Select(x => (JsonNode)new JsonObject
                     {
@@ -194,19 +267,19 @@ public static partial class Routes
                     }).ToArray());
                     break;
                 case "cam" or "look":
-                    p["cams"] = new JsonArray(S.CursorChildren().Where(x => x["camera"] is JsonObject).Select(x =>
+                    p["cams"] = new JsonArray(ArmCams().Concat(S.Objects.Where(x => x["camera"] is JsonObject && Mine(Str(x["id"])) == null)).Select(x =>
                     {
-                        var c = (JsonObject)x["camera"]; var e = Quat.From(Arr(x["local_wxyz"])).ToRpy(); string id = Str(x["id"]);
+                        bool local = HasParent(x); var c = (JsonObject)x["camera"]; var e = Quat.From(Arr(x[local ? "local_wxyz" : "wxyz"])).ToRpy(); string id = Str(x["id"]);
                         return (JsonNode)new JsonObject
                         {
-                            ["id"] = id, ["name"] = Str(x["name"]), ["enabled"] = Sim.CamMaster(c), ["type"] = Str(c["type"]) ?? "sim", ["cv_index"] = c["cv_index"]?.DeepClone(), ["index_typed"] = c["index_typed"]?.DeepClone(), ["use_script"] = c["use_script"]?.DeepClone(),
+                            ["id"] = id, ["name"] = Str(x["name"]), ["arm"] = Mine(id) != null, ["enabled"] = Sim.CamMaster(c), ["type"] = Str(c["type"]) ?? "sim", ["cv_index"] = c["cv_index"]?.DeepClone(), ["index_typed"] = c["index_typed"]?.DeepClone(), ["use_script"] = c["use_script"]?.DeepClone(),
                             ["script"] = Sim.Truthy(c["no_script"]) || Str(c["script"]) is not { Length: > 0 } sc ? null : System.IO.Path.GetFileNameWithoutExtension((CamScripts.Renamed(System.IO.Path.GetFileName(sc.Replace('\\', '/'))) ?? sc).Replace('\\', '/')),
                             ["marker"] = Str(c["marker"]) ?? "none", ["manual"] = Sim.Truthy(c["manual"]), ["recording"] = Sim.Truthy(c["recording"]), ["error"] = c["error"]?.DeepClone(), ["inputs"] = S.CamInputs(c),
-                            ["pos"] = x["local_pos"]?.DeepClone(), ["rpy"] = new JsonArray(Round(e.X / MathX.Deg), Round(e.Y / MathX.Deg), Round(e.Z / MathX.Deg)), ["picture"] = HasPicture(x),
+                            ["pos"] = x[local ? "local_pos" : "pos"]?.DeepClone(), ["rpy"] = new JsonArray(Round(e.X / MathX.Deg), Round(e.Y / MathX.Deg), Round(e.Z / MathX.Deg)), ["picture"] = HasPicture(x),
                         };
                     }).ToArray());
                     p["scripts"] = new JsonArray(CamScripts.List().Select(f => (JsonNode)System.IO.Path.GetFileNameWithoutExtension(f)).ToArray());
-                    p["look"] = S.TrackStatus(S.SimTrack);
+                    p["look"] = S.TrackStatus(S.SimTrack); p["look_cam"] = Str(LookCam(null)?["id"]);   // null: no camera on the arm is on, and Look At is off
                     p["targets"] = new JsonArray(S.Objects.Where(x => !S.CursorChildren().Contains(x)).Select(x => (JsonNode)new JsonObject { ["id"] = Str(x["id"]), ["name"] = Str(x["name"]) }).ToArray());
                     break;
             }

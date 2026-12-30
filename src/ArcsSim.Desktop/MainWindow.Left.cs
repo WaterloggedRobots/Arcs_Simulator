@@ -818,6 +818,8 @@ public sealed partial class MainWindow
     void SyncPlayButtons(JsonObject st)
     {
         var sim = st["sim"] as JsonObject ?? new(); var real = st["real"] as JsonObject ?? new();
+        // a program a phone started, behind the timeline: Pause and Stop are for it
+        if (!_progMode && (st["program"] as JsonObject)?["run"] is JsonObject run && B(run["active"]) && !B(run["single"])) sim = new JsonObject { ["active"] = true, ["paused"] = B(run["paused"]) };
         bool simRun = B(sim["active"]), realRun = B(real["active"]), playing = simRun || realRun;
         bool uploading = B(real["uploading"]), uploaded = B(real["uploaded"]) && !uploading;
         bool atStart = B(real["at_start"]), connected = B(real["connected"]);

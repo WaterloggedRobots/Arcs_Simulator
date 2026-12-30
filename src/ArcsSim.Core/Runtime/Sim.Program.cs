@@ -18,6 +18,10 @@ public sealed partial class Sim
     /// <summary>Program mode, and it isn't the phone that asks.</summary>
     public bool TimelineOff => ProgramMode && !_onTimeline;
     public static T OnTimeline<T>(Func<T> f) { bool was = _onTimeline; _onTimeline = true; try { return f(); } finally { _onTimeline = was; } }
+    /// <summary>Set while a phone's program page is served: it works on the program whatever the window shows.</summary>
+    [ThreadStatic] static bool _onProgram;
+    bool ProgramOff => !ProgramMode && !_onProgram;
+    public static T OnProgram<T>(Func<T> f) { bool was = _onProgram; _onProgram = true; try { return f(); } finally { _onProgram = was; } }
     /// <summary>The path plays, on either arm: in program mode that is the phone's doing.</summary>
     public bool TimelinePlaying => Pb.Active || Rp.Active || Rp.Uploading;
     public JsonObject ProgDoc = ProgBlocks.Empty();
@@ -47,15 +51,33 @@ public sealed partial class Sim
 
     void ProgTouched() { ProgVersion++; _progStaticKey = null; _run.ClearResults(); Version++; }
 
-    /// <summary>The window's edited program.</summary>
+    /// <summary>The program as the window or a phone has just changed it: whole, so the newest change is what both show. Where the blocks lie on
+    /// a phone is its own affair: a stack the program had keeps its place here.</summary>
     public JsonObject SetProgram(JsonObject doc)
     {
-        if (!ProgramMode) return new JsonObject { ["ok"] = false, ["error"] = "not in program mode" };
+        if (ProgramOff) return new JsonObject { ["ok"] = false, ["error"] = "not in program mode" };
         if (_run.Active) return new JsonObject { ["ok"] = false, ["error"] = "stop the program first" };
+        var was = ProgBlocks.Stacks(ProgDoc);
         ProgDoc = ProgBlocks.Clean(doc);
+        if (_onProgram)
+            foreach (var st in ProgBlocks.Stacks(ProgDoc))
+                if (was.FirstOrDefault(o => HeadId(o) == HeadId(st)) is JsonObject old) { st["x"] = old["x"]?.DeepClone(); st["y"] = old["y"]?.DeepClone(); }
         ProgTouched();
         if (_progHi != null) ProgHighlight(_progHi);   // the sim arm follows the values being typed
         return new JsonObject { ["ok"] = true, ["version"] = ProgVersion, ["program"] = ProgDoc.DeepClone() };
+    }
+
+    static string HeadId(JsonObject stack) => ProgBlocks.Id(ProgBlocks.List(stack["blocks"]).First());
+
+    /// <summary>A block as the block list gives it; Sim pose and Real pose hold where their arm is now. Null for a pose of a robot that isn't there.</summary>
+    public JsonObject ProgNewBlock(string type)
+    {
+        if (ProgBlocks.Get(type) is not { Hidden: false }) return null;
+        var b = ProgBlocks.New(type);
+        if (!ProgBlocks.ArmPose(b)) return b;
+        if (ProgArmQ(type == "real_pose") is not double[] q) return null;
+        b["q"] = new JsonArray(q.Select(v => (JsonNode)v).ToArray());
+        return b;
     }
 
     // ------------------------------------------------------------ files
@@ -249,7 +271,8 @@ public sealed partial class Sim
     // ------------------------------------------------------------ status
     public JsonObject ProgStatus()
     {
-        if (!ProgramMode) return new JsonObject { ["mode"] = "timeline", ["version"] = ProgVersion };
+        // a program a phone started runs behind the timeline too: the window's Stop and its Sim / Real switch know of it
+        if (ProgramOff) return new JsonObject { ["mode"] = "timeline", ["version"] = ProgVersion, ["run"] = !_run.Active ? null : new JsonObject { ["active"] = true, ["single"] = _run.Single, ["real"] = _run.Real, ["paused"] = _run.Paused } };
         if (!_run.Active) ProgStatic();
         var res = new JsonObject();
         foreach (var (id, r) in _progStatic) res[id] = new JsonObject { ["text"] = r.text, ["err"] = r.err };

@@ -140,7 +140,7 @@ public static partial class Routes
         {
             var o = Act("status", new JsonObject { ["after"] = double.TryParse(r.Query["after"], out var a) ? a : 0 });
             o["history"] = VoiceCommands.History(); PhoneRobot(o);
-            if (r.Query["page"].ToString() is { Length: > 0 } page) PhonePage(o, page);
+            if (r.Query["page"].ToString() is { Length: > 0 } page) PhonePage(o, page, Q(r, "prog"), Q(r, "log"));
             return Json(o);
         });
         app.MapGet("/api/voice/common", () => Json(new JsonObject { ["ok"] = true, ["commands"] = VoiceCommands.Common(Settings.Str(Settings.Load(), "language", "en")) }));

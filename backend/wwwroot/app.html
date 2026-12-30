@@ -164,7 +164,7 @@ const vname = c => c.title ? (T(c.title).replace(/\s*[(\uff08][^)\uff09]*[)\uff0
 const S = { page: 'menu', tab: 'past', set: 'link', view: 'dock', mini: null, camOn: false, src: 'cam', pv: 'dock', gyro: false, pick: null, span: null, cam: null };
 let over = null, toast = '', toastAt = -1e9, head = 0, headAt = 0, seeking = false, drag = null;
 const real = () => robot?.target === 'real', armOk = () => on() && robot?.ok, playing = () => pg.play && (pg.pc_runs || pg.play.sim || pg.play.real || pg.play.uploading);
-const cam = () => { const l = pg.cams || []; return l.find(c => c.id === S.cam) || l.find(c => c.enabled) || l[0] || null; }, camLive = () => !!cam()?.enabled;
+const cam = () => { const l = pg.cams || []; return S.page === 'look' ? lookCam() : l.find(c => c.id === S.cam) || l.find(c => c.enabled) || l[0] || null; }, armCam = () => (pg.cams || []).some(c => c.arm), lookCam = () => { const l = (pg.cams || []).filter(c => c.arm && c.enabled); return l.find(c => c.id === S.cam) || l.find(c => c.id === pg.look_cam) || l[0] || null; }, camLive = () => !!cam()?.enabled;
 const K = () => pg.keys || [], tEnd = () => K().length ? K()[K().length - 1].t : 0;
 function say(s) { toast = s; toastAt = performance.now(); }
 const headNow = () => pg.play && (pg.play.sim && !pg.play.paused || pg.play.real) ? Math.min(tEnd(), head + (performance.now() - headAt) / 1000) : head;
@@ -224,13 +224,13 @@ const PAGES = {
     const play = `${armTabs()}<div id="play"><button class="key" data-a="head0" aria-label="${T('To the start')}">${I(P.prev)}</button>${goKeys}</div>`;
     return wrap(w ? `<main><div class="main">${plot}${picked}</div><div class="side">${pic || `<div class="name">${name}<div class="small" id="state">${state}</div></div>`}<div class="two" style="gap:8px">${adds}${camKey()}<button ${bake} aria-label="${state}">${I(P.bake)}</button></div>${play}</div>${mini}</main>`
       : `<main><div class="two">${name}${camKey()}${adds}</div>${pic}${plot}${picked}<button ${bake}>${I(P.bake)}<span>${state}</span></button>${play}${mini}</main>`); },
-  cam: () => { const c = cam(); if (!c || !c.enabled) return `<main><div class="none">${I(P.cam, '<path d="M3 3l18 18"/>')}<b>${T(c ? 'The camera is off' : 'No camera on the arm')}</b><button class="key fill" style="min-width:200px" data-a="camon">${T('Enable')}</button></div></main>`;
+  cam: () => { const c = cam(); if (!c || !c.enabled) return `<main><div class="none">${I(P.cam, '<path d="M3 3l18 18"/>')}<b>${T(c ? 'The camera is off' : 'No camera on the arm')}</b>${pg.cams?.length > 1 ? pick('which', c.name) : ''}<button class="key fill" style="min-width:200px" data-a="camon">${T('Enable')}</button>${c && !armCam() ? addCam() : ''}</div></main>`;
     const d = deviceRows(c), sc = isScript(c), device = c.type !== 'sim' && c.type !== 'sony';
     return `<main class="scroll" ${S.view === 'cine' ? 'style="padding:0"' : ''}>${camBox()}${S.view === 'cine' ? '<div id="under"></div>' : `<div class="cell">${field('Camera', pick('which', c.name))}${field('Enabled', sw('enabled', 1))}${field('Device', pick('device', d.rows[d.cur][0]))}${device ? field('Use OpenCV script', sw('cv', sc)) : ''}${sc ? field('Script', pick('script', c.script ? T(c.script) : T('no script'))) + (c.inputs || []).map(f => `<div class="f"><span>${esc(T(f.name))}</span>${num('in:' + f.name, f.text, 'text')}</div>`).join('') : ''}${field('Marker', pick('marker', T((MARKS.find(m => m[0] === c.marker) || MARKS[0])[1])))}${field('Manual recording', sw('manual', c.manual))}${c.manual ? field('Record', `<button class="key ${c.recording ? 'on' : ''}" data-a="rec" style="min-width:74px">${I(c.recording ? P.pause : P.play)}</button>`) : ''}</div>
-    <h2>${T('Place on the arm')}</h2><div class="cell">${place3(c)}</div>`}</main>`; },
-  look: () => { const c = cam(), k = pg.look || {}; if (!c || !c.enabled) return `<main><div class="none">${I(P.eye, '<path d="M3 3l18 18"/>')}<b>${T('Enable the camera first')}</b><button class="key fill" style="min-width:200px" data-a="to:cam">${T('Camera')}</button></div></main>`;
+    <h2>${T(c.arm ? 'Place on the arm' : 'Place')}</h2><div class="cell">${place3(c)}</div>${armCam() ? '' : addCam()}`}</main>`; },
+  look: () => { const c = lookCam(), k = pg.look || {}; if (!c) return `<main><div class="none">${I(P.eye, '<path d="M3 3l18 18"/>')}<b>${T('Look At needs a camera on the arm')}</b><button class="key fill" style="min-width:200px" data-a="to:cam">${T('Camera')}</button></div></main>`;
     if (S.view === 'dock') S.view = 'mini';
-    return `<main class="scroll" ${S.view === 'cine' ? 'style="padding:0"' : ''}>${S.view === 'cine' ? camBox() + '<div id="under"></div>' : `<h1>${T('Look At')}</h1><div class="cell">${field('Aim at the target', sw('aim', k.on))}${field('Target', pick('target', targetName(k.name)))}${k.name === 'Primary target' ? field('Live Tracking', sw('live', k.live)) : ''}</div><h2>${T('Offset')}</h2><div class="cell">${field('Tool', pick('tool', k.tool || T('(cursor)')))}${three('Position (m)', 'op', k.pos_offset || [0, 0, 0], ['x', 'y', 'z'])}${three('Rotation (°)', 'or', (k.offset || [0, 0, 0]).map(v => v * 180 / Math.PI), ['rx', 'ry', 'rz'])}</div><div style="height:130px;flex:none"></div>`}</main>${S.view === 'cine' ? '' : camBox()}`; },
+    return `<main class="scroll" ${S.view === 'cine' ? 'style="padding:0"' : ''}>${S.view === 'cine' ? camBox() + '<div id="under"></div>' : `<h1>${T('Look At')}</h1><div class="cell">${field('Aim at the target', sw('aim', k.on))}${field('Target', pick('target', targetName(k.name)))}${k.name === 'Primary target' ? field('Live Tracking', sw('live', k.live)) : ''}</div><div style="height:130px;flex:none"></div>`}</main>${S.view === 'cine' ? '' : camBox()}`; },
   set: () => { const t = [['link', P.pc, 'Connection'], ['lang', P.globe, 'Language'], ['jog', P.jog, 'Jog'], ['about', P.info, 'About']], B = {
     link: () => `<div class="cell">${field('PC', `<b>${esc(shell ? shell.pc() : location.hostname)}</b>`)}${field('Address', `<span class="small">${esc(location.host)}</span>`)}</div><button class="key" data-a="leave">${T('Disconnect')}</button>`,
     lang: () => `<div class="cell">${[['en', 'English'], ['zh-CN', '中文']].map(([k, n]) => `<button class="row" data-a="lang:${k}"><div><b>${n}</b></div>${lang === k ? `<span style="color:var(--c)">${I(P.check)}</span>` : ''}</button>`).join('')}</div>`,
@@ -238,12 +238,13 @@ const PAGES = {
     about: () => `<div class="cell">${field('App', `<b>${esc(shell ? shell.version() : T('in the browser'))}</b>`)}${field('PC program', '<b>{{version}}</b>')}</div>` }[S.set]();
     return `<div id="head"><button data-a="to:menu" aria-label="${T('Back')}">${I(P.back)}</button>${T('Settings')}</div><div id="set"><nav>${t.map(([k, i, n]) => `<button class="${S.set === k ? 'on' : ''}" data-a="set:${k}">${I(i)}${T(n)}</button>`).join('')}</nav><section>${B}</section></div>`; },
 };
+const addCam = () => `<button class="key" data-a="camadd">${I(P.plus)}${T('Put a camera on the arm')}</button>`;
 const armTabs = () => `<div class="stabs"><button class="${real() ? '' : 'on'}" data-a="arm:sim">${T('Sim')}</button><button class="${real() ? 'on' : ''}" data-a="arm:real">${T('Real')}</button></div>`;
 
 /** What a page is made from: it is drawn again when this changes, not while a finger or the keyboard is on it. */
 function made() {
   const c = cam(), base = [lang, S.page, S.page === 'jog' ? 0 : real(), S.view, seenView(), S.camOn, sideways(), on() ? 1 : 0, full, robot?.label, robot?.detail, robot?.colour];
-  return JSON.stringify([...base, ...({ voice: [S.tab, S.tab === 'common' ? common.length : past.map(p => [p.id, p.state])], time: [pg.keys, pg.name, pg.runnable, pg.playable, S.pick, S.span], paths: [pg.paths], cam: [c, pg.scripts, devices], look: [c?.id, c?.enabled, pg.look && { ...pg.look, pos: 0 }, pg.targets], set: [S.set, S.set === 'jog' ? pg.fraction : 0] }[S.page] || [])]);
+  return JSON.stringify([...base, ...({ voice: [S.tab, S.tab === 'common' ? common.length : past.map(p => [p.id, p.state])], time: [pg.keys, pg.name, pg.runnable, pg.playable, S.pick, S.span], paths: [pg.paths], cam: [c, pg.cams?.map(x => [x.id, x.name, x.arm]), pg.scripts, devices], look: [lookCam()?.id, pg.look && { ...pg.look, pos: 0 }, pg.targets], set: [S.set, S.set === 'jog' ? pg.fraction : 0] }[S.page] || [])]);
 }
 let drawn = '', fingers = 0;
 addEventListener('pointerdown', () => fingers++, true); for (const n of ['pointerup', 'pointercancel']) addEventListener(n, () => { fingers = Math.max(0, fingers - 1); }, true);
@@ -270,7 +271,7 @@ function show(p) {
   release(); S.view = 'dock'; if (p === 'look') S.view = 'mini'; if (FREE(p)) { S.view = p === 'time' && S.pv === 'cine' ? 'dock' : S.pv; S.mini = null; } if (p !== 'time') S.pick = S.span = null; if (p !== 'voice') { talkEnd(false); }
   S.page = p; over = null; render(); if (FREE(p) && S.camOn && S.src === 'cam') openPic();
   if (p === 'cam' && !devices) { devices = []; api('/api/phone/devices', undefined, 20000).then(r => { devices = r.devices.map(d => typeof d === 'string' ? d : d.name || ''); sync(); }).catch(() => { devices = null; }); }
-  if (p === 'look') act('look_open', { id: cam()?.id }); else if (paired) { const n = turnNo; api('/api/voice?after=9007199254740991&page=' + p, undefined, 3000).then(r => { if (n === turnNo) take(r); sync(); }).catch(() => {}); }
+  if (p === 'look') act('look_open', { id: S.cam }); else if (paired) { const n = turnNo; api('/api/voice?after=9007199254740991&page=' + p, undefined, 3000).then(r => { if (n === turnNo) take(r); sync(); }).catch(() => {}); }
 }
 function go(p) { if (p === S.page) return; flush(); const a = rank(S.page), b = rank(p), old = S.page, g = ghost(sideways() !== sideways(p)); if (g) sl = { g, dir: b > a ? 1 : -1, x: 0, old, view: S.view }; show(p); if (g) settle(true); }
 
@@ -343,16 +344,15 @@ const locked = () => playing() ? (say(T('Stop playback first')), true) : false;
 const ACT = {
   to: go, close() { const o = over; over = null; o?.no?.(); render(); }, ok() { const o = over; o.yes?.(); if (over === o) over = null; render(); },
   chose(i) { const id = over.id; over = null; const c = cam(); i = +i;
-    if (id === 'prof') act('transition', { index: S.span, mode: PROF[i][0] }); else if (id === 'which') S.cam = pg.cams[i].id;
-    else if (id === 'target') act('look', { name: ['', 'Primary target', ...pg.targets.map(t => t.id)][i] }); else if (id === 'tool') act('look', { tool: ['', ...(pg.look.tools || []).map(t => t.name)][i] });
+    if (id === 'prof') act('transition', { index: S.span, mode: PROF[i][0] }); else if (id === 'which') { S.cam = pg.cams[i].id; if (!pg.cams[i].enabled) S.view = 'dock'; }
+    else if (id === 'target') act('look', { id: S.cam, name: ['', 'Primary target', ...pg.targets.map(t => t.id)][i] });
     else if (id === 'marker') act('cam_set', { id: c.id, camera: { marker: MARKS[i][0] } }); else if (id === 'script') act('cam_set', { id: c.id, camera: { script: pg.scripts[i] } });
     else if (id === 'device') { const d = deviceRows(c), set = d.rows[i][1]; if (set) act('cam_set', { id: c.id, camera: set }); else dialog(T('Camera index'), `<div class="f" style="padding:0"><span>${T('Whole number, 0 = first camera')}</span><input inputmode="numeric" value=""></div>`, 'OK', () => { const v = $('#over input').value.trim(); if (/^\d{1,3}$/.test(v)) act('cam_set', { id: c.id, camera: { type: d.kind, cv_index: +v, index_typed: true } }); else say(T('The index must be a whole number from 0')); }); }
     render(); },
   pick(id) { const c = cam();
     if (id === 'prof') { if (!locked()) sheet(id, PROF.map(x => T(x[1])), PROF.findIndex(x => x[0] === shape(S.span).m)); } else if (id === 'which') sheet(id, pg.cams.map(x => x.name), pg.cams.indexOf(c)); else if (id === 'device') { const d = deviceRows(c); sheet(id, d.rows.map(r => r[0]), d.cur); }
     else if (id === 'script') sheet(id, pg.scripts.map(s => T(s)), pg.scripts.indexOf(c.script)); else if (id === 'marker') sheet(id, MARKS.map(m => T(m[1])), MARKS.findIndex(m => m[0] === c.marker));
-    else if (id === 'target') sheet(id, [T('None'), T('Primary target'), ...pg.targets.map(t => t.name)], !pg.look.name ? 0 : pg.look.name === 'Primary target' ? 1 : 2 + pg.targets.findIndex(t => t.id === pg.look.name || t.name === pg.look.name));
-    else if (id === 'tool') sheet(id, [T('(cursor)'), ...(pg.look.tools || []).map(t => t.name)], 1 + (pg.look.tools || []).findIndex(t => t.name === pg.look.tool)); },
+    else if (id === 'target') sheet(id, [T('None'), T('Primary target'), ...pg.targets.map(t => t.name)], !pg.look.name ? 0 : pg.look.name === 'Primary target' ? 1 : 2 + pg.targets.findIndex(t => t.id === pg.look.name || t.name === pg.look.name)); },
   async arm(t) { t = t || (real() ? 'sim' : 'real'); if (t === robot?.target) return; if (locks.size || press.on) return say(T('Let go of the lock first')); if (locked()) return; try { const r = await api('/api/jog/target', { to: t }, 3000); turnNo++; take(r); if (!r.ok) say(T(r.error)); drawn = ''; sync(); if (S.page === 'jog') document.body.classList.toggle('real', real()); } catch { say(T(lostWhy())); } },
   stop() { release(); talkEnd(false); note = ''; if (navigator.vibrate) navigator.vibrate(30); ask('/stop', {}).then(() => say(T('Stopped'))).catch(() => say(T('It did not reach the PC'))); },
   tab(t) { S.tab = t; render(); }, do(i) { sayTo(common[i].say); }, yes() { if (cmd) ask('/confirm', { id: cmd.id }).catch(lost); },
@@ -363,10 +363,11 @@ const ACT = {
   async add(w) { if (locked()) return; const t = K().length ? +(head > tEnd() - .01 && head <= tEnd() + .01 ? tEnd() + 1 : head).toFixed(2) : 0, add = async over => { const r = await act('add_' + w, { t, replace: over }); if (r.needs_confirm) dialog(T('There is a waypoint here already'), '', 'Replace', () => add(true)); else if (r.ok) { S.pick = r.index; S.span = null; drawn = ''; sync(); } }; add(false); },
   del() { if (locked()) return; const i = S.pick; S.pick = null; act('delete', { index: i }); }, bake() { if (!locked()) act('bake'); },
   head0() { if (pg.play?.real) return; act('seek', { t: 0 }); },
+  async camadd() { const r = await act('cam_add'); if (r.ok) { S.cam = r.id; S.view = 'dock'; drawn = ''; sync(); } },
   async camon() { const r = await act('cam_on', { id: cam()?.id }); if (r.made) say(T('A camera was put on the arm')); if (r.ok) { S.view = 'dock'; drawn = ''; sync(); } },
   async sw(id) { const c = cam();
     if (id === 'enabled') { const r = await act('cam_off', { id: c.id }); if (r.look_off) say(T('Look At was switched off too')); } if (id === 'cv') act('cam_set', { id: c.id, camera: { type: isScript(c) ? 'webcam' : 'opencv', use_script: !isScript(c) } }); if (id === 'manual') act('cam_set', { id: c.id, camera: { manual: !c.manual, recording: false } });
-    if (id === 'aim') act('look', { on: !pg.look.on, ...(!pg.look.on && !pg.look.name ? { name: 'Primary target' } : {}) }); if (id === 'live') act('look', { live: !pg.look.live }); },
+    if (id === 'aim') act('look', { id: S.cam, on: !pg.look.on, ...(!pg.look.on && !pg.look.name ? { name: 'Primary target' } : {}) }); if (id === 'live') act('look', { id: S.cam, live: !pg.look.live }); },
   rec() { const c = cam(); act('cam_set', { id: c.id, camera: { manual: true, recording: !c.recording } }); },
   view(v) { if (busyHands()) return; if (v === 'back') v = S.page === 'look' ? 'mini' : 'dock'; S.view = v; if (FREE(S.page)) S.pv = v; render(); }, set(k) { S.set = k; render(); }, lang(k) { store.set('arcs_lang', k); speak(k); if (shell) shell.lang(k); render(); },
   leave() { api('/api/phone/leave', {}, 1500).catch(() => {}).finally(() => { if (shell) shell.leave(); else { paired = online = false; full = ''; go('menu'); say(T('Disconnected')); } }); },
@@ -385,7 +386,6 @@ $('#phone').addEventListener('change', e => {
   if (a === 'ra' || a === 'rd') { const s = shape(S.span); act('speed', { index: S.span, a: a === 'ra' ? clamp(v / s.T, 0, s.d) : s.a, d: a === 'rd' ? clamp(1 - v / s.T, s.a, 1) : s.d }); }
   else if (a === 'kt') { const t = Math.max(0, v); S.pick = K().filter((k, j) => j !== S.pick && k.t < t).length; act('time', { index: +e.target.dataset.i, t }); }
   else if (a === 'cp' || a === 'cr') { const c = cam(), p = [...(a === 'cp' ? c.pos : c.rpy)]; p[i] = v; act('cam_pose', { id: c.id, [a === 'cp' ? 'pos' : 'rpy']: p }); }
-  else if (a === 'op' || a === 'or') { const k = pg.look, p = [...(a === 'op' ? k.pos_offset : k.offset)]; p[i] = a === 'op' ? v : v * Math.PI / 180; act('look', { [a === 'op' ? 'pos_offset' : 'offset']: p }); }
 });
 
 // ------------------------------------------------------------------ jogging: the arm moves only while a lock is held and the PC hears so all the time (PhoneJog.cs)
