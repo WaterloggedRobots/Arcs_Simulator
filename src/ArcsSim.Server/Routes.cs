@@ -44,7 +44,7 @@ public static partial class Routes
         "/api/py_libs", "/api/real/pause", "/api/real/stop", "/api/cam_click", "/api/view_samples", "/api/gizmo_space", "/api/bake",
     };
 
-    /// <summary>Edits that would put something on the timeline: refused in program mode, where it isn't shown.</summary>
+    /// <summary>Edits that would put something on the timeline: refused in program mode, where it isn't shown, except from a phone (<see cref="Sim.OnTimeline"/>).</summary>
     static bool NeedsTimeline(string path, JsonObject b) => path switch
     {
         "/api/add_waypoint_sim" or "/api/add_waypoint_real" or "/api/paste" or "/api/mirror_path" or "/api/cam_rec_key" or "/api/track_keys" or "/api/dev_track" or "/api/audio" => true,
@@ -57,7 +57,7 @@ public static partial class Routes
     /// <summary>Every POST is one user action: one undo step if it changed anything (Sim.Undo.cs).</summary>
     static Func<JsonObject, JsonNode> Undoable(string path, Func<JsonObject, JsonNode> fn) => NoUndoCheck.Contains(path) ? fn : b =>
     {
-        if (S.ProgramMode && NeedsTimeline(path, b)) return new JsonObject { ["ok"] = false, ["error"] = Sim.NoTimeline };
+        if (S.TimelineOff && NeedsTimeline(path, b)) return new JsonObject { ["ok"] = false, ["error"] = Sim.NoTimeline };
         S.EnsureBase();
         var r = fn(b);
         S.Commit();

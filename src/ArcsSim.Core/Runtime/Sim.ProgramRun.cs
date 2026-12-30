@@ -26,6 +26,8 @@ public sealed partial class Sim
         public bool Real;
         /// <summary>One move on its own (a voice command), not the block program: the sim arm stays where it ends, the playhead doesn't move.</summary>
         public bool Single;
+        /// <summary>An uploaded path is on the arm: it goes first.</summary>
+        public bool DropPath;
         /// <summary>Single moves: told how it ended (null = there, else why not), under the lock.</summary>
         public Action<string> Done;
         public string Arm, Block, Error, ErrorBlock, Finish;
@@ -159,6 +161,7 @@ public sealed partial class Sim
     {
         JsonObject Err(string e, string block = null) => ProgRefuse(e, block);
         if (!ProgramMode) return new JsonObject { ["ok"] = false, ["error"] = "not in program mode" };
+        if (TimelinePlaying) return Err("the timeline is playing from the phone: stop it first");
         if (EditsLocked) return new JsonObject { ["ok"] = false, ["error"] = "already running" };
         if (Holding || _jog.Jogging) return Err("let go of the arm first");
         ProgHighlight(null);
@@ -167,7 +170,11 @@ public sealed partial class Sim
         if (real && RealTrouble() is string why) return Err(why);
         if (real && !there) return Err("the robot isn't at the start pose: hold M until it is there");
         Python.ScriptRun.KillAll();   // scripts the last run left going on their own
-        StartRun(new ProgRun { Real = real, Paused = step, StepReq = step ? 1 : 0, StartQ = q0 }, main, defs, heads);
+        // a path the phone uploaded doesn't wait behind the program; this arm's buffer is freed before the first move (Runner.Main)
+        bool drop = Rp.Uploaded && !Rp.Live;
+        if (drop) { Rp.Uploaded = false; Rp.Phase = "stopped"; }
+        EachArm(() => { if (Rp.Uploaded) StopRealPath(); return true; });
+        StartRun(new ProgRun { Real = real, Paused = step, StepReq = step ? 1 : 0, StartQ = q0, DropPath = drop }, main, defs, heads);
         return new JsonObject { ["ok"] = true };
     }
 
@@ -283,6 +290,7 @@ public sealed partial class Sim
             string err = null, block = null, finish = "done";
             try
             {
+                if (_r.DropPath) lock (_r.Cmd) _r.Bot.AbortPathBuffer("rec");
                 if (_r.Real) lock (_r.Cmd) { Check(); _r.Bot.StartMove(); _r.Bot.ForceFullSpeed(); }   // the blocks' speed is the speed: the pendant's % goes back after
                 Aim start = null;
                 Locked(() =>

@@ -172,7 +172,7 @@ public sealed partial class MainWindow
         var play = RunButton(null, "", () => _progRunning ? Act(new() { ["act"] = "pause" }) : _startPress ? Task.CompletedTask : RunProgram(_playReal), large);
         HoldToStart(play, () => _playReal);
         var step = RunButton(StepGlyph, "Step forward", () => Act(new() { ["act"] = "step", ["dir"] = 1, ["real"] = _playReal }), large);
-        var stop = RunButton(StopGlyph, "Stop the program", () => Act(new() { ["act"] = "stop" }), large);
+        var stop = RunButton(StopGlyph, "Stop the program", async () => { if (_phonePlays) await Call("/api/halt", new JsonObject()); await Act(new() { ["act"] = "stop" }); }, large);
         return new RunSet(back, play, step, stop, large ? LargeRun : 1);
     }
 
@@ -194,14 +194,14 @@ public sealed partial class MainWindow
         return _runBtns;
     }
 
-    void SyncRunButtons(JsonObject run, bool empty, int scripts)
+    void SyncRunButtons(JsonObject run, bool empty, int scripts, bool phonePlays)
     {
         bool active = B(run["active"]), paused = B(run["paused"]);
         SyncPlayButton(active, paused);
         foreach (var s in RunSets)
         {
-            s.Play.IsEnabled = s.Step.IsEnabled = active || !empty; s.Back.IsEnabled = active && D(run["steps"]) > 0;
-            s.Stop.IsEnabled = active || scripts > 0;
+            s.Play.IsEnabled = s.Step.IsEnabled = active || !empty && !phonePlays; s.Back.IsEnabled = active && D(run["steps"]) > 0;
+            s.Stop.IsEnabled = active || scripts > 0 || phonePlays;
         }
     }
 

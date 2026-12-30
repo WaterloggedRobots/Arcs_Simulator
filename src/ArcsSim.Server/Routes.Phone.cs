@@ -21,7 +21,7 @@ public static partial class Routes
         {
             var b = await Body(r);
             JsonObject o;
-            try { o = PhoneDo(Str(b["act"]) ?? "", b); } catch (Exception e) { Log.Error("phone " + Str(b["act"]), e); o = new JsonObject { ["ok"] = false, ["error"] = e.Message }; }
+            try { o = Sim.OnTimeline(() => PhoneDo(Str(b["act"]) ?? "", b)); } catch (Exception e) { Log.Error("phone " + Str(b["act"]), e); o = new JsonObject { ["ok"] = false, ["error"] = e.Message }; }
             PhonePage(o, Str(b["page"]) ?? "");
             return Json(o);
         });
@@ -29,6 +29,18 @@ public static partial class Routes
     }
 
     static JsonObject Say(string error) => new() { ["ok"] = false, ["error"] = error };
+
+    const string PcRuns = "The PC is running its program";
+    /// <summary>The program and the timeline take turns on the arm: the PC's play button runs what its window shows, the phone's always the timeline.</summary>
+    static JsonObject TakeTimeline()
+    {
+        lock (S.Lock)
+        {
+            if (S.ProgramRunning) return Say(S.ProgramMode ? PcRuns : "Stop playback first");
+            if (S.ProgramMode) S.ProgHighlight(null);   // the sim arm leaves the pose block that is picked on the PC
+            return null;
+        }
+    }
 
     /// <summary>One by one what a phone may change; the rest of the app's routes are not there for it.</summary>
     static JsonObject PhoneDo(string act, JsonObject b)
@@ -39,6 +51,7 @@ public static partial class Routes
             // ---- timeline
             case "add_sim" or "add_real":
             {
+                if (TakeTimeline() is JsonObject no) return no;
                 var r = Pass(act == "add_sim" ? "/api/add_waypoint_sim" : "/api/add_waypoint_real", "t", "replace");
                 if (Sim.Truthy(r["ok"]) && D(r["t"]) is double t) Call("/api/playhead", new JsonObject { ["t"] = t + 1 });   // the next one goes a second later, as with the button
                 return r;
@@ -47,10 +60,10 @@ public static partial class Routes
             case "delete": return Call("/api/delete_keyframes", new JsonObject { ["indices"] = new JsonArray(b["index"]?.DeepClone()) });
             case "transition": return Str(b["mode"]) is "auto" or "speed" or "linear" or "manual" ? Pass("/api/transition", "index", "mode") : Say("unknown transition");
             case "speed": return Pass("/api/span_speed", "index", "a", "d");
-            case "seek": return Pass("/api/playhead", "t");
+            case "seek": if (TakeTimeline() is JsonObject busy) return busy; return Pass("/api/playhead", "t");
             case "load": return Call("/api/saved_paths", new JsonObject { ["act"] = "load", ["id"] = Str(b["id"]) });
             case "bake":
-                lock (S.Lock) { if (S.ProgramMode) return Say(Sim.NoTimeline); if (S.EditsLocked) return Say("Stop playback first"); if (S.Waypoints.Count < 2) return Say("A path needs two waypoints"); }
+                lock (S.Lock) { if (S.EditsLocked) return Say("Stop playback first"); if (S.Waypoints.Count < 2) return Say("A path needs two waypoints"); }
                 if (!S.Baking) ServerHost.BakeRequests.Add(new ServerHost.BakeRequest { Spacing = Settings.Num(Settings.Load(), "spacing", 0.05) });
                 return new JsonObject { ["ok"] = true };
             case "fraction": return Pass("/api/speed_fraction", "percent");
@@ -59,16 +72,15 @@ public static partial class Routes
             case "play":
                 lock (S.Lock)
                 {
-                    if (S.ProgramMode) return S.ProgramRunning ? Call("/api/program", new JsonObject { ["act"] = "pause" }) : Call("/api/program", new JsonObject { ["act"] = "run", ["real"] = false });
+                    if (TakeTimeline() is JsonObject why) return why;
                     return S.Pb.Active ? Call("/api/sim/pause", new JsonObject()) : Call("/api/simulate", new JsonObject { ["loops"] = S.PlayLoops, ["delay"] = S.PlayDelay });
                 }
-            case "step": return Call("/api/program", new JsonObject { ["act"] = "step", ["dir"] = 1, ["real"] = false });
-            case "upload": return Call("/api/real/upload", new JsonObject { ["loops"] = S.PlayLoops, ["delay"] = S.PlayDelay });
+            case "upload": if (TakeTimeline() is JsonObject wait) return wait; return Call("/api/real/upload", new JsonObject { ["loops"] = S.PlayLoops, ["delay"] = S.PlayDelay });
             case "run":
             {
                 if (JogLock.Owner != null) return Say("Occupied: another device has the arm");
-                bool prog; lock (S.Lock) prog = S.ProgramMode;
-                var r = prog ? Call("/api/program", new JsonObject { ["act"] = "run", ["real"] = true }) : Call("/api/real/start", new JsonObject());
+                if (TakeTimeline() is JsonObject no) return no;
+                var r = Call("/api/real/start", new JsonObject());
                 if (Sim.Truthy(r["ok"])) PhoneMove.Running();
                 return r;
             }
@@ -151,13 +163,12 @@ public static partial class Routes
         if (!Monitor.TryEnter(S.Lock, 60)) return;
         try
         {
-            var p = new JsonObject { ["arm_name"] = S.ArmName(), ["program"] = S.ProgramMode, ["locked"] = S.EditsLocked, ["move"] = S.HoldMoveStatus(), ["fraction"] = S.RobotConnected ? S.Robot.Fraction : null };
+            var p = new JsonObject { ["arm_name"] = S.ArmName(), ["pc_runs"] = S.ProgramMode && S.ProgramRunning, ["locked"] = S.EditsLocked, ["move"] = S.HoldMoveStatus(), ["fraction"] = S.RobotConnected ? S.Robot.Fraction : null };
             p["play"] = new JsonObject
             {
-                ["sim"] = S.ProgramMode ? S.ProgramRunning && !S.ProgramOnReal : S.Pb.Active, ["paused"] = S.Pb.Paused, ["real"] = S.Rp.Active || S.ProgramOnReal, ["uploading"] = S.Rp.Uploading, ["uploaded"] = S.Rp.Uploaded,
-                ["at_start"] = S.ProgramMode || S.RealAtStart(), ["phase"] = S.Rp.Phase ?? "", ["head"] = S.Playhead,
+                ["sim"] = S.Pb.Active, ["paused"] = S.Pb.Paused, ["real"] = S.Rp.Active || S.ProgramOnReal, ["uploading"] = S.Rp.Uploading, ["uploaded"] = S.Rp.Uploaded,
+                ["at_start"] = S.RealAtStart(), ["phase"] = S.Rp.Phase ?? "", ["head"] = S.Playhead,
             };
-            if (S.ProgramMode && S.ProgStatus() is JsonObject ps) { p["at_start"] = ps["at_start"]?.DeepClone(); p["empty"] = ps["empty"]?.DeepClone(); p["run"] = new JsonObject { ["paused"] = ps["run"]?["paused"]?.DeepClone(), ["error"] = ps["run"]?["error"]?.DeepClone() }; }
             if (page is "jog" or "time" or "cam" or "look") p["ask"] = S.CamAskStatus();   // where a camera's picture can be tapped
             switch (page)
             {

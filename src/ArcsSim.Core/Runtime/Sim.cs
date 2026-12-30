@@ -352,7 +352,7 @@ public sealed partial class Sim
     /// <summary>waypoints.add_waypoint: append (or replace at the same time) a keyframe at the cursor pose.</summary>
     public JsonObject AddWaypoint(Vec3 pos, Quat wxyz, double[] q, double? t, bool? replace, string from)
     {
-        if (ProgramMode) return new JsonObject { ["ok"] = false, ["error"] = NoTimeline };
+        if (TimelineOff) return new JsonObject { ["ok"] = false, ["error"] = NoTimeline };
         if (EditsLocked) return new JsonObject { ["ok"] = false, ["error"] = "stop playback first" };
         if (t == null && Waypoints.Count == 0) t = 0;
         if (t is double tt)

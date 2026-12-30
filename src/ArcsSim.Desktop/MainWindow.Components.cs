@@ -153,7 +153,7 @@ public sealed partial class MainWindow
         string tkey = simGimbal ? "target" : "name";
         var targets = simGimbal ? ((obj["gimbal"] as JsonObject)?["look_targets"] as JsonArray ?? new()).Select(n => (id: Str(n), name: Str(n))).ToList() : TargetObjects(null);
         if (!simGimbal) targets.Insert(0, (Sim.PrimaryTargetName, Sim.PrimaryTargetName));   // the camera script's moving target
-        var names = new List<string> { "(none)" }; names.AddRange(targets.Select(t => t.name));
+        var names = new List<string> { "None" }; names.AddRange(targets.Select(t => t.name));
         var cur = Str(rec[tkey]) ?? "";
         int sel = targets.FindIndex(t => t.id == cur || t.name == cur);
         var combo = new ComboBox { ItemsSource = names, SelectedIndex = sel + 1, HorizontalAlignment = HorizontalAlignment.Stretch };
@@ -203,7 +203,7 @@ public sealed partial class MainWindow
         _propsBody.Children.Add(Labelled("Tool", toolRow));
         if (Sim.IsPrimary(cur))
         {
-            _propsBody.Children.Add(Check("Live: follow it as it moves", B(rec["live"]), on =>
+            _propsBody.Children.Add(Check("Live Tracking", B(rec["live"]), on =>
                 _ = Call("/api/track_object", new JsonObject { ["live"] = on }).ContinueWith(_ => { _propKey = null; })));
             var lv = (_status?["sim"] as JsonObject)?["live"] as JsonObject ?? (_status?["real"] as JsonObject)?["live"] as JsonObject;
             if (B(rec["live"]))

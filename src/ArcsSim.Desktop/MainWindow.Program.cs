@@ -16,7 +16,7 @@ public sealed partial class MainWindow
 {
     readonly ProgramPanel _prog = new() { IsVisible = false };
     Button _modeBtn; TextBlock _tlTitle; Control _tlBody; List<Control> _tlTools;
-    bool _progMode; int _progVer = -1, _progSends; bool _progRunning;
+    bool _progMode; int _progVer = -1, _progSends; bool _progRunning, _phonePlays;
 
     /// <summary>Outline clock (in program mode: back to the timeline).</summary>
     static Control ClockIcon() => new Avalonia.Controls.Shapes.Path
@@ -99,7 +99,7 @@ public sealed partial class MainWindow
             _repeat.IsEnabled = _infBtn.IsEnabled = _delay.IsEnabled = _previewChk.IsEnabled = !on;
         }
         int ver = (int)D(p["version"]);
-        if (!on) { _progVer = ver; _progRunning = false; _prog.Canvas.ListNote = null; return; }
+        if (!on) { _progVer = ver; _progRunning = _phonePlays = false; _prog.Canvas.ListNote = null; return; }
         var cv = _prog.Canvas;
         if (ver > _progVer && _progSends == 0) _ = ReloadProgram(ver);
         var run = p["run"] as JsonObject ?? new();
@@ -113,7 +113,7 @@ public sealed partial class MainWindow
         var kept = (p["kept"] as JsonObject ?? new()).ToDictionary(kv => kv.Key, kv => ((JsonArray)kv.Value).Select(v => D(v)).ToArray());
         var objs = (_status["scene_objects"] as JsonArray ?? new()).OfType<JsonObject>().ToDictionary(x => Str(x["id"]) ?? "", x => Str(x["name"]));
         _progAtStart = B(p["at_start"]);
-        SyncRunButtons(run, B(p["empty"]), (int)D(p["scripts"]));
+        SyncRunButtons(run, B(p["empty"]), (int)D(p["scripts"]), _phonePlays = B(p["timeline_playing"]));
         SyncLog((long)D(p["log_seq"]));
         bool same = cv.Lang == I18n.Lang && cv.RunBlocks.SetEquals(rb) && cv.ErrBlock == eb && Same(cv.Results, res) && cv.Kept.Count == kept.Count && kept.All(k => cv.Kept.TryGetValue(k.Key, out var o) && o.SequenceEqual(k.Value)) && cv.SavedNames.Count == names.Count && names.All(kv => cv.SavedNames.GetValueOrDefault(kv.Key) == kv.Value)
             && cv.ObjectNames.Count == objs.Count && objs.All(kv => cv.ObjectNames.GetValueOrDefault(kv.Key) == kv.Value);

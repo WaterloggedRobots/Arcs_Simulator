@@ -308,11 +308,12 @@ tap in the camera's picture picks the target here too. On a short phone held upr
 - **Timeline**: tap or drag to move the playhead, tap a waypoint for its time and the bin, tap a span for its transition and its speed-up and slow-down time. The yellow arrowheads
   on the speed track are the same as in the window. The blue + adds a waypoint from the sim arm at the playhead, the orange one from the real arm. Only Auto, Speed points, Linear and Manual can be picked
   here. Sim plays and pauses. For Real the big button is Upload, then the start pose (hold it), then Run; a real path can't be paused, only stopped.
-  In program mode the page plays and steps the program.
+  It works on the timeline also while the PC is in program mode: what is changed is there when the window goes back to the timeline. Whoever presses play decides what runs, the phone the timeline
+  and the PC its program, one at a time: the other one has to stop first (the program's Stop button stops the phone's path too). Voice commands go by the PC's mode.
 - **Load Path**: the saved paths.
 - **Camera**: Enable takes the camera that is a child of the Sim Arm Cursor. Without one it adds one there at 0, 0, 0 and -90, 0, 180, which looks along the tool with the picture upright.
   All its settings are here. With a click track script, tap the thing in the picture; what the script wants to know (the distance) is asked in a pop-up. Swipe the picture up for full screen, down for a small window that can be dragged.
-- **Look At**: for the Sim Arm Cursor only, and only while the camera is on. Without an offset in the window it takes the camera as the tool, at 0, 0, 0 and 90, 0, 0.
+- **Look At**: for the Sim Arm Cursor only, and only while the camera is on. Without an offset in the window it takes the camera as the tool, at 0, 0, 0 and 90, 0, 0. Target None leaves the tool alone; *Live Tracking* shows for the primary target only.
 - **Settings**: the connection, the language (English / Chinese, this phone only), the jog speed, about.
 
 **When the phone is lost** (`PhoneMove.cs`): jogging, Move to Pose and the move to the start pose stop after 0.3 s without word. A real path that the phone started is stopped after 3 s.
@@ -352,7 +353,7 @@ Python page:
 Components already on the object are greyed out in the menu; each section's ✕
 removes it.
 
-- **Look At**: the cursor (or waypoint) turns its tool axis (+z) at the target
+- **Look At**: (target *None*, or the tick off, leaves it alone) the cursor (or waypoint) turns its tool axis (+z) at the target
   object, turned by the rot offset, from the pos offset. The cursor follows a
   moving target; Look At waypoints re-aim now and before every bake. A
   waypoint added from the cursor keeps the cursor's Look At. Tool: aim from an
@@ -970,8 +971,8 @@ Ported with those settings (`Sim.Dense.cs`, `Sim.Pad.cs`, `Sim.Live.cs`,
     and end of each ramp). The arrowheads of the Ease / Sine / Cubic and
     Custom profiles show roughly where their speeding up and slowing down
     are; dragging one switches the span to Speed points.
-- **Look At Live** (Real Time Motion tab): pick "Primary target" (the camera
-  script's primary target) as a Look At target and tick Live. Spans whose two
+- **Look At Live Tracking** (Real Time Motion tab): pick "Primary target" (the camera
+  script's primary target) as a Look At target and tick Live Tracking. Spans whose two
   waypoints both look at it are re-aimed at the target where it is now: in
   Simulate by an aimer on the baked joints, and on the real arm by streaming
   the path from the app (`trackJoint` every 20 ms, kept a few points ahead

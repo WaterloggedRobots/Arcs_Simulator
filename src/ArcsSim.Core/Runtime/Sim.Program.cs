@@ -13,6 +13,13 @@ public sealed partial class Sim
 {
     public bool ProgramMode;
     public const string NoTimeline = "The timeline is off in program mode";
+    /// <summary>Set while a phone's timeline page is served: it works on the timeline whatever the window shows.</summary>
+    [ThreadStatic] static bool _onTimeline;
+    /// <summary>Program mode, and it isn't the phone that asks.</summary>
+    public bool TimelineOff => ProgramMode && !_onTimeline;
+    public static T OnTimeline<T>(Func<T> f) { bool was = _onTimeline; _onTimeline = true; try { return f(); } finally { _onTimeline = was; } }
+    /// <summary>The path plays, on either arm: in program mode that is the phone's doing.</summary>
+    public bool TimelinePlaying => Pb.Active || Rp.Active || Rp.Uploading;
     public JsonObject ProgDoc = ProgBlocks.Empty();
     /// <summary>Moves when the program or the mode changes: the window reads the program again.</summary>
     public int ProgVersion = 1;
@@ -251,7 +258,7 @@ public sealed partial class Sim
         if (_run.Error != null && _run.ErrorBlock != null) res[_run.ErrorBlock] = new JsonObject { ["text"] = _run.Error, ["err"] = true };
         return new JsonObject
         {
-            ["mode"] = "program", ["log_seq"] = ProgLogSeq, ["scripts"] = Python.ScriptRun.Running, ["version"] = ProgVersion, ["empty"] = ProgBlocks.IsEmpty(ProgDoc), ["at_start"] = !_run.Active && ProgAtStartNow(), ["results"] = res, ["kept"] = new JsonObject(_progKept.Select(k => KeyValuePair.Create(k.Key, (JsonNode)new JsonArray(k.Value.Select(x => (JsonNode)x).ToArray())))),
+            ["mode"] = "program", ["timeline_playing"] = TimelinePlaying, ["log_seq"] = ProgLogSeq, ["scripts"] = Python.ScriptRun.Running, ["version"] = ProgVersion, ["empty"] = ProgBlocks.IsEmpty(ProgDoc), ["at_start"] = !_run.Active && ProgAtStartNow(), ["results"] = res, ["kept"] = new JsonObject(_progKept.Select(k => KeyValuePair.Create(k.Key, (JsonNode)new JsonArray(k.Value.Select(x => (JsonNode)x).ToArray())))),
             ["run"] = new JsonObject
             {
                 ["active"] = _run.Active, ["single"] = _run.Single, ["real"] = _run.Real, ["paused"] = _run.Paused, ["stepping"] = _run.Stepping, ["steps"] = _run.Steps, ["block"] = _run.Active ? _run.Block : null, ["also"] = new JsonArray((_run.Active ? _run.Also.Values : Array.Empty<string>()).Select(x => (JsonNode)x).ToArray()), ["seq"] = _run.Seq,

@@ -5,8 +5,8 @@ using ArcsSim.Runtime;
 namespace ArcsSim.Server;
 
 /// <summary>
-/// What a phone does with the real arm apart from jogging: Move to Pose and "to the start" while its button is held, and a path or
-/// program run. A held move is one complete moveJoint on the controller, so the phone's word that the button is still held comes about
+/// What a phone does with the real arm apart from jogging: Move to Pose and "to the start" while its button is held, and a path
+/// run. A held move is one complete moveJoint on the controller, so the phone's word that the button is still held comes about
 /// 20 times a second, and without it for <see cref="PhoneJog.FreshMs"/> the arm is stopped. A run started here is stopped when the
 /// phone hasn't been heard for <see cref="LostS"/>: whoever started it has no stop button any more.
 /// </summary>
@@ -53,7 +53,7 @@ public static class PhoneMove
     /// <summary>A run on the real arm was started from the phone.</summary>
     internal static void Running() { _run = true; Watch(); }
 
-    /// <summary>One word: `id`, `press` (counts up with each press), `t` (the phone's clock, ms), `held`, `to` ("pose": the sim arm's, "start": the path's or program's).</summary>
+    /// <summary>One word: `id`, `press` (counts up with each press), `t` (the phone's clock, ms), `held`, `to` ("pose": the sim arm's, "start": the path's).</summary>
     public static JsonObject Step(JsonObject b)
     {
         static JsonObject R(string error = null) { var m = S.HoldMoveStatus(); return new JsonObject { ["ok"] = error == null, ["error"] = error, ["move"] = m }; }
@@ -76,7 +76,7 @@ public static class PhoneMove
                 else if (!Sim.ArmLook(S.ArmState, S.RobotConnected).ok) why = "The robot isn't ready";
                 else
                 {
-                    var r = to == "start" ? S.ProgramMode ? Routes.Call("/api/program", new JsonObject { ["act"] = "to_start" }) : Routes.Call("/api/move_hold", new JsonObject { ["path_start"] = true })
+                    var r = to == "start" ? Routes.Call("/api/move_hold", new JsonObject { ["path_start"] = true })
                         : Routes.Call("/api/move_hold", new JsonObject());
                     if (!Sim.Truthy(r["ok"]) || !S.Holding) why = r["error"]?.ToString() ?? "The move was not started";
                 }

@@ -247,7 +247,7 @@ public sealed partial class Sim
 
     public JsonObject Paste(double t0)
     {
-        if (ProgramMode) return new JsonObject { ["ok"] = false, ["error"] = NoTimeline };
+        if (TimelineOff) return new JsonObject { ["ok"] = false, ["error"] = NoTimeline };
         if (Clipboard.Count == 0 || EditsLocked) return new JsonObject { ["ok"] = false, ["error"] = "nothing to paste" };
         double span = (Clipboard[^1].T ?? 0) - _clipT0;
         // the playhead's range taken: paste after the last key

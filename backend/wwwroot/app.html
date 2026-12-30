@@ -163,7 +163,7 @@ const vname = c => c.title ? (T(c.title).replace(/\s*[(\uff08][^)\uff09]*[)\uff0
 // ------------------------------------------------------------------ what this phone shows
 const S = { page: 'menu', tab: 'past', set: 'link', view: 'dock', mini: null, camOn: false, src: 'cam', pv: 'dock', gyro: false, pick: null, span: null, cam: null };
 let over = null, toast = '', toastAt = -1e9, head = 0, headAt = 0, seeking = false, drag = null;
-const real = () => robot?.target === 'real', armOk = () => on() && robot?.ok, playing = () => pg.play && (pg.play.sim || pg.play.real || pg.play.uploading);
+const real = () => robot?.target === 'real', armOk = () => on() && robot?.ok, playing = () => pg.play && (pg.pc_runs || pg.play.sim || pg.play.real || pg.play.uploading);
 const cam = () => { const l = pg.cams || []; return l.find(c => c.id === S.cam) || l.find(c => c.enabled) || l[0] || null; }, camLive = () => !!cam()?.enabled;
 const K = () => pg.keys || [], tEnd = () => K().length ? K()[K().length - 1].t : 0;
 function say(s) { toast = s; toastAt = performance.now(); }
@@ -198,7 +198,7 @@ function deviceRows(c) {
   r.push([T('Enter index…'), null]); return { rows: r, cur, kind };
 }
 const place3 = c => `${three('Position (m)', 'cp', c.pos || [0, 0, 0], ['x', 'y', 'z'])}${three('Rotation (°)', 'cr', c.rpy, ['rx', 'ry', 'rz'])}`;
-const targetName = n => !n ? T('(none)') : n === 'Primary target' ? T(n) : (pg.targets || []).find(t => t.id === n || t.name === n)?.name || n;
+const targetName = n => !n ? T('None') : n === 'Primary target' ? T(n) : (pg.targets || []).find(t => t.id === n || t.name === n)?.name || n;
 const PAGES = {
   menu: () => `<main><div class="two">${I(P.pc)}<div class="grow"><b>${esc(shell ? shell.pc() : location.hostname)}</b></div>${pill()}</div><div id="tiles">${[['voice', P.mic, 'Voice Control'], ['jog', P.jog, 'Jog Control'], ['time', P.time, 'Timeline'], ['paths', P.folder, 'Load Path'], ['cam', P.cam, 'Camera'], ['look', P.eye, 'Look At']].map(([p, i, n]) => `<button class="key" data-a="to:${p}">${I(i)}${T(n)}</button>`).join('')}</div>${stop}</main>`,
   voice: () => `<main><div id="tabs">${[['past', P.hist, 'History'], ['common', P.menu, 'Common commands']].map(([k, i, n]) => `<button class="${S.tab === k ? 'on' : ''}" data-a="tab:${k}">${I(i)}${T(n)}</button>`).join('')}</div>
@@ -212,12 +212,11 @@ const PAGES = {
     return `<div id="jog" class="${sideways() ? '' : 'up'}">${v === 'cine' ? camBox() : ''}${l('L')}${x('L', 'n', 2, -1, 'Z−')}${x('L', 'p', 2, 1, 'Z+')}${l('R')}${x('R', 'n', 5, -1, T('Yaw') + '−')}${x('R', 'p', 5, 1, T('Yaw') + '+')}
     <div id="mid"><div class="two head">${pill()}<div class="two">${camKey()}<button class="key ic" id="gyro" data-a="gyro" aria-label="${T('Gyro')}">${I(P.gyro)}</button></div></div>${v === 'cine' ? `<div class="two head">${srcs()}<div class="t">${vbs(v).replace('<button', '<button class="key ic"')}</div></div>` : v === 'dock' ? `<div class="slot">${camBox()}</div>` : ''}<div id="tell" role="status"></div><div class="end"><button class="key" id="move" data-h="move">${I(P.go)}<span></span></button>${stop}</div></div>
     ${st('L', ['X', 'Y'])}${st('R', [T('Pitch'), T('Roll')])}${v === 'mini' ? camBox() : ''}</div>`; },
-  paths: () => `<main class="scroll"><h1>${T('Load Path')}</h1>${pg.program ? `<div class="none">${T('The PC is in program mode')}</div>` : (pg.paths || []).length ? `<div class="cell">${pg.paths.map((p, i) => `<button class="row" data-a="load:${i}">${I(P.bake)}<div><b>${esc(p.name)}</b><small>${p.s.toFixed(1)} s · ${T('{} waypoints', p.n)}</small></div><em>${T(p.loaded ? 'Loaded' : 'Load')}</em></button>`).join('')}</div>` : `<div class="none">${T('No saved paths on the PC')}</div>`}</main>`,
+  paths: () => `<main class="scroll"><h1>${T('Load Path')}</h1>${(pg.paths || []).length ? `<div class="cell">${pg.paths.map((p, i) => `<button class="row" data-a="load:${i}">${I(P.bake)}<div><b>${esc(p.name)}</b><small>${p.s.toFixed(1)} s · ${T('{} waypoints', p.n)}</small></div><em>${T(p.loaded ? 'Loaded' : 'Load')}</em></button>`).join('')}</div>` : `<div class="none">${T('No saved paths on the PC')}</div>`}</main>`,
   time: () => {
     const v = seenView(), w = sideways(), goKeys = `<button class="key big fill" id="go" data-h="go"></button>${stop}`, wrap = h => `<div id="time" class="${w ? 'flat' : ''} ${v === 'dock' ? 'pic' : ''}">${h}</div>`;
     if (v === 'cine') return wrap(`<main style="padding:0">${camBox()}<div id="under"></div><div id="cineplay">${goKeys}</div></main>`);
     const pic = v === 'dock' ? `<div class="slot">${camBox()}</div>` : '', mini = v === 'mini' ? camBox() : '';
-    if (pg.program) { const none = `<div class="none main">${I(P.time)}<b>${T('The PC is in program mode')}</b><span class="small">${esc(T(pg.run?.error || ''))}</span></div>`, keys = `<div class="two">${camKey()}<div class="grow">${armTabs()}</div></div><div id="play"><button class="key" data-a="step" ${real() ? 'disabled' : ''} aria-label="${T('Next block')}">${I(P.next)}</button>${goKeys}</div>`; return wrap(w ? `<main>${none}<div class="side">${pic || '<div class="name"></div>'}${keys}</div>${mini}</main>` : `<main>${pic}${none}${keys}${mini}</main>`); }
     const k = S.pick != null && K()[S.pick], sp = S.span != null && S.span < K().length - 1 ? shape(S.span) : null, off = sp && (sp.m === 'manual' || !sp.exact) ? 'disabled' : '', baked = pg.playable || K().length < 2, state = T(!baked ? 'Bake path' : K().length < 2 ? 'A path needs two waypoints' : pg.runnable ? 'Path is baked' : 'Too fast in places');
     const add = (to, col, n) => `<button class="key ic" data-a="add:${to}" style="border-color:${col}" aria-label="${T(n)}">${I(P.plus)}</button>`, adds = add('sim', '#3d6ebd', 'Add waypoint from the sim arm') + add('real', '#f08a3a', 'Add waypoint from the real arm'), bake = `class="key ${baked ? '' : 'fill'}${w ? ' ic' : ''}" id="bake" data-a="bake" ${baked ? 'disabled' : ''}`, name = `<h1 class="grow">${esc(pg.name || T('Timeline'))}</h1>`;
     const plot = `<div id="plot" class="cell"><canvas></canvas></div>`, picked = !sp && !k ? '' : `<div id="picked" class="cell${sp ? ' span' : ''}">${sp ? `<div class="two"><b>${T('Span {}', `${S.span + 1} – ${S.span + 2}`)}</b>${pick('prof', T((PROF.find(x => x[0] === sp.m) || [0, 'Smooth'])[1]))}</div><div class="two"><label>${T('Speed up')}<span class="two">${num('ra', (sp.a * sp.T).toFixed(2)).replace('<input', '<input ' + off)}s</span></label><label>${T('Slow down')}<span class="two">${num('rd', ((1 - sp.d) * sp.T).toFixed(2)).replace('<input', '<input ' + off)}s</span></label></div>`
@@ -231,7 +230,7 @@ const PAGES = {
     <h2>${T('Place on the arm')}</h2><div class="cell">${place3(c)}</div>`}</main>`; },
   look: () => { const c = cam(), k = pg.look || {}; if (!c || !c.enabled) return `<main><div class="none">${I(P.eye, '<path d="M3 3l18 18"/>')}<b>${T('Enable the camera first')}</b><button class="key fill" style="min-width:200px" data-a="to:cam">${T('Camera')}</button></div></main>`;
     if (S.view === 'dock') S.view = 'mini';
-    return `<main class="scroll" ${S.view === 'cine' ? 'style="padding:0"' : ''}>${S.view === 'cine' ? camBox() + '<div id="under"></div>' : `<h1>${T('Look At')}</h1><div class="cell">${field('Aim at the target', sw('aim', k.on))}${field('Target', pick('target', targetName(k.name)))}${field('Live', sw('live', k.live))}</div><h2>${T('Offset')}</h2><div class="cell">${field('Tool', pick('tool', k.tool || T('(cursor)')))}${three('Position (m)', 'op', k.pos_offset || [0, 0, 0], ['x', 'y', 'z'])}${three('Rotation (°)', 'or', (k.offset || [0, 0, 0]).map(v => v * 180 / Math.PI), ['rx', 'ry', 'rz'])}</div><div style="height:130px;flex:none"></div>`}</main>${S.view === 'cine' ? '' : camBox()}`; },
+    return `<main class="scroll" ${S.view === 'cine' ? 'style="padding:0"' : ''}>${S.view === 'cine' ? camBox() + '<div id="under"></div>' : `<h1>${T('Look At')}</h1><div class="cell">${field('Aim at the target', sw('aim', k.on))}${field('Target', pick('target', targetName(k.name)))}${k.name === 'Primary target' ? field('Live Tracking', sw('live', k.live)) : ''}</div><h2>${T('Offset')}</h2><div class="cell">${field('Tool', pick('tool', k.tool || T('(cursor)')))}${three('Position (m)', 'op', k.pos_offset || [0, 0, 0], ['x', 'y', 'z'])}${three('Rotation (°)', 'or', (k.offset || [0, 0, 0]).map(v => v * 180 / Math.PI), ['rx', 'ry', 'rz'])}</div><div style="height:130px;flex:none"></div>`}</main>${S.view === 'cine' ? '' : camBox()}`; },
   set: () => { const t = [['link', P.pc, 'Connection'], ['lang', P.globe, 'Language'], ['jog', P.jog, 'Jog'], ['about', P.info, 'About']], B = {
     link: () => `<div class="cell">${field('PC', `<b>${esc(shell ? shell.pc() : location.hostname)}</b>`)}${field('Address', `<span class="small">${esc(location.host)}</span>`)}</div><button class="key" data-a="leave">${T('Disconnect')}</button>`,
     lang: () => `<div class="cell">${[['en', 'English'], ['zh-CN', '中文']].map(([k, n]) => `<button class="row" data-a="lang:${k}"><div><b>${n}</b></div>${lang === k ? `<span style="color:var(--c)">${I(P.check)}</span>` : ''}</button>`).join('')}</div>`,
@@ -244,7 +243,7 @@ const armTabs = () => `<div class="stabs"><button class="${real() ? '' : 'on'}" 
 /** What a page is made from: it is drawn again when this changes, not while a finger or the keyboard is on it. */
 function made() {
   const c = cam(), base = [lang, S.page, S.page === 'jog' ? 0 : real(), S.view, seenView(), S.camOn, sideways(), on() ? 1 : 0, full, robot?.label, robot?.detail, robot?.colour];
-  return JSON.stringify([...base, ...({ voice: [S.tab, S.tab === 'common' ? common.length : past.map(p => [p.id, p.state])], time: [pg.program, pg.run?.error, pg.keys, pg.name, pg.runnable, pg.playable, S.pick, S.span], paths: [pg.paths, pg.program], cam: [c, pg.scripts, devices], look: [c?.id, c?.enabled, pg.look && { ...pg.look, pos: 0 }, pg.targets], set: [S.set, S.set === 'jog' ? pg.fraction : 0] }[S.page] || [])]);
+  return JSON.stringify([...base, ...({ voice: [S.tab, S.tab === 'common' ? common.length : past.map(p => [p.id, p.state])], time: [pg.keys, pg.name, pg.runnable, pg.playable, S.pick, S.span], paths: [pg.paths], cam: [c, pg.scripts, devices], look: [c?.id, c?.enabled, pg.look && { ...pg.look, pos: 0 }, pg.targets], set: [S.set, S.set === 'jog' ? pg.fraction : 0] }[S.page] || [])]);
 }
 let drawn = '', fingers = 0;
 addEventListener('pointerdown', () => fingers++, true); for (const n of ['pointerup', 'pointercancel']) addEventListener(n, () => { fingers = Math.max(0, fingers - 1); }, true);
@@ -352,7 +351,7 @@ const ACT = {
   pick(id) { const c = cam();
     if (id === 'prof') { if (!locked()) sheet(id, PROF.map(x => T(x[1])), PROF.findIndex(x => x[0] === shape(S.span).m)); } else if (id === 'which') sheet(id, pg.cams.map(x => x.name), pg.cams.indexOf(c)); else if (id === 'device') { const d = deviceRows(c); sheet(id, d.rows.map(r => r[0]), d.cur); }
     else if (id === 'script') sheet(id, pg.scripts.map(s => T(s)), pg.scripts.indexOf(c.script)); else if (id === 'marker') sheet(id, MARKS.map(m => T(m[1])), MARKS.findIndex(m => m[0] === c.marker));
-    else if (id === 'target') sheet(id, [T('(none)'), T('Primary target'), ...pg.targets.map(t => t.name)], !pg.look.name ? 0 : pg.look.name === 'Primary target' ? 1 : 2 + pg.targets.findIndex(t => t.id === pg.look.name || t.name === pg.look.name));
+    else if (id === 'target') sheet(id, [T('None'), T('Primary target'), ...pg.targets.map(t => t.name)], !pg.look.name ? 0 : pg.look.name === 'Primary target' ? 1 : 2 + pg.targets.findIndex(t => t.id === pg.look.name || t.name === pg.look.name));
     else if (id === 'tool') sheet(id, [T('(cursor)'), ...(pg.look.tools || []).map(t => t.name)], 1 + (pg.look.tools || []).findIndex(t => t.name === pg.look.tool)); },
   async arm(t) { t = t || (real() ? 'sim' : 'real'); if (t === robot?.target) return; if (locks.size || press.on) return say(T('Let go of the lock first')); if (locked()) return; try { const r = await api('/api/jog/target', { to: t }, 3000); turnNo++; take(r); if (!r.ok) say(T(r.error)); drawn = ''; sync(); if (S.page === 'jog') document.body.classList.toggle('real', real()); } catch { say(T(lostWhy())); } },
   stop() { release(); talkEnd(false); note = ''; if (navigator.vibrate) navigator.vibrate(30); ask('/stop', {}).then(() => say(T('Stopped'))).catch(() => say(T('It did not reach the PC'))); },
@@ -362,7 +361,7 @@ const ACT = {
   async gyro() { if (S.gyro) { S.gyro = false; gyro.stop(); return; } if (aimed()) return say(T('Look At turns the tool')); const no = await gyro.start(); if (no) return say(T(no)); S.gyro = true; gyro.zero(turned); say(T('This is the reference pose')); },
   async load(i) { if (locked()) return; const p = pg.paths[i], r = await act('load', { id: p.id }); if (r.ok) { S.pick = S.span = null; go('time'); } },
   async add(w) { if (locked()) return; const t = K().length ? +(head > tEnd() - .01 && head <= tEnd() + .01 ? tEnd() + 1 : head).toFixed(2) : 0, add = async over => { const r = await act('add_' + w, { t, replace: over }); if (r.needs_confirm) dialog(T('There is a waypoint here already'), '', 'Replace', () => add(true)); else if (r.ok) { S.pick = r.index; S.span = null; drawn = ''; sync(); } }; add(false); },
-  del() { if (locked()) return; const i = S.pick; S.pick = null; act('delete', { index: i }); }, bake() { if (!locked()) act('bake'); }, step() { act('step'); },
+  del() { if (locked()) return; const i = S.pick; S.pick = null; act('delete', { index: i }); }, bake() { if (!locked()) act('bake'); },
   head0() { if (pg.play?.real) return; act('seek', { t: 0 }); },
   async camon() { const r = await act('cam_on', { id: cam()?.id }); if (r.made) say(T('A camera was put on the arm')); if (r.ok) { S.view = 'dock'; drawn = ''; sync(); } },
   async sw(id) { const c = cam();
@@ -457,12 +456,12 @@ function plotDown(e, b) {
 }
 /** What the big button does now, and shows. */
 function goNow() {
-  const p = pg.play || {}; if (!real() && (p.sim || !p.real)) return p.sim ? pg.program ? pg.run?.paused ? 'go' : 'pause' : p.paused ? 'go' : 'pause' : 'go';
-  return p.real ? 'running' : p.uploading ? 'uploading' : !pg.program && !p.uploaded ? 'upload' : (pg.program ? pg.at_start : p.at_start) && !press.on ? 'run' : 'start';
+  const p = pg.play || {}; if (pg.pc_runs) return 'pc'; if (!real() && (p.sim || !p.real)) return p.sim ? p.paused ? 'go' : 'pause' : 'go';
+  return p.real ? 'running' : p.uploading ? 'uploading' : !p.uploaded ? 'upload' : p.at_start && !press.on ? 'run' : 'start';
 }
 function goDown(up) {
-  if (!on()) return say(T(lostWhy())); const g = goNow(); if (baking) return say(T('Baking…'));
-  if (!pg.program && (real() ? !pg.runnable : !pg.playable)) return say(T(K().length < 2 ? 'A path needs two waypoints' : pg.playable ? 'Too fast in places' : 'Bake the path first')); if (real() && !robot?.ok) return say(T('Jogging is off until the robot is OK'));
+  if (!on()) return say(T(lostWhy())); const g = goNow(); if (baking) return say(T('Baking…')); if (g === 'pc') return say(T('The PC is running its program'));
+  if ((real() ? !pg.runnable : !pg.playable)) return say(T(K().length < 2 ? 'A path needs two waypoints' : pg.playable ? 'Too fast in places' : 'Bake the path first')); if (real() && !robot?.ok) return say(T('Jogging is off until the robot is OK'));
   if (g === 'go' || g === 'pause') act('play'); else if (g === 'upload') act('upload', {}, 20000); else if (g === 'run') act('run'); else if (g === 'start') { hold('start'); up(letGo); } else if (g === 'running') say(T('The real arm can’t pause: stop it'));
 }
 function sizeOf(c) { const r = Math.min(3, devicePixelRatio || 1), w = c.clientWidth, h = c.clientHeight, W = Math.round(w * r), H = Math.round(h * r); if (c.width !== W || c.height !== H) { c.width = W; c.height = H; } const g = c.getContext('2d'); g.setTransform(r, 0, 0, r, 0, 0); return [g, w, h]; }
@@ -564,9 +563,9 @@ function live() {
     const y = $('#yes'), ask_ = st === 'ask' && news && !taking && !busy; y.hidden = !ask_; if (ask_) text(y, T('Confirm') + ` (${Math.max(0, Math.ceil(left()))})`);
     const t = $('#talk'); t.disabled = off; t.classList.toggle('on', taking); html($('#talkI'), back ? 'x' : 'm', I(back ? P.x : P.mic)); text(t.lastElementChild, T(taking ? 'Listening…' : back ? 'Cancel' : off ? 'Voice is off' : mic ? 'Hold to talk' : 'Tap to turn on the microphone')); $('#say').disabled = !!why; if (S.tab === 'common') $$('#past .key').forEach(b => b.disabled = !!why);
   }
-  if (S.page === 'time') { drawPlot(); const g = goNow(); html($('#go'), g + lang, { pause: I(P.pause), go: I(P.play), upload: I(P.upload) + T('Upload'), uploading: T('Uploading…'), start: T('Hold: to the start'), run: I(P.play) + T('Run'), running: T('Running') }[g]); $('#go')?.classList.toggle('on', press.on); const b = $('#bake span') || $('#state'); if (b && baking) text(b, `${T('Baking…')} ${baking.total ? Math.round(100 * baking.done / baking.total) + ' %' : ''}`); }
+  if (S.page === 'time') { drawPlot(); const g = goNow(); html($('#go'), g + lang, { pause: I(P.pause), go: I(P.play), upload: I(P.upload) + T('Upload'), uploading: T('Uploading…'), start: T('Hold: to the start'), run: I(P.play) + T('Run'), running: T('Running'), pc: T('PC is running') }[g]); $('#go')?.classList.toggle('on', press.on); const b = $('#bake span') || $('#state'); if (b && baking) text(b, `${T('Baking…')} ${baking.total ? Math.round(100 * baking.done / baking.total) + ' %' : ''}`); }
   if ($('#shot')) drawShot(); turnWindow();
-  const u = $('#under'); if (u && S.page === 'time') text(u, pg.program ? '' : `${headNow().toFixed(1)} / ${tEnd().toFixed(1)} s`); else if (u) { const k = pg.look; text(u, k?.on && k.name ? `${T('Look At')}: ${targetName(k.name)}` : cam() && isScript(cam()) ? T('Tap a thing to track it') : cam()?.name || ''); }
+  const u = $('#under'); if (u && S.page === 'time') text(u, `${headNow().toFixed(1)} / ${tEnd().toFixed(1)} s`); else if (u) { const k = pg.look; text(u, k?.on && k.name ? `${T('Look At')}: ${targetName(k.name)}` : cam() && isScript(cam()) ? T('Tap a thing to track it') : cam()?.name || ''); }
   const t = $('#toast'); if (t) { t.hidden = now - toastAt > 2600 || !toast; if (!t.hidden) text(t, toast); }
 }
 (function tick() { live(); requestAnimationFrame(tick); })();
