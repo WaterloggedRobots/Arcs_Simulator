@@ -1887,14 +1887,17 @@
     "Program is running": "程序运行中",
     "Pull the blocks in from the left": "从左侧拉出积木",
     "Ready": "就绪",
-    "Real arm": "真机",
     "Sending…": "正在发送…",
-    "Simulated arm": "仿真机械臂",
     "Stop the program first": "请先停止程序",
     "The start block stays": "起始积木不能删除",
     "There is none on the PC": "电脑上没有",
     "This block can’t be copied": "此积木不能复制",
-    "Timestamp": "时间戳"
+    "Timestamp": "时间戳",
+    "Hold the lock to jog": "按住锁键即可点动",
+    "Gyro: hold the lock": "陀螺仪：按住锁键",
+    "Levelling": "正在调平",
+    "The tool is level": "工具已调平",
+    "Already level": "已经调平"
   },
   "skip": []
 }

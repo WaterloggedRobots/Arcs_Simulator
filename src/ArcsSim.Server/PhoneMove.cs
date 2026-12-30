@@ -53,7 +53,7 @@ public static class PhoneMove
     /// <summary>A run on the real arm was started from the phone.</summary>
     internal static void Running() { _run = true; Watch(); }
 
-    /// <summary>One word: `id`, `press` (counts up with each press), `t` (the phone's clock, ms), `held`, `to` ("pose": the sim arm's, "start": the path's, "prog": the program's).</summary>
+    /// <summary>One word: `id`, `press` (counts up with each press), `t` (the phone's clock, ms), `held`, `to` ("pose": the sim arm's, "start": the path's, "prog": the program's, "level": Auto level).</summary>
     public static JsonObject Step(JsonObject b)
     {
         static JsonObject R(string error = null) { var m = S.HoldMoveStatus(); return new JsonObject { ["ok"] = error == null, ["error"] = error, ["move"] = m }; }
@@ -78,7 +78,9 @@ public static class PhoneMove
                 {
                     var r = to == "start" ? Routes.Call("/api/move_hold", new JsonObject { ["path_start"] = true })
                         : to == "prog" ? Sim.OnProgram(() => S.ProgramAct(new JsonObject { ["act"] = "to_start" }))
+                        : to == "level" ? Routes.Call("/api/level_ee", new JsonObject())
                         : Routes.Call("/api/move_hold", new JsonObject());
+                    if (to == "level" && Sim.Truthy(r["ok"]) && !Sim.Truthy(r["moved"])) why = "Already level"; else
                     if (!Sim.Truthy(r["ok"]) || !S.Holding) why = r["error"]?.ToString() ?? "The move was not started";
                 }
             }

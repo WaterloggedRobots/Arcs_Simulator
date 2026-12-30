@@ -145,6 +145,8 @@ public static partial class Routes
                 if (!S.Baking) ServerHost.BakeRequests.Add(new ServerHost.BakeRequest { Spacing = Settings.Num(Settings.Load(), "spacing", 0.05) });
                 return new JsonObject { ["ok"] = true };
             case "fraction": return Pass("/api/speed_fraction", "percent");
+            case "level":   // the sim arm's J4 to the End Effector Level; the real arm's is a held move (PhoneMove)
+                lock (S.Lock) { if (S.EditsLocked || S.Holding) return Say("Stop playback first"); return S.SingleLevel(false, why => { if (!string.IsNullOrEmpty(why)) Log.Info("level: " + why); }) is string no ? Say(no) : new JsonObject { ["ok"] = true }; }
 
             // ---- playing
             case "play":
