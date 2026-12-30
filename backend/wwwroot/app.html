@@ -4,102 +4,18 @@
 <meta charset="utf-8">
 <title>AUBO ARCS Simulator</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#26272c">
+<meta name="theme-color" content="#161616">
 <style>
-*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
-html,body{height:100%;margin:0}
-body{--c:#3d6ebd;--side:#27497f;--cell:#1b1c21;--key:linear-gradient(#3d3e47,#2f3037);--edge:#111216;--line:#45464e;--soft:#c8c8cf;--off:#8d8e98;
- --weave:linear-gradient(45deg,#303138 25%,transparent 25% 75%,#303138 75%) 0 0/6px 6px,linear-gradient(45deg,#303138 25%,transparent 25% 75%,#303138 75%) 3px 3px/6px 6px,#26272c;
- color-scheme:dark;background:#141519;color:#fff;font:16px/1.35 system-ui,Roboto,"Noto Sans SC",sans-serif;overflow:hidden}
-.real{--c:#f08a3a;--side:#a1561a}
-button,input{font:inherit;color:#fff}button{font-weight:600;border:0;border-radius:12px;padding:0;background:none;touch-action:manipulation;cursor:pointer}
-button:focus-visible,input:focus-visible,[tabindex]:focus-visible{outline:3px solid #fff;outline-offset:2px}
-svg{fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;width:24px;height:24px;flex:none}
-[hidden]{display:none!important}
-#phone{position:fixed;left:0;top:0;transform-origin:0 0;overflow:hidden;background:var(--weave);-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
-/* the page */
-#app{position:absolute;inset:0;display:flex;flex-direction:column}
-#bar{flex:none;display:flex;align-items:center;gap:9px;height:46px;padding:0 0 0 16px}
-#bar b{font-weight:700;white-space:nowrap}#bar span{margin-left:auto;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#bar button{width:54px;height:46px;display:flex;align-items:center;justify-content:center;flex:none;border-radius:0}
-main{flex:1;min-height:0;display:flex;flex-direction:column;gap:12px;padding:14px;overflow:hidden}
-main.scroll{overflow-y:auto;scrollbar-width:thin;scrollbar-color:var(--c) transparent}
-h1{font-size:21px;line-height:1.2;margin:2px 2px 0;font-weight:700}h2{font-size:13px;margin:10px 2px 0;color:var(--soft);font-weight:700}
-.cell{background:var(--cell);border:2px solid var(--c);border-radius:12px}
-.key{background:var(--key);border:2px solid var(--c);box-shadow:0 4px 0 var(--edge);display:flex;align-items:center;justify-content:center;gap:9px;min-height:46px;padding:0 14px}
-.key:active:not(:disabled),.key.on{transform:translateY(3px);box-shadow:0 1px 0 var(--edge)}.key.on,.fill{background:var(--c)}.key:disabled{color:var(--off);border-color:var(--line);background:var(--cell);box-shadow:none;cursor:default}
-.stop{background:#f01e1e;box-shadow:0 5px 0 #8a0808;display:flex;align-items:center;justify-content:center;flex:none}.stop:active{transform:translateY(4px);box-shadow:0 1px 0 #8a0808}.stop i{width:32%;max-width:34px;aspect-ratio:1;background:#fff}
-.small{font-size:14px;color:var(--soft)}.mid{text-align:center}.grow{flex:1}
-.pill{position:relative;flex:none;display:flex;width:152px;height:42px;border-radius:21px;background:var(--c);align-items:center;font-size:15px;box-shadow:0 4px 0 var(--edge)}.pill::before{content:"";position:absolute;left:4px;top:4px;width:72px;height:34px;border-radius:17px;background:#fff;transition:transform .15s}.real .pill::before{transform:translateX(72px)}.pill span{position:relative;flex:1;text-align:center}body:not(.real) .pill span:first-child,.real .pill span:last-child{color:#1b1c21}
-.row{display:flex;align-items:center;gap:13px;width:100%;min-height:62px;padding:9px 14px;text-align:left}.row{border-radius:0}.row+.row{border-top:1px solid var(--line)}.row div{flex:1}.row b,.row small{display:block}.row small{color:var(--soft);font-weight:400;font-size:13px}.row>svg{color:#fff}.row em{font-style:normal;font-size:14px;color:var(--soft);font-weight:600}
-/* menu */
-#tiles{display:grid;grid-template-columns:1fr 1fr;gap:14px;flex:1;min-height:0;grid-auto-rows:minmax(0,1fr)}#tiles button{flex-direction:column;gap:10px;font-size:17px;border-radius:14px;padding:8px}#tiles svg{width:44px;height:44px;stroke-width:1.8;color:#fff}#tiles button:disabled svg{color:var(--off)}
-.two{display:flex;gap:12px;align-items:center;flex:none}.two .key{flex:1}
-/* voice */
-#tabs{position:relative;display:flex;gap:8px;padding:0 20px;z-index:1;margin-bottom:-14px}#tabs button{flex:1 1 auto;white-space:nowrap;padding:0 8px;height:43px;border-radius:12px 12px 0 0;background:linear-gradient(#34353d,#26272d);color:#a5a6b0;font-size:15px;display:flex;align-items:center;justify-content:center;gap:7px;margin-top:4px}#tabs svg{width:18px;height:18px}
-#tabs button:not(.on){margin-bottom:2px;height:41px}#tabs .on{background:linear-gradient(#41424c,var(--cell));border:2px solid var(--c);border-bottom:0;color:#fff;margin-top:0;height:47px;position:relative}#tabs .on::after{content:"";position:absolute;bottom:5px;width:44px;height:4px;border-radius:2px;background:var(--c)}
-#past{flex:1;min-height:0;overflow-y:auto;padding:8px 0}#past .row{border:0;min-height:56px}.disc{width:40px;height:40px;border-radius:50%;border:2px solid var(--c);background:var(--key);display:flex;align-items:center;justify-content:center;flex:none!important}.disc svg{width:20px;height:20px}.disc.o{border-color:#f08a3a}.disc.b{border-color:#3d6ebd}.disc.x{border-color:#e05555}
-#past .key{width:calc(100% - 20px);margin:4px 10px 11px;justify-content:flex-start;min-height:54px}
-#now{position:relative;height:82px;flex:none;display:flex;align-items:center;padding:0 14px;overflow:hidden}#now i{position:absolute;inset:0;background:var(--c);transform-origin:left;transform:scaleX(0)}#now div{position:relative;flex:1}#now b,#now small{display:block}#now b{font-size:18px}
-.type{display:flex;gap:10px;flex:none}.type input,.f input{background:var(--cell);border:2px solid var(--c);border-radius:10px;height:46px;padding:0 12px;width:100%;user-select:text;-webkit-user-select:text}.type .key{width:58px;padding:0}
-#keys{display:flex;gap:12px;height:96px;flex:none;padding-bottom:6px}#talk{flex:1;background:var(--c);box-shadow:0 6px 0 var(--side);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;touch-action:none}#talk svg{width:40px;height:40px}#talk.on{outline:3px solid #fff;outline-offset:-3px}#talk:disabled{background:var(--cell);color:var(--off);box-shadow:inset 0 0 0 2px var(--line)}#keys .stop{width:100px}
-/* jog */
-#jog{position:relative;flex:1;overflow:hidden;touch-action:none;--d:min(calc(var(--h) - 196px),calc(var(--w)*.27))}#jog .key{position:absolute;touch-action:none}.seen .key:not(.on):not(:disabled),.seen .stick{background:#1b1c21b8}
-.lock{top:12px;width:var(--d);height:54px}.lock svg{width:34px;height:34px}.L{left:16px}.R{right:16px}.ax{top:78px;width:calc((var(--d) - 10px)/2);height:40px;min-height:0!important;padding:0!important}.ax.L.p{left:calc(26px + (var(--d) - 10px)/2)}.ax.R.n{right:calc(26px + (var(--d) - 10px)/2)}
-.stick{position:absolute;bottom:14px;width:var(--d);height:var(--d);border-radius:50%;border:2px solid var(--c);background:var(--cell);touch-action:none;box-shadow:inset 0 6px 16px #0008}.stick span{position:absolute;white-space:nowrap;transform:translate(-50%,-50%);font-size:12px;font-weight:700;color:var(--soft);pointer-events:none}.stick i{position:absolute;left:50%;top:50%;width:44%;height:44%;margin:-22%;border-radius:50%;background:radial-gradient(circle at 50% 32%,#5a5b66,#2f3037 70%);border:2px solid var(--c);box-shadow:0 5px 10px #000a;pointer-events:none}.stick.on i{background:var(--c)}.stick.off{border-color:var(--line);opacity:.55}.stick.off i{border-color:var(--line)}
-#mid{position:absolute;left:calc(var(--d) + 34px);right:calc(var(--d) + 34px);top:12px;bottom:14px;display:flex;flex-direction:column;align-items:center;gap:12px;pointer-events:none}#mid>*{pointer-events:auto}#mid .key{position:relative}#mid .two{gap:10px}#mid .ic{width:58px;flex:none;padding:0;min-height:44px}
-#tell{margin-top:auto;padding:7px 14px;border-radius:9px;font-size:14px;font-weight:600;background:#1b1c21d9;text-align:center;pointer-events:none!important}#tell.warn{background:#a1561a}
-#mid .end{width:100%;display:flex;gap:12px}.end .stop{width:72px;height:58px;position:relative}#move{flex:1;min-height:58px;border-color:#f08a3a;overflow:hidden}#move.on{background:#f08a3a}#move:disabled{border-color:var(--line)}
-/* jog, the phone held upright */
-#jog.up{--d:min(calc((var(--w) - 46px)/2),calc(var(--h)*.27),210px);display:grid;grid-template-columns:repeat(4,minmax(0,1fr));grid-template-rows:auto minmax(0,1fr) auto 54px 42px auto auto;gap:11px 10px;padding:12px 14px 12px}.up #mid{display:contents}
-#jog.up .lock,#jog.up .ax,#jog.up .stick{position:relative;inset:auto;width:auto;height:auto}.up #mid .head{grid-area:1/1/2/5}.up .slot{grid-area:2/1/3/5}.up #tell{grid-area:3/1/4/5;margin:0;justify-self:center}.up .lock.L{grid-area:4/1/5/3}.up .lock.R{grid-area:4/3/5/5}.up .ax.L.n{grid-area:5/1}.up .ax.L.p{grid-area:5/2}.up .ax.R.n{grid-area:5/3}.up .ax.R.p{grid-area:5/4}
-#jog.up .stick{width:var(--d);height:var(--d);justify-self:center}.up .stick.L{grid-area:6/1/7/3}.up .stick.R{grid-area:6/3/7/5}.up #mid .end{grid-area:7/1/8/5;padding-bottom:4px}.up .head{justify-content:space-between}
-@media(max-width:720px) and (orientation:landscape){#jog:not(.up){--d:min(calc(var(--h) - 196px),calc(var(--w)*.235))}#jog:not(.up) .pill{width:124px}#jog:not(.up) .pill::before{width:58px}.real #jog:not(.up) .pill::before{transform:translateX(58px)}#jog:not(.up) .two{gap:8px}#jog:not(.up) #mid .ic{width:44px}}
-/* timeline */
-#plot{position:relative;flex:1;min-height:236px;overflow:hidden;touch-action:none}#plot canvas{width:100%;height:100%;display:block}
-#picked{display:flex;gap:10px;align-items:center;flex:none;padding:8px 12px;min-height:58px}#picked b{flex:1}#picked.span{flex-direction:column;align-items:stretch}#picked .two{align-items:center}#picked .pick{display:flex;align-items:center;gap:8px;min-height:44px;color:#fff}#picked label{flex:1;display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:14px;color:var(--soft)}#picked label{white-space:nowrap}#picked label input{width:58px;height:42px;text-align:center;color:#fff;background:var(--cell);border:2px solid var(--c);border-radius:9px}#picked input:disabled{opacity:.4}#picked .key{min-height:40px;padding:0 12px;font-size:14px}
-.stabs{display:flex;gap:0;flex:none}.stabs button{flex:1;height:42px;border:2px solid var(--line);border-radius:0;color:var(--soft);background:var(--cell)}.stabs button:first-child{border-radius:10px 0 0 10px}.stabs button:last-child{border-radius:0 10px 10px 0}.stabs .on{border-color:var(--c);color:#fff;box-shadow:inset 0 -4px var(--c)}
-#play{display:flex;gap:10px;flex:none;padding-bottom:5px}#play .key{flex:1;min-height:58px}#play .big{flex:2}#play .stop{width:76px}
-/* camera, look at */
-.f{display:flex;align-items:center;gap:12px;min-height:54px;padding:4px 14px}.f+.f{border-top:1px solid var(--line)}.f>span{flex:1}.f button.pick{display:flex;align-items:center;gap:8px;min-height:44px;max-width:62%;text-align:right;color:#fff}.pick span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.pick svg{width:16px;height:16px;color:var(--soft)}.f input{width:112px;height:42px;text-align:right}.f.three{flex-wrap:wrap;padding-top:9px;padding-bottom:10px}.f.three>span{flex:0 0 100%}.f.three label{flex:1;display:flex;align-items:center;gap:6px;color:var(--soft);font-size:13px}.f.three input{width:100%;text-align:left;padding:0 8px;font-size:15px}
-.sw{position:relative;width:54px;height:32px;border-radius:16px;background:#4a4b55;flex:none}.sw::after{content:"";position:absolute;left:4px;top:4px;width:24px;height:24px;border-radius:50%;background:#fff;transition:transform .15s}.sw[aria-checked=true]{background:var(--c)}.sw[aria-checked=true]::after{transform:translateX(22px)}
-#cam{position:relative;flex:none;overflow:hidden;background:#000;touch-action:none;border:2px solid var(--c);border-radius:12px}#cam canvas{position:absolute;inset:0;width:100%;height:100%}#cam .t{position:absolute;display:flex;gap:6px;top:6px;right:6px}#cam .t button{width:44px;height:44px;border-radius:9px;background:#1b1c21c4;display:flex;align-items:center;justify-content:center}
-#cam.dock{width:100%;aspect-ratio:16/9}#cam.mini{position:absolute;z-index:4;width:212px;height:119px;box-shadow:0 10px 26px #000b}#cam.cine{position:absolute;inset:0;border:0;border-radius:0;z-index:4}#cam.cine .t{top:12px;right:14px}
-/* the picture on Jog Control and Timeline: `slot` is the room it has, its shape stays 16:9 */
-.slot{flex:1;min-height:0;width:100%;container-type:size;display:flex;align-items:center;justify-content:center}.slot #cam{width:min(100cqw,177.7cqh);height:min(100cqh,56.25cqw);aspect-ratio:auto}#cam.back{position:absolute;inset:0;border:0;border-radius:0;pointer-events:none}
-.src{display:flex;flex:none;height:44px;border-radius:9px;overflow:hidden;background:#1b1c21c4}.src button{width:44px;height:44px;border-radius:0;display:flex;align-items:center;justify-content:center;color:#a5a6b0}.src .on{color:#fff;box-shadow:inset 0 -4px var(--c)}#cam .src{position:absolute;left:6px;top:6px}#cam.cine .src{left:14px;top:12px}.head .t{display:flex;gap:10px}
-#time .slot{flex:0 2 calc((var(--w) - 28px)*.5625);min-height:70px}#time.pic #plot{min-height:206px}#time.pic main{gap:10px}
-#time{display:contents}#time .ic{flex:none;width:52px;padding:0}
-#time.flat main{flex-direction:row;padding:10px 12px}.flat .main,.flat .side{display:flex;flex-direction:column;gap:9px;min-height:0}.flat .main{flex:1}.flat .side{width:clamp(226px,33%,300px);flex:none}#time.flat #plot{min-height:0}#time.flat .slot{flex:1;min-height:0}.flat .side .ic{flex:1;width:auto}.flat .name{flex:1;min-height:0;overflow:hidden}.flat #picked,.flat #picked.span{flex-direction:row;align-items:center;gap:12px;min-height:50px;padding:3px 12px}.flat #picked .two{flex:1 1 auto}.flat .stabs button{height:40px}.flat #play .key{min-height:54px;padding:0 8px}.flat #play .stop{width:64px}.flat #play{gap:8px}
-#cineplay{position:absolute;right:14px;bottom:14px;z-index:5;display:flex;gap:12px}#cineplay .key{min-width:120px;min-height:58px}#cineplay .stop{width:76px}
-#under{position:absolute;left:14px;bottom:12px;z-index:5;padding:8px 13px;border-radius:9px;background:#1b1c21d0;font-size:14px;font-weight:600}
-.none{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;text-align:center}.none>svg{width:64px;height:64px;stroke-width:1.6;color:var(--off)}
-/* settings */
-#set{flex:1;display:flex;min-height:0}#set nav{width:92px;flex:none;background:var(--cell);display:flex;flex-direction:column;overflow-y:auto}#set nav button{border-radius:0;display:flex;flex-direction:column;align-items:center;gap:5px;padding:13px 4px;font-size:12px;color:#a5a6b0;border-left:4px solid transparent}#set nav .on{color:#fff;background:#303138;border-left-color:var(--c)}#set section{flex:1;padding:14px;display:flex;flex-direction:column;gap:12px;overflow-y:auto}
-#head{flex:none;display:flex;align-items:center;height:54px;background:#303138;font-weight:700;font-size:18px}#head button{width:54px;height:50px;display:flex;align-items:center;justify-content:center}
-input[type=range]{width:100%;height:34px;accent-color:var(--c);margin:0}
-/* pop-ups */
-#over{position:absolute;inset:0;z-index:9;background:#000a;display:flex;align-items:center;justify-content:center;padding:18px}#over.low{align-items:flex-end;padding:0}#over>div{width:100%;max-width:350px;background:var(--cell);border:2px solid var(--c);border-radius:16px;padding:18px;display:flex;flex-direction:column;gap:14px;max-height:100%;overflow:auto}#over.low>div{max-width:none;border-radius:18px 18px 0 0;padding:8px 6px 20px;gap:0;border-width:2px 0 0}#over b.t{font-size:18px}#over .f input{width:130px}#over .row svg{color:var(--c)}
-#toast{position:absolute;z-index:8;left:50%;top:56px;transform:translateX(-50%);width:max-content;max-width:88%;padding:10px 15px;border-radius:10px;background:#0d0e11f0;border:1px solid var(--line);font-size:14px;font-weight:600;text-align:center;pointer-events:none}
-#app[data-p=jog]~#toast{top:auto;bottom:92px}
-@media(prefers-reduced-motion:reduce){*{animation-duration:.01s!important;transition:none!important}.spin{animation:none}}
-@media(max-height:700px) and (orientation:portrait){main:has(#plot){gap:8px;padding:8px 12px}#plot{min-height:206px}#picked{padding:4px 12px}#picked.span{gap:2px}#picked label{font-size:13px}#picked label input{width:52px}}
-#app{overflow:hidden}#page{position:relative;flex:1;min-height:0;display:flex;flex-direction:column;touch-action:pan-y}#page.ghost{position:absolute;left:0;right:0;bottom:0;pointer-events:none}main,#past,#tiles,#page button{touch-action:pan-y}
-#bar{position:relative}#dots{position:absolute;left:50%;bottom:4px;transform:translateX(-50%);display:flex;gap:5px}#dots u{width:5px;height:5px;border-radius:50%;background:#ffffff66}#dots u.on{background:#fff}
-#jog button,#page #talk,#page #go,#page .t button{touch-action:none}
-.on .slash{display:none}
-#past .row em{font-style:normal;font-size:14px;color:var(--soft)}#past .none{padding:24px;color:var(--soft)}
-#now .key{position:relative;flex:none;min-width:110px}#now b{overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
-#talkI{display:contents}#picked span.two{gap:4px;flex:none}#picked>input{flex:none;width:84px;height:42px;background:var(--cell);border:2px solid var(--c);border-radius:10px;padding:0 10px;text-align:right}#picked b{white-space:nowrap}#picked>.key{flex:none;width:46px;padding:0}
-#over .f input{width:130px;height:46px;background:var(--cell);border:2px solid var(--c);border-radius:10px;padding:0 12px;text-align:right}
-#go{touch-action:none}#menu .stop,main>.stop{height:76px;margin-bottom:5px}
+/*{{css}}*/
 </style>
 </head>
 <body>
-<div id="phone"></div>
+<div id="phone" class="pz"><div id="view"></div><div id="fx"><div class="toast" id="toast" role="status" hidden></div></div></div>
 <script>
 /*{{gyro}}*/
 'use strict';
-/* The pages of the phone app (android/), served by the PC so that they always fit its version. PC side: Routes.Phone.cs, PhoneJog.cs, PhoneMove.cs, PhoneLink.cs. */
+/* The pages of the phone app (phone-app/), served by the PC so that they always fit its version. PC side: Routes.Phone.cs, PhoneJog.cs, PhoneMove.cs, PhoneLink.cs.
+   Its look is in app.css, the blocks of the Program page are in app_blocks.js. */
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)], clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';'), shell = window.ArcsShell || null, dicts = "{{dicts}}";
 const store = { get(k) { try { return localStorage.getItem(k) || ''; } catch { return ''; } }, set(k, v) { try { localStorage.setItem(k, v); } catch {} } };
@@ -134,21 +50,22 @@ let robot = null, cmd = null, cmdAt = 0, lock = null, voice = '', past = [], com
 function take(r) {
   if ('command' in r) { cmd = r.command; cmdAt = performance.now(); } if (r.state) voice = r.state; if ('lock' in r || 'history' in r) lock = r.lock || null; if (r.robot) robot = r.robot; if (r.history) past = r.history;
   if ('baking' in r) baking = r.baking;
-  if (r.page) { const was = pg.play; pg = { ...pg, ...r.page }; if (!seeking) head = pg.play.head; headAt = performance.now(); if (was && was.real && !pg.play.real && /fail|stopped|error/i.test(pg.play.phase)) say(T(pg.play.phase)); }
+  if (r.page) { if (r.page.prog) progTake(r.page); const was = pg.play; pg = { ...pg, ...r.page }; if (!seeking) head = pg.play.head; headAt = performance.now(); if (was && was.real && !pg.play.real && /fail|stopped|error/i.test(pg.play.phase)) say(T(pg.play.phase)); }
 }
 /** Something for the PC to do; the newest answer wins over an older status. */
 async function act(name, b = {}, ms) {
-  const n = ++turnNo; try { const r = await api('/api/phone/do', { act: name, page: S.page, ...b }, ms); if (n === turnNo) take(r); else if (r.page) take({ page: r.page }); if (!r.ok && r.error) say(T(r.error)); sync(); return r; }
+  const n = ++turnNo; try { const r = await api('/api/phone/do', { act: name, page: pageKey(), ...(prog() ? { prog: PG.ver, log: PG.seq } : {}), ...b }, ms); if (n === turnNo) take(r); else if (r.page) take({ page: r.page }); if (!r.ok && r.error) say(T(r.error)); sync(); return r; }
   catch (e) { if (e.message !== 'unpaired') say(T(lostWhy())); sync(); return { ok: false, lost: true }; }
 }
 async function ask(path, body, ms) { const n = ++turnNo, r = await api('/api/voice' + path, body, ms); if (n === turnNo) take(r); sync(); return r; }
+const pollUrl = () => '/api/voice?after=9007199254740991&page=' + pageKey() + (prog() ? `&prog=${PG.ver ?? ''}&log=${PG.seq ?? ''}` : '');
 async function poll() {
-  if (!document.hidden && paired) { const n = turnNo; try { const r = await api('/api/voice?after=9007199254740991&page=' + S.page, undefined, 3000); if (n === turnNo) take(r); else if (r.history) past = r.history; if (lock && taking) { talkEnd(false); say(T(lock)); } if (!common.length) common = (await api('/api/voice/common')).commands; } catch {} sync(); }
+  if (!document.hidden && paired) { const n = turnNo; try { const r = await api(pollUrl(), undefined, 3000); if (n === turnNo) take(r); else if (r.history) past = r.history; if (lock && taking) { talkEnd(false); say(T(lock)); } if (!common.length) common = (await api('/api/voice/common')).commands; } catch {} sync(); }
   setTimeout(poll, locks.size || press.on ? 700 : 250);
 }
 
 // ------------------------------------------------------------------ icons
-const I = (d, x = '') => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/>${x}</svg>`;
+const I = (d, z = 24, w = 2.2) => `<svg width="${z}" height="${z}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
 const P = { mic: 'M12 3a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3ZM5 11.5a7 7 0 0 0 14 0M12 18.5V22M8.5 22h7', jog: 'M12 4v16M4 12h16M9 7l3-3 3 3M9 17l3 3 3-3M7 9l-3 3 3 3M17 9l3 3-3 3', time: 'M3 6h18M3 6v3M9 6v2M15 6v2M21 6v3M4 13h8M12 18h8M4 11v4M12 11v4M20 16v4M12 16v4', folder: 'M3 6h6l2 2.5h10V19H3Z',
   cam: 'M3 7h11.5v10H3ZM14.5 11L21 7.5v9L14.5 13', eye: 'M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12ZM12 9.2a2.8 2.8 0 1 0 .01 0', gear: 'M12 8.7a3.3 3.3 0 1 0 .01 0M10.3 2.8h3.4l.5 2.6 1.9 1.1 2.5-.9 1.7 3-2 1.7v2.2l2 1.7-1.7 3-2.5-.9-1.9 1.1-.5 2.6h-3.4l-.5-2.6-1.9-1.1-2.5.9-1.7-3 2-1.7v-2.2l-2-1.7 1.7-3 2.5.9 1.9-1.1Z',
   globe: 'M3 12a9 9 0 1 1 18 0a9 9 0 1 1-18 0M8 12a4 9 0 1 1 8 0a4 9 0 1 1-8 0M3 12h18M4.6 7.5h14.8M4.6 16.5h14.8', menu: 'M4 4h6v6H4ZM14 4h6v6h-6ZM4 14h6v6H4ZM14 14h6v6h-6Z', pc: 'M3 4h18v12H3ZM12 16v4M8 20h8', ok: 'M12 3a9 9 0 1 0 .01 0M8 12.2l2.8 2.8L16 9.6', warn: 'M12 3.5L22 20.5H2ZM12 10v5M12 17.6h.1', lost: 'M5 5l14 14M8 8.5a7 7 0 0 0-3 3M16 8.5a7 7 0 0 1 3 3M12 18h.1',
@@ -157,36 +74,45 @@ const P = { mic: 'M12 3a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3ZM5 11.5a7 
   forward: 'M12 21V5M5.5 11.5L12 5l6.5 6.5', bwd: 'M12 3v16M5.5 12.5L12 19l6.5-6.5', left: 'M21 12H5M11.5 5.5L5 12l6.5 6.5', right: 'M3 12h16M12.5 5.5L19 12l-6.5 6.5', up: 'M12 17V4M6.5 9.5L12 4l5.5 5.5M4 21h16', down: 'M12 3v13M6.5 10.5L12 16l5.5-5.5M4 21h16', yaw_left: 'M5 13a7.5 7.5 0 1 1 3 6M5 13L2 9.5M5 13l4-2', yaw_right: 'M19 13a7.5 7.5 0 1 0-3 6M19 13l3-3.5M19 13l-4-2',
   pitch_up: 'M4 19h16M4 19L18 8M18 8l-5 .5M18 8l-1 5', pitch_down: 'M4 5h16M4 5l14 11M18 16l-1-5M18 16l-5-.5', goto: 'M12 21.5S5 15 5 9.5a7 7 0 0 1 14 0C19 15 12 21.5 12 21.5ZM12 7.5v4M10 9.5h4', home: 'M3.5 11.5L12 4l8.5 7.5M6 9.5V20h12V9.5', level: 'M3 12h18M7 8v8M17 8v8M12 10v4', play: 'M7 4.5v15L19 12Z', pause: 'M8 5v14M16 5v14', speed: 'M4 18a9 9 0 1 1 16 0M12 14l4-5',
   arm: 'M4 21h9M8.5 21v-4L7 11l8-5 4 5', plus: 'M12 5v14M5 12h14', undo: 'M8 5L3.5 9.5 8 14M4 9.5h10a5.5 5.5 0 0 1 0 11h-3', redo: 'M16 5l4.5 4.5L16 14M20 9.5H10a5.5 5.5 0 0 0 0 11h3', bake: 'M4 18l5-9 5 5 6-10', upload: 'M12 16V4M7 9l5-5 5 5M4 20h16', q: 'M8.5 9a3.5 3.5 0 1 1 5 3.2c-1 .5-1.5 1.2-1.5 2.3M12 18.5h.1', sq: 'M6 6h12v12H6Z' };
+Object.assign(P, { blocks: 'M4 4h3l1 1.5h3l1-1.5h8v7h-8l-1 1.5H8L7 11H4ZM4 14.5h3l1 1.5h3l1-1.5h5V21H4Z', log: 'M5 4h14v16H5ZM8.5 8.5h7M8.5 12h7M8.5 15.5h4', dup: 'M8 8h12v12H8ZM16 8V4H4v12h4', cam: 'M3 7h11.5v10H3ZM14.5 11L21 7.5v9L14.5 13', cube: 'M12 3l8 4.5v9L12 21l-8-4.5v-9ZM4 7.5l8 4.5 8-4.5M12 12v9', arm: 'M4 21h9M8.5 21v-4L7 11l8-5 4 5M7 11h.01M15 6h.01', gyro: 'M8 5h8v14H8ZM4.5 8.5a6 6 0 0 0 0 7M19.5 8.5a6 6 0 0 1 0 7', pose: 'M21 5v14M3 12h12M10.5 7l5 5-5 5', flower: 'M12 9.7a2.3 2.3 0 1 0 .01 0M8.94 7.79A3.3 3.3 0 1 1 15.06 7.79A3.3 3.3 0 1 1 16.95 13.61A3.3 3.3 0 1 1 12 17.2A3.3 3.3 0 1 1 7.05 13.61A3.3 3.3 0 1 1 8.94 7.79Z', gear: 'M12 8.7a3.3 3.3 0 1 0 .01 0M10.3 2.8h3.4l.5 2.6 1.9 1.1 2.5-.9 1.7 3-2 1.7v2.2l2 1.7-1.7 3-2.5-.9-1.9 1.1-.5 2.6h-3.4l-.5-2.6-1.9-1.1-2.5.9-1.7-3 2-1.7v-2.2l-2-1.7 1.7-3 2.5.9 1.9-1.1Z', mini: 'M3 5h18v14H3ZM12 12h7v5h-7Z', full: 'M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5', turnlock: 'M5 11h10v9H5ZM7.5 11V8.5a2.5 2.5 0 0 1 5 0V11M14 3a7 7 0 0 1 7 7M21 10l-2.5-2M21 10l2-2.5', speed: 'M4 18a9 9 0 1 1 16 0M12 14l4-5', trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13', x: 'M6 6l12 12M18 6L6 18', check: 'M5 12.5l4.5 4.5L19 7.5', caret: 'M6 9l6 6 6-6', hist: 'M12 3a9 9 0 1 0 .01 0M12 7.5V12l3 2', list: 'M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01', mic: 'M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3ZM6 11a6 6 0 0 0 12 0M12 17v4', send: 'M20 5v5a3 3 0 0 1-3 3H5M9 9l-4 4 4 4', look: 'M12 12h.01M19 12a7 7 0 1 1-14 0 7 7 0 0 1 14 0ZM12 2v4M12 18v4M2 12h4M18 12h4', sliders: 'M4 7h9M19 7h1M4 17h1M11 17h9M13 7a3 3 0 1 0 6 0 3 3 0 1 0-6 0M5 17a3 3 0 1 0 6 0 3 3 0 1 0-6 0', power: 'M12 3v9M6.5 7a8 8 0 1 0 11 0', back: 'M15 5l-7 7 7 7', unlink: 'M9 15l-2 2a3.5 3.5 0 0 1-5-5l3-3M15 9l2-2a3.5 3.5 0 0 1 5 5l-3 3M4 4l16 16', jog: 'M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3', timeline: 'M6 3v18M6 5h9M6 12h14M6 19h6', home: 'M3.5 11.5L12 4l8.5 7.5M6 9.5V20h12V9.5', arrow: 'M12 20V5M5.5 11.5L12 5l6.5 6.5', bake: 'M4 18l5-9 5 5 6-10', point: 'M12 21s6-6.5 6-11a6 6 0 0 0-12 0c0 4.5 6 11 6 11ZM12 10h.01', pc: 'M3 4h18v12H3ZM12 16v4M8 20h8', globe: 'M3 12a9 9 0 1 0 18 0 9 9 0 1 0-18 0M8 12a4 9 0 1 0 8 0 4 9 0 1 0-8 0M3 12h18', pf0: 'M4 19l5.5-14h1L16 19M6 14h8M19 5v4M17 7h4', pf1: 'M3 19h3l3-13h6l3 13h3', pf2: 'M4 19L20 5', pf3: 'M9 12V5a1.5 1.5 0 0 1 3 0v6l5 1.5c1.5.5 2 1.5 1.5 3L17 21h-6l-5-6c-1-1.5 1-2.5 2-1.5Z', step: 'M18 5v14M5 5l10 7-10 7Z', plus: 'M12 5v14M5 12h14' });
 const VI = { back: 'bwd', roll_left: 'yaw_left', roll_right: 'yaw_right', path_start: 'prev', load_path: 'bake', add_path: 'bake', simulate: 'play', run: 'play', use_sim: 'arm', use_real: 'arm', waypoint: 'plus', save_point: 'plus', stop: 'sq' }, vicon = c => I(P[c.action === 'goto' && /home|原点/.test(c.say || '') ? 'home' : VI[c.action] || c.action] || P.q);
 const vname = c => c.title ? (T(c.title).replace(/\s*[(\uff08][^)\uff09]*[)\uff09]\s*$/, '') + ' ' + T(c.detail || '')).trim() : '';
 
 // ------------------------------------------------------------------ what this phone shows
-const S = { page: 'menu', tab: 'past', set: 'link', view: 'dock', mini: null, camOn: false, src: 'cam', pv: 'dock', gyro: false, pick: null, span: null, cam: null };
-let over = null, toast = '', toastAt = -1e9, head = 0, headAt = 0, seeking = false, drag = null;
-const real = () => robot?.target === 'real', armOk = () => on() && robot?.ok, playing = () => pg.play && (pg.pc_runs || pg.play.sim || pg.play.real || pg.play.uploading);
-const cam = () => { const l = pg.cams || []; return S.page === 'look' ? lookCam() : l.find(c => c.id === S.cam) || l.find(c => c.enabled) || l[0] || null; }, armCam = () => (pg.cams || []).some(c => c.arm), lookCam = () => { const l = (pg.cams || []).filter(c => c.arm && c.enabled); return l.find(c => c.id === S.cam) || l.find(c => c.id === pg.look_cam) || l[0] || null; }, camLive = () => !!cam()?.enabled;
-const K = () => pg.keys || [], tEnd = () => K().length ? K()[K().length - 1].t : 0;
+const S = { page: 'jog', mode: store.get('arcs_mode') === 'prog' ? 'prog' : 'time', sub: '', tab: 'past', ctab: 'set', view: 'dock', mini: null, camOn: false, src: 'cam', pv: 'dock', gyro: false, pick: null, span: null, cam: null };
+let over = null, toast = '', toastAt = -1e9, head = 0, headAt = 0, seeking = false, drag = null, swapping = 0;
+const real = () => robot?.target === 'real', armOk = () => on() && robot?.ok, playing = () => pg.play && (pg.pc_runs || pg.blocks_run || pg.play.sim || pg.play.real || pg.play.uploading), prog = () => S.page === 'time' && S.mode === 'prog';
+const armCams = () => (pg.cams || []).filter(c => c.arm), lookCam = () => { const l = armCams().filter(c => c.enabled); return l.find(c => c.id === S.cam) || l.find(c => c.id === pg.look_cam) || l[0] || null; };
+const cam = () => { const l = pg.cams || []; return S.ctab === 'look' && lookCam() || l.find(c => c.id === S.cam) || l.find(c => c.enabled) || l[0] || null; }, camLive = () => !!cam()?.enabled;
+/** What the PC is asked about: the page in front. */
+const pageKey = () => S.sub === 'paths' ? 'paths' : S.page === 'time' ? S.mode : S.page === 'cam' && S.ctab === 'look' ? 'look' : S.page;
+const K = () => pg.keys || [], tEnd = () => K().length ? K()[K().length - 1].t : 0, recs = () => { const l = pg.recs || []; return l.find(r => r.id === S.cam) || l[0] || null; };
 function say(s) { toast = s; toastAt = performance.now(); }
 const headNow = () => pg.play && (pg.play.sim && !pg.play.paused || pg.play.real) ? Math.min(tEnd(), head + (performance.now() - headAt) / 1000) : head;
 
-/* Jog Control and Timeline have two layouts, for a phone held upright and sideways: `flat` says which. The app turns its window for them (Main.java,
-   Shell.turn), a browser by itself. The app's version 1.0 can't: there Jog Control stays drawn sideways. `LAND`: drawn sideways on an upright window as well. */
+/* Jog and Timeline have two layouts, for a phone held upright and sideways: `flat` says which. The app turns its window for them (Main.java,
+   Shell.turn), a browser by itself. The app's version 1.0 can't: there Jog stays drawn sideways. `LAND`: drawn sideways on an upright window as well. */
 const FREE = p => p === 'jog' || p === 'time', OLD = !!shell && !shell.turn; let flat = innerWidth > innerHeight, tall = innerHeight, seenW = innerWidth;
-const LAND = (p = S.page) => p === 'jog' ? OLD : p === S.page && S.view === 'cine' && (p === 'cam' || p === 'look' || p === 'time' && S.camOn), sideways = (p = S.page) => LAND(p) || flat && (FREE(p) || !shell);
-/** The picture as there is room for it: no full screen behind the upright jog page, and on a small upright phone the timeline's floats. */
-const seenView = () => !FREE(S.page) ? S.view : !S.camOn ? '' : S.page === 'jog' && S.view === 'cine' && !sideways() ? 'dock' : S.page === 'time' && S.view === 'dock' && !sideways() && tall < 740 ? 'mini' : S.view;
-const sw = (id, v) => `<button class="sw" role="switch" aria-checked="${!!v}" data-a="sw:${id}" aria-label="${esc(T(SWN[id]))}"></button>`, SWN = { enabled: 'Enabled', cv: 'Use OpenCV script', manual: 'Manual recording', aim: 'Aim at the target', live: 'Live' };
-const field = (l, c) => `<div class="f"><span>${esc(T(l))}</span>${c}</div>`, pick = (id, v) => `<button class="pick" data-a="pick:${id}"><span>${esc(v)}</span>${I(P.caret)}</button>`;
-const num = (id, v, mode = 'decimal') => `<input data-n="${esc(id)}" inputmode="${mode}" autocomplete="off" value="${esc(v)}" data-was="${esc(v)}">`, three = (l, id, v, n) => `<div class="f three"><span>${T(l)}</span>${v.map((x, i) => `<label>${n[i]}${num(id + '-' + i, +(+x).toFixed(3))}</label>`).join('')}</div>`;
-const pill = () => `<button class="pill" role="switch" aria-checked="${real()}" aria-label="${T('Jog Mode:')}" data-a="arm"><span>${T('Sim')}</span><span>${T('Real')}</span></button>`, stop = `<button class="stop" data-a="stop" aria-label="Stop"><i></i></button>`;
+const LAND = (p = S.page) => p === 'jog' ? OLD : p === S.page && S.view === 'cine' && (p === 'cam' ? camLive() : p === 'time' && S.camOn), sideways = (p = S.page) => LAND(p) || flat && (FREE(p) || !shell);
+/** The picture as there is room for it: no full screen behind the upright jog page. */
+const seenView = () => !FREE(S.page) ? S.view : !S.camOn ? '' : S.page === 'jog' && S.view === 'cine' && !sideways() ? 'dock' : S.view;
+
+// ------------------------------------------------------------------ the pieces pages are made from
+const ib = (i, l, a, c = '', z) => `<button class="b ic ${c}" aria-label="${esc(T(l))}" data-a="${a}">${I(P[i], z)}</button>`, row = (l, x) => `<div class="row"><span>${esc(T(l))}</span>${x}</div>`;
+const sw = (id, v, l) => `<button class="sw ${v ? 'on' : ''}" role="switch" aria-checked="${!!v}" data-a="sw:${id}" aria-label="${esc(T(l))}"></button>`, pick = (id, v) => `<button class="val" data-a="pick:${id}"><span>${esc(v)}</span>${I(P.caret, 18)}</button>`;
+const num = (id, v, mode = 'decimal', x = '') => `<input data-n="${esc(id)}" inputmode="${mode}" autocomplete="off" value="${esc(v)}" data-was="${esc(v)}" ${x}>`;
+const three = (l, id, v, n) => `<div style="display:flex;flex-direction:column;gap:6px;padding-top:8px"><span class="sm">${esc(T(l))}</span><div style="display:flex;gap:8px">${v.map((x, i) => `<label class="num"><i>${n[i]}</i>${num(id + '-' + i, +(+x).toFixed(3))}</label>`).join('')}</div></div>`;
+const seg = (l, x) => `<div class="well seg" role="group" aria-label="${esc(T(l))}">${x}</div>`, segB = (i, l, a, is, c = '') => `<button class="${is ? 'on' : ''} ${c}" aria-pressed="${!!is}" aria-label="${esc(T(l))}" data-a="${a}">${I(P[i])}</button>`;
+const armSeg = () => seg('Jog Mode:', segB('cube', 'Simulated arm', 'arm:sim', !real()) + segB('arm', 'Real arm', 'arm:real', real()));
+/** The robot's state, and the settings. */
 function bar() {
-  const r = robot, [c, i, l, d] = !on() ? ['#4a4a52', P.lost, lostWhy(), ''] : !r ? ['#4a4a52', P.lost, '', ''] : [r.colour, r.ok ? P.ok : r.colour === '#4a4a52' ? P.lost : P.warn, 'Robot: ' + r.label, r.detail || ''];
-  return `<div id="bar" role="status" style="background:${esc(c)}">${I(i)}<b>${esc(T(l))}</b><span>${d.split(' · ').map(x => esc(T(x))).join(' · ')}</span>${S.page === 'menu' ? `<button data-a="to:set" aria-label="${T('Settings')}">${I(P.gear)}</button>` : `<button data-a="to:menu" aria-label="${T('Main menu')}">${I(P.menu)}</button>`}<i id="dots">${ORDER.map(p => `<u class="${p === S.page ? 'on' : ''}"></u>`).join('')}</i></div>`;
+  const r = robot, [c, i, l, d] = !on() ? ['#4a4a52', P.lost, lostWhy(), ''] : !r ? ['#4a4a52', P.lost, '', ''] : [r.colour, r.ok ? P.check : r.colour === '#4a4a52' ? P.lost : P.warn, 'Robot: ' + r.label, r.detail || ''];
+  return `<div class="bar" id="bar" role="status" style="background:${esc(c)}">${I(i, 20, 2.4)}<b>${esc(T(l))}</b><span>${d.split(' · ').map(x => esc(T(x))).join(' · ')}</span></div>`;
 }
-const vb = (v, n, i) => `<button data-a="view:${v}" aria-label="${T(n)}">${I(i)}</button>`, vbs = v => v === 'cine' ? vb('back', 'Shrink', P.mini) : (v === 'dock' && !(S.page === 'time' && tall < 740 && !sideways()) ? vb('mini', 'Float', P.mini) : '') + (S.page === 'jog' && !sideways() ? '' : vb('cine', 'Enlarge', P.full));
-const srcs = () => !FREE(S.page) ? '' : `<div class="src" role="group">${[['cam', 'Camera', P.cam], ['sim', 'Sim view', P.arm]].map(([k, n, i]) => `<button data-a="src:${k}" class="${S.src === k ? 'on' : ''}" aria-pressed="${S.src === k}" aria-label="${T(n)}">${I(i)}</button>`).join('')}</div>`;
-const camBox = (v = seenView()) => !v ? '' : v === 'cine' && S.page === 'jog' ? '<div id="cam" class="back"><canvas id="shot"></canvas></div>' : `<div id="cam" class="${v}"><canvas id="shot"></canvas>${srcs()}<div class="t">${vbs(v)}</div></div>`;
-const camKey = c => `<button class="key ic ${S.camOn ? 'on' : ''}" data-a="jcam" aria-label="${T('Camera')}">${I(P.cam, '<path class="slash" d="M3 3l18 18"/>')}</button>`;
+const srcs = () => !FREE(S.page) ? '' : ib('flower', 'Camera', 'src:cam', S.src === 'cam' ? 'on' : '') + ib('cube', 'Sim view', 'src:sim', S.src === 'sim' ? 'on' : '');
+/** The picture, with its buttons on it: small ones float, large ones sit in the page. */
+const camBox = (v, st = '', cls = '') => v === 'dock' || v === 'mini' ? `<div class="pic ${v === 'mini' ? 'float mini' : ''} ${cls}" id="cam" style="${st}"><canvas id="shot"></canvas><div class="c" style="left:8px">${srcs()}</div><div class="c" style="right:8px">${v === 'mini' ? ib('full', 'Dock', 'view:dock') : ib('mini', 'Float', 'view:mini') + (S.page === 'jog' && !sideways() ? '' : ib('full', 'Full screen', 'view:cine'))}</div></div>` : '';
+const camKey = () => ib('cam', 'Picture', 'jcam', S.camOn ? 'on' : '');
 const MARKS = [['none', 'None'], ['crosshair', 'Crosshair'], ['dot', 'Centre dot'], ['grid2', '2x2'], ['grid3', '3x3 (thirds)'], ['grid4', '4x4'], ['phi', 'Golden ratio'], ['diagonals', 'Diagonals'], ['safe', 'Safe areas (90% / 80%)']], PROF = [['auto', 'Auto'], ['speed', 'Speed points'], ['linear', 'Linear'], ['manual', 'Manual']];
 const isScript = c => c.type === 'opencv' || c.type === 'cv';
 /** The rows of Device, as in the window (AddCamDevice). */
@@ -197,188 +123,385 @@ function deviceRows(c) {
   let cur = c.type === 'sim' ? 1 : c.type === 'sony' ? 2 : r.findIndex(x => x[1].type !== 'sim' && x[1].type !== 'sony' && x[1].cv_index === now && !(c.index_typed && now >= 0)); if (cur < 0) { cur = r.length; r.push(['' + now, { type: kind, cv_index: now }]); }
   r.push([T('Enter index…'), null]); return { rows: r, cur, kind };
 }
-const place3 = c => `${three('Position (m)', 'cp', c.pos || [0, 0, 0], ['x', 'y', 'z'])}${three('Rotation (°)', 'cr', c.rpy, ['rx', 'ry', 'rz'])}`;
+
+/*{{blocks}}*/
+
 const targetName = n => !n ? T('None') : n === 'Primary target' ? T(n) : (pg.targets || []).find(t => t.id === n || t.name === n)?.name || n;
+const speedBar = c => { const v = pg.fraction == null ? null : Math.round(pg.fraction * 100); return `<label class="well slide ${c} ${v == null ? 'off' : ''}" aria-label="${T('Speed')}"><u style="width:${v ?? 0}%"></u>${I(P.speed)}<em id="sp">${v == null ? '–' : v + '%'}</em><input type="range" id="speed" min="1" max="100" value="${v ?? 100}" ${v == null ? 'disabled' : ''}></label>`; };
+const mainB = (h, st) => `<button class="b on" id="go" data-h="${h}" style="${st}"></button>`, adds = p => `<button class="b ic sim" aria-label="${T(p ? 'Add a Sim pose block' : 'Add waypoint from the sim arm')}" data-a="${p ? 'padd' : 'add'}:sim">${I(P.plus, 26)}</button><button class="b ic real" aria-label="${T(p ? 'Add a Real pose block' : 'Add waypoint from the real arm')}" data-a="${p ? 'padd' : 'add'}:real">${I(P.plus, 26)}</button>`;
+const recB = () => `<button class="b ic" id="rec" data-a="recline"></button>`, recI = (d, z) => `<svg width="${z}" height="${z}" viewBox="0 0 24 24" fill="none" aria-hidden="true">${d}</svg>`;
+const clock = () => `<div class="g" style="line-height:1.1"><b id="clock" style="font-size:21px;white-space:nowrap;font-variant-numeric:tabular-nums"></b><div class="sm" id="state" style="white-space:nowrap"></div></div>`;
+const chip = () => `<button class="b" style="padding:0 12px;flex:0 1 auto;min-width:0" aria-label="${T('Load Path')}" data-a="sub:paths"><span style="overflow:hidden;text-overflow:ellipsis">${esc(pg.name || T('Load Path'))}</span>${I(P.caret, 18)}</button>`;
+const profs = m => seg('Speed', PROF.map(([k, n], i) => segB('pf' + i, n, 'prof:' + k, m === k)).join('')).replace('seg"', 'seg g"').replace(/<button class="/g, '<button style="flex:1 1 0;width:auto;min-width:34px" class="');
 const PAGES = {
-  menu: () => `<main><div class="two">${I(P.pc)}<div class="grow"><b>${esc(shell ? shell.pc() : location.hostname)}</b></div>${pill()}</div><div id="tiles">${[['voice', P.mic, 'Voice Control'], ['jog', P.jog, 'Jog Control'], ['time', P.time, 'Timeline'], ['paths', P.folder, 'Load Path'], ['cam', P.cam, 'Camera'], ['look', P.eye, 'Look At']].map(([p, i, n]) => `<button class="key" data-a="to:${p}">${I(i)}${T(n)}</button>`).join('')}</div>${stop}</main>`,
-  voice: () => `<main><div id="tabs">${[['past', P.hist, 'History'], ['common', P.menu, 'Common commands']].map(([k, i, n]) => `<button class="${S.tab === k ? 'on' : ''}" data-a="tab:${k}">${I(i)}${T(n)}</button>`).join('')}</div>
-    <div id="past" class="cell">${S.tab === 'common' ? common.map((c, i) => `<button class="key" data-a="do:${i}">${vicon(c)}${esc(vname(c))}</button>`).join('') : past.map(c => { const bad = ['failed', 'none', 'expired'].includes(c.state), n = vname(c), why = bad ? T(c.state === 'expired' ? 'no answer, not done' : c.error) : c.heard && n ? `“${c.heard}”` : '';
-      return `<div class="row"><span class="disc ${bad ? 'x' : c.bot === 'real' ? 'o' : 'b'}">${vicon(c)}</span><div><b>${esc(n || `“${c.heard}”`)}</b><small>${esc(why)}</small></div>${c.state === 'done' ? `<span style="color:#35e08a">${I(P.check)}</span>` : bad ? `<span style="color:#ff7a70">${I(P.x)}</span>` : `<em>${T('cancelled')}</em>`}</div>`; }).join('') || `<div class="none">${T('No commands yet')}</div>`}</div>
-    <div id="now" class="cell"><i></i><div><b></b><small></small></div><button class="key" id="yes" data-a="yes" hidden></button></div>
-    <form class="type"><input id="say" autocomplete="off" autocapitalize="off" maxlength="300" placeholder="${T('Or type a command')}"><button class="key fill" aria-label="${T('Send')}">${I(P.enter)}</button></form>
-    <div id="keys"><button id="talk"><span id="talkI">${I(P.mic)}</span><span></span></button>${stop}</div></main>`,
-  jog: () => { const l = s => `<button class="key lock ${s}" data-h="lock" aria-label="${T('Hold to jog')}">${I(P.lock)}</button>`, x = (s, k, a, w, n) => `<button class="key ax ${s} ${k}" data-h="ax:${a}:${w}">${n}</button>`, st = (s, a) => `<div class="stick ${s}" data-stick="${s}"><span style="left:50%;top:9%">${a[0]}+</span><span style="left:50%;top:91%">${a[0]}−</span><span style="left:12%;top:50%">${a[1]}+</span><span style="left:88%;top:50%">${a[1]}−</span><i></i></div>`;
-    const v = seenView();
-    return `<div id="jog" class="${sideways() ? '' : 'up'}">${v === 'cine' ? camBox() : ''}${l('L')}${x('L', 'n', 2, -1, 'Z−')}${x('L', 'p', 2, 1, 'Z+')}${l('R')}${x('R', 'n', 5, -1, T('Yaw') + '−')}${x('R', 'p', 5, 1, T('Yaw') + '+')}
-    <div id="mid"><div class="two head">${pill()}<div class="two">${camKey()}<button class="key ic" id="gyro" data-a="gyro" aria-label="${T('Gyro')}">${I(P.gyro)}</button></div></div>${v === 'cine' ? `<div class="two head">${srcs()}<div class="t">${vbs(v).replace('<button', '<button class="key ic"')}</div></div>` : v === 'dock' ? `<div class="slot">${camBox()}</div>` : ''}<div id="tell" role="status"></div><div class="end"><button class="key" id="move" data-h="move">${I(P.go)}<span></span></button>${stop}</div></div>
-    ${st('L', ['X', 'Y'])}${st('R', [T('Pitch'), T('Roll')])}${v === 'mini' ? camBox() : ''}</div>`; },
-  paths: () => `<main class="scroll"><h1>${T('Load Path')}</h1>${(pg.paths || []).length ? `<div class="cell">${pg.paths.map((p, i) => `<button class="row" data-a="load:${i}">${I(P.bake)}<div><b>${esc(p.name)}</b><small>${p.s.toFixed(1)} s · ${T('{} waypoints', p.n)}</small></div><em>${T(p.loaded ? 'Loaded' : 'Load')}</em></button>`).join('')}</div>` : `<div class="none">${T('No saved paths on the PC')}</div>`}</main>`,
+  voice: () => `<div class="col" style="height:100%"><div class="line">${seg('Voice', segB('hist', 'History', 'tab:past', S.tab === 'past') + segB('list', 'Common commands', 'tab:common', S.tab === 'common'))}</div>
+    <div style="flex:1 1 0;min-height:0;overflow:hidden;margin:0 -20px"><div id="vstrip" style="height:100%;display:flex;transform:translateX(${S.tab === 'past' ? 0 : -100}%)"><div class="pane past" id="past">${past.map(c => { const bad = ['failed', 'none', 'expired'].includes(c.state), n = vname(c), why = bad ? T(c.state === 'expired' ? 'no answer, not done' : c.error) : c.heard && n ? `“${c.heard}”` : '';
+      return `<div class="row" style="min-height:58px"><span class="rowi"><span class="${bad ? '' : c.bot === 'real' ? 'real' : 'sim'}">${vicon(c)}</span><span><b>${esc(n || `“${c.heard}”`)}</b><small>${esc(why)}</small></span></span>${c.state === 'done' ? `<span style="color:#5FD08A">${I(P.check)}</span>` : bad ? `<span style="color:#FF8D85">${I(P.x)}</span>` : `<span class="sm">${T('cancelled')}</span>`}</div>`; }).join('') || `<div class="hint" style="margin:auto">${T('No commands yet')}</div>`}</div>
+    <div class="pane" id="common">${common.map((c, i) => `<button class="row" style="min-height:56px" data-a="do:${i}"><span class="rowi">${vicon(c)}<b>${esc(vname(c))}</b></span></button>`).join('')}</div></div></div>
+    <div class="col" id="now" style="flex:none;padding:8px 0 2px" hidden><div class="big"></div><div class="more" style="font-size:19px;color:var(--a);font-weight:500"></div><div class="well left"><i></i></div></div>
+    <form class="line"><input class="say" id="say" autocomplete="off" autocapitalize="off" maxlength="300" placeholder="${T('Or type a command')}"><button class="b ic" aria-label="${T('Send')}">${I(P.send)}</button></form>
+    <div class="hint" id="vwhy" hidden></div><div class="line"><button class="b on talk" id="talk"></button><button class="b talk" id="no" data-a="no" aria-label="${T('Cancel')}" hidden>${I(P.x, 30)}</button><button class="b on talk" id="yes" data-a="yes" style="flex:2 1 0;font-size:21px" hidden></button></div></div>`,
+  jog: () => {
+    const v = seenView(), land = sideways(), lock = s => `<button class="b lock" data-h="lock" aria-label="${T('Hold to jog')}">${I(P.lock, 26)}</button>`, tools = camKey() + ib('gyro', 'Gyro', 'gyro', S.gyro ? 'on' : '').replace('<button', '<button id="gyro"'), move = `<button class="b ic" id="move" data-h="move" aria-label="${T('Move to Pose')}">${I(P.pose)}</button>`, tell = `<div class="hint" id="tell" role="status"><span></span></div>`;
+    const stick = (k, u, l) => { const e = l.length > 1; return `<div class="stick" data-stick="${k}" role="img" aria-label="${u}, ${l}"><span style="left:50%;top:10%">${u}+</span><span style="left:50%;top:90%">${u}−</span><span style="left:${e ? 16 : 12}%;top:50%">${l}+</span><span style="left:${e ? 84 : 88}%;top:50%">${l}−</span><b style="left:50%;top:50%"></b></div>`; };
+    const one = (k, n) => `<div class="one" data-stick="${k}" role="img" aria-label="${n}">${land ? `<span style="left:50%;top:9%">${n}+</span><span style="left:50%;top:91%">${n}−</span>` : `<span style="left:${n.length > 1 ? 16 : 12}%;top:50%">${n}−</span><span style="left:${n.length > 1 ? 84 : 88}%;top:50%">${n}+</span>`}<b style="left:50%;top:50%"></b></div>`, A = stick('A', 'X', 'Y'), B = stick('B', T('Pitch'), T('Roll')), Z = one('Z', 'Z'), W = one('W', T('Yaw'));
+    if (!land) return `<div class="col" id="jog" style="height:100%"><div class="line">${tools}<span class="g"></span>${move}</div>${v === 'dock' ? camBox(v, '', 'jogpic') : ''}<div style="margin-top:auto"></div>${tell}<div class="sticks"><div>${lock('L')}${A}${Z}</div><div>${lock('R')}${B}${W}</div></div>${speedBar('spd')}</div>${v === 'mini' ? camBox(v) : ''}`;
+    return `${v === 'cine' ? '<div class="full dimmed back" id="cam"><canvas id="shot"></canvas></div>' : ''}<div id="jog" class="glass" style="position:relative;height:100%;display:flex;gap:16px;justify-content:space-between"><div class="jl">${lock('L')}<div style="display:flex;gap:10px">${A}${Z}</div></div>
+      <div class="col g">${v === 'dock' ? camBox(v, '', 'jogpic') : '<div class="g"></div>'}${v === 'cine' ? `<div class="line" style="justify-content:center">${srcs()}${ib('mini', 'Shrink', 'view:dock')}</div>` : ''}${tell}<div class="line" style="justify-content:center">${tools}${move}</div></div>
+      <div class="jl">${lock('R')}<div style="display:flex;gap:10px">${W}${B}</div></div></div>${v === 'mini' ? camBox(v) : ''}`;
+  },
   time: () => {
-    const v = seenView(), w = sideways(), goKeys = `<button class="key big fill" id="go" data-h="go"></button>${stop}`, wrap = h => `<div id="time" class="${w ? 'flat' : ''} ${v === 'dock' ? 'pic' : ''}">${h}</div>`;
-    if (v === 'cine') return wrap(`<main style="padding:0">${camBox()}<div id="under"></div><div id="cineplay">${goKeys}</div></main>`);
-    const pic = v === 'dock' ? `<div class="slot">${camBox()}</div>` : '', mini = v === 'mini' ? camBox() : '';
-    const k = S.pick != null && K()[S.pick], sp = S.span != null && S.span < K().length - 1 ? shape(S.span) : null, off = sp && (sp.m === 'manual' || !sp.exact) ? 'disabled' : '', baked = pg.playable || K().length < 2, state = T(!baked ? 'Bake path' : K().length < 2 ? 'A path needs two waypoints' : pg.runnable ? 'Path is baked' : 'Too fast in places');
-    const add = (to, col, n) => `<button class="key ic" data-a="add:${to}" style="border-color:${col}" aria-label="${T(n)}">${I(P.plus)}</button>`, adds = add('sim', '#3d6ebd', 'Add waypoint from the sim arm') + add('real', '#f08a3a', 'Add waypoint from the real arm'), bake = `class="key ${baked ? '' : 'fill'}${w ? ' ic' : ''}" id="bake" data-a="bake" ${baked ? 'disabled' : ''}`, name = `<h1 class="grow">${esc(pg.name || T('Timeline'))}</h1>`;
-    const plot = `<div id="plot" class="cell"><canvas></canvas></div>`, picked = !sp && !k ? '' : `<div id="picked" class="cell${sp ? ' span' : ''}">${sp ? `<div class="two"><b>${T('Span {}', `${S.span + 1} – ${S.span + 2}`)}</b>${pick('prof', T((PROF.find(x => x[0] === sp.m) || [0, 'Smooth'])[1]))}</div><div class="two"><label>${T('Speed up')}<span class="two">${num('ra', (sp.a * sp.T).toFixed(2)).replace('<input', '<input ' + off)}s</span></label><label>${T('Slow down')}<span class="two">${num('rd', ((1 - sp.d) * sp.T).toFixed(2)).replace('<input', '<input ' + off)}s</span></label></div>`
-      : `<b>${T('Waypoint {}', S.pick + 1)}</b>${num('kt', k.t.toFixed(2)).replace('<input', `<input data-i="${S.pick}"`)}<span class="small">s</span><button class="key" data-a="del" aria-label="${T('Delete')}">${I(P.trash)}</button>`}</div>`;
-    const play = `${armTabs()}<div id="play"><button class="key" data-a="head0" aria-label="${T('To the start')}">${I(P.prev)}</button>${goKeys}</div>`;
-    return wrap(w ? `<main><div class="main">${plot}${picked}</div><div class="side">${pic || `<div class="name">${name}<div class="small" id="state">${state}</div></div>`}<div class="two" style="gap:8px">${adds}${camKey()}<button ${bake} aria-label="${state}">${I(P.bake)}</button></div>${play}</div>${mini}</main>`
-      : `<main><div class="two">${name}${camKey()}${adds}</div>${pic}${plot}${picked}<button ${bake}>${I(P.bake)}<span>${state}</span></button>${play}${mini}</main>`); },
-  cam: () => { const c = cam(); if (!c || !c.enabled) return `<main><div class="none">${I(P.cam, '<path d="M3 3l18 18"/>')}<b>${T(c ? 'The camera is off' : 'No camera on the arm')}</b>${pg.cams?.length > 1 ? pick('which', c.name) : ''}<button class="key fill" style="min-width:200px" data-a="camon">${T('Enable')}</button>${c && !armCam() ? addCam() : ''}</div></main>`;
-    const d = deviceRows(c), sc = isScript(c), device = c.type !== 'sim' && c.type !== 'sony';
-    return `<main class="scroll" ${S.view === 'cine' ? 'style="padding:0"' : ''}>${camBox()}${S.view === 'cine' ? '<div id="under"></div>' : `<div class="cell">${field('Camera', pick('which', c.name))}${field('Enabled', sw('enabled', 1))}${field('Device', pick('device', d.rows[d.cur][0]))}${device ? field('Use OpenCV script', sw('cv', sc)) : ''}${sc ? field('Script', pick('script', c.script ? T(c.script) : T('no script'))) + (c.inputs || []).map(f => `<div class="f"><span>${esc(T(f.name))}</span>${num('in:' + f.name, f.text, 'text')}</div>`).join('') : ''}${field('Marker', pick('marker', T((MARKS.find(m => m[0] === c.marker) || MARKS[0])[1])))}${field('Manual recording', sw('manual', c.manual))}${c.manual ? field('Record', `<button class="key ${c.recording ? 'on' : ''}" data-a="rec" style="min-width:74px">${I(c.recording ? P.pause : P.play)}</button>`) : ''}</div>
-    <h2>${T(c.arm ? 'Place on the arm' : 'Place')}</h2><div class="cell">${place3(c)}</div>${armCam() ? '' : addCam()}`}</main>`; },
-  look: () => { const c = lookCam(), k = pg.look || {}; if (!c) return `<main><div class="none">${I(P.eye, '<path d="M3 3l18 18"/>')}<b>${T('Look At needs a camera on the arm')}</b><button class="key fill" style="min-width:200px" data-a="to:cam">${T('Camera')}</button></div></main>`;
-    if (S.view === 'dock') S.view = 'mini';
-    return `<main class="scroll" ${S.view === 'cine' ? 'style="padding:0"' : ''}>${S.view === 'cine' ? camBox() + '<div id="under"></div>' : `<h1>${T('Look At')}</h1><div class="cell">${field('Aim at the target', sw('aim', k.on))}${field('Target', pick('target', targetName(k.name)))}${k.name === 'Primary target' ? field('Live Tracking', sw('live', k.live)) : ''}</div><div style="height:130px;flex:none"></div>`}</main>${S.view === 'cine' ? '' : camBox()}`; },
-  set: () => { const t = [['link', P.pc, 'Connection'], ['lang', P.globe, 'Language'], ['jog', P.jog, 'Jog'], ['about', P.info, 'About']], B = {
-    link: () => `<div class="cell">${field('PC', `<b>${esc(shell ? shell.pc() : location.hostname)}</b>`)}${field('Address', `<span class="small">${esc(location.host)}</span>`)}</div><button class="key" data-a="leave">${T('Disconnect')}</button>`,
-    lang: () => `<div class="cell">${[['en', 'English'], ['zh-CN', '中文']].map(([k, n]) => `<button class="row" data-a="lang:${k}"><div><b>${n}</b></div>${lang === k ? `<span style="color:var(--c)">${I(P.check)}</span>` : ''}</button>`).join('')}</div>`,
-    jog: () => { const v = pg.fraction == null ? null : Math.round(pg.fraction * 100); return `<div class="cell"><div class="f"><span>${T('Speed')}</span><b id="sp">${v == null ? T('Robot not connected') : v + ' %'}</b></div><div style="padding:0 14px 10px"><input type="range" id="speed" min="1" max="100" value="${v ?? 100}" ${v == null ? 'disabled' : ''} aria-label="${T('Speed')}"></div></div>`; },
-    about: () => `<div class="cell">${field('App', `<b>${esc(shell ? shell.version() : T('in the browser'))}</b>`)}${field('PC program', '<b>{{version}}</b>')}</div>` }[S.set]();
-    return `<div id="head"><button data-a="to:menu" aria-label="${T('Back')}">${I(P.back)}</button>${T('Settings')}</div><div id="set"><nav>${t.map(([k, i, n]) => `<button class="${S.set === k ? 'on' : ''}" data-a="set:${k}">${I(i)}${T(n)}</button>`).join('')}</nav><section>${B}</section></div>`; },
+    const v = seenView(), land = sideways(); if (S.mode === 'prog') return progPage(v, land);
+    if (v === 'cine') return `<div class="full" id="cam"><canvas id="shot"></canvas></div><div class="glass line cineb">${srcs()}${ib('mini', 'Shrink', 'view:back')}<div class="b" style="background:#161616E0;padding:0 12px;box-shadow:none"><b id="clock" style="font-variant-numeric:tabular-nums"></b></div><span class="g"></span>${armSeg()}${recB()}${mainB('go', 'width:100px')}</div>`;
+    const k = S.pick != null && K()[S.pick], sp = S.span != null && S.span < K().length - 1 ? shape(S.span) : null, off = sp && (sp.m === 'manual' || !sp.exact) ? 'disabled' : '', done = ib('check', 'Done', 'unpick');
+    const ramp = (id, l, d, x) => `<label class="num" style="flex:none;width:92px" aria-label="${T(l)}"><i>${I(d, 20)}</i>${num(id, x.toFixed(2), 'decimal', off)}<i>s</i></label>`, ramps = sp ? ramp('ra', 'Speed up', 'M4 19c7 0 5-13 16-13', sp.a * sp.T) + ramp('rd', 'Slow down', 'M4 6c11 0 9 13 16 13', (1 - sp.d) * sp.T) : '';
+    const name = `<b style="font-size:18px;white-space:nowrap" class="g">${sp ? T('Span {}', `${S.span + 1} – ${S.span + 2}`) : k ? T('Waypoint {}', S.pick + 1) : ''}</b>`, at = k ? `<label class="num" style="flex:none;width:92px">${num('kt', k.t.toFixed(2), 'decimal', `data-i="${S.pick}"`)}<i>s</i></label>${ib('trash', 'Delete', 'del')}` : '';
+    const plot = `<div class="plot" id="plot"><canvas></canvas></div>`, prof = T((PROF.find(x => x[0] === sp?.m) || [0, 'Smooth'])[1]), mini = v === 'mini' ? camBox(v) : '', swap = ib('blocks', 'Program', 'mode:prog');
+    if (!land) return `<div class="col" style="height:100%"><div class="line">${swap}${chip()}<span class="g"></span>${camKey()}${armSeg()}</div>${v === 'dock' && !(sp && tall < 720) ? camBox(v, 'flex:0 0 21cqh') : ''}${plot}${k ? `<div class="line">${name}${at}${done}</div>` : ''}${sp ? `<div class="col" style="flex:none"><div class="line">${name}${ramps}</div><div class="line">${profs(sp.m)}<span class="g" style="white-space:nowrap;font-weight:600;color:var(--a);overflow:hidden;text-overflow:ellipsis">${prof}</span>${done}</div></div>` : ''}<div class="line">${clock()}${recB()}${adds()}${mainB('go', 'width:min(88px,20cqw)')}</div></div>${mini}`;
+    return `<div style="height:100%;display:flex;gap:18px"><div class="col g"><div class="line ${sp ? 'spanl' : ''}">${swap}${sp || k ? name.replace(' class="g"', '') + (sp ? `<div style="flex:0 1 190px;display:flex">${profs(sp.m)}</div>` : '') + `<span class="g"></span>${ramps}${at}${done}` : chip() + clock()}</div>${plot}</div>
+      <div class="col" style="flex:0 0 min(30cqw,264px)"><div class="line" style="justify-content:space-between">${camKey()}${armSeg()}</div>${v === 'dock' ? camBox(v, 'flex:1 1 0;min-height:0') : ''}<div style="margin-top:auto"></div><div class="line">${recB()}${adds()}${mainB('go', 'flex:1 1 0')}</div></div></div>${mini}`;
+  },
+  cam: () => {
+    const c = cam(), l = pg.cams || [], land = sideways(), chipC = c ? `<button class="b" style="padding:0 8px 0 10px;gap:4px;min-width:0;flex:0 1 auto" aria-label="${T('Camera')}" data-a="pick:which"><span style="overflow:hidden;text-overflow:ellipsis">${esc(c.name)}</span>${I(P.caret, 18)}</button>` : '';
+    if (!l.some(x => x.enabled)) return `<div class="col" style="height:100%"><div class="line"><span class="g"></span>${armSeg()}</div><div class="g" style="display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding-top:9cqh"><div class="big" style="font-size:32px">${T('The camera is off')}</div><div style="font-size:17px;color:var(--m2);padding-top:10px;max-width:300px">${pg.cams ? T(armCams().length ? 'It uses the camera on the arm' : 'It puts a camera on the arm') : ''}</div><button class="b on" aria-label="${T('Enable')}" data-a="camon" style="width:104px;height:104px;border-radius:52px;margin-top:6cqh">${I(P.power, 44)}</button></div></div>`;
+    const rec = `<button class="b recbig ${c.recording ? 'rec' : ''}" aria-label="${T(c.recording ? 'Stop recording' : 'Record')}" data-a="rec" ${c.enabled ? '' : 'disabled'}>${recI(`<path d="${c.recording ? 'M7 7h10v10H7z' : 'M12 3a9 9 0 1 0 .01 0'}" fill="#FF5A52"/>`, 40)}</button>`;
+    if (S.view === 'cine') return `<div class="full" id="cam"><canvas id="shot"></canvas></div><div class="hint glass" style="position:absolute;left:0;right:0;top:14px"><span class="b" id="under" style="background:#161616E0;height:34px;padding:0 12px;box-shadow:none"></span></div><div class="glass cineb" style="display:grid;grid-template-columns:1fr auto 1fr;align-items:center"><div style="display:flex;gap:8px;min-width:0">${armSeg()}${chipC}</div>${rec}<div style="display:flex;justify-content:flex-end">${ib('mini', 'Shrink', 'view:back')}</div></div>`;
+    const no = !lookCam(), look = S.ctab === 'look' && !no, k = pg.look || {}, d = deviceRows(c), sc = isScript(c), device = c.type !== 'sim' && c.type !== 'sony';
+    const body = look ? `${row('Look At', sw('aim', k.on, 'Look At'))}${row('Target', pick('target', targetName(k.name)))}${k.name === 'Primary target' ? row('Live Tracking', sw('live', k.live, 'Live Tracking')) : ''}`
+      : `${row('Enabled', sw('enabled', c.enabled, 'Enabled'))}${row('Device', pick('device', d.rows[d.cur][0]))}${device ? row('Use OpenCV script', sw('cv', sc, 'Use OpenCV script')) : ''}${sc ? row('Script', pick('script', c.script ? T(c.script) : T('no script'))) + (c.inputs || []).map(f => row(f.name, `<label class="num" style="flex:none;width:130px">${num('in:' + f.name, f.text, 'text')}</label>`)).join('') : ''}${row('Marker', pick('marker', T((MARKS.find(m => m[0] === c.marker) || MARKS[0])[1])))}${row('Manual recording', sw('manual', c.manual, 'Manual recording'))}`
+        + three(c.arm ? 'Place on the arm (m)' : 'Place in the room (m)', 'cp', c.pos || [0, 0, 0], ['x', 'y', 'z']) + three('Rotation (°)', 'cr', c.rpy, ['rx', 'ry', 'rz']);
+    const tabs = `<div class="line">${seg('Camera', segB('sliders', 'Camera settings', 'ctab:set', !look) + segB('look', 'Look At', 'ctab:look', look, no ? 'off' : ''))}${chipC}<span class="g"></span>${armSeg()}</div>`, pic = v => S.view === 'dock' ? camBox('dock', v) : '', recL = `<div class="line" style="justify-content:center">${rec}</div>`;
+    return (land ? `<div class="col landcam" style="height:100%"><div class="col">${tabs}${pic('flex:1 1 0;min-height:0')}</div><div class="col"><div class="scroll">${body}</div>${recL}</div></div>` : `<div class="col" style="height:100%">${tabs}${pic('flex:0 0 29cqh')}<div class="scroll">${body}</div>${recL}</div>`) + (S.view === 'mini' ? camBox('mini') : '');
+  },
 };
-const addCam = () => `<button class="key" data-a="camadd">${I(P.plus)}${T('Put a camera on the arm')}</button>`;
-const armTabs = () => `<div class="stabs"><button class="${real() ? '' : 'on'}" data-a="arm:sim">${T('Sim')}</button><button class="${real() ? 'on' : ''}" data-a="arm:real">${T('Real')}</button></div>`;
+const back = l => `<div class="line" style="gap:14px">${ib('back', 'Back', 'sub:')}<h1>${esc(T(l))}</h1></div>`;
+/** Pages that lie over the others. */
+const SUBS = {
+  paths: () => `${back('Load Path')}<div>${(pg.paths || []).map((p, i) => `<button class="row" style="min-height:72px" data-a="load:${i}"><span class="rowi"><span><b style="font-size:20px">${esc(p.name)}</b><small>${p.s.toFixed(1)} s, ${T('{} waypoints', p.n)}</small></span></span>${p.loaded ? `<span style="color:var(--a)">${I(P.check)}</span>` : ''}</button>`).join('') || (pg.paths ? `<div class="hint" style="padding-top:20cqh">${T('No saved paths on the PC')}</div>` : '')}</div>`,
+  set: () => `${back('Settings')}<div><h2>${T('Connection')}</h2>${row('PC', `<span style="display:flex;gap:12px;align-items:center;min-width:0"><b style="font-weight:600;overflow:hidden;text-overflow:ellipsis">${esc(shell ? shell.pc() : location.hostname)}</b>${ib('unlink', 'Disconnect', 'leave')}</span>`)}</div>
+    <div class="col"><h2>${T('Language')}</h2><div class="well seg">${[['en', 'English'], ['zh-CN', '中文']].map(([k, n]) => `<button class="${lang === k ? 'on' : ''}" style="flex:1;width:auto" aria-pressed="${lang === k}" data-a="lang:${k}">${n}</button>`).join('')}</div></div>
+    <div class="col"><h2>${T('Jog speed')}</h2>${speedBar('')}</div><div><h2>${T('About')}</h2>${row('App', `<span>${esc(shell ? shell.version() : T('in the browser'))}</span>`)}${row('PC program', '<span>{{version}}</span>')}</div>`,
+};
+const NAV = [['voice', 'mic', 'Voice'], ['jog', 'jog', 'Jog'], null, ['time', 'timeline', 'Timeline'], ['cam', 'cam', 'Camera']];
+const nav = () => `<nav class="nav" aria-label="${T('Pages')}">${NAV.map(n => !n ? `<button class="stop" aria-label="${T('Stop')}"><i><svg width="32" height="32" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 6h12v12H6z"/></svg></i></button>` : `<button class="${S.page === n[0] ? 'cur' : ''}" ${S.page === n[0] ? 'aria-current="page"' : ''} data-nav="${n[0]}">${I(P[n[0] === 'time' && S.mode === 'prog' ? 'blocks' : n[1]], 25)}${T(n[0] === 'time' && S.mode === 'prog' ? 'Program' : n[2])}</button>`).join('')}</nav>`;
 
 /** What a page is made from: it is drawn again when this changes, not while a finger or the keyboard is on it. */
 function made() {
-  const c = cam(), base = [lang, S.page, S.page === 'jog' ? 0 : real(), S.view, seenView(), S.camOn, sideways(), on() ? 1 : 0, full, robot?.label, robot?.detail, robot?.colour];
-  return JSON.stringify([...base, ...({ voice: [S.tab, S.tab === 'common' ? common.length : past.map(p => [p.id, p.state])], time: [pg.keys, pg.name, pg.runnable, pg.playable, S.pick, S.span], paths: [pg.paths], cam: [c, pg.cams?.map(x => [x.id, x.name, x.arm]), pg.scripts, devices], look: [lookCam()?.id, pg.look && { ...pg.look, pos: 0 }, pg.targets], set: [S.set, S.set === 'jog' ? pg.fraction : 0] }[S.page] || [])]);
+  const base = [lang, S.page, S.mode, S.sub, S.page === 'jog' || S.page === 'voice' ? 0 : real(), S.view, seenView(), S.camOn, S.src, sideways(), on() ? 1 : 0, S.page === 'jog' || S.sub === 'set' ? pg.fraction : 0, S.sub === 'paths' ? pg.paths : 0];
+  return JSON.stringify([...base, ...({ voice: [common.length, past.map(p => [p.id, p.state])], jog: [S.gyro], time: S.mode === 'prog' ? [PG.pick, PG.edit, !!PG.doc] : [pg.keys, pg.name, S.pick, S.span], cam: [S.ctab, cam(), pg.cams?.map(x => [x.id, x.name, x.arm, x.enabled]), pg.scripts, devices, pg.look && { ...pg.look, pos: 0 }, pg.look_cam, pg.targets] }[S.page] || [])]);
 }
 let drawn = '', fingers = 0;
 addEventListener('pointerdown', () => fingers++, true); for (const n of ['pointerup', 'pointercancel']) addEventListener(n, () => { fingers = Math.max(0, fingers - 1); }, true);
+const paint = () => { if (!swapping) document.body.classList.toggle('real', real()); };
 function sync() {
   if (pg.ask && !over && !locks.size && !press.on) askInputs(pg.ask); else if (over?.ask != null && !pg.ask) { over = null; drawn = ''; }
-  const inBox = document.activeElement?.matches?.('#app input:not([type=range])');
-  if (drawn === made() || sl || fingers || drag || inBox) { if (!locks.size) document.body.classList.toggle('real', real()); barOnly(); return; }
+  const inBox = document.activeElement?.matches?.('#view input:not([type=range])');
+  if (swapping || drawn === made() || sl || fingers || drag || inBox) { if (!locks.size) paint(); barOnly(); return; }
   render();
 }
 let barWas = '', overWas = null;
 function barOnly() { const b = $('#bar'), h = bar(); if (b && h !== barWas) { b.outerHTML = h; barWas = h; } }
 function render() {
-  if ((S.page === 'cam' || S.page === 'look') && !camLive() && S.view === 'cine') S.view = 'dock';
+  if (S.page === 'cam' && !camLive() && S.view === 'cine') S.view = 'dock'; if (S.ctab === 'look' && pg.cams && !lookCam()) S.ctab = 'set';
   if (S.pick != null && S.pick >= K().length) S.pick = null; if (S.span != null && S.span >= K().length - 1) S.span = null;
-  document.body.classList.toggle('real', real());
-  const y = $('main')?.scrollTop || 0, same = $('#app')?.dataset.p === S.page, pt = $('#past'), low = !pt || pt.scrollHeight - pt.scrollTop - pt.clientHeight < 40, py = pt?.scrollTop, typed = $('#say')?.value || '', boxes = over && over === overWas ? $$('#over input').map(i => i.value) : [];
-  barWas = S.page === 'set' ? '' : bar();
-  $('#phone').innerHTML = `<div id="app" data-p="${S.page}">${barWas}<div id="page">${PAGES[S.page]()}</div></div><div id="toast" role="status" hidden></div>${over ? `<div id="over" class="${over.low ? 'low' : ''}"><div>${over.html}</div></div>` : ''}`;
-  $$('.stop').forEach(b => b.setAttribute('aria-label', T('Stop')));
-  if (same && $('main')) $('main').scrollTop = y; if ($('#past')) $('#past').scrollTop = S.tab !== 'past' ? same && pt ? py : 0 : low || !same ? 1e6 : py; if (typed && $('#say')) $('#say').value = typed;
-  drawn = made(); shotDrawn = null; overWas = over; fit(); placeMini(); place(); live(); const f = $('#over input'); if (f) { boxes.forEach((v, i) => { const b = $$('#over input')[i]; if (b) b.value = v; }); f.focus(); f.select(); }
+  paint(); fit();
+  const v = $('#view'), same = v.dataset.p === S.page + S.mode + S.sub + S.ctab, tops = same ? ['.scroll', '.over', '#common', '#past', '.menu', '.loglist'].map(q => [q, $(q)?.scrollTop]) : [], pt = $('#past'), low = !pt || pt.scrollHeight - pt.scrollTop - pt.clientHeight < 40, typed = $('#say')?.value || '', boxes = over && over === overWas ? $$('#over input').map(i => i.value) : [];
+  barWas = bar(); v.dataset.p = S.page + S.mode + S.sub + S.ctab; $('#phone').classList.toggle('land', sideways());
+  v.innerHTML = `<div class="frame"><div class="top">${barWas}${ib('gear', 'Settings', 'sub:set', 'gear', 23)}</div><div class="stage"><section class="page" id="page">${PAGES[S.page]()}</section></div>${nav()}</div>${S.sub ? `<div class="over">${SUBS[S.sub]()}</div>` : ''}${over ? `<div class="shade" id="over"><div class="menu" role="dialog" style="${over === overWas ? 'animation:none' : ''}">${over.html}</div></div>` : ''}`;
+  tops.forEach(([q, y]) => { if (y != null && $(q)) $(q).scrollTop = y; }); if ($('#past') && low) $('#past').scrollTop = 1e6; if (typed && $('#say')) $('#say').value = typed;
+  drawn = made(); shotDrawn = null; PG.shown = ''; overWas = over; placeMini(); place(); live(); const f = $('#over input') || $('#pedit'); if (f) { if ($('#over')) boxes.forEach((v, i) => { const b = $$('#over input')[i]; if (b) b.value = v; }); f.focus({ preventScroll: true }); f.select(); }
 }
 function show(p) {
-  release(); S.view = 'dock'; if (p === 'look') S.view = 'mini'; if (FREE(p)) { S.view = p === 'time' && S.pv === 'cine' ? 'dock' : S.pv; S.mini = null; } if (p !== 'time') S.pick = S.span = null; if (p !== 'voice') { talkEnd(false); }
-  S.page = p; over = null; render(); if (FREE(p) && S.camOn && S.src === 'cam') openPic();
-  if (p === 'cam' && !devices) { devices = []; api('/api/phone/devices', undefined, 20000).then(r => { devices = r.devices.map(d => typeof d === 'string' ? d : d.name || ''); sync(); }).catch(() => { devices = null; }); }
-  if (p === 'look') act('look_open', { id: S.cam }); else if (paired) { const n = turnNo; api('/api/voice?after=9007199254740991&page=' + p, undefined, 3000).then(r => { if (n === turnNo) take(r); sync(); }).catch(() => {}); }
+  release(); S.view = FREE(p) ? p === 'time' && S.pv === 'cine' ? 'dock' : S.pv : 'dock'; S.mini = null; S.pick = S.span = null; PG.pick = PG.edit = null; PG.draw = ''; if (p !== 'voice') talkEnd(false); if (p !== 'jog' && S.gyro) { S.gyro = false; gyro.stop(); }
+  S.page = p; S.sub = ''; over = null; if (p === 'cam') S.ctab = 'set'; render(); if (FREE(p) && S.camOn && S.src === 'cam') openPic();
+  if (p === 'cam' && !devices) { devices = []; api('/api/phone/devices', undefined, 20000).then(r => { devices = r.devices.map(d => typeof d === 'string' ? d : d.name || ''); sync(); }).catch(() => { devices = null; }); } fresh();
 }
-function go(p) { if (p === S.page) return; flush(); const a = rank(S.page), b = rank(p), old = S.page, g = ghost(sideways() !== sideways(p)); if (g) sl = { g, dir: b > a ? 1 : -1, x: 0, old, view: S.view }; show(p); if (g) settle(true); }
+/** The page in front may show what the PC hasn't told yet. */
+function fresh() { if (!paired) return; const n = turnNo; api(pollUrl(), undefined, 3000).then(r => { if (n === turnNo) take(r); sync(); }).catch(() => {}); }
+function go(p) { if (p === S.page) { if (S.sub) ACT.sub(''); return; } flush(); const a = rank(S.page), b = rank(p), old = S.page, g = ghost(sideways() !== sideways(p)); if (g) sl = { g, dir: b > a ? 1 : -1, x: 0, old, view: S.view }; show(p); if (g) settle(true); }
 
-// ------------------------------------------------------------------ side swipe: the pages stand in a row, the next one follows the finger
-const ORDER = ['menu', 'voice', 'jog', 'time', 'paths', 'cam', 'look'], rank = p => p === 'set' ? 99 : ORDER.indexOf(p);
-let sl = null;                                                      // {g: the picture of the page that leaves, dir, x, old, view, end, back}
-const wide = () => $('#phone').offsetWidth;
+// ------------------------------------------------------------------ the Program page. The program itself is on the PC: every change goes there whole (prog_set), and it is read again when its version moves; the newest change counts
+const PG = { doc: null, ver: null, seq: null, lines: [], pan: null, zoom: .86, pick: null, edit: null, draw: '', drag: null, palY: 0, palV: 0, pal: null, at: {}, rev: 0, nodes: null, nodesOf: -1, sending: false, again: false, files: null, warn: '', stamp: store.get('arcs_stamp') !== '0', nl: store.get('arcs_nl') !== '0', news: new Set(), newsAt: -1e9, shown: '' };
+const progRun = () => pg.prog?.run || {}, progBusy = () => pg.pc_runs || pg.blocks_run || progRun().active, headOf = s => s.blocks[0].id;
+let catalogue = null; function needBlocks() { if (PB.groups.length || catalogue || !paired) return; catalogue = api('/api/phone/blocks').then(r => { PB.load(r); PG.rev++; drawn = ''; sync(); }).catch(() => { catalogue = null; }); }
+/** What the PC tells the Program page. */
+function progTake(p) {
+  needBlocks(); const L = PB.look; if (p.names) { L.names = {}; for (const l of Object.values(p.names)) for (const x of l) L.names[x.id] = x.name; }
+  if (p.prog) { const was = JSON.stringify([L.results, L.kept]); L.results = p.prog.results || {}; L.kept = p.prog.kept || {}; if (JSON.stringify([L.results, L.kept]) !== was) PG.rev++; }
+  if (p.log) { const more = PG.seq == null ? [] : p.log.lines.slice(-Math.max(0, Math.min(p.log.lines.length, p.log.seq - PG.seq))); if (PG.draw !== 'log' && more.length) PG.warn = more.some(l => l.kind === 'error') ? 'e' : more.some(l => l.kind === 'warning') ? PG.warn || 'w' : PG.warn; PG.lines = p.log.lines; PG.seq = p.log.seq; PG.shown = ''; if (!PG.lines.length) PG.warn = ''; }
+  if (p.program && PB.groups.length && !PG.sending && !PG.drag) adopt(p.program, p.prog.version);
+}
+/** The program as the PC has it. Stacks stay where this phone put them. */
+function adopt(doc, ver, mine) {
+  const old = PG.doc, own = b => JSON.stringify({ ...b, in: Object.fromEntries(Object.entries(b.in || {}).map(([k, s]) => [k, [s.v, s.b?.id]])), body: b.body?.map(c => c.id), elif: b.elif?.map(c => c.id), else: b.else?.map(c => c.id) });
+  PB.all(doc, b => { b.in ??= {}; for (const k of PB.SP[b.type].bodies) b[k] ??= []; }); doc.stacks.forEach(s => { const p = PG.at[headOf(s)]; s.x = p ? p[0] : s.x * PB.SCALE; s.y = p ? p[1] : s.y * PB.SCALE; });
+  if (old && !mine) { const was = {}; PB.all(old, b => was[b.id] = own(b)); PG.news = new Set(); PB.all(doc, b => { if (was[b.id] !== own(b)) PG.news.add(b.id); }); PG.newsAt = performance.now(); }
+  PG.doc = doc; PG.ver = ver; PG.rev++; if (PG.pick && !PB.byId(doc, PG.pick)) PG.pick = null; if (PG.edit && !PB.byId(doc, PG.edit.id)) PG.edit = null; if (!PG.pan) home();
+}
+/** The start block at the top left. */
+function home() { const s = PG.doc?.stacks.find(s => s.blocks[0].type === 'start') || PG.doc?.stacks[0]; if (s) PG.pan = [50 - s.x * PG.zoom, 14 - s.y * PG.zoom]; }
+/** A change made here. */
+function edited(doc, more = {}) { PG.doc = doc; doc.stacks.forEach(s => PG.at[headOf(s)] = [s.x, s.y]); PG.news.clear(); PG.rev++; Object.assign(PG, more); sendProg(); if (!fingers) { drawn = ''; render(); } }
+async function sendProg() {
+  if (PG.sending) { PG.again = true; return; } PG.sending = true; let r;
+  do { PG.again = false; r = await act('prog_set', { program: { stacks: PG.doc.stacks.map(s => ({ ...s, x: s.x / PB.SCALE, y: s.y / PB.SCALE })) } }); } while (PG.again);
+  PG.sending = false; if (r.ok) { if (!PG.drag) adopt(r.program, r.version, true); else PG.ver = null; } else { PG.ver = null; PG.at = {}; fresh(); }   // refused or lost: what the PC has counts
+  drawn = ''; sync();
+}
+const progLocked = () => !on() ? (say(T(lostWhy())), true) : progBusy() ? (say(T('Stop the program first')), true) : !PG.doc;
+const nodes = () => { if (PG.nodesOf !== PG.rev) { PG.nodes = PG.doc && PB.groups.length ? PB.layout(PG.doc) : []; PG.nodesOf = PG.rev; } return PG.nodes; }, nodeOf = id => { let r = null; PB.walk(nodes(), n => { if (n.b.id === id) r = n; }); return r; };
+/** Brings a block into the upper part of the view, above the keyboard. */
+function bringUp(id) { const n = nodeOf(id), w = $('.ws'); if (!n || !w) return; const y = n.y * PG.zoom + PG.pan[1], x = n.x * PG.zoom + PG.pan[0]; if (y < 0 || y + 40 > w.clientHeight * .6) PG.pan[1] += 30 - y; if (x < 0 || x > w.clientWidth * .6) PG.pan[0] += 40 - x; }
+/** Puts a thing of the PC's (a saved point, a saved path, an object) or a fresh pose into an input. */
+async function plug(id, key, type, ref, accepts) {
+  const b = PB.byId(PG.doc, id); if (!b) return; const other = PB.slotsOf(b).filter(i => i.key !== key && ['cam', 'look', 'aimat'].includes(i.accepts)).map(i => b.in[i.key]?.b).find(x => x?.type === 'obj')?.ref;
+  const r = await act('prog_block', { type, ref, accepts, other }); if (!r.ok || !PG.doc) return; const d = PB.copy(PG.doc), q = PB.byId(d, id); if (!q) return; q.in[key] = { ...q.in[key], b: r.block }; PB.fixArgs(q); edited(d, { pick: null });
+}
+function setField(id, key, v) { const d = PB.copy(PG.doc), b = PB.byId(d, id); if (!b || b[key] === v) return; b[key] = v; edited(d); }
+async function files() { if (!PG.files) { const r = await act('prog_files'); if (r.ok) PG.files = r.files; } return PG.files || []; }
+/** A tap on a part of a block. False: it only picks the block. */
+function tapPiece(n, p) {
+  const b = n.b, it = p.it, k = it.kind, id = b.id, edit = kind => { PG.edit = { id, key: it.key, kind }; PG.pick = null; render(); bringUp(id); }, names = pg.names || {};
+  if (k === 'menu') { sheet('', it.options.map(o => T(o)), it.options.indexOf(b[it.key]), i => setField(id, it.key, it.options[i])); return true; }
+  if (k === 'units') { const d = PB.copy(PG.doc), q = PB.byId(d, id), rad = q.units !== 'rad'; q.units = rad ? 'rad' : 'deg'; for (const s of PB.slotsOf(q)) if (!['x', 'y', 'z'].includes(s.key) && q.in[s.key]) q.in[s.key].v = +((+q.in[s.key].v || 0) * (rad ? Math.PI / 180 : 180 / Math.PI)).toFixed(6); edited(d); return true; }
+  if (k === 'here') { act('prog_block', { type: b.type }).then(r => { if (!r.ok || !PG.doc) return; const d = PB.copy(PG.doc), q = PB.byId(d, id); if (q) { q.q = r.block.q; edited(d); say(T('Pose stored')); } }); return true; }
+  if (k === 'file') { files().then(l => l.length && sheet('Script', l.map(f => ({ t: f.path.split('/').pop(), s: f.path.split('/').slice(0, -1).join('/') })), l.findIndex(f => f.path === b[it.key]), i => { const d = PB.copy(PG.doc), q = PB.byId(d, id); if (!q) return; q[it.key] = l[i].path; if ('fn' in q && l[i].defs.length && !l[i].defs.includes(q.fn)) q.fn = l[i].defs[0]; edited(d); })); return true; }
+  if (k === 'name' && !PB.NAMED[b.type]) {
+    if (it.variable) { const l = PB.vars(PG.doc); sheet('', [...l, { t: T('Add new +') }], l.indexOf(b[it.key]), i => i < l.length ? setField(id, it.key, l[i]) : edit('name')); return true; }
+    if (it.key === 'fn' && b.path) { files().then(fs => { const l = fs.find(f => f.path === b.path)?.defs || []; if (l.length) sheet('', [...l, T('Type a name…')], l.indexOf(b.fn), i => i < l.length ? setField(id, 'fn', l[i]) : edit('name')); else edit('name'); }); return true; } edit('name'); return true;
+  }
+  if (k === 'slot' && !p.c) {
+    if (PB.LIT[it.accepts]) { edit('slot'); return true; }
+    const list = (title, l, type) => l.length ? sheet(title, l.map(x => T(x.name)), -1, i => plug(id, it.key, type, l[i].id, it.accepts)) : say(T('There is none on the PC'));
+    if (['pose', 'point'].includes(it.accepts)) { list('Bookmarks', names.points || [], 'saved'); return true; } if (it.accepts === 'path') { list('Bookmarks', names.paths || [], 'path'); return true; }
+    if (['cam', 'look', 'aimat'].includes(it.accepts)) { list('Objects', (names.objects || []).filter(o => it.accepts === 'aimat' || o[it.accepts]), 'obj'); return true; }
+  }
+  return false;
+}
+function editDone(v) { const e = PG.edit; PG.edit = null; if (!e || !PG.doc) return; const d = PB.copy(PG.doc), b = PB.byId(d, e.id); if (!b) return; if (e.kind === 'name') { if (b[e.key] === v.trim()) return; b[e.key] = v.trim(); } else { const it = PB.slotsOf(b).find(i => i.key === e.key), s = b.in[e.key]; if (!it || !s) return; if (PB.TEXTY[it.accepts]) { if (s.v === v) return; s.v = v; } else { const n = parseFloat(v.replace(',', '.').replace('−', '-')); if (!isFinite(n) || n === +s.v) return; s.v = n; } PB.fixArgs(b); } edited(d); }
+const inWs = e => { const r = $('.ws').getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+/** Blocks in the finger: `doc` is the program without them, gx, gy where they are held. */
+function lift(e, bl, doc, gx, gy, isNew) { setDraw(''); PG.pick = PG.edit = null; document.activeElement?.blur?.(); PG.drag = { bl, doc, gx, gy, isNew, base: PB.layout(doc), at: null, over: false }; if (navigator.vibrate) navigator.vibrate(12); carry(e); }
+function carry(e) { const g = PG.drag; if (!g) return; const [px, py] = g.p = inWs(e), x = g.x = (px - PG.pan[0]) / PG.zoom - g.gx, y = g.y = (py - PG.pan[1]) / PG.zoom - g.gy, b = $('#bin')?.getBoundingClientRect(); g.over = !!b && b.width > 0 && e.clientX > b.left && e.clientX < b.right && e.clientY > b.top - 4 && e.clientY < b.bottom + 30; g.at = g.over ? null : PB.snap(g.doc, g.base, g.bl, x, y, x + g.gx, y + g.gy); }
+async function drop() {
+  const g = PG.drag; PG.drag = null; if (!g) return; PG.rev++; const first = g.bl[0]; drawn = '';
+  if (g.over) { if (g.isNew) return render(); if (g.bl.some(b => b.type === 'start')) { say(T('The start block stays')); return render(); } return edited(PB.gone(g.doc, g.bl)); }
+  if (g.isNew && PB.ARM[first.type]) { const r = await act('prog_block', { type: first.type }); if (r.ok) first.q = r.block.q; }   // it holds the pose the arm has now
+  if (first.type === 'obj' && g.at?.slot) { const o = PB.byId(g.doc, g.at.of), other = PB.slotsOf(o).filter(i => i.key !== g.at.slot).map(i => o.in[i.key]?.b).find(x => x?.type === 'obj')?.ref, r = await act('prog_check', { ref: first.ref, accepts: g.at.it.accepts, other }); if (!r.ok) return render(); }
+  const put = () => edited(PB.join(g.doc, g.bl, g.at, g.x, g.y, g.isNew), { pick: g.isNew && !PB.SP[first.type].bodies.length ? null : PG.pick });
+  if (first.type === 'cur' && g.at?.slot && PB.byId(g.doc, g.at.of).type !== 'offset') { const { at } = g, of = at.of, key = at.slot; return sheet('Use read pose here?', [T('Keep read pose'), T('Use sim cursor pose')], -1, i => { if (!i) return put(); PG.doc = g.doc; act('prog_block', { type: 'sim_pose' }).then(r => { if (r.ok) { g.bl = [r.block]; put(); } else { PG.ver = null; fresh(); } }); }, { text: 'It is read when the block runs: the pose the arm has at that moment.' }); }
+  put();
+}
+const fingersOn = new Map(); let wd = null, pinch = null, tapAt = -1e9;
+function wsDown(e, w) {
+  document.activeElement?.blur?.(); try { w.setPointerCapture(e.pointerId); } catch {} if (!PG.pan) return; const p = inWs(e); fingersOn.set(e.pointerId, p); if (PG.drag) return; const l = [...fingersOn.values()];
+  if (l.length === 2) { wd = null; pinch = { d: Math.hypot(l[0][0] - l[1][0], l[0][1] - l[1][1]), z: PG.zoom, pan: [...PG.pan], m: [(l[0][0] + l[1][0]) / 2, (l[0][1] + l[1][1]) / 2] }; return; } if (l.length > 2) return;
+  const x = (p[0] - PG.pan[0]) / PG.zoom, y = (p[1] - PG.pan[1]) / PG.zoom; wd = { id: e.pointerId, p, x, y, n: PB.hit(nodes(), x, y), pan: [...PG.pan], how: '' };
+}
+function wsMove(e) {
+  if (!fingersOn.has(e.pointerId)) return; const p = inWs(e); fingersOn.set(e.pointerId, p);
+  if (pinch) { const l = [...fingersOn.values()]; if (l.length < 2) return; const z = clamp(pinch.z * Math.hypot(l[0][0] - l[1][0], l[0][1] - l[1][1]) / Math.max(20, pinch.d), .35, 1.7), m = [(l[0][0] + l[1][0]) / 2, (l[0][1] + l[1][1]) / 2]; PG.zoom = z; PG.pan = [0, 1].map(i => m[i] - (pinch.m[i] - pinch.pan[i]) / pinch.z * z); return; }
+  if (!wd || wd.id !== e.pointerId) return; const dx = p[0] - wd.p[0], dy = p[1] - wd.p[1];
+  if (!wd.how) { if (Math.hypot(dx, dy) < 8) return; if (wd.n && !progLocked()) { wd.how = 'block'; const [d, bl] = PB.cut(PG.doc, wd.n.b.id); return lift(e, bl, d, wd.x - wd.n.x, wd.y - wd.n.y); } wd.how = 'pan'; } if (wd.how === 'block') carry(e); else PG.pan = [wd.pan[0] + dx, wd.pan[1] + dy];
+}
+function wsUp(e) {
+  if (!fingersOn.delete(e.pointerId)) return; if (pinch) { if (!fingersOn.size) pinch = null; return; } const w = wd; if (!w || w.id !== e.pointerId) return; wd = null; if (w.how === 'block') { if (e.type !== 'pointerup') { PG.drag = null; drawn = ''; return render(); } return drop(); } if (w.how || e.type !== 'pointerup') return;
+  if (!w.n) { const now = performance.now(); if (now - tapAt < 350) home(); tapAt = now; PG.pick = PG.edit = null; return render(); } if (progLocked()) return;
+  const q = w.n.ps.find(p => w.x > p.x - 4 && w.x < p.x + p.w + 4 && w.y > p.y - 4 && w.y < p.y + p.h + 4); if (q && tapPiece(w.n, q)) return; PG.edit = null; PG.pick = PG.pick === w.n.b.id ? null : w.n.b.id; render();
+}
+function setDraw(d) { PG.draw = d; if (d === 'log') PG.warn = ''; $('.drawer.l')?.classList.toggle('see', d === 'blocks'); $('.drawer.r')?.classList.toggle('see', d === 'log'); $('.dim')?.classList.toggle('see', !!d); }
+const PZ = .81, palette = () => PG.pal ||= PB.palette(), palMax = () => Math.max(0, palette().h * PZ - ($('.pal')?.clientHeight || 0) + 40);
+let pd = null;
+function palDown(e, w) { try { w.setPointerCapture(e.pointerId); } catch {} if (pd) return; const x = e.offsetX, y = e.offsetY; PG.palV = 0; pd = { id: e.pointerId, x0: x, y0: y, from: PG.palY, how: '', ly: y, lt: performance.now(), x: (x - 10) / PZ, y: (y - 14 + PG.palY) / PZ }; pd.n = palette().ns.find(n => PB.inR(n, pd.x, pd.y, 4)); }
+function palMove(e) {
+  if (!pd || pd.id !== e.pointerId) return; const dx = e.offsetX - pd.x0, dy = e.offsetY - pd.y0; if (!pd.how) { if (Math.hypot(dx, dy) < 9) return; if (Math.abs(dy) > Math.abs(dx)) pd.how = 'y'; else if (dx < 0) pd.how = 'x'; else if (pd.n && !progLocked()) { pd.how = 'block'; const b = PB.fresh(pd.n.b); return lift(e, [b], PG.doc, pd.x - pd.n.x, pd.y - pd.n.y, true); } else pd.how = '-'; }
+  if (pd.how === 'block') carry(e); else if (pd.how === 'y') { const t = performance.now(); if (t > pd.lt) { PG.palV = .7 * PG.palV + .3 * (pd.ly - e.offsetY) / (t - pd.lt); pd.ly = e.offsetY; pd.lt = t; } PG.palY = clamp(pd.from - dy, 0, palMax()); } else if (pd.how === 'x' && dx < -40) { pd = null; setDraw(''); }
+}
+function palUp(e) { if (!pd || pd.id !== e.pointerId) return; const w = pd; pd = null; if (w.how === 'block') { if (e.type === 'pointerup') drop(); else { PG.drag = null; drawn = ''; render(); } } else { if (w.how !== 'y' || performance.now() - w.lt > 60) PG.palV = 0; if (!w.how && w.n && !progLocked()) say(T('Drag it out to the right')); } }
+/** Blocks list and log: pulled in from the edges, pushed back. */
+$('#phone').addEventListener('pointerdown', e => {
+  const w = e.target.closest('.ws canvas'), p = e.target.closest('.pal'); if (e.button || e.target.closest('.ghost')) return; if (w) return wsDown(e, w); if (p) return palDown(e, p);
+  const g = e.target.closest('.grip'), l = !g && e.target.closest('.drawer.r,.rail'); if (!g && !l) return; const x0 = e.clientX, y0 = e.clientY, right = g ? g.dataset.a === 'draw:blocks' : !!e.target.closest('.drawer.r'), src = g || l; if (g) try { g.setPointerCapture(e.pointerId); } catch {}
+  const mv = ev => { const d = (ev.clientX - x0) * (right ? 1 : -1); if (d > 26 && d > Math.abs(ev.clientY - y0)) { off(); swiped = true; setDraw(g ? g.dataset.a.slice(5) : ''); } }, off = () => { src.removeEventListener('pointermove', mv); for (const n of ['pointerup', 'pointercancel']) src.removeEventListener(n, off); }; src.addEventListener('pointermove', mv); for (const n of ['pointerup', 'pointercancel']) src.addEventListener(n, off);
+});
+$('#phone').addEventListener('pointermove', e => { if (e.target.closest('.ws')) wsMove(e); else if (pd) palMove(e); }); for (const n of ['pointerup', 'pointercancel']) $('#phone').addEventListener(n, e => { if (fingersOn.has(e.pointerId)) wsUp(e); if (pd) palUp(e); });
+/** What the big button does now. */
+function progNow() { const r = progRun(); if (pg.pc_runs) return 'pc'; if (r.active || pg.blocks_run) return r.paused ? 'on' : 'pause'; if (playing()) return 'line'; return real() && (!pg.prog?.at_start || press.on) ? 'start' : 'run'; }
+const PGO = { pc: ['play', 'Play', 1], line: ['play', 'Play', 1], on: ['play', 'Go on'], pause: ['pause', 'Pause'], start: ['pose', 'Hold: to the start pose'], run: ['play', 'Run'] };
+function progDown(up) { if (!on()) return say(T(lostWhy())); const g = progNow(); if (real() && ['run', 'start'].includes(g) && !robot?.ok) return say(T('Jogging is off until the robot is OK')); if (g === 'pc') say(T('The PC is running its program')); else if (g === 'line') say(T('Stop playback first')); else if (g === 'start') { hold('prog'); up(letGo); } else { if (g === 'run') { PG.pick = PG.edit = null; setDraw(''); } act('prog_run', { real: real() }); } }
+const PROG_ACT = {
+  draw(d) { setDraw(d); }, rail(i) { PG.palV = 0; PG.palY = clamp(palette().heads[+i].y * PZ, 0, palMax()); },
+  async padd(w) { if (progLocked()) return; const r = await act('prog_block', { type: w + '_pose' }); if (!r.ok || !PG.doc) return; const ws = $('.ws'), x = ((ws?.clientWidth || 300) * .2 - PG.pan[0]) / PG.zoom, y = ((ws?.clientHeight || 300) * .45 - PG.pan[1]) / PG.zoom; edited(PB.join(PG.doc, [r.block], null, x, y), { pick: r.block.id }); },
+  pdel() { const b = PG.pick && PB.byId(PG.doc, PG.pick); if (!b || progLocked()) return; if (b.type === 'start') return say(T('The start block stays')); const head = b.type === 'thread' || b.type === 'ext', st = head && PG.doc.stacks.find(s => s.blocks[0].id === b.id); edited(PB.gone(PB.without(PG.doc, b.id), st ? [b] : []), { pick: null }); },
+  pdup() { const b = PG.pick && PB.byId(PG.doc, PG.pick); if (!b || progLocked()) return; if (PB.SP[b.type].out === 'hat') return say(T('This block can’t be copied')); const c = PB.fresh(b), n = nodeOf(b.id), last = b.type === 'stop' || b.type === 'extend'; edited(PB.join(PG.doc, [c], PB.stk(b) && !last ? { after: b.id } : null, n.x + 30, n.y + n.h + 24), { pick: c.id }); },
+  sign() { const i = $('#pedit'); if (!i) return; const v = i.value.trim(); i.value = v.startsWith('-') ? v.slice(1) : '-' + v; i.focus(); }, pstep() { if (!on()) return say(T(lostWhy())); if (['pc', 'line', 'start', 'pause'].includes(progNow())) return; act('prog_step', { real: real() }); },
+  stamp() { PG.stamp = !PG.stamp; store.set('arcs_stamp', PG.stamp ? '1' : '0'); PG.shown = ''; }, newline() { PG.nl = !PG.nl; store.set('arcs_nl', PG.nl ? '1' : '0'); PG.shown = ''; }, clearlog() { act('prog_log_clear'); },
+};
+function progPage(v, land) {
+  needBlocks(); const back = ib('timeline', 'Timeline', 'mode:time'), state = `<div class="g" style="line-height:1.15"><b id="pname" style="font-size:19px;white-space:nowrap"></b><div class="sm" id="psub" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis"></div></div>`;
+  if (v === 'cine') return `<div class="full" id="cam"><canvas id="shot"></canvas></div><div class="glass line cineb">${srcs()}${ib('mini', 'Shrink', 'view:back')}<div style="background:#161616E0;border-radius:10px;padding:4px 12px;flex:0 1 220px;min-width:0">${state}</div><span class="g"></span>${mainB('pgo', 'width:100px')}</div>`;
+  const pb = PG.pick && PG.doc && PB.byId(PG.doc, PG.pick), eb = PG.edit && PG.doc && PB.byId(PG.doc, PG.edit.id), it = eb && PG.edit.kind === 'slot' && PB.slotsOf(eb).find(i => i.key === PG.edit.key), number = it && !PB.TEXTY[it.accepts], name = t => `<b style="font-size:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" class="g">${esc(t)}</b>`, one = land ? ' style="flex:0 1 330px"' : '';
+  const line = pb ? `<div class="line"${one}>${name(PB.title(pb))}${ib('dup', 'Duplicate', 'pdup')}${ib('trash', 'Delete', 'pdel')}${ib('check', 'Done', 'unpick')}</div>` : eb ? `<div class="line"${one}>${name(PB.title(eb))}${number ? `<button class="b ic" aria-label="${T('Plus or minus')}" data-a="sign" onpointerdown="event.preventDefault()">+/−</button>` : ''}<label class="num ${number ? 'wide' : ''}" style="flex:${number ? '0 0 120px' : '2 1 0'};height:50px"><input id="pedit" ${number ? '' : 'style="text-align:left"'} inputmode="${number ? 'decimal' : 'text'}" autocomplete="off" autocapitalize="off" value="${esc(PG.edit.kind === 'name' ? eb[PG.edit.key] : it ? PB.litText(it, eb) : '')}" aria-label="${T('Value')}"></label>${ib('check', 'Done', 'unpick')}</div>` : '';
+  const ws = `<div class="ws"><canvas role="img" aria-label="${T('Program')}"></canvas><button class="grip" style="left:0" aria-label="${T('Blocks')}" data-a="draw:blocks"><i class="b" style="border-radius:0 12px 12px 0">${I(P.blocks, 22)}</i></button><button class="grip" style="right:0;justify-content:flex-end" aria-label="${T('Log')}" data-a="draw:log"><i class="b" id="loggrip" style="border-radius:12px 0 0 12px">${I(P.log, 22)}</i></button></div>`;
+  const drawers = `<button class="dim ${PG.draw ? 'see' : ''}" aria-label="${T('Close')}" tabindex="-1" data-a="draw:"></button><div class="drawer l ${PG.draw === 'blocks' ? 'see' : ''}" aria-label="${T('Blocks')}"><div class="rail">${PB.groups.length ? palette().heads.map((h, i) => `<button data-a="rail:${i}" style="--g:${h.c}">${esc(T(h.name))}</button>`).join('') : ''}</div><div class="pal"><canvas></canvas><div class="busy" id="palbusy" hidden>${T('Program is Playing')}</div></div></div>
+    <div class="drawer r ${PG.draw === 'log' ? 'see' : ''}" aria-label="${T('Log')}"><div class="line"><b style="font-size:21px" class="g">${T('Log')}</b><button class="b ic" id="stamp" aria-label="${T('Timestamp')}" data-a="stamp">xx:xx</button><button class="b ic" id="newline" aria-label="${T('New line')}" data-a="newline">n/</button>${ib('trash', 'Clear', 'clearlog')}</div><div class="loglist"></div></div>`;
+  const step = `<button class="b ic" id="pstep" aria-label="${T('One block')}" data-a="pstep">${I(P.step)}</button>`, bin = `<div class="bin" id="bin" hidden>${I(P.trash, 26)}<span></span></div>`, mini = v === 'mini' ? camBox(v) : '';
+  if (!land) return `<div class="col" style="height:100%"><div class="line">${back}<span class="g"></span>${camKey()}</div>${v === 'dock' ? camBox(v, 'flex:0 0 21cqh') : ''}${ws}${bin}<div class="foot" id="pfoot">${line}<div class="line">${state}${step}${adds(1)}${mainB('pgo', 'width:min(78px,19cqw)')}</div></div></div>${mini}${drawers}`;
+  return `<div style="height:100%;display:flex;gap:18px"><div class="col g"><div class="line">${back}${line && wide() < 760 ? "" : state}${line}</div>${ws}</div><div class="col" style="flex:0 0 min(30cqw,264px)"><div class="line" style="justify-content:flex-end">${camKey()}</div>${v === 'dock' ? camBox(v, 'flex:1 1 0;min-height:0') : ''}<div style="margin-top:auto"></div>${bin}<div class="foot" id="pfoot"><div class="line">${step}${adds(1)}${mainB('pgo', 'flex:1 1 0')}</div></div></div></div>${mini}${drawers}`;
+}
+/** The Program page, as it is now. */
+function progLive(now) {
+  const r = progRun(), g = progNow(), run = r.active || pg.blocks_run, d = PG.drag, go = $('#go'), m = PGO[g]; html(go, g + lang, I(P[m[0]], 28)); if (go) { go.classList.toggle('off', !!m[2]); go.setAttribute('aria-label', T(m[1])); }
+  const cur = run && r.block && PG.doc && PB.groups.length && PB.byId(PG.doc, r.block), news = now - PG.newsAt < 4000 && PG.news.size, err = !run && r.error; text($('#pname'), T(run ? r.paused ? 'Paused' : 'Running' : g === 'pc' ? 'PC is running' : err ? 'Stopped' : 'Ready'));
+  const sub = $('#psub'); text(sub, !on() ? T(lostWhy()) : cur ? PB.title(cur) : g === 'pc' ? T('No editing') : press.on ? T('Moving to the pose') : err ? T(r.error) : g === 'start' ? T('Hold: to the start pose') : news ? T('PC changed it') : !PG.doc ? '' : pg.prog?.empty ? T('Pull the blocks in from the left') : T(PG.sending ? 'Sending…' : 'In sync')); if (sub) sub.style.color = err ? '#FF8D85' : news ? '#fff' : '';
+  $('#pstep')?.classList.toggle('off', ['pc', 'line', 'start', 'pause'].includes(g)); $$('#pfoot .sim,#pfoot .real').forEach(b => b.classList.toggle('off', !!progBusy())); const bin = $('#bin'); if (bin) { bin.hidden = !d; $('#pfoot').hidden = !!d; const st = d?.bl.some(b => b.type === 'start'); text(bin.querySelector('span'), T(st ? 'The start block stays' : 'Delete')); bin.style.cssText = d?.over && !st ? 'background:#7A2320;color:#fff' : ''; }
+  const lg = $('#loggrip'); if (lg) lg.style.color = PG.warn === 'e' ? '#FF8D85' : PG.warn ? '#FFD23F' : ''; const c = $('#page:not(.ghost) .ws canvas'); if (!c || !c.clientWidth) return;
+  if (d?.p && !d.over) { const w = c.clientWidth, h = c.clientHeight, [x, y] = d.p, E = 34, vx = x < E ? 1 : x > w - E ? -1 : 0, vy = y < E ? 1 : y > h - E && y < h ? -1 : 0; if (vx || vy) { PG.pan[0] += vx * 6; PG.pan[1] += vy * 6; d.x -= vx * 6 / PG.zoom; d.y -= vy * 6 / PG.zoom; d.at = PB.snap(d.doc, d.base, d.bl, d.x, d.y, d.x + d.gx, d.y + d.gy); } }
+  const is = [PG.rev, PG.pan, PG.zoom, d && [d.x, d.y, d.over], c.clientWidth, c.clientHeight, devicePixelRatio, r.block, r.also, r.error_block, run, PG.pick, JSON.stringify(PG.edit), news, lang, c.isConnected && c.dataset.k].join('|'); if (is !== PG.drawnAs || c !== PG.canvas) { PG.drawnAs = is; PG.canvas = c; drawWs(c, r, run, news, d); }
+  drawPal(); if (PG.shown !== PG.seq + lang) { PG.shown = PG.seq + lang; $('#stamp')?.classList.toggle('on', PG.stamp); $('#newline')?.classList.toggle('on', PG.nl); const l = $('.loglist'); if (l) { const low = l.scrollHeight - l.scrollTop - l.clientHeight < 40; let L = PG.lines; if (!PG.nl) L = L.filter((q, i) => !i || q.text !== L[i - 1].text || q.kind !== L[i - 1].kind); l.innerHTML = L.slice(-200).map(q => `<div style="color:${{ warning: '#FFD23F', error: '#FF8D85' }[q.kind] || 'var(--tx)'}">${PG.stamp ? `<span class="sm" style="font-variant-numeric:tabular-nums">${esc(q.at)}</span>` : ''}<span>${esc(q.own ? q.text : T(q.text))}${q.n > 1 ? ` ×${q.n}` : ''}</span></div>`).join(''); if (low) l.scrollTop = 1e6; } }
+}
+function drawWs(c, r, run, news, d) {
+  const [g, w, h] = sizeOf(c), z = PG.zoom, pan = PG.pan || [0, 0]; g.clearRect(0, 0, w, h); let dz = 32 * z; while (dz < 18) dz *= 2; c.parentElement.style.backgroundPosition = `${pan[0]}px ${pan[1]}px`; c.parentElement.style.backgroundSize = `${dz}px ${dz}px`; if (!PG.doc || !PB.groups.length) return;
+  g.save(); g.translate(...pan); g.scale(z, z); const seen = [-pan[0] / z, -pan[1] / z, (w - pan[0]) / z, (h - pan[1]) / z], ns = d ? d.base : nodes(); PB.links(g, ns); PB.draw(g, ns, seen);
+  const line = (n, s, wd, dash) => { g.strokeStyle = s; g.lineWidth = wd; g.lineJoin = 'round'; g.setLineDash(dash || []); g.stroke(new Path2D(PB.outline(n))); g.setLineDash([]); }, also = new Set((Array.isArray(r.also) ? r.also : []).concat(run ? r.block : []));
+  PB.walk(ns, n => { const id = n.b.id; if (also.has(id)) line(n, '#ffd34d', 4); else if (!run && id === r.error_block) line(n, '#ff4d4d', 4); else if (id === PG.pick) line(n, '#fff', 3); else if (news && PG.news.has(id)) line(n, '#fff', 3, [7, 6]); if (PG.edit?.id === id) n.ps.forEach(p => { if (p.it.key === PG.edit.key) { g.strokeStyle = '#ffd34d'; g.lineWidth = 3; g.stroke(new Path2D(PB.vShape(p.it.kind === 'name' ? '' : PB.holeShape(p.it.accepts), p.x, p.y, p.w, p.h))); } }); });
+  if (d) { const a = d.at; g.strokeStyle = '#fff'; g.lineWidth = 3; if (a?.slot) { const s = new Path2D(PB.vShape(PB.holeShape(a.it.accepts), a.p.x, a.p.y, a.p.w, a.p.h)); g.fillStyle = '#ffffff40'; g.fill(s); g.stroke(s); } else if (a) g.stroke(new Path2D(`M${a.x} ${a.line + 1}h16l5 5h10l5 -5h90`)); g.save(); g.shadowColor = '#000000a0'; g.shadowBlur = 14; g.shadowOffsetY = 8; g.globalAlpha = d.over ? .55 : .94; PB.draw(g, PB.chain(d.bl, d.x, d.y)); g.restore(); }
+  g.restore();
+}
+function drawPal() {
+  const c = $('.pal canvas'); if (!c || !PB.groups.length || PG.draw !== 'blocks' && !PG.palSeen) return; if (PG.draw === 'blocks') PG.palSeen = performance.now(); else if (performance.now() - PG.palSeen > 400) PG.palSeen = 0; if (!pd && Math.abs(PG.palV) > .02) { PG.palY = clamp(PG.palY + PG.palV * 16, 0, palMax()); PG.palV *= .95; }
+  const p = palette(), [g, w, h] = sizeOf(c), y0 = PG.palY; g.clearRect(0, 0, w, h); g.save(); g.translate(10, 14 - y0); g.scale(PZ, PZ); PB.draw(g, p.ns, [-20, y0 / PZ - 40, w / PZ, (y0 + h) / PZ]); g.fillStyle = '#F2F2F2'; g.font = `700 21px ${PB.FACE}`; for (const q of p.heads) g.fillText(T(q.name), 0, q.y + 22); g.restore();
+  const i = p.heads.filter(q => q.y * PZ <= y0 + 30).length - 1; $$('.rail button').forEach((b, j) => b.classList.toggle('cur', j === i)); const b = $('#palbusy'); if (b) b.hidden = !progBusy();
+}
+
+// ------------------------------------------------------------------ side swipe: the pages stand in a row, the next one follows the finger; on Voice the two lists come first
+const ORDER = ['voice', 'jog', 'time', 'cam'], rank = p => ORDER.indexOf(p);
+let sl = null;                                                      // {g: the picture of the page that leaves, dir, x, old, view, end, back}; tab: only Voice's lists move
+const wide = () => $('#phone').offsetWidth, SCROLLS = '.scroll,.pane';
 /** The page as it looks now, to slide away; empty when the phone turns, because the old page has the other shape. */
 function ghost(empty) {
-  const p = $('#page'); if (!p) return null; const g = empty ? document.createElement('div') : p.cloneNode(true); g.id = 'page'; g.className = 'ghost'; g.inert = true; g.top_ = p.offsetTop;
-  if (!empty) { const a = p.querySelectorAll('canvas'); g.querySelectorAll('canvas').forEach((c, i) => { if (a[i].width && a[i].height) c.getContext('2d').drawImage(a[i], 0, 0); }); g.scrolls = [...p.querySelectorAll('.scroll,#past')].map(x => x.scrollTop); }
+  const p = $('#page'); if (!p) return null; const g = empty ? document.createElement('section') : p.cloneNode(true); g.id = 'page'; g.className = 'page ghost'; g.inert = true;
+  if (!empty) { const a = p.querySelectorAll('canvas'); g.querySelectorAll('canvas').forEach((c, i) => { if (a[i].width && a[i].height) c.getContext('2d').drawImage(a[i], 0, 0); }); g.scrolls = [...p.querySelectorAll(SCROLLS)].map(x => x.scrollTop); }
   return g;
 }
 function place(anim) {
-  if (!sl) return; const p = $('#page:not(.ghost)'), w = wide(), t = anim ? 'transform .22s ease-out' : 'none', at = (e, x) => { e.style.transition = t; e.style.transform = `translateX(${x}px)`; };
-  if (sl.g) { if (!sl.g.isConnected) { sl.g.style.top = sl.g.top_ + 'px'; $('#app').append(sl.g); sl.g.querySelectorAll('.scroll,#past').forEach((x, i) => x.scrollTop = sl.g.scrolls[i]); } at(sl.g, sl.x); } at(p, sl.end ? sl.x : sl.x + sl.dir * w);
+  if (!sl) return; const t = anim ? 'transform .26s cubic-bezier(.2,.7,.2,1)' : 'none', at = (e, x) => { e.style.transition = t; e.style.transform = `translateX(${x})`; };
+  if (sl.tab) return at($('#vstrip'), `calc(${S.tab === 'past' ? 0 : -100}% + ${sl.x}px)`); const p = $('#page:not(.ghost)'), w = wide();
+  if (sl.g) { if (!sl.g.isConnected) { $('.stage').append(sl.g); sl.g.querySelectorAll(SCROLLS).forEach((x, i) => x.scrollTop = sl.g.scrolls[i]); } at(sl.g, sl.x + 'px'); } at(p, (sl.end ? sl.x : sl.x + sl.dir * w) + 'px');
 }
 /** Slides on to the new page, or back to the old one. */
-function settle(yes) { place(); void $('#page').offsetWidth; sl.back = !yes; sl.x = yes ? -sl.dir * wide() : 0; place(true); sl.t = setTimeout(flush, 230); }
-function flush() { if (!sl) return; const s = sl; clearTimeout(s.t); sl = null; if (s.g) s.g.remove(); const p = $('#page'); p.style.transform = p.style.transition = ''; if (s.back && s.g) { S.page = s.old; S.view = s.view; render(); const g = s.g.scrolls || []; $$('#page .scroll,#page #past').forEach((x, i) => x.scrollTop = g[i] || 0); } }
+function settle(yes) { place(); void $('#page').offsetWidth; sl.back = !yes; sl.x = yes ? -sl.dir * wide() : 0; place(true); sl.t = setTimeout(flush, 270); }
+function flush() {
+  if (!sl) return; const s = sl; clearTimeout(s.t); sl = null; if (s.tab) { if (!s.back && s.t) S.tab = s.dir > 0 ? 'common' : 'past'; drawn = ''; return render(); } if (s.g) s.g.remove(); const p = $('#page'); p.style.transform = p.style.transition = '';
+  if (s.back && s.g) { S.page = s.old; S.view = s.view; render(); const g = s.g.scrolls || []; $$('#page .scroll,#page .pane').forEach((x, i) => x.scrollTop = g[i] || 0); }
+}
 let swiped = false;
 $('#phone').addEventListener('pointerdown', e => {
   swiped = false; if (sl && !sl.t && e.isPrimary) { sl.back = true; flush(); return; }
-  if (!e.isPrimary || e.button || over || sl && sl.back || !ORDER.includes(S.page) || e.target.closest('[data-h],[data-stick],#talk,#plot,#cam,.stop,input,#bar')) return;
-  const ph = $('#phone'), turn = turned, U = v => turn ? v.clientY : v.clientX, V = v => turn ? -v.clientX : v.clientY, x0 = U(e), y0 = V(e), list = S.page === 'voice' && e.target.closest('#past,#tabs'); let on_ = false, tab = false, from = x0, lx = x0, lt = performance.now(), v = 0;
+  if (!e.isPrimary || e.button || over || S.sub || swapping || sl && sl.back || e.target.closest('[data-h],[data-stick],#talk,#cam,.ws,.grip,.drawer,.dim,input,.nav,.top') || sideways() && e.target.closest('#plot')) return;
+  const ph = $('#phone'), turn = turned, U = v => turn ? v.clientY : v.clientX, V = v => turn ? -v.clientX : v.clientY, x0 = U(e), y0 = V(e); let on_ = false, from = x0, lx = x0, lt = performance.now(), v = 0;
   const mv = ev => {
     if (ev.pointerId !== e.pointerId) return; const x = U(ev), dx = x - x0, dy = V(ev) - y0, now = performance.now(); if (now > lt) { v = .6 * v + .4 * (x - lx) / (now - lt); lx = x; lt = now; }
     if (!on_) {
-      if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) return off(); if (Math.abs(dx) < 10 || Math.abs(dx) < 1.3 * Math.abs(dy)) return;
+      if (drag || seeking || Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) return off(); if (Math.abs(dx) < 10 || Math.abs(dx) < 1.3 * Math.abs(dy)) return;
       if (locks.size || press.on) { say(T('Let go of the lock first')); return off(); }
       flush(); on_ = swiped = true; try { ph.setPointerCapture(e.pointerId); } catch {} const dir = dx < 0 ? 1 : -1; from = x0 + Math.sign(dx) * 10;
-      if (list && (dir > 0 ? S.tab === 'past' : S.tab === 'common')) { tab = true; S.tab = dir > 0 ? 'common' : 'past'; render(); $('#past').animate([{ transform: `translateX(${dir * 60}px)`, opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: matchMedia('(prefers-reduced-motion:reduce)').matches ? 1 : 200, easing: 'ease-out' }); return; }
-      const n = ORDER[ORDER.indexOf(S.page) + dir]; if (!n) sl = { end: true, dir, x: 0 }; else { const old = S.page, view = S.view, t = sideways(n) !== sideways(); sl = { g: t ? null : ghost(), dir, x: 0, old, view, turn: t, n, end: t }; if (!t) show(n); }
+      if (S.page === 'voice' && (dir > 0) === (S.tab === 'past')) { sl = { tab: true, dir, x: 0 }; }
+      else { const n = ORDER[ORDER.indexOf(S.page) + dir]; if (!n) sl = { end: true, dir, x: 0 }; else { const old = S.page, view = S.view, t = sideways(n) !== sideways(); sl = { g: t ? null : ghost(), dir, x: 0, old, view, turn: t, n, end: t }; if (!t) show(n); } }
     }
-    if (tab || !sl) return; const d = x - from; sl.x = sl.dir > 0 ? Math.min(0, d) : Math.max(0, d); if (sl.end && !sl.n) sl.x *= .25; place();
+    if (!sl) return; const d = x - from; sl.x = sl.dir > 0 ? Math.min(0, d) : Math.max(0, d); if (sl.end && !sl.n) sl.x *= .25; place();
   }, off = () => { ph.removeEventListener('pointermove', mv); ph.removeEventListener('pointerup', up); ph.removeEventListener('pointercancel', no); src.removeEventListener('touchcancel', lost); },
-  end = yes => { off(); if (!on_ || tab || !sl) return; const s = sl, fast = performance.now() - lt < 80 ? v * -s.dir : 0; yes = yes && (!s.end || !!s.n) && fast > -.2 && (Math.abs(s.x) > wide() * .3 || fast > .45 && Math.abs(s.x) > 20);
+  end = yes => { off(); if (!on_ || !sl) return; const s = sl, fast = performance.now() - lt < 80 ? v * -s.dir : 0; yes = yes && (!s.end || !!s.n) && fast > -.2 && (Math.abs(s.x) > wide() * .3 || fast > .45 && Math.abs(s.x) > 20);
     if (s.turn && yes) { clearTimeout(s.t); sl = null; $('#page').style.transform = ''; go(s.n); } else settle(yes); },
   up = ev => ev.pointerId === e.pointerId && end(true), no = ev => ev.pointerId === e.pointerId && end(false), src = e.target, lost = () => end(false); src.addEventListener('touchcancel', lost);
   ph.addEventListener('pointermove', mv); ph.addEventListener('pointerup', up); ph.addEventListener('pointercancel', no);
 });
-$('#phone').addEventListener('click', e => { if (e.target.closest('.stop')) return; if (swiped || sl && sl.back) { swiped = false; e.stopPropagation(); e.preventDefault(); } }, true);
+$('#phone').addEventListener('click', e => { if (e.target.closest('.stop') || !e.detail) return; if (swiped || sl && sl.back) { swiped = false; e.stopPropagation(); e.preventDefault(); } }, true);
+
+// ------------------------------------------------------------------ the bottom bar: a tap opens the page, two seconds swap the arm that is moved. The ring lies round the finger
+/** Where a finger is on #phone, which may be drawn turned. */
+const spot = e => turned ? [e.clientY, innerWidth - e.clientX] : [e.clientX, e.clientY];
+$('#phone').addEventListener('pointerdown', e => {
+  if (e.button) return; if (e.target.closest('.stop')) { e.preventDefault(); return ACT.stop(); }
+  const b = e.target.closest('[data-nav]'); if (!b || swapping) return; const t0 = performance.now(), [x, y] = spot(e); let done = false; try { b.setPointerCapture(e.pointerId); } catch {}
+  const no = busyWhy(), ring = document.createElement('div'); if (!no) { ring.innerHTML = `<svg class="ring" viewBox="0 0 108 108" aria-hidden="true" style="left:${x}px;top:${y}px"><circle cx="54" cy="54" r="49" fill="none" stroke="#0E0E0EC0" stroke-width="10"/><circle cx="54" cy="54" r="49" fill="none" stroke="#4A4A4A" stroke-width="7"/><circle class="go" cx="54" cy="54" r="49" pathLength="100" fill="none" stroke="var(--b)" stroke-width="7" stroke-linecap="round"/></svg>`; $('#fx').append(ring); }
+  const t = setTimeout(() => { done = true; ring.remove(); if (no) say(T(no)); else { if (navigator.vibrate) navigator.vibrate(30); ACT.arm(); } }, 2000);
+  const off = open => { clearTimeout(t); ring.remove(); for (const n of ['pointerup', 'pointercancel']) b.removeEventListener(n, end); b.removeEventListener('pointermove', mv); if (open && !done && performance.now() - t0 < 400) go(b.dataset.nav); };
+  const mv = ev => { if (ev.pointerId !== e.pointerId) return; const q = spot(ev); if (Math.hypot(q[0] - x, q[1] - y) > 44) off(false); }, end = ev => { if (ev.pointerId === e.pointerId) off(ev.type === 'pointerup'); };
+  b.addEventListener('pointermove', mv); for (const n of ['pointerup', 'pointercancel']) b.addEventListener(n, end);
+});
+$('#phone').addEventListener('click', e => { if (e.detail) return; if (e.target.closest('.stop')) ACT.stop(); const b = e.target.closest('[data-nav]'); if (b) go(b.dataset.nav); });   // keyboard, screen reader
+/** The new arm's colour spreads from the middle, and the page under it changes colour while it is covered. */
+function spread() { const s = document.createElement('div'); s.className = 'spread'; s.style.background = real() ? '#FF8A1F' : '#3F8CFF'; $('#fx').append(s); swapping = 1; setTimeout(() => { swapping = 0; drawn = ''; if (fingers || sl) paint(); else render(); }, 430); setTimeout(() => s.remove(), 900); }
 
 // ------------------------------------------------------------------ pop-ups and sizes
-function sheet(id, items, cur) { over = { low: true, id, html: items.map((x, i) => `<button class="row" data-a="chose:${i}"><div><b>${esc(x)}</b></div>${i === cur ? I(P.check) : ''}</button>`).join('') }; render(); }
-function dialog(title, body, ok, yes) { over = { yes, html: `<b class="t">${esc(title)}</b>${body}<div class="two"><button class="key" data-a="close">${T('Cancel')}</button><button class="key fill" data-a="ok">${T(ok)}</button></div>` }; render(); }
+/** A list to pick from: rows are texts, or {t, s: small text, i: icon}. `f(i)` is called with the picked one, `no` when it is closed. */
+function sheet(title, items, cur, f, o = {}) { toastAt = -1e9; over = { f, no: o.no, html: `${title ? `<div style="font-size:24px;font-weight:700">${esc(T(title))}</div>` : ''}${o.text ? `<div class="sm" style="padding:6px 0">${esc(T(o.text))}</div>` : ''}${items.map((x, i) => { x = x.t === undefined ? { t: x } : x; return `<button class="row" data-a="chose:${i}"><span class="rowi">${x.i ? I(P[x.i], 26) : ''}<span><b>${esc(x.t)}</b>${x.s ? `<small>${esc(x.s)}</small>` : ''}</span></span>${i === cur ? `<span style="color:var(--a)">${I(P.check)}</span>` : ''}</button>`; }).join('')}${o.more || ''}` }; render(); }
+const yesNo = ok => `<div class="line" style="padding-top:16px"><button class="b g" aria-label="${T('Cancel')}" data-a="close">${I(P.x, 26)}</button><button class="b on g" aria-label="${T(ok)}" data-a="ok">${I(P.check, 26)}</button></div>`, askBox = (l, x) => `<div class="row"><span>${esc(l)}</span><label class="num" style="flex:none;width:150px;height:48px;font-size:20px">${x}</label></div>`;
+function dialog(title, body, ok, yes) { toastAt = -1e9; over = { yes, html: `<div style="font-size:24px;font-weight:700">${esc(title)}</div>${body}${yesNo(ok)}` }; render(); }
 /** A camera script wants something typed, such as the distance after a tap. */
 function askInputs(a) {
   over = { ask: a.no, no: () => act('cam_inputs', { id: a.id }), yes: () => { const set = {}; $$('#over input').forEach(i => set[i.dataset.k] = i.value); act('cam_inputs', { id: a.id, inputs: set }); },
-    html: `<b class="t">${esc(a.name)}</b>${a.inputs.map(f => `<div class="f" style="padding:0"><span>${esc(T(f.name))}</span><input data-k="${esc(f.name)}" autocomplete="off" inputmode="${/^[\d.,-]*$/.test(f.text || '') ? 'decimal' : 'text'}" value="${esc(f.text)}"></div>`).join('')}<div class="two"><button class="key" data-a="close">${T('Cancel')}</button><button class="key fill" data-a="ok">OK</button></div>` };
+    html: `<div style="font-size:24px;font-weight:700">${esc(a.name)}</div>${a.inputs.map(f => askBox(T(f.name), `<input data-k="${esc(f.name)}" autocomplete="off" inputmode="${/^[\d.,-]*$/.test(f.text || '') ? 'decimal' : 'text'}" value="${esc(f.text)}">`)).join('')}${yesNo('OK')}` };
   render();
 }
 let turned = false;
-function fit() { const cw = innerWidth, ch = innerHeight, land = LAND(), p = $('#phone'); turned = land && !flat; const w = turned ? ch : cw, h = turned ? cw : ch; p.style.width = w + 'px'; p.style.height = h + 'px'; p.style.transform = turned ? `translateX(${cw}px) rotate(90deg)` : ''; p.style.setProperty('--w', w + 'px'); p.style.setProperty('--h', h + 'px'); }
+function fit() { const cw = innerWidth, ch = innerHeight, p = $('#phone'); turned = LAND() && !flat; const w = turned ? ch : cw, h = turned ? cw : ch; p.style.width = w + 'px'; p.style.height = h + 'px'; p.style.transform = turned ? `translateX(${cw}px) rotate(90deg)` : ''; }
 function placeMini() {
-  const m = $('#page:not(.ghost) #cam.mini'); if (!m) return; const p = $('#phone'), w = p.offsetWidth, h = p.offsetHeight, end = FREE(S.page) ? h - 76 : h, jog = S.page === 'jog';   // Stop, at the bottom, stays free
-  S.mini ??= !jog ? [w - 226, S.page === 'time' ? sideways() ? 96 : h - 380 : h - 141] : [(w - 212) / 2, sideways() ? 112 : 114]; S.mini = [clamp(S.mini[0], 8, w - 220), clamp(S.mini[1], 54, end - 127)]; m.style.left = S.mini[0] + 'px'; m.style.top = S.mini[1] - $('#page').offsetTop + 'px';
+  const m = $('#page:not(.ghost) .mini'); if (!m) return; const s = $('.stage'), w = s.offsetWidth, h = s.offsetHeight, land = sideways();
+  S.mini ??= [land ? (w - 212) / 2 : w - 232, land ? 58 : S.page === 'cam' ? h - 226 : 70]; S.mini = [clamp(S.mini[0], 8, w - 220), clamp(S.mini[1], land ? 50 : 4, h - 123)]; m.style.left = S.mini[0] + 'px'; m.style.top = S.mini[1] + 'px';
 }
 addEventListener('resize', () => {
-  const a = document.activeElement, typing = a?.matches?.('input:not([type=range])'), turnedNow = innerWidth !== seenW, was = sideways(), room = tall; seenW = innerWidth;
+  const a = document.activeElement, typing = a?.matches?.('input:not([type=range])'), turnedNow = innerWidth !== seenW, was = sideways(); seenW = innerWidth;
   if (turnedNow || !typing) { flat = innerWidth > innerHeight; tall = innerHeight; }   // only the height changes: the keyboard came
-  S.mini = null; if (was !== sideways() || room !== tall && FREE(S.page)) { release(); flush(); drag = null; seeking = false; if (typing && !over) a.blur(); render(); return; }
-  fit(); placeMini(); const m = $('main'); if (typing) a.scrollIntoView({ block: 'nearest' }); else if (m && !m.classList.contains('scroll')) m.scrollTop = 0;
+  S.mini = null; if (was !== sideways()) { release(); flush(); drag = null; seeking = false; PG.drag = null; if (typing && !over) a.blur(); render(); return; }
+  fit(); placeMini(); if (typing) { a.scrollIntoView({ block: 'nearest' }); if (PG.edit) bringUp(PG.edit.id); }
 });
 /** The app's window follows the phone on the pages with two layouts, but not under a finger, and not while the gyro reads how the phone is tilted. */
 let windowIs = ''; function turnWindow() { if (!shell || OLD) return; const w = !FREE(S.page) && !LAND() ? 'up' : fingers || locks.size || press.on || S.page === 'jog' && S.gyro ? 'stay' : 'free'; if (w !== windowIs) shell.turn(windowIs = w); }
 // ------------------------------------------------------------------ taps
+const busyWhy = () => locks.size || press.on ? 'Let go of the lock first' : pg.blocks_run ? 'Stop the program first' : playing() ? 'Stop playback first' : '';
 const busyHands = () => locks.size || press.on ? (say(T('Let go of the lock first')), true) : false;
-const locked = () => playing() ? (say(T('Stop playback first')), true) : false;
+const locked = () => pg.blocks_run ? (say(T('Stop the program first')), true) : playing() ? (say(T('Stop playback first')), true) : false;
 const ACT = {
-  to: go, close() { const o = over; over = null; o?.no?.(); render(); }, ok() { const o = over; o.yes?.(); if (over === o) over = null; render(); },
-  chose(i) { const id = over.id; over = null; const c = cam(); i = +i;
-    if (id === 'prof') act('transition', { index: S.span, mode: PROF[i][0] }); else if (id === 'which') { S.cam = pg.cams[i].id; if (!pg.cams[i].enabled) S.view = 'dock'; }
-    else if (id === 'target') act('look', { id: S.cam, name: ['', 'Primary target', ...pg.targets.map(t => t.id)][i] });
-    else if (id === 'marker') act('cam_set', { id: c.id, camera: { marker: MARKS[i][0] } }); else if (id === 'script') act('cam_set', { id: c.id, camera: { script: pg.scripts[i] } });
-    else if (id === 'device') { const d = deviceRows(c), set = d.rows[i][1]; if (set) act('cam_set', { id: c.id, camera: set }); else dialog(T('Camera index'), `<div class="f" style="padding:0"><span>${T('Whole number, 0 = first camera')}</span><input inputmode="numeric" value=""></div>`, 'OK', () => { const v = $('#over input').value.trim(); if (/^\d{1,3}$/.test(v)) act('cam_set', { id: c.id, camera: { type: d.kind, cv_index: +v, index_typed: true } }); else say(T('The index must be a whole number from 0')); }); }
-    render(); },
-  pick(id) { const c = cam();
-    if (id === 'prof') { if (!locked()) sheet(id, PROF.map(x => T(x[1])), PROF.findIndex(x => x[0] === shape(S.span).m)); } else if (id === 'which') sheet(id, pg.cams.map(x => x.name), pg.cams.indexOf(c)); else if (id === 'device') { const d = deviceRows(c); sheet(id, d.rows.map(r => r[0]), d.cur); }
-    else if (id === 'script') sheet(id, pg.scripts.map(s => T(s)), pg.scripts.indexOf(c.script)); else if (id === 'marker') sheet(id, MARKS.map(m => T(m[1])), MARKS.findIndex(m => m[0] === c.marker));
-    else if (id === 'target') sheet(id, [T('None'), T('Primary target'), ...pg.targets.map(t => t.name)], !pg.look.name ? 0 : pg.look.name === 'Primary target' ? 1 : 2 + pg.targets.findIndex(t => t.id === pg.look.name || t.name === pg.look.name)); },
-  async arm(t) { t = t || (real() ? 'sim' : 'real'); if (t === robot?.target) return; if (locks.size || press.on) return say(T('Let go of the lock first')); if (locked()) return; try { const r = await api('/api/jog/target', { to: t }, 3000); turnNo++; take(r); if (!r.ok) say(T(r.error)); drawn = ''; sync(); if (S.page === 'jog') document.body.classList.toggle('real', real()); } catch { say(T(lostWhy())); } },
+  close() { const o = over; over = null; o?.no?.(); render(); }, ok() { const o = over; o.yes?.(); if (over === o) over = null; render(); }, chose(i) { const f = over.f; over = null; f(+i); if (!over) render(); },
+  sub(k) { if (k === 'paths' && locked()) return; release(); S.sub = k; render(); fresh(); },
+  pick(id) { const c = cam(), set = x => act('cam_set', { id: c.id, camera: x });
+    if (id === 'which') sheet('Camera', pg.cams.map(x => ({ t: x.name, s: T(x.arm ? 'On the arm' : 'In the room') + (x.enabled ? '' : ', ' + T('off')), i: x.arm ? 'arm' : 'cam' })), pg.cams.indexOf(c), i => { const x = pg.cams[i]; S.cam = x.id; if (!x.arm || !x.enabled) S.ctab = 'set'; if (S.ctab === 'look') act('look_open', { id: x.id }); }, { more: (armCams().length ? '' : `<button class="b" data-a="camadd" style="margin:12px 0 4px">${I(P.plus)}${T('Put a camera on the arm')}</button>`) + `<div class="hint" style="padding-top:12px">${T('More cameras are added on the PC')}</div>` });
+    else if (id === 'device') { const d = deviceRows(c); sheet('Device', d.rows.map(r => r[0]), d.cur, i => { const x = d.rows[i][1]; if (x) return set(x); dialog(T('Camera index'), askBox(T('Whole number, 0 = first camera'), '<input inputmode="numeric" value="">'), 'OK', () => { const v = $('#over input').value.trim(); if (/^\d{1,3}$/.test(v)) set({ type: d.kind, cv_index: +v, index_typed: true }); else say(T('The index must be a whole number from 0')); }); }); }
+    else if (id === 'script') sheet('Script', pg.scripts.map(s => T(s)), pg.scripts.indexOf(c.script), i => set({ script: pg.scripts[i] })); else if (id === 'marker') sheet('Marker', MARKS.map(m => T(m[1])), MARKS.findIndex(m => m[0] === c.marker), i => set({ marker: MARKS[i][0] }));
+    else if (id === 'target') { const l = ['', 'Primary target', ...pg.targets.map(t => t.id)], now = pg.look.name; sheet('Target', [T('None'), T('Primary target'), ...pg.targets.map(t => t.name)], !now ? 0 : now === l[1] ? 1 : 2 + pg.targets.findIndex(t => t.id === now || t.name === now), i => act('look', { id: S.cam, name: l[i], ...(i ? {} : { on: false }) })); } },
+  async arm(t) { t = t || (real() ? 'sim' : 'real'); if (t === robot?.target || swapping) return; const no = busyWhy(); if (no) return say(T(no)); try { const r = await api('/api/jog/target', { to: t }, 3000); turnNo++; const was = robot?.target; swapping = 1; take(r); swapping = 0; if (!r.ok) say(T(r.error)); if (robot?.target !== was) spread(); else { drawn = ''; sync(); } } catch { say(T(lostWhy())); } },
   stop() { release(); talkEnd(false); note = ''; if (navigator.vibrate) navigator.vibrate(30); ask('/stop', {}).then(() => say(T('Stopped'))).catch(() => say(T('It did not reach the PC'))); },
-  tab(t) { S.tab = t; render(); }, do(i) { sayTo(common[i].say); }, yes() { if (cmd) ask('/confirm', { id: cmd.id }).catch(lost); },
+  tab(t) { if (S.tab === t) return; flush(); sl = { tab: true, dir: t === 'common' ? 1 : -1, x: 0 }; settle(true); }, do(i) { sayTo(common[i].say); }, yes() { if (cmd) ask('/confirm', { id: cmd.id }).catch(lost); }, no() { if (cmd) { const id = cmd.id; cmd.state = 'cancelled'; ask('/cancel', { id }).catch(lost); } },
   jcam() { if (busyHands()) return; if (S.camOn) { S.camOn = false; render(); } else openPic(); },
   src(k) { if (!busyHands()) openPic(k); },
-  async gyro() { if (S.gyro) { S.gyro = false; gyro.stop(); return; } if (aimed()) return say(T('Look At turns the tool')); const no = await gyro.start(); if (no) return say(T(no)); S.gyro = true; gyro.zero(turned); say(T('This is the reference pose')); },
-  async load(i) { if (locked()) return; const p = pg.paths[i], r = await act('load', { id: p.id }); if (r.ok) { S.pick = S.span = null; go('time'); } },
-  async add(w) { if (locked()) return; const t = K().length ? +(head > tEnd() - .01 && head <= tEnd() + .01 ? tEnd() + 1 : head).toFixed(2) : 0, add = async over => { const r = await act('add_' + w, { t, replace: over }); if (r.needs_confirm) dialog(T('There is a waypoint here already'), '', 'Replace', () => add(true)); else if (r.ok) { S.pick = r.index; S.span = null; drawn = ''; sync(); } }; add(false); },
-  del() { if (locked()) return; const i = S.pick; S.pick = null; act('delete', { index: i }); }, bake() { if (!locked()) act('bake'); },
-  head0() { if (pg.play?.real) return; act('seek', { t: 0 }); },
-  async camadd() { const r = await act('cam_add'); if (r.ok) { S.cam = r.id; S.view = 'dock'; drawn = ''; sync(); } },
-  async camon() { const r = await act('cam_on', { id: cam()?.id }); if (r.made) say(T('A camera was put on the arm')); if (r.ok) { S.view = 'dock'; drawn = ''; sync(); } },
+  async gyro() { if (S.gyro) { S.gyro = false; gyro.stop(); return render(); } if (aimed()) return say(T('Look At turns the tool')); const no = await gyro.start(); if (no) return say(T(no)); S.gyro = true; gyro.zero(turned); render(); },
+  async load(i) { if (locked()) return; const p = pg.paths[i], r = await act('load', { id: p.id }); if (r.ok) { S.pick = S.span = null; ACT.sub(''); } },
+  async add(w) { if (locked()) return; const t = K().length ? +(head > tEnd() - .01 && head <= tEnd() + .01 ? tEnd() + 1 : head).toFixed(2) : 0, add = async over => { const r = await act('add_' + w, { t, replace: over }); if (r.needs_confirm) dialog(T('Replace the waypoint here?'), '', 'Replace', () => add(true)); else if (r.ok) { S.pick = r.index; S.span = null; drawn = ''; sync(); } }; add(false); },
+  recline() { if (locked()) return; const r = recs(); if (!r) return say(T('No camera to record with')); act('rec', { id: r.id, t: +head.toFixed(3) }); },
+  del() { if (locked()) return; const i = S.pick; S.pick = null; act('delete', { index: i }); }, unpick() { document.activeElement?.blur?.(); S.pick = S.span = null; PG.pick = PG.edit = null; render(); },
+  prof(m) { if (!locked()) act('transition', { index: S.span, mode: m }); },
+  mode(m) { if (locked() || busyHands()) return; S.mode = m; store.set('arcs_mode', m); S.pick = S.span = null; PG.draw = ''; const g = ghost(); render(); $('.stage').append(g); const d = m === 'prog' ? 100 : -100, o = { duration: matchMedia('(prefers-reduced-motion:reduce)').matches ? 1 : 300, easing: 'cubic-bezier(.2,.7,.2,1)' }; $('#page').animate([{ transform: `translateY(${d}%)` }, { transform: 'none' }], o); g.animate([{ transform: 'none' }, { transform: `translateY(${-d}%)` }], o).onfinish = () => g.remove(); fresh(); },
+  ctab(k) { if (k === 'look' && !lookCam()) return say(T('Look At needs a camera on the arm')); S.ctab = k; if (k === 'look') { const c = lookCam(); S.cam = c.id; act('look_open', { id: c.id }); } render(); },
+  async camadd() { over = null; const r = await act('cam_add'); if (r.ok) { S.cam = r.id; S.view = 'dock'; } render(); },
+  async camon() { const c = armCams()[0] || cam(), r = await act('cam_on', armCams().length ? { id: armCams()[0].id } : {}); if (r.made) say(T('A camera was put on the arm')); if (r.ok) { S.cam = c?.arm ? c.id : null; S.view = 'dock'; S.ctab = 'set'; drawn = ''; sync(); } },
   async sw(id) { const c = cam();
-    if (id === 'enabled') { const r = await act('cam_off', { id: c.id }); if (r.look_off) say(T('Look At was switched off too')); } if (id === 'cv') act('cam_set', { id: c.id, camera: { type: isScript(c) ? 'webcam' : 'opencv', use_script: !isScript(c) } }); if (id === 'manual') act('cam_set', { id: c.id, camera: { manual: !c.manual, recording: false } });
-    if (id === 'aim') act('look', { id: S.cam, on: !pg.look.on, ...(!pg.look.on && !pg.look.name ? { name: 'Primary target' } : {}) }); if (id === 'live') act('look', { id: S.cam, live: !pg.look.live }); },
+    if (id === 'enabled') { const r = await act(c.enabled ? 'cam_off' : 'cam_on', { id: c.id }); if (r.look_off) say(T('Look At was switched off too')); } if (id === 'cv') act('cam_set', { id: c.id, camera: { type: isScript(c) ? 'webcam' : 'opencv', use_script: !isScript(c) } }); if (id === 'manual') act('cam_set', { id: c.id, camera: { manual: !c.manual, recording: false } });
+    if (id === 'aim') { if (!pg.look.name) return say(T('Pick a target first')); act('look', { id: S.cam, on: !pg.look.on }); } if (id === 'live') act('look', { id: S.cam, live: !pg.look.live }); },
   rec() { const c = cam(); act('cam_set', { id: c.id, camera: { manual: true, recording: !c.recording } }); },
-  view(v) { if (busyHands()) return; if (v === 'back') v = S.page === 'look' ? 'mini' : 'dock'; S.view = v; if (FREE(S.page)) S.pv = v; render(); }, set(k) { S.set = k; render(); }, lang(k) { store.set('arcs_lang', k); speak(k); if (shell) shell.lang(k); render(); },
-  leave() { api('/api/phone/leave', {}, 1500).catch(() => {}).finally(() => { if (shell) shell.leave(); else { paired = online = false; full = ''; go('menu'); say(T('Disconnected')); } }); },
+  view(v) { if (busyHands()) return; if (v === 'back') v = 'dock'; S.view = v; if (FREE(S.page)) S.pv = v; render(); }, lang(k) { store.set('arcs_lang', k); speak(k); PG.pal = null; PB.reset(); if (shell) shell.lang(k); render(); },
+  leave() { api('/api/phone/leave', {}, 1500).catch(() => {}).finally(() => { if (shell) shell.leave(); else { paired = online = false; full = ''; ACT.sub(''); say(T('Disconnected')); } }); },
+  ...PROG_ACT,
 };
-$('#phone').addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (e.target.id === 'over' && over) return ACT.close(); if (!b || b.disabled) return; const [k, ...r] = b.dataset.a.split(':'); ACT[k](...r); });
+$('#phone').addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (e.target.id === 'over' && over) return ACT.close(); if (!b || b.disabled) return; const at = b.dataset.a.indexOf(':'), k = at < 0 ? b.dataset.a : b.dataset.a.slice(0, at); ACT[k](...(at < 0 ? [] : [b.dataset.a.slice(at + 1)])); });
 $('#phone').addEventListener('submit', e => { e.preventDefault(); const v = $('#say').value.trim(); if (v) { $('#say').value = ''; $('#say').blur(); sayTo(v); } });
-$('#phone').addEventListener('keydown', e => { if (e.key !== 'Enter' || !e.target.matches('input')) return; if (e.target.closest('#over')) ACT.ok(); else if (e.target.dataset.n) e.target.blur(); });
-$('#phone').addEventListener('input', e => { if (e.target.id === 'speed') $('#sp').textContent = e.target.value + ' %'; });
+$('#phone').addEventListener('keydown', e => { if (e.key !== 'Enter' || !e.target.matches('input')) return; if (e.target.closest('#over')) ACT.ok(); else if (e.target.dataset.n || e.target.id === 'pedit') e.target.blur(); });
+$('#phone').addEventListener('input', e => { if (e.target.id === 'speed') { const l = e.target.parentElement; l.querySelector('u').style.width = l.querySelector('em').textContent = e.target.value + '%'; } });
 $('#phone').addEventListener('focusout', e => { if (e.target.matches('input')) setTimeout(sync, 50); });
 $('#phone').addEventListener('contextmenu', e => { if (!e.target.matches('input')) e.preventDefault(); });
 $('#phone').addEventListener('change', e => {
+  if (e.target.id === 'pedit') return editDone(e.target.value);
   if (e.target.id === 'speed') return act('fraction', { percent: +e.target.value }); const n = e.target.dataset?.n; if (!n) return; const back = () => { e.target.value = e.target.dataset.was; };
   if (n.startsWith('in:')) return act('cam_inputs', { id: cam().id, inputs: { [n.slice(3)]: e.target.value } });
   const v = parseFloat(e.target.value.replace(',', '.')), [a, i] = n.split('-'); if (!isFinite(v)) return back();
@@ -406,25 +529,28 @@ async function moveWord() {
 let jogAt = 0;
 setInterval(() => { if (locks.size || owe || S.page === 'jog' && !document.hidden && performance.now() - jogAt > 400) { jogAt = performance.now(); word(); } if (press.on || press.owe) moveWord(); }, 50);
 /** All fingers off: the page is left, turned or covered. */
-function release() { if (locks.size) { locks.clear(); owe = true; word(); } if (press.on) { press.on = false; press.owe = true; moveWord(); } axes.fill(0); $$('.stick').forEach(s => { s.classList.remove('on'); s.querySelector('i').style.transform = ''; }); }
+function release() { if (locks.size) { locks.clear(); owe = true; word(); } if (press.on) { press.on = false; press.owe = true; moveWord(); } axes.fill(0); $$('[data-stick]').forEach(s => { s.classList.remove('live'); s.querySelector('b').style.transform = ''; }); }
 for (const n of ['blur', 'pagehide']) addEventListener(n, release);
 
 $('#phone').addEventListener('pointerdown', e => {
-  const b = e.target.closest('[data-h],[data-stick],#talk,#plot,#cam'); if (!b || e.button || e.target.closest('.t') || b.closest('.ghost')) return;
+  const b = e.target.closest('[data-h],[data-stick],#talk,#plot,#cam'); if (!b || e.button || e.target.closest('.c') || b.closest('.ghost')) return;
   if (b.id === 'cam') return camDown(e, b); if (b.id === 'plot') return plotDown(e, b); if (b.disabled) return;
   try { b.setPointerCapture(e.pointerId); } catch {}
   let over_ = false; const up = f => { const g = ev => { if (over_ || ev.pointerId !== e.pointerId) return; over_ = true; for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) b.removeEventListener(n, g); f(ev); }; for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(n, g); };
   if (b.id === 'talk') { talkDown(); up(ev => talkEnd(ev.type === 'pointerup')); return; }
-  if (b.dataset.stick) {
-    if (b.dataset.f) return; b.dataset.f = 1; const right = b.dataset.stick === 'R', k = b.querySelector('i');
-    const mv = ev => { if (ev.pointerId !== e.pointerId || right && (aimed() || S.gyro)) return; const r = b.offsetWidth / 2; let x = (ev.offsetX - r) / (r * .62), y = (ev.offsetY - r) / (r * .62); const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; } if (right) { axes[3] = curve(-x, 2); axes[4] = curve(-y, 2); } else { axes[0] = curve(-y, 1); axes[1] = curve(-x, 1); } k.style.transform = `translate(${x * r * .56}px,${y * r * .56}px)`; b.classList.add('on'); };
-    mv(e); b.addEventListener('pointermove', mv); up(() => { b.removeEventListener('pointermove', mv); delete b.dataset.f; const i = right ? 3 : 0; axes[i] = axes[i + 1] = 0; k.style.transform = ''; b.classList.remove('on'); if (locks.size) word(); }); return;
+  if (b.dataset.stick) {   // two of them move two axes each, the narrow ones one: Z and Yaw
+    if (b.dataset.f) return; b.dataset.f = 1; const id = b.dataset.stick, turns = id === 'B' || id === 'W', k = b.querySelector('b'), one = id === 'Z' || id === 'W', up_ = b.offsetHeight > b.offsetWidth; if (!locks.size) say(T('Hold a lock to jog'));
+    const mv = ev => {
+      if (ev.pointerId !== e.pointerId || turns && (aimed() || S.gyro)) return; b.classList.add('live');
+      if (one) { const r = (up_ ? b.offsetHeight : b.offsetWidth) / 2, l = r - 27, t = clamp(((up_ ? -ev.offsetY : ev.offsetX) + (up_ ? r : -r)) / l, -1, 1); axes[id === 'Z' ? 2 : 5] = curve(t, id === 'Z' ? 1 : 2); k.style.transform = up_ ? `translateY(${-t * l}px)` : `translateX(${t * l}px)`; return; }
+      const r = b.offsetWidth / 2; let x = (ev.offsetX - r) / (r * .62), y = (ev.offsetY - r) / (r * .62); const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; } if (id === 'B') { axes[3] = curve(-x, 2); axes[4] = curve(-y, 2); } else { axes[0] = curve(-y, 1); axes[1] = curve(-x, 1); } k.style.transform = `translate(${x * r * .6}px,${y * r * .6}px)`;
+    };
+    mv(e); b.addEventListener('pointermove', mv); up(() => { b.removeEventListener('pointermove', mv); delete b.dataset.f; for (const i of { A: [0, 1], B: [3, 4], Z: [2], W: [5] }[id]) axes[i] = 0; k.style.transform = ''; b.classList.remove('live'); if (locks.size) word(); }); return;
   }
-  const [h, a, w] = b.dataset.h.split(':');
+  const h = b.dataset.h;
   if (h === 'lock') { if (!on()) return say(T(lostWhy())); if (!locks.size && S.gyro) gyro.zero(turned); locks.add(e.pointerId); if (navigator.vibrate) navigator.vibrate(15); word(); up(() => { if (locks.delete(e.pointerId) && !locks.size) { owe = true; word(); } }); }
-  if (h === 'ax') { axes[a] = +w; if (locks.size) word(); up(() => { axes[a] = 0; if (locks.size) word(); }); }
   if (h === 'move') { hold('pose'); up(letGo); }
-  if (h === 'go') goDown(up);
+  if (h === 'go') goDown(up); if (h === 'pgo') progDown(up);
 });
 function hold(to) { if (press.on) return; press.n++; press.on = true; press.to = to; if (navigator.vibrate) navigator.vibrate(15); moveWord(); }
 function letGo() { if (!press.on) return; press.on = false; press.owe = true; moveWord(); }
@@ -437,55 +563,71 @@ function shape(i) {
   return r;
 }
 const vel = (s, x) => s.a > 1e-6 && x < s.a ? s.v0 + (s.V - s.v0) * (.5 - .5 * Math.cos(Math.PI * x / s.a)) : s.d < 1 - 1e-6 && x > s.d ? s.v1 + (s.V - s.v1) * (.5 - .5 * Math.cos(Math.PI * (1 - x) / (1 - s.d))) : s.V;
-const span_ = () => Math.max(6, tEnd() + 1), X = (t, w) => 16 + t / span_() * (w - 32); let seekAt = 0;
+const span_ = () => Math.max(6, tEnd() + 1); let seekAt = 0;
+/* The time axis runs down on an upright phone and to the right on a sideways one. `a0`, `a1`: its ends along the page; across it stand the line with the waypoints, the speeds, the arrows and the camera's recordings. */
+const axis = (w, h) => sideways() ? { up: false, a0: 26, a1: w - 14, line: 41, foot: h - 70, full: h - 128, hand: h - 42, rec: h - 20 } : { up: true, a0: 24, a1: h - 8, line: 78, foot: 78, full: w - 196, hand: w - 74, rec: w - 48 };
 function plotDown(e, b) {
-  if (pg.play?.real) return; const w = b.clientWidth, ox = e.offsetX, oy = e.offsetY, keys = K(); try { b.setPointerCapture(e.pointerId); } catch {}
-  const track = (mv, end) => { const m = ev => ev.pointerId === e.pointerId && mv(ev), f = ev => { if (ev.pointerId !== e.pointerId) return; b.removeEventListener('pointermove', m); for (const n of ['pointerup', 'pointercancel']) b.removeEventListener(n, f); end(ev); }; b.addEventListener('pointermove', m); for (const n of ['pointerup', 'pointercancel']) b.addEventListener(n, f); };
-  if (oy > b.clientHeight - 52 && keys.length > 1) {
-    let g = null; for (let j = 0; j < keys.length - 1; j++) { const s = shape(j); if (!s.exact) continue; for (const f of ['a', 'd']) { const at = X(keys[j].t + s[f] * s.T, w), x = at + (f === 'a' ? -9 : 9), D = Math.abs(x - ox) - (j === S.span ? 8 : 0); if (Math.abs(x - ox) < 24 && (!g || D < g.D)) g = { D, j, f, o: ox - at }; } }
+  if (pg.play?.real || pg.blocks_run) return; const x = axis(b.clientWidth, b.clientHeight), L = x.a1 - x.a0, along = ev => x.up ? ev.offsetY : ev.offsetX, at = t => x.a0 + t / span_() * L, ox = e.offsetX, oy = e.offsetY, o = along(e), c = x.up ? ox : oy, keys = K();
+  const track = (mv, end) => { const m = ev => ev.pointerId === e.pointerId && mv(ev), f = ev => { if (ev.pointerId !== e.pointerId) return; b.removeEventListener('pointermove', m); for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) b.removeEventListener(n, f); end(ev); }; b.addEventListener('pointermove', m); for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(n, f); };
+  try { b.setPointerCapture(e.pointerId); } catch {}
+  if (Math.abs(c - x.hand) < 24 && keys.length > 1) {   // a speed arrow
+    let g = null; for (let j = 0; j < keys.length - 1; j++) { if (S.span != null && j !== S.span) continue; const s = shape(j); if (!s.exact) continue; for (const f of ['a', 'd']) { const p = at(keys[j].t + s[f] * s.T), D = Math.abs(p + (f === 'a' ? -9 : 9) - o); if (D < 24 && (!g || D < g.D)) g = { D, j, f, o: o - p }; } }
     if (g) {
-      if (locked()) return; S.pick = null; S.span = g.j; const s = shape(g.j), k = keys[g.j]; let far = false; drag = { j: g.j, a: s.a, d: s.d }; const was = { ...drag };
-      track(ev => { if (!far && Math.abs(ev.offsetX - ox) < 4) return; far = true; const u = clamp(((ev.offsetX - g.o - 16) / (w - 32) * span_() - k.t) / s.T, 0, 1); if (g.f === 'a') drag.a = Math.min(u, drag.d); else drag.d = Math.max(u, drag.a); },
-        async () => { const d = drag; if (far && (d.a !== was.a || d.d !== was.d)) await act('speed', { index: d.j, a: d.a, d: d.d }); drag = null; drawn = ''; render(); });
+      if (locked()) return; S.pick = null; S.span = g.j; const s = shape(g.j), k = keys[g.j]; let far = false; drag = { j: g.j, f: g.f, a: s.a, d: s.d }; const was = { ...drag };
+      track(ev => { if (!far && Math.abs(along(ev) - o) < 4) return; far = true; const u = clamp(((along(ev) - g.o - x.a0) / L * span_() - k.t) / s.T, 0, 1); if (g.f === 'a') drag.a = Math.min(u, drag.d); else drag.d = Math.max(u, drag.a); },
+        async ev => { const d = drag; if (ev.type === 'pointerup' && far && (d.a !== was.a || d.d !== was.d)) await act('speed', { index: d.j, a: d.a, d: d.d }); drag = null; drawn = ''; render(); });
       return;
     }
   }
-  const i = keys.findIndex(k => Math.abs(X(k.t, w) - ox) < 16 && oy > 34 && oy < 100); if (i >= 0) { S.pick = i; S.span = null; head = keys[i].t; act('seek', { t: head }); return render(); }
-  seeking = true; const mv = ev => { head = clamp((ev.offsetX - 16) / (w - 32) * span_(), 0, span_()); headAt = performance.now(); if (performance.now() - seekAt > 90) { seekAt = performance.now(); act('seek', { t: head }); } };
-  mv(e); track(mv, ev => { act('seek', { t: head }).finally(() => { seeking = false; }); const j = keys.findIndex((k, j) => j + 1 < keys.length && head >= k.t && head < keys[j + 1].t); if (j >= 0 && Math.abs(ev.offsetX - ox) < 5 && oy > 40) { S.pick = null; S.span = j; render(); } });
+  const i = keys.findIndex(k => Math.abs(at(k.t) - o) < 20 && (x.up ? c < 104 : c > 14 && c < 66)), t0 = head; let on_ = !x.up;
+  const seek = ev => { seeking = true; head = clamp((along(ev) - x.a0) / L * span_(), 0, span_()); headAt = performance.now(); if (performance.now() - seekAt > 90) { seekAt = performance.now(); act('seek', { t: head }); } };
+  const mv = ev => { if (!on_) { const dx = ev.offsetX - ox, dy = ev.offsetY - oy; if (swiped || Math.abs(dy) < 6 || Math.abs(dy) < Math.abs(dx)) return; on_ = true; } seek(ev); };   // upright, a finger that goes sideways turns the page
+  if (on_ && i < 0) seek(e);
+  track(mv, ev => {
+    if (ev.type !== 'pointerup') { if (seeking) { head = t0; act('seek', { t: head }).finally(() => { seeking = false; }); } return; }
+    if (Math.hypot(ev.offsetX - ox, ev.offsetY - oy) < 6) { if (i >= 0) { S.pick = i; S.span = null; head = keys[i].t; act('seek', { t: head }).finally(() => { seeking = false; }); return render(); } seek(ev); const j = keys.findIndex((k, j) => j + 1 < keys.length && head >= k.t && head < keys[j + 1].t); if (j >= 0 && (x.up ? c > 78 && c < x.hand : c > 58 && c < x.foot)) { S.pick = null; S.span = j; render(); } }
+    act('seek', { t: head }).finally(() => { seeking = false; });
+  });
 }
 /** What the big button does now, and shows. */
 function goNow() {
-  const p = pg.play || {}; if (pg.pc_runs) return 'pc'; if (!real() && (p.sim || !p.real)) return p.sim ? p.paused ? 'go' : 'pause' : 'go';
-  return p.real ? 'running' : p.uploading ? 'uploading' : !p.uploaded ? 'upload' : p.at_start && !press.on ? 'run' : 'start';
+  const p = pg.play || {}; if (pg.pc_runs) return 'pc'; if (pg.blocks_run) return 'blocks'; if (baking) return 'baking'; if (p.sim && !real()) return p.paused ? 'go' : 'pause'; if (p.real) return 'running'; if (p.uploading) return 'uploading';
+  if (K().length < 2) return 'few'; if (!pg.playable) return 'bake'; if (!real()) return 'go'; return !pg.runnable ? 'fast' : !p.uploaded ? 'upload' : p.at_start && !press.on ? 'run' : 'start';
 }
-function goDown(up) {
-  if (!on()) return say(T(lostWhy())); const g = goNow(); if (baking) return say(T('Baking…')); if (g === 'pc') return say(T('The PC is running its program'));
-  if ((real() ? !pg.runnable : !pg.playable)) return say(T(K().length < 2 ? 'A path needs two waypoints' : pg.playable ? 'Too fast in places' : 'Bake the path first')); if (real() && !robot?.ok) return say(T('Jogging is off until the robot is OK'));
-  if (g === 'go' || g === 'pause') act('play'); else if (g === 'upload') act('upload', {}, 20000); else if (g === 'run') act('run'); else if (g === 'start') { hold('start'); up(letGo); } else if (g === 'running') say(T('The real arm can’t pause: stop it'));
+const GO = { pc: ['play', 'Play', 'PC is running', 1], blocks: ['play', 'Play', 'Program is running', 1], baking: ['bake', 'Bake path', 'Baking…', 1], go: ['play', 'Play', 'Path is baked'], pause: ['pause', 'Pause', 'Playing'], running: ['play', 'Running', 'Running', 1], uploading: ['upload', 'Upload', 'Uploading…', 1], few: ['play', 'Play', 'Needs two waypoints', 1], bake: ['bake', 'Bake path', 'Not baked'], fast: ['upload', 'Upload', 'Too fast in places', 1], upload: ['upload', 'Upload', 'Path is baked'], run: ['play', 'Run', 'At the start'], start: ['pose', 'Hold: to the start', 'Hold: to the start'] };
+async function goDown(up) {
+  if (!on()) return say(T(lostWhy())); const g = goNow(); if (real() && ['upload', 'run', 'start'].includes(g) && !robot?.ok) return say(T('Jogging is off until the robot is OK'));
+  if (g === 'pc') say(T('The PC is running its program')); else if (g === 'blocks') say(T('Stop the program first')); else if (g === 'few') say(T('A path needs two waypoints')); else if (g === 'fast') say(T('Too fast in places')); else if (g === 'running') say(T('The real arm can’t pause: stop it'));
+  else if (g === 'bake') act('bake'); else if (g === 'upload') act('upload', {}, 20000); else if (g === 'run') act('run'); else if (g === 'start') { hold('start'); up(letGo); } else if (g === 'pause') act('play'); else if (g === 'go') { if (!pg.play?.sim && head > tEnd() - .02) await act('seek', { t: 0 }); act('play'); }
 }
 function sizeOf(c) { const r = Math.min(3, devicePixelRatio || 1), w = c.clientWidth, h = c.clientHeight, W = Math.round(w * r), H = Math.round(h * r); if (c.width !== W || c.height !== H) { c.width = W; c.height = H; } const g = c.getContext('2d'); g.setTransform(r, 0, 0, r, 0, 0); return [g, w, h]; }
-const FONT = 'system-ui,Roboto,sans-serif';
+const FONT = PB.FACE, accent = () => real() ? '#FF8A1F' : '#3F8CFF';
 function drawPlot() {
-  const c = $('#page:not(.ghost) #plot canvas'); if (!c || !c.clientWidth) return; const [g, w, h] = sizeOf(c), keys = K(), E = span_(), hd = headNow(); g.fillStyle = '#1b1c21'; g.fillRect(0, 0, w, h); g.font = '600 12px ' + FONT; g.textAlign = 'center';
-  const step = [1, 2, 5, 10, 20, 30, 60, 120, 300].find(s => s / E * (w - 32) > 34) || 600; for (let t = 0; t <= E; t += step / 2) { const x = X(t, w), big = Math.abs(t / step % 1) < 1e-6; g.fillStyle = big ? '#9b9ca6' : '#4a4b55'; g.fillRect(x, big ? 18 : 22, 1, big ? 10 : 6); if (big) g.fillText(t + ' s', x, 13); } g.fillStyle = '#34353d'; g.fillRect(0, 28, w, 1);
-  g.fillStyle = '#26272d'; g.fillRect(0, 40, w, 54); g.globalAlpha = .55; for (let i = 0; i + 1 < keys.length; i++) { g.fillStyle = keys[i].fail || keys[i].fast ? '#e05555' : pg.playable ? '#3d6ebd' : '#5b5c66'; g.fillRect(X(keys[i].t, w), 56, X(keys[i + 1].t, w) - X(keys[i].t, w), 22); } g.globalAlpha = 1;
-  keys.forEach((k, i) => { g.save(); g.translate(X(k.t, w), 67); g.rotate(Math.PI / 4); g.fillStyle = i === S.pick ? '#fff' : k.real ? '#f08a3a' : '#6f9ff0'; g.fillRect(-8, -8, 16, 16); g.strokeStyle = '#1b1c21'; g.lineWidth = 2; g.strokeRect(-8, -8, 16, 16); g.restore(); });
-  // the speed track
-  const y0 = h - 46, H = y0 - 134; if (keys.length > 1 && H > 10) {
-    const sh = keys.slice(0, -1).map((_, i) => shape(i)), M = Math.max(.05, ...sh.flatMap(s => [s.V, s.v0, s.v1].map(v => v * s.M))) * 1.1, Y = v => y0 - v / M * H;
-    g.fillStyle = '#26272d'; g.fillRect(0, 100, w, h - 100); g.strokeStyle = '#34353d'; g.lineWidth = 1; for (const f of [0, .5, 1]) { g.beginPath(); g.moveTo(16, y0 - H * f); g.lineTo(w - 16, y0 - H * f); g.stroke(); }
-    sh.forEach((s, i) => { const t0 = keys[i].t, x0 = X(t0, w), x1 = X(t0 + s.T, w), mine = i === S.span, col = keys[i].fast ? '#e05555' : s.m === 'manual' ? '#6a6b74' : '#6f9ff0'; g.beginPath(); g.moveTo(x0, y0); for (let j = 0; j <= 60; j++) g.lineTo(x0 + (x1 - x0) * j / 60, Y(vel(s, j / 60) * s.M)); g.lineTo(x1, y0); g.globalAlpha = mine ? .34 : .13; g.fillStyle = col; g.fill(); g.globalAlpha = 1; g.beginPath(); for (let j = 0; j <= 60; j++) g[j ? 'lineTo' : 'moveTo'](x0 + (x1 - x0) * j / 60, Y(vel(s, j / 60) * s.M)); g.strokeStyle = col; g.lineWidth = mine ? 3 : 2; g.stroke();
-      if (!s.exact) return; g.globalAlpha = S.span == null || mine ? 1 : .45; for (const [f, q] of [['a', -1], ['d', 1]]) { const x = X(t0 + s[f] * s.T, w), y = y0 + 24; g.strokeStyle = g.fillStyle = '#ffd84a'; g.lineWidth = 1; g.setLineDash([3, 3]); g.beginPath(); g.moveTo(x, y); g.lineTo(x, Y(vel(s, s[f]) * s.M)); g.stroke(); g.setLineDash([]); g.beginPath(); g.moveTo(x, y); g.lineTo(x + q * 17, y - 12); g.lineTo(x + q * 17, y + 12); g.closePath(); g.fill(); } g.globalAlpha = 1; });
-    const now = Math.max(0, sh.findIndex((s, i) => hd <= keys[i + 1].t)), s = sh[S.span ?? now] || sh[0], T1 = s.a * s.T, T2 = (1 - s.d) * s.T; g.textAlign = 'left'; g.fillStyle = '#c8c8cf'; g.fillText(T('Speed'), 14, 118); g.textAlign = 'right'; g.fillStyle = '#fff'; g.fillText((s.V * s.M).toFixed(2) + ' m/s' + (T1 > 1e-6 ? `   ▲ ${(Math.abs(s.V - s.v0) * s.M / T1).toFixed(2)}` : '') + (T2 > 1e-6 ? `   ▼ ${(Math.abs(s.V - s.v1) * s.M / T2).toFixed(2)}` : '') + (T1 > 1e-6 || T2 > 1e-6 ? ' m/s²' : ''), w - 14, 118);
+  const c = $('#page:not(.ghost) #plot canvas'); if (!c || !c.clientWidth) return; const [g, w, h] = sizeOf(c), keys = K(), E = span_(), x = axis(w, h), up = x.up, L = x.a1 - x.a0, at = t => x.a0 + t / E * L, hd = headNow(); g.clearRect(0, 0, w, h);
+  // a place along the time axis and across it, as x, y
+  const pt = (a, q) => up ? [q, a] : [a, q], box = (a, q, la, lq) => up ? g.fillRect(q, a, lq, la) : g.fillRect(a, q, la, lq), words = (t, a, q, f, z, al = 'left', wt = 600) => { g.font = `${wt} ${z}px ${FONT}`; g.fillStyle = f; g.textAlign = al; g.fillText(t, ...(up ? [q, a + z * .34] : [a, q])); };
+  const step = [1, 2, 5, 10, 20, 30, 60, 120, 300].find(s => s / E * L > 34) || 600; for (let n = 0, t = 0; t <= E; t = ++n * step / 2) { const big = !(n % 2); g.fillStyle = big ? '#ffffff2b' : '#ffffff12'; if (up) g.fillRect(78, at(t), w - 100, 1); else g.fillRect(at(t), 20, 1, h); if (big) words('' + t, at(t), up ? w - 2 : 12, '#8C8C8C', 13, up ? 'right' : 'center', 400); }
+  if (keys.length > 1 && x.full > 10) {
+    const sh = keys.slice(0, -1).map((_, i) => shape(i)), M = Math.max(.05, ...sh.flatMap(s => [s.V, s.v0, s.v1].map(v => v * s.M))) * 1.1, Q = v => up ? x.foot + v / M * x.full : x.foot - v / M * x.full;
+    sh.forEach((s, i) => {
+      const t0 = keys[i].t, mine = i === S.span, bad = keys[i].fast || keys[i].fail; g.beginPath(); g.moveTo(...pt(at(t0), x.foot)); for (let j = 0; j <= 60; j++) g.lineTo(...pt(at(t0 + s.T * j / 60), Q(vel(s, j / 60) * s.M))); g.lineTo(...pt(at(t0 + s.T), x.foot)); g.closePath(); g.globalAlpha = .82; g.fillStyle = bad ? '#6E2A2A' : pg.playable ? '#404040' : '#303030'; g.fill(); g.globalAlpha = 1; if (mine) { g.strokeStyle = accent(); g.lineWidth = 2.5; g.stroke(); }
+      const px = s.T / E * L; if (px > (up ? 22 : 34)) { const n = (vel(s, (s.a + s.d) / 2) * s.M).toFixed(2); words(n, at(t0 + s.T / 2), up ? 90 : x.foot - 8, '#F2F2F2', 16, up ? 'left' : 'center'); if (up) words(' m/s', at(t0 + s.T / 2), 90 + g.measureText(n).width, '#A8A8A8', 15, 'left', 400); }
+    });
+    sh.forEach((s, i) => { if (!s.exact || S.span != null && i !== S.span) return; g.strokeStyle = g.fillStyle = '#FFD23F'; for (const [f, d] of [['a', -1], ['d', 1]]) { const a = at(keys[i].t + s[f] * s.T); g.globalAlpha = .7; g.lineWidth = 1; g.setLineDash([3, 3]); g.beginPath(); g.moveTo(...pt(a, x.hand)); g.lineTo(...pt(a, Q(vel(s, s[f]) * s.M))); g.stroke(); g.setLineDash([]); g.globalAlpha = 1; g.beginPath(); g.moveTo(...pt(a, x.hand)); g.lineTo(...pt(a + d * 14, x.hand - 7)); g.lineTo(...pt(a + d * 14, x.hand + 7)); g.closePath(); g.fill(); } });
   }
-  const x = X(hd, w); g.fillStyle = '#fff'; g.fillRect(x - 1, 22, 2, h); g.beginPath(); g.moveTo(x - 8, 18); g.lineTo(x + 8, 18); g.lineTo(x + 8, 27); g.lineTo(x, 34); g.lineTo(x - 8, 27); g.fill();
+  g.fillStyle = '#A8A8A8'; box(x.a0, x.line - 1, L, 2);
+  // the recordings of the camera
+  g.strokeStyle = '#ffffff1c'; g.lineWidth = 1; if (up) { g.strokeRect(x.rec + .5, x.a0, 20, L); g.save(); g.translate(x.rec + 2, 2); g.scale(.7, .7); g.strokeStyle = '#A8A8A8'; g.lineWidth = 2.2; g.lineJoin = 'round'; g.stroke(new Path2D(P.cam)); g.restore(); } else g.strokeRect(x.a0, x.rec + .5, L, 18);
+  for (const [a, b] of recs()?.spans || []) { const e = Math.max(a, b ?? E), wd = up ? 20 : 18; g.fillStyle = '#5fd08a4d'; box(at(a), x.rec, at(e) - at(a), wd); g.fillStyle = '#5FD08A'; box(at(a) - 2, x.rec - 2, 4, wd + 4); if (b != null) box(at(e) - 2, x.rec - 2, 4, wd + 4); }
+  let last = -99; keys.forEach((k, i) => { const a = at(k.t); g.save(); g.translate(...pt(a, x.line)); g.rotate(Math.PI / 4); g.fillStyle = '#161616'; g.fillRect(-11, -11, 22, 22); g.fillStyle = i === S.pick ? '#fff' : k.real ? '#FF8A1F' : '#3F8CFF'; g.fillRect(-8, -8, 16, 16); g.restore(); if (up && (a - last > 19 || i === S.pick)) { last = a; words('' + (i + 1), a, 0, '#F2F2F2', 18, 'left', 700); const n = g.measureText('' + (i + 1)).width; words(k.t.toFixed(1) + ' s', a, n + 7, '#A8A8A8', 15, 'left', 400); } });
+  const ln = (a, f) => { g.fillStyle = f; if (up) g.fillRect(66, a - 1, w - 88, 2); else g.fillRect(a - 1, 18, 2, h); }; ln(at(hd), '#fff');
+  if (drag) { const s = shape(drag.j), t = keys[drag.j].t + drag[drag.f] * s.T, a = at(t); ln(a, '#FFD23F'); g.font = `700 15px ${FONT}`; const n = t.toFixed(2) + ' s', wd = g.measureText(n).width + 14, [X, Y] = up ? [36, a] : [clamp(a, wd / 2, w - wd / 2), 12]; g.fillStyle = '#FFD23F'; g.beginPath(); g.roundRect(X - wd / 2, Y - 12, wd, 24, 6); g.fill(); g.fillStyle = '#111'; g.textAlign = 'center'; g.fillText(n, X, Y + 5); }
 }
 
 // ------------------------------------------------------------------ the camera's picture: one after the other, so a slow Wi-Fi shows fewer, not older ones
 let shot = null, shotOf = '', shotAt = -1e9, shotDrawn = null, picCam = null, rect = null;
-const camWanted = () => document.hidden || !on() ? '' : FREE(S.page) ? !S.camOn ? '' : S.src === 'sim' ? 'sim-view' : picCam?.id || '' : (S.page === 'cam' || S.page === 'look') && camLive() ? cam().id : '';
-/** Shows the picture on Jog Control or Timeline: a camera's, or the PC's 3D view when there is none. */
+const camWanted = () => document.hidden || !on() ? '' : S.sub ? '' : FREE(S.page) ? !S.camOn ? '' : S.src === 'sim' ? 'sim-view' : picCam?.id || '' : S.page === 'cam' && camLive() ? cam().id : '';
+/** Shows the picture on Jog or Timeline: a camera's, or the PC's 3D view when there is none. */
 async function openPic(k) {
   if (k) S.src = k; if (S.src === 'cam') { try { const l = (await api('/api/jog/cams', undefined, 3000)).cams; picCam = l.find(c => c.id === S.cam) || l[0] || null; if (!picCam) { S.src = 'sim'; say(T('No camera is on')); } } catch { return say(T(lostWhy())); } }
   S.camOn = true; if (FREE(S.page) && !locks.size && !press.on && !sl) render();
@@ -499,18 +641,17 @@ async function openPic(k) {
 })();
 function drawShot() {
   const c = $('#page:not(.ghost) #shot'); if (!c || !c.clientWidth) return; const old = performance.now() - shotAt > 3000 || !on(), jog = !!c.closest('.back'), it = FREE(S.page) ? S.src === 'cam' ? picCam : null : cam(), is = [shot, old, c.clientWidth, c.clientHeight, it?.marker, it?.error, lang].join(); if (shotDrawn && shotDrawn[0] === shot && shotDrawn[1] === is) return; shotDrawn = [shot, is];
-  const [g, w, h] = sizeOf(c); g.fillStyle = jog ? '#26272c' : '#111'; g.fillRect(0, 0, w, h); rect = null;
-  if (!shot || old) { g.fillStyle = '#c8c8cf'; g.font = '600 15px ' + FONT; g.textAlign = 'center'; const t = T(it?.error || 'No picture'); g.fillText(t.length > 60 ? t.slice(0, 58) + '…' : t, w / 2, jog ? h * .55 : h / 2, w - 20); return; }
+  const [g, w, h] = sizeOf(c); g.fillStyle = jog ? '#161616' : '#0E0E0E'; g.fillRect(0, 0, w, h); rect = null;
+  if (!shot || old) { g.fillStyle = '#A8A8A8'; g.font = '600 17px ' + FONT; g.textAlign = 'center'; const t = T(it?.error || (S.page === 'cam' && it && !it.enabled ? 'The camera is off' : 'No picture')); g.fillText(t.length > 60 ? t.slice(0, 58) + '…' : t, w / 2, jog ? h * .55 : h / 2, w - 20); return; }
   const k = (jog ? Math.max : Math.min)(w / shot.width, h / shot.height), W = shot.width * k, H = shot.height * k, x = (w - W) / 2, y = (h - H) / 2; g.drawImage(shot, x, y, W, H); rect = [x, y, W, H]; if (jog) return;
   const m = it?.marker, L = (a, b, c, d) => { g.beginPath(); g.moveTo(x + a * W, y + b * H); g.lineTo(x + c * W, y + d * H); g.stroke(); }, grid = (...l) => l.forEach(v => { L(v, 0, v, 1); L(0, v, 1, v); }); g.strokeStyle = '#ffffffb0'; g.lineWidth = 1;
   if (m === 'crosshair') { L(.46, .5, .54, .5); L(.5, .44, .5, .56); } if (m === 'dot') { g.fillStyle = '#fff'; g.beginPath(); g.arc(w / 2, h / 2, 3.5, 0, 7); g.fill(); } if (m === 'grid2') grid(.5); if (m === 'grid3') grid(1 / 3, 2 / 3); if (m === 'grid4') grid(.25, .5, .75); if (m === 'phi') grid(.382, .618); if (m === 'diagonals') { L(0, 0, 1, 1); L(1, 0, 0, 1); } if (m === 'safe') for (const v of [.05, .1]) g.strokeRect(x + W * v, y + H * v, W * (1 - 2 * v), H * (1 - 2 * v));
   if (it?.recording) { g.fillStyle = '#e05555'; g.beginPath(); g.arc(16, 16, 6, 0, 7); g.fill(); }
 }
 function camDown(e, b) {   // tap a thing, drag to move, swipe to grow or shrink
-  if (e.target.closest('.src')) return;
   const x0 = e.clientX, y0 = e.clientY, m = S.mini && [...S.mini]; let far = false; try { b.setPointerCapture(e.pointerId); } catch {}
   const mv = ev => { if (ev.pointerId !== e.pointerId) return; const dx = ev.clientX - x0, dy = ev.clientY - y0; if (Math.hypot(dx, dy) > 8) far = true; if (far && seenView() === 'mini') { S.mini = [m[0] + dx, m[1] + dy]; placeMini(); } };
-  const up = ev => { if (ev.pointerId !== e.pointerId) return; b.removeEventListener('pointermove', mv); b.removeEventListener('pointerup', up); b.removeEventListener('pointercancel', up); if (ev.type !== 'pointerup') return; if (!far) { if (seenView() === 'mini') return ACT.view(S.page === 'cam' || S.page === 'jog' && !sideways() || S.page === 'time' && (tall >= 740 || sideways()) ? 'dock' : 'cine'); return tapCam(ev.offsetX, ev.offsetY); }
+  const up = ev => { if (ev.pointerId !== e.pointerId) return; b.removeEventListener('pointermove', mv); b.removeEventListener('pointerup', up); b.removeEventListener('pointercancel', up); if (ev.type !== 'pointerup') return; if (!far) { if (seenView() === 'mini') return ACT.view('dock'); return tapCam(ev.offsetX, ev.offsetY); }
     const d = turned ? x0 - ev.clientX : ev.clientY - y0, v = seenView(); if (v === 'dock' && d > 60) ACT.view('mini'); else if (v === 'dock' && d < -60 && !(S.page === 'jog' && !sideways())) ACT.view('cine'); else if (v === 'cine' && d > 60) ACT.view('back'); };
   b.addEventListener('pointermove', mv); b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up);
 }
@@ -543,37 +684,44 @@ function talkEnd(send) {
 }
 function toWav(parts, rate) { const n = parts.reduce((a, p) => a + p.length, 0), b = new DataView(new ArrayBuffer(44 + n * 2)), s = (o, t) => [...t].forEach((c, i) => b.setUint8(o + i, c.charCodeAt(0))); s(0, 'RIFF'); b.setUint32(4, 36 + n * 2, true); s(8, 'WAVEfmt '); b.setUint32(16, 16, true); b.setUint16(20, 1, true); b.setUint16(22, 1, true); b.setUint32(24, rate, true); b.setUint32(28, rate * 2, true); b.setUint16(32, 2, true); b.setUint16(34, 16, true); s(36, 'data'); b.setUint32(40, n * 2, true); let o = 44; for (const p of parts) for (const v of p) { b.setInt16(o, Math.max(-1, Math.min(1, v)) * 32767, true); o += 2; } return new Blob([b], { type: 'audio/wav' }); }
 
+
 // ------------------------------------------------------------------ what changes all the time
 const text = (e, t) => { if (e && e.textContent !== t) e.textContent = t; }, html = (e, k, t) => { if (e && e.dataset.k !== k) { e.dataset.k = k; e.innerHTML = t; } };
 function live() {
   const now = performance.now();
   if (S.page === 'jog' && $('#jog')) {
-    const held = locks.size > 0, fresh = now - jrAt < 350, armed = held && on() && jr.armed && fresh, look = !!aimed(), r3 = look || S.gyro;
-    $$('.lock').forEach(b => { html(b, armed ? 'o' : 'c', I(armed ? P.open : P.lock)); b.classList.toggle('on', !!armed); }); $$('.ax').forEach(b => { const [, a, w] = b.dataset.h.split(':'); b.classList.toggle('on', axes[a] === +w); if (a === '5') b.disabled = r3; }); $('.stick.R').classList.toggle('off', r3);
-    $('.pill').setAttribute('aria-checked', real()); $('#jog').classList.toggle('seen', !!$('.back') && !!shot); $('#gyro').classList.toggle('on', S.gyro); if (S.gyro && look) { S.gyro = false; gyro.stop(); }
+    const held = locks.size > 0, fresh = now - jrAt < 350, armed = held && on() && jr.armed && fresh, look = !!aimed(), r3 = look || S.gyro, ok = armOk();
+    $$('.lock').forEach(b => { html(b, armed ? 'o' : 'c', I(armed ? P.open : P.lock, 26)); b.classList.toggle('on', !!armed); b.classList.toggle('off', !ok); }); $$('[data-stick]').forEach(s => s.classList.toggle('off', !ok || r3 && 'BW'.includes(s.dataset.stick)));
+    if (S.gyro && look) { S.gyro = false; gyro.stop(); drawn = ''; }
     const m = pg.move || {}, there = !m.mismatch, moves = axes.some(Boolean), bad = !on() ? lostWhy() : jr.occupied && held ? 'Occupied' : jr.block || (jr.again && held ? 'Let go of the lock and press it again' : '') || (jr.ik_fail ? 'No IK solution there: move back' : '');
-    text($('#tell'), T(bad || (press.on ? there ? 'The arm is at the pose' : 'Moving to the pose' : !held ? S.gyro ? 'Gyro: hold a lock' : 'Hold a lock to jog' : moves ? 'Jogging' : S.gyro ? 'Tilt the phone to turn the tool' : look ? 'Look At turns the tool' : 'Unlocked'))); $('#tell').classList.toggle('warn', !!bad);
-    const b = $('#move'); b.disabled = !press.on && (held || !armOk() || there || !!playing() || !!m.holding); b.classList.toggle('on', press.on); text(b.querySelector('span'), T(there && armOk() && !press.on ? 'At the pose' : 'Move to Pose'));
+    const t = $('#tell'); html(t, S.gyro ? 'g' : 'n', (S.gyro ? I(P.turnlock, 22) : '') + '<span></span>'); text(t.lastElementChild, T(bad || (press.on ? there ? 'The arm is at the pose' : 'Moving to the pose' : !held ? S.gyro ? 'Gyro: hold a lock' : 'Hold a lock to jog' : moves ? 'Jogging' : S.gyro ? 'Tilt the phone to turn the tool' : look ? 'Look At turns the tool' : 'Unlocked'))); t.classList.toggle('warn', !!bad);
+    const b = $('#move'); b.disabled = !press.on && (held || !ok || there || !!playing() || !!m.holding); b.classList.toggle('on', press.on);
   }
   if (S.page === 'voice' && $('#now')) {
     const why = voiceOff(), st = cmd?.state, going = st === 'auto' || st === 'ask' || st === 'running'; if (cmd && !going && overId !== cmd.id) { overAt = overId === null ? -1e9 : now; overId = cmd.id; } else if (going && overId === null) overId = -1; if (note && now - noteAt > 5000) note = '';
-    const news = cmd && on() && (going || now - overAt < 4000), back = !taking && (waiting() || busy > 0), off = !!why && !back && !taking, n = $('#now'); let big, small = '';
-    if (taking) big = 'Listening…'; else if (busy) big = 'Recognising…'; else if (note) big = note; else if (news) { big = vname(cmd) || cmd.error; small = st === 'auto' ? T(cmd.bot === 'real' ? 'Real arm in {} s' : 'Sim arm in {} s', Math.max(0, Math.ceil(left()))) : st === 'running' ? T('under way…') : st === 'done' ? '✓' : st === 'cancelled' ? T('cancelled') : vname(cmd) ? T(st === 'expired' ? 'no answer, not done' : cmd.error) : cmd.heard ? `“${cmd.heard}”` : ''; } else big = why || (voice === 'no_model' ? 'The speech model is not installed: run build.bat while online' : 'Hold the button and say a command');
-    text(n.querySelector('b'), T(big)); text(n.querySelector('small'), small); n.querySelector('i').style.transform = `scaleX(${news && !taking && !busy && !note && st === 'auto' ? clamp(1 - left() / (cmd.wait_s || 1), 0, 1) : news && st === 'running' ? 1 : 0})`;
-    const y = $('#yes'), ask_ = st === 'ask' && news && !taking && !busy; y.hidden = !ask_; if (ask_) text(y, T('Confirm') + ` (${Math.max(0, Math.ceil(left()))})`);
-    const t = $('#talk'); t.disabled = off; t.classList.toggle('on', taking); html($('#talkI'), back ? 'x' : 'm', I(back ? P.x : P.mic)); text(t.lastElementChild, T(taking ? 'Listening…' : back ? 'Cancel' : off ? 'Voice is off' : mic ? 'Hold to talk' : 'Tap to turn on the microphone')); $('#say').disabled = !!why; if (S.tab === 'common') $$('#past .key').forEach(b => b.disabled = !!why);
+    const news = cmd && on() && (going || now - overAt < 4000), wait = !taking && !busy && waiting(), off = !!why && !wait && !taking, n = $('#now'); let big = '', small = '';
+    if (taking) big = 'Listening…'; else if (busy) big = 'Recognising…'; else if (note) big = note; else if (news) { big = vname(cmd) || cmd.error; small = st === 'auto' ? T(cmd.bot === 'real' ? 'Real arm in {} s' : 'Sim arm in {} s', Math.max(0, Math.ceil(left()))) : st === 'ask' ? T('Sure? {} s', Math.max(0, Math.ceil(left()))) : st === 'running' ? T('under way…') : st === 'done' ? T('Done') : st === 'cancelled' ? T('cancelled') : vname(cmd) ? T(st === 'expired' ? 'no answer, not done' : cmd.error) : cmd.heard ? `“${cmd.heard}”` : ''; }
+    if (n.hidden !== !big) { const p = $('#past'), low = p.scrollHeight - p.scrollTop - p.clientHeight < 40; n.hidden = !big; if (low) p.scrollTop = 1e6; } text(n.querySelector('.big'), T(big)); text(n.querySelector('.more'), small); const l = n.querySelector('.left'); l.hidden = !wait; l.firstElementChild.style.transform = `scaleX(${clamp(left() / (cmd?.wait_s || 1), 0, 1)})`;
+    const t = $('#talk'); t.hidden = !!wait; $('#no').hidden = $('#yes').hidden = !wait; text($('#yes'), T('Do It Now')); t.disabled = off || !!busy; t.classList.toggle('taking', taking); html(t, 'm', I(P.mic, 32)); t.setAttribute('aria-label', T(mic ? 'Hold to talk' : 'Tap to turn on the microphone'));
+    const y = $('#vwhy'), tip = taking || wait || busy || big ? '' : why || (voice === 'no_model' ? 'The speech model is not installed: run build.bat while online' : mic ? 'Hold the button and say a command' : 'Tap to turn on the microphone'); y.hidden = !tip; text(y, T(tip)); $('#say').disabled = !!why; $$('#common button').forEach(b => b.disabled = !!why);
   }
-  if (S.page === 'time') { drawPlot(); const g = goNow(); html($('#go'), g + lang, { pause: I(P.pause), go: I(P.play), upload: I(P.upload) + T('Upload'), uploading: T('Uploading…'), start: T('Hold: to the start'), run: I(P.play) + T('Run'), running: T('Running'), pc: T('PC is running') }[g]); $('#go')?.classList.toggle('on', press.on); const b = $('#bake span') || $('#state'); if (b && baking) text(b, `${T('Baking…')} ${baking.total ? Math.round(100 * baking.done / baking.total) + ' %' : ''}`); }
+  if (S.page === 'time' && S.mode === 'time') {
+    drawPlot(); const g = goNow(), m = GO[g], b = $('#go'), hd = headNow(); html(b, g + lang, I(P[m[0]], 28)); if (b) { b.classList.toggle('off', !!m[3]); b.setAttribute('aria-label', T(m[1])); }
+    text($('#clock'), hd.toFixed(1) + ' s'); const s = $('#state'); text(s, press.on ? T('Moving to the pose') : baking && baking.total ? `${T('Baking…')} ${Math.round(100 * baking.done / baking.total)} %` : T(m[2])); if (s) s.style.color = g === 'fast' ? '#FFC46B' : '';
+    const r = $('#rec'), in_ = (recs()?.spans || []).some(([a, z]) => hd >= a - .01 && (z == null || hd < z - .01)); if (r) { html(r, in_ + lang, recI(`<path d="M12 2.5a9.5 9.5 0 1 0 .01 0" stroke="currentColor" stroke-width="2"/><path d="${in_ ? 'M8.5 8.5h7v7h-7z' : 'M12 6.5a5.5 5.5 0 1 0 .01 0'}" fill="#FF5A52"/>`, 28)); r.setAttribute('aria-label', T(in_ ? 'Stop recording here' : 'Start recording here')); r.classList.toggle('rec', in_); }
+  }
+  if (S.page === 'time' && S.mode === 'prog') progLive(now);
   if ($('#shot')) drawShot(); turnWindow();
-  const u = $('#under'); if (u && S.page === 'time') text(u, `${headNow().toFixed(1)} / ${tEnd().toFixed(1)} s`); else if (u) { const k = pg.look; text(u, k?.on && k.name ? `${T('Look At')}: ${targetName(k.name)}` : cam() && isScript(cam()) ? T('Tap a thing to track it') : cam()?.name || ''); }
-  const t = $('#toast'); if (t) { t.hidden = now - toastAt > 2600 || !toast; if (!t.hidden) text(t, toast); }
+  const u = $('#under'); if (u) { const k = pg.look; text(u, k?.on && k.name ? `${T('Look At')}: ${targetName(k.name)}` : cam() && isScript(cam()) ? T('Tap a thing to track it') : cam()?.name || ''); }
+  const t = $('#toast'); t.hidden = now - toastAt > 2600 || !toast; if (!t.hidden) text(t, toast);
 }
 (function tick() { live(); requestAnimationFrame(tick); })();
 async function awake() { try { await navigator.wakeLock.request('screen'); } catch {} }
 document.addEventListener('visibilitychange', () => { release(); if (document.hidden) { talking = false; closeMic(); } else awake(); });
 for (const n of ['gesturestart', 'dblclick']) document.addEventListener(n, e => e.preventDefault());
 /** The phone's back button (the shell calls it): true when there was something to go back from. */
-window.arcsBack = () => { if (over) { ACT.close(); return true; } if (seenView() === 'cine') { ACT.view('back'); return true; } if (S.page !== 'menu') { go('menu'); return true; } return false; };
+window.arcsBack = () => { if (over) { ACT.close(); return true; } if (S.sub) { ACT.sub(''); return true; } if (PG.draw) { setDraw(''); return true; } if (seenView() === 'cine') { ACT.view('back'); return true; } if (PG.pick || PG.edit || S.pick != null || S.span != null) { ACT.unpick(); return true; } return false; };
+document.fonts?.load('600 16px "Sofia Sans Semi Condensed"').then(() => { PB.reset(); PG.pal = null; PG.rev++; });
 render(); awake(); if (paired) api('/api/voice/pair', {}).catch(() => {}).finally(() => { if (shell) shell.ready(on()); poll(); }); else if (shell) shell.unpaired();
 </script>
 </body>

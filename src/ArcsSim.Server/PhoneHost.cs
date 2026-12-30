@@ -200,6 +200,8 @@ public static class PhoneHost
         var html = File.ReadAllText(System.IO.Path.Combine(ServerHost.WwwRoot, file));
         var lang = Settings.Str(Settings.Load(), "language", "en");
         html = html.Replace("/*{{gyro}}*/", File.ReadAllText(System.IO.Path.Combine(ServerHost.WwwRoot, "gyro.js"))).Replace("{{version}}", HtmlEncoder.Default.Encode(Version));
+        foreach (var (mark, part) in new[] { ("/*{{css}}*/", "app.css"), ("/*{{blocks}}*/", "app_blocks.js") }) if (html.Contains(mark)) html = html.Replace(mark, File.ReadAllText(System.IO.Path.Combine(ServerHost.WwwRoot, part)));
+        if (html.Contains("{{font}}")) html = html.Replace("{{font}}", Convert.ToBase64String(File.ReadAllBytes(System.IO.Path.Combine(ServerHost.WwwRoot, "vendor", "sofia-sans-semi-condensed.woff2"))));   // the phone may have no internet
         return Results.Content(html.Replace("{{lang}}", HtmlEncoder.Default.Encode(lang))
             .Replace("\"{{dicts}}\"", new JsonObject(new[] { "zh-CN", lang }.Distinct().Where(l => l != "en").Select(l => KeyValuePair.Create(l, (JsonNode)Routes.PhoneWords(l)))).ToJsonString()), "text/html; charset=utf-8");   // ToJsonString writes < as \u003C
     }
