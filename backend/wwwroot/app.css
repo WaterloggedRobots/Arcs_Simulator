@@ -100,7 +100,7 @@ container-type:size;position:relative;width:100%;height:100%;overflow:hidden;bac
 .pz.land .nav{height:58px;padding:3px 40px}.pz.land .stop i{width:54px;height:54px}
 .pz.land .toast{bottom:68px}
 .pz .full~.glass .hint{background:#161616E0;border-radius:8px;align-self:center;padding:3px 12px}
-.pz.land .b,.pz.land .seg,.pz.land .seg button{height:44px}.pz.land .lock{height:46px}
+.pz.land .b,.pz.land .seg,.pz.land .seg button{height:44px}.pz.land .lock{height:46px}.pz.land .line>.lock{flex:1 1 0;width:auto}
 .pz.land .jl{--pad:min(calc(100cqh - 178px),calc(50cqw - 195px),260px);width:calc(var(--pad) + 64px);display:flex;flex-direction:column;gap:10px;flex:none}
 .pz.land .one{width:54px;height:var(--pad)}
 .pz .recbig{width:72px;height:72px;border-radius:50%}

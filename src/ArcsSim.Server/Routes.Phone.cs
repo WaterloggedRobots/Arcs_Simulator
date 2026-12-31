@@ -116,10 +116,10 @@ public static partial class Routes
         switch (act)
         {
             // ---- timeline
-            case "add_sim" or "add_real":
+            case "add_sim" or "add_real" or "add_point":
             {
                 if (TakeTimeline() is JsonObject no) return no;
-                var r = Pass(act == "add_sim" ? "/api/add_waypoint_sim" : "/api/add_waypoint_real", "t", "replace");
+                var r = Pass(act switch { "add_sim" => "/api/add_waypoint_sim", "add_real" => "/api/add_waypoint_real", _ => "/api/add_waypoint_point" }, "id", "t", "replace");
                 if (Sim.Truthy(r["ok"]) && D(r["t"]) is double t) Call("/api/playhead", new JsonObject { ["t"] = t + 1 });   // the next one goes a second later, as with the button
                 return r;
             }
@@ -147,6 +147,13 @@ public static partial class Routes
             case "fraction": return Pass("/api/speed_fraction", "percent");
             case "level":   // the sim arm's J4 to the End Effector Level; the real arm's is a held move (PhoneMove)
                 lock (S.Lock) { if (S.EditsLocked || S.Holding) return Say("Stop playback first"); return S.SingleLevel(false, why => { if (!string.IsNullOrEmpty(why)) Log.Info("level: " + why); }) is string no ? Say(no) : new JsonObject { ["ok"] = true }; }
+
+            case "point_save":   // the arm's pose into Bookmarks, as the + buttons there do
+            {
+                bool real = Sim.Truthy(b["real"]);
+                lock (S.Lock) if (real && (!S.RobotConnected || S.RealQ == null)) return Say("Robot not connected");
+                return Call("/api/sim_poses", new JsonObject { ["act"] = "add", ["source"] = real ? "real" : "sim" })["pose"] is JsonObject made ? new JsonObject { ["ok"] = true, ["name"] = Str(made["name"]) } : Say("The point could not be saved");
+            }
 
             // ---- playing
             case "play":
@@ -280,6 +287,7 @@ public static partial class Routes
             };
             if (page is "jog" or "time" or "cam" or "look") p["ask"] = S.CamAskStatus();   // where a camera's picture can be tapped
             p["films"] = S.FilmNews(true);
+            if (page is "jog" or "time") p["points"] = new JsonArray(S.ListSimPoses().OfType<JsonObject>().Where(x => Str(x["id"]) != "real").Select(x => (JsonNode)new JsonObject { ["id"] = Str(x["id"]), ["name"] = Str(x["name"]), ["pos"] = x["pos"]?.DeepClone() }).ToArray());
             switch (page)
             {
                 case "time":

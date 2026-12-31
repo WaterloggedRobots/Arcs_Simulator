@@ -47,7 +47,7 @@ public static partial class Routes
     /// <summary>Edits that would put something on the timeline: refused in program mode, where it isn't shown, except from a phone (<see cref="Sim.OnTimeline"/>).</summary>
     static bool NeedsTimeline(string path, JsonObject b) => path switch
     {
-        "/api/add_waypoint_sim" or "/api/add_waypoint_real" or "/api/paste" or "/api/mirror_path" or "/api/cam_rec_key" or "/api/track_keys" or "/api/dev_track" or "/api/audio" => true,
+        "/api/add_waypoint_sim" or "/api/add_waypoint_real" or "/api/add_waypoint_point" or "/api/paste" or "/api/mirror_path" or "/api/cam_rec_key" or "/api/track_keys" or "/api/dev_track" or "/api/audio" => true,
         "/api/saved_paths" => Str(b["act"]) is "place" or "add" or "load",
         "/api/anim" => Str(b["action"]) is "insert_key" or "paste",
         "/api/gimbal" => Str(b["action"]) is "insert_frame" or "paste_frames",
@@ -497,6 +497,12 @@ public static partial class Routes
             if (!S.RobotConnected) return new JsonObject { ["ok"] = false, ["error"] = "robot offline" };
             var c = S.CursorFromEe(S.Kin.Fk(S.RealQ));
             return WithFrom(S.AddWaypoint(c.P, c.Q, S.RealQ, D(b["t"]), b["replace"] == null ? null : B(b["replace"]), "real"), "real");
+        });
+        Post(app, "/api/add_waypoint_point", b =>   // a saved point, as it was saved: no Look At on it
+        {
+            if (Arr(S.ListSimPoses().OfType<JsonObject>().FirstOrDefault(p => Str(p["id"]) == Str(b["id"]))?["q"]) is not { Length: 6 } q) return new JsonObject { ["ok"] = false, ["error"] = "That point is gone" };
+            var c = S.CursorFromEe(S.Kin.Fk(q));
+            return WithFrom(S.AddWaypoint(c.P, c.Q, q, D(b["t"]), b["replace"] == null ? null : B(b["replace"]), "point"), "point");
         });
         Post(app, "/api/keyframe_time", b =>
         {

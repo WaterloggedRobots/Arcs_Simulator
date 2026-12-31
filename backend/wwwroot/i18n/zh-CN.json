@@ -1907,7 +1907,10 @@
     "Gyro: hold the lock": "陀螺仪：按住锁键",
     "Levelling": "正在调平",
     "The tool is level": "工具已调平",
-    "Already level": "已经调平"
+    "Already level": "已经调平",
+    "Save point": "保存点位",
+    "Saved: {}": "已保存：{}",
+    "That point is gone": "该点位已不存在"
   },
   "skip": []
 }

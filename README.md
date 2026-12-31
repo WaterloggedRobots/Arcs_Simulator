@@ -323,8 +323,8 @@ tap in the camera's picture picks the target here too. Without a camera that is 
 - **Voice**: hold the button and speak, or type. A command that waits shows its time, with a cross and Do It Now.
 - **Jog**: hold the long lock button, with one finger or more, and use the sticks. The round ones move X / Y and Pitch / Yaw (up Pitch−, left Yaw−), the narrow ones Z and Roll. The gyro button turns the tool with the phone and locks the rotation sticks. The arrow to a bar is **Move to Pose**: hold it
   and the real arm goes to the sim arm's pose; let go and it stops. The two crossed arrows are **Auto level**, as beside Move on the PC: J4 turns to the End Effector Level. In orange hold it, the real arm stops when it is let go; in blue a tap
-  levels the sim arm.
-- **Timeline**: tap or drag to move the playhead, tap a waypoint for its time and the bin, tap a span for its transition and its speed-up and slow-down time. The yellow arrowheads
+  levels the sim arm. The star saves the pose of the arm in charge as a point in the PC's Bookmarks (blue: the sim arm's, orange: the real arm's).
+- **Timeline**: the star lists the saved points of the PC's Bookmarks and Home; a tap adds one as a waypoint at the playhead, with the joints it was saved with and no Look At. Tap or drag to move the playhead, tap a waypoint for its time and the bin, tap a span for its transition and its speed-up and slow-down time. The yellow arrowheads
   on the speed track are the same as in the window. The blue + adds a waypoint from the sim arm at the playhead, the orange one from the real arm. The name of the path opens the saved paths. Only Auto, Speed points, Linear and Manual can be picked
   here. The big button bakes, then plays and pauses; for the real arm it is Upload, then the start pose (hold it), then Run. A real path can't be paused, only stopped.
   The record button starts a recording of the arm's camera at the playhead (or of the first camera when none is on the arm); pressed inside a recording it ends it there. The green track shows them, as the camera's track does on the PC.
