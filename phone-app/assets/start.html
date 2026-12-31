@@ -24,8 +24,9 @@ main{height:100%;max-width:620px;margin:0 auto;display:flex;flex-direction:colum
 .top{display:flex;align-items:center;gap:12px;flex:none}.list{flex:1 1 0;min-height:0;overflow-y:auto;scrollbar-width:none;display:flex;flex-direction:column;gap:20px}
 .row{display:flex;align-items:center;gap:14px;width:100%;min-height:62px;padding:8px 0;text-align:left;border-bottom:1px solid var(--ln)}.row div{flex:1}.row b,.row small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.row b{font-size:19px;font-weight:600}.row small{color:var(--m1);font-size:15px}.row.dull b,.row.dull svg{opacity:.55}button.row:active{background:#1f1f1f}
 .sm{font-size:16px;color:var(--m1)}.hint{color:var(--m1);text-align:center;flex:none}#note{padding:12px 14px;border-radius:12px;background:#7A2320;flex:none}
-#over{position:fixed;inset:0;z-index:9;background:#000000A0;display:flex;align-items:flex-end;justify-content:center;padding:12px}#over>div{width:100%;max-width:560px;background:#202020;box-shadow:inset 0 0 0 1px #ffffff1c;border-radius:20px;padding:20px 18px 18px;display:flex;flex-direction:column;gap:8px}#over #title{font-size:24px;font-weight:700;line-height:1.2}#over .b{width:100%;margin-top:10px}
+#over{position:fixed;inset:0;z-index:9;background:#000000A0;display:flex;align-items:flex-end;justify-content:center;padding:12px}#over>div{width:100%;max-width:560px;background:#202020;box-shadow:inset 0 0 0 1px #ffffff1c;border-radius:20px;padding:20px 18px 18px;display:flex;flex-direction:column;gap:8px}#over #title{font-size:24px;font-weight:700;line-height:1.2}#over .b{flex:1;margin-top:10px}
 #num{font-size:64px;font-weight:700;letter-spacing:.08em;text-align:center;font-variant-numeric:tabular-nums;padding:14px 0 14px .08em;line-height:1}
+input{font:inherit;font-size:20px;color:inherit;background:#0E0E0E;border:0;box-shadow:inset 0 0 0 1px #ffffff1c;border-radius:12px;height:50px;padding:0 14px;flex:1;-webkit-user-select:text;user-select:text}
 @media(prefers-reduced-motion:reduce){.bar i{animation-duration:4s}}
 </style>
 </head>
@@ -34,20 +35,30 @@ main{height:100%;max-width:620px;margin:0 auto;display:flex;flex-direction:colum
 <main id="link" hidden>
  <div class="top"><h1 data-t="Connect to the PC"></h1><button class="b" id="lang" aria-label="Language / 语言"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M8 12a4 9 0 1 1 8 0a4 9 0 1 1-8 0M4.600 7.500h14.800M4.600 16.500h14.800"/></svg></button></div>
  <div id="note" role="alert" hidden></div>
- <div class="list"><section id="old"><h2 data-t="Previous PCs"></h2><div></div></section><section id="new"><h2 data-t="New on this Wi-Fi"></h2><div></div></section><div class="sm" data-t="Searching…" role="status"></div></div>
+ <div class="list"><section id="old"><h2 data-t="Previous PCs"></h2><div></div></section><section id="new"><h2 data-t="New on this Wi-Fi"></h2><div></div></section><div class="sm" data-t="Searching…" role="status"></div><section><h2 data-t="Without the PC"></h2><button class="row" id="toarm"><svg viewBox="0 0 24 24"><path d="M4 21h9M8.500 21v-4L7 11l8-5 4 5M7 11h.010M15 6h.010"/></svg><div><b data-t="Connect to the arm"></b><small id="npaths"></small></div></button></section></div>
  <div class="hint" data-t="On the PC, click Connect a phone. Then pick it here or scan its code."></div>
  <button class="b on" id="scan"><svg viewBox="0 0 24 24"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2.500v2.500H14zM20 14v2.500M17 20h3v-1M14 20h.500"/></svg></button>
 </main>
-<div id="over" hidden><div role="dialog" aria-modal="true"><b id="title"></b><span id="text" class="sm"></span><div id="num" hidden></div><button class="b" id="no"></button></div></div>
+<main id="arm" hidden>
+ <div class="top"><button class="b" id="back"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><h1 data-t="Without the PC"></h1></div>
+ <div class="list"><section><h2 data-t="Connection"></h2><button class="row" id="nets"><svg viewBox="0 0 24 24"><path d="M9 3v5M15 3v5M6 8h12v4a6 6 0 0 1-12 0ZM12 18v3"/></svg><div><b id="cable"></b><small id="wifi"></small></div></button><div class="sm" id="nocable"></div></section>
+ <section><h2 data-t="Arms found"></h2><div id="arms"></div><div class="sm" id="armsay" role="status"></div></section>
+ <section><h2 data-t="Or type its address"></h2><form class="top" id="typed"><input id="ip" inputmode="decimal" autocomplete="off" placeholder="192.168.2.124"><button class="b" id="goip"><svg viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button></form></section></div>
+ <div class="hint" data-t="Close the program on the PC first. Keep the emergency stop within reach: without the cable, the phone can't stop a path."></div>
+</main>
+<div id="over" hidden><div role="dialog" aria-modal="true"><b id="title"></b><span id="text" class="sm"></span><div id="num" hidden></div><div class="top"><button class="b" id="no"></button><button class="b" id="yes" hidden><svg viewBox="0 0 24 24"><path d="M5 12.500l4.500 4.500L19 7.500"/></svg></button></div></div></div>
 <script>
 'use strict';
 const $ = s => document.querySelector(s), app = window.ArcsShell, st = JSON.parse(app.state());
 const ZH = { 'Connect to the PC': '连接电脑', 'Previous PCs': '以前的电脑', 'New on this Wi-Fi': '此 Wi-Fi 上的新电脑', 'Searching…': '正在搜索…', 'Scan the QR code': '扫描二维码', 'On the PC, click Connect a phone. Then pick it here or scan its code.': '在电脑上点击“连接手机”，然后在这里选择它，或扫描二维码。', Ready: '就绪', 'In use by another phone': '另一部手机正在使用', 'Connecting to {}…': '正在连接 {}…', Occupied: '被占用', 'Not found': '未找到', Cancel: '取消', 'Allow this phone on the PC': '请在电脑上允许此手机', 'The PC shows the same number.': '电脑上会显示相同的号码。', 'Another phone is connected to {}.': '已有另一部手机连接到 {}。',
-  'Occupied: another phone is connected': '被占用：已有另一部手机连接', 'The PC said no': '电脑拒绝了连接', 'The PC did not answer': '电脑没有回应', 'The PC has a new key: connect again': '电脑的密钥已更新：请重新连接', 'This is not the PC you connected to': '这不是您连接过的电脑', 'The program on the PC is older than this app': '电脑上的程序版本比此应用旧', 'The camera is not allowed': '未允许使用相机', "The camera can't be opened": '无法打开相机', 'Another phone is asking right now': '另一部手机正在请求连接' };
+  'Occupied: another phone is connected': '被占用：已有另一部手机连接', 'The PC said no': '电脑拒绝了连接', 'The PC did not answer': '电脑没有回应', 'The PC has a new key: connect again': '电脑的密钥已更新：请重新连接', 'This is not the PC you connected to': '这不是您连接过的电脑', 'The program on the PC is older than this app': '电脑上的程序版本比此应用旧', 'The camera is not allowed': '未允许使用相机', "The camera can't be opened": '无法打开相机', 'Another phone is asking right now': '另一部手机正在请求连接',
+  'Without the PC': '不使用电脑', 'Connect to the arm': '连接机械臂', '{} paths on this phone': '此手机上有 {} 条路径', Connection: '连接', 'Arms found': '找到的机械臂', 'Or type its address': '或输入其地址', 'Cable: {}': '网线：{}', 'Wi-Fi: {}': 'Wi-Fi：{}', 'not connected': '未连接', 'No arm found': '未找到机械臂', 'by cable': '网线', 'by Wi-Fi': 'Wi-Fi', Back: '返回', Connect: '连接', 'Go on': '继续',
+  "Close the program on the PC first. Keep the emergency stop within reach: without the cable, the phone can't stop a path.": '请先关闭电脑上的程序。请将急停按钮放在手边：网线断开后，手机无法停止路径。', 'Plug in the adapter. If it stays like this, give the phone a fixed address near the arm’s, such as 192.168.2.50: Settings > Connections > More connection settings > Ethernet.': '请插入网线适配器。如果仍未连接，请给手机设置一个与机械臂相近的固定地址，例如 192.168.2.50：设置 > 连接 > 更多连接设置 > 以太网。',
+  'The program on the PC is running': '电脑上的程序正在运行', 'It can move the arm as well. Close it first, or be sure that nobody uses it.': '它也能移动机械臂。请先关闭它，或确保无人使用。', 'The arm is moving: something else controls it': '机械臂正在移动：有其他设备在控制它', 'The arm did not let the phone in': '机械臂拒绝了手机的连接', 'The arm did not answer': '机械臂没有回应', 'This is not an address': '这不是有效地址' };
 let lang = st.lang, pcs = new Map(), open = '', asked = null, going = false;
 const T = (s, a) => ((lang.startsWith('zh') && ZH[s]) || s).replace('{}', a);
 const mine = c => st.pcs.find(p => p.cert === c), last = mine(st.last);
-function words() { document.documentElement.lang = lang; for (const e of document.querySelectorAll('[data-t]')) e.textContent = T(e.dataset.t); $('#scan').setAttribute('aria-label', T('Scan the QR code')); $('#what').textContent = last && st.auto ? T('Connecting to {}…', last.name) : ''; if (st.note) { $('#note').hidden = false; $('#note').textContent = T(st.note); } list(); }
+function words() { document.documentElement.lang = lang; for (const e of document.querySelectorAll('[data-t]')) e.textContent = T(e.dataset.t); $('#scan').setAttribute('aria-label', T('Scan the QR code')); $('#what').textContent = last && st.auto ? T('Connecting to {}…', last.name) : ''; if (st.note) { $('#note').hidden = false; $('#note').textContent = T(st.note); } list(); $('#back').setAttribute('aria-label', T('Back')); $('#goip').setAttribute('aria-label', T('Connect')); $('#yes').setAttribute('aria-label', T('Go on')); $('#npaths').textContent = T('{} paths on this phone', JSON.parse(app.arms()).paths); }
 function enter(p) { if (going) return; going = true; $('#load').hidden = false; $('#link').hidden = true; $('#what').textContent = T('Connecting to {}…', p.name); app.open(p.cert, p.ip, p.port); }
 let shown = '';
 /** Two lists: PCs this phone was connected to, by name, and the others on this Wi-Fi, with their addresses. */
@@ -66,17 +77,33 @@ function tap(p) {
   if (p.busy) return box(T('Occupied'), T('Another phone is connected to {}.', p.name), '');
   asked = p; box(T('Connecting to {}…', p.name), '', ''); app.ask(p.cert, p.ip, p.port, p.name);
 }
-function box(title, text, num) { $('#over').hidden = false; $('#title').textContent = title; $('#text').textContent = text; $('#text').hidden = !text; $('#num').hidden = !num; $('#num').textContent = num; const ok = title === T('Occupied') || !asked && !open; $('#no').innerHTML = `<svg viewBox="0 0 24 24"><path d="${ok ? 'M5 12.5l4.5 4.5L19 7.5' : 'M5 5l14 14M19 5L5 19'}"/></svg>`; $('#no').setAttribute('aria-label', ok ? 'OK' : T('Cancel')); }
-function shut() { $('#over').hidden = true; if (asked) app.stopAsking(); asked = null; open = ''; }
+function box(title, text, num, yes) { $('#over').hidden = false; $('#yes').hidden = !yes; $('#yes').onclick = yes || null; $('#title').textContent = title; $('#text').textContent = text; $('#text').hidden = !text; $('#num').hidden = !num; $('#num').textContent = num; const ok = !yes && (title === T('Occupied') || !asked && !open); $('#no').innerHTML = `<svg viewBox="0 0 24 24"><path d="${ok ? 'M5 12.5l4.5 4.5L19 7.5' : 'M5 5l14 14M19 5L5 19'}"/></svg>`; $('#no').setAttribute('aria-label', ok ? 'OK' : T('Cancel')); }
+function shut() { $('#over').hidden = true; if (asked || open === 'arm') app.stopAsking(); asked = null; open = ''; }
 function page() { if (!going) { $('#load').hidden = true; $('#link').hidden = false; } }
 $('#no').onclick = shut; $('#scan').onclick = () => { shut(); app.scan(); };
 $('#lang').onclick = () => { lang = lang.startsWith('zh') ? 'en' : 'zh-CN'; app.lang(lang); shown = ''; words(); };
+// ---- without the PC: straight to the arm, by cable or Wi-Fi
+let arms = new Map(), knocks = 0, seen = '';
+function armPage(on) { $('#arm').hidden = !on; $('#link').hidden = on; arms.clear(); knocks = 0; if (on) { const a = JSON.parse(app.arms()); if (!$('#ip').value) $('#ip').value = a.ip; seen = ''; armLook(); } }
+function armLook() {
+  if ($('#arm').hidden || going) return; const a = JSON.parse(app.arms()), ways = a.cable + '|' + a.wifi; if (ways !== seen) { if (seen) arms.clear(); seen = ways; knocks = 0; if (a.cable || a.wifi) app.knock($('#ip').value.trim() || a.ip); }
+  $('#cable').textContent = T('Cable: {}', a.cable || T('not connected')); $('#wifi').textContent = T('Wi-Fi: {}', a.wifi || T('not connected')); $('#nocable').hidden = !!a.cable; $('#nocable').textContent = T('Plug in the adapter. If it stays like this, give the phone a fixed address near the arm’s, such as 192.168.2.50: Settings > Connections > More connection settings > Ethernet.');
+  $('#arms').replaceChildren(...[...arms.values()].sort((x, y) => y.cable - x.cable).map(x => { const b = document.createElement('button'), d = document.createElement('div'), n = document.createElement('b'), s = document.createElement('small'); b.className = 'row'; b.innerHTML = $('#toarm svg').outerHTML; n.textContent = x.ip; s.textContent = T(x.cable ? 'by cable' : 'by Wi-Fi'); d.append(n, s); b.append(d); b.onclick = () => toArm(x.ip); return b; }));
+  $('#armsay').textContent = arms.size ? '' : T(knocks ? 'No arm found' : a.cable || a.wifi ? 'Searching…' : 'not connected');
+}
+function toArm(ip) {
+  if (!/^(\d{1,3}\.){3}\d{1,3}$/.test(ip) || ip.split('.').some(x => +x > 255)) return box(T('This is not an address'), ip, ''); document.activeElement?.blur?.();
+  const now = () => { open = 'arm'; box(T('Connecting to {}…', ip), '', ''); app.openArm(ip); };
+  if (pcs.size) box(T('The program on the PC is running'), T('It can move the arm as well. Close it first, or be sure that nobody uses it.'), '', now); else now();
+}
+$('#toarm').onclick = () => armPage(true); $('#back').onclick = () => armPage(false); $('#nets').onclick = () => app.networks(); $('#typed').onsubmit = e => { e.preventDefault(); toArm($('#ip').value.trim()); };
+window.arm = x => { const was = arms.get(x.ip); if (!was || x.cable) arms.set(x.ip, x); armLook(); }; window.knocked = () => { knocks++; armLook(); setTimeout(() => { if (!$('#arm').hidden && !going && !arms.size) app.knock($('#ip').value.trim()); }, 4000); }; setInterval(armLook, 1500);
 // ---- from the app
-window.found = p => { p.at = performance.now(); pcs.set(p.cert, p); if (st.auto && last && p.cert === last.cert && !$('#load').hidden) return enter(p); list(); };
+window.found = p => { p.at = performance.now(); pcs.set(p.cert, p); if (!$('#arm').hidden) return; if (st.auto && last && p.cert === last.cert && !$('#load').hidden) return enter(p); list(); };
 window.code = n => { if (asked) box(T('Allow this phone on the PC'), T('The PC shows the same number.'), n); };
 window.refused = why => { asked = null; open = ''; box(T(why), '', ''); };
-window.probed = ok => { const p = mine(open || st.last); if (ok && p && (open || !$('#load').hidden)) return enter(p); if (open) window.refused('The PC did not answer'); else page(); };
-window.arcsBack = () => { if (!$('#over').hidden) { shut(); return true; } return false; };
+window.probed = ok => { const p = mine(open || st.last); if (!$('#arm').hidden) return; if (ok && p && (open || !$('#load').hidden)) return enter(p); if (open) window.refused('The PC did not answer'); else page(); };
+window.arcsBack = () => { if (!$('#over').hidden) { shut(); return true; } if (!$('#arm').hidden) { armPage(false); return true; } return false; };
 setInterval(() => { const now = performance.now(); for (const [k, p] of pcs) if (now - p.at > 4500) pcs.delete(k); list(); }, 1000);
 words(); if (st.note || !st.auto) page(); else if (last) setTimeout(() => { if (!going) app.probe(last.cert); }, 2500); else setTimeout(page, 1100);
 </script>

@@ -14,7 +14,7 @@ public sealed partial class Sim
     static List<JsonObject> PathPoints(JsonObject rec) => (rec["waypoints"] as JsonArray ?? new()).OfType<JsonObject>().ToList();
 
     /// <summary>How long a saved path takes (s): its last waypoint's time minus its first one's.</summary>
-    static double PathTime(JsonObject rec)
+    public static double PathTime(JsonObject rec)
     {
         var w = PathPoints(rec).Select(Waypoint.FromJson).ToList();
         return w.Count < 2 ? 0 : (w[^1].T ?? w.Count - 1) - (w[0].T ?? 0);

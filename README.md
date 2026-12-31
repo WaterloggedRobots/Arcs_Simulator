@@ -343,6 +343,20 @@ The page is three files that `PhoneHost.cs` puts together, so a phone loads one:
 (SIL Open Font License, `backend/wwwroot/vendor/`); the start page inside the app has its own copy in `phone-app/assets/`.
 
 **When the phone is lost** (`PhoneMove.cs`): jogging, Move to Pose and the move to the start pose stop after 0.3 s without word. A real path that the phone started is stopped after 3 s.
+
+### Phone app without the PC
+
+*Without the PC* on the app's start page connects the phone to the arm itself. It needs the default ARCS login of the controller.
+
+- **Cable first**: a USB-C to Ethernet adapter to the control box. Wi-Fi is only used when no cable is connected. The arm's network usually gives out no addresses, so give the phone a fixed one near the arm's, for example 192.168.2.50 with
+  mask 255.255.255.0 for an arm at 192.168.2.124 (Samsung: Settings > Connections > More connection settings > Ethernet). The app looks for arms on the phone's network (port 30004, the last 256 addresses); an address can be typed too.
+- **What there is**: Jog (sticks, gyro, Auto level, jog speed), Timeline (upload, to the start, run, stop) and Settings, always with the real arm. The pendant's speed is taken into account and put back after a move, also after a lost connection.
+- **What needs the PC**: Voice, cameras, Look At, programs, the simulated arm, Move to Pose, editing and baking.
+- **Paths**: while the phone is connected to the PC and nothing moves, it copies the PC's saved paths that can run (`/api/phone/solo`, `/api/phone/solo/path?id=`), and changes again later. They play on the arm at the baked times. Settings shows how many there are.
+- The phone doesn't connect to an arm that is moving, and warns when it sees the PC's program on the network: two devices could move the arm.
+- **When the page goes quiet** the rules are the same: 0.3 s for jogging and held moves, 3 s for a path.
+- **When the cable comes off**: jogging stops by itself within 0.5 s, because the arm drops a speed command that isn't renewed. A path, Auto level or the move to the start **runs on**: the arm has it already and the phone can't reach it. The app stops
+  it once the connection is back. Keep the emergency stop within reach.
 **None of this is a safety stop**: keep the emergency stop within reach.
 
 | Call (`https`, port 5443) | What it does |

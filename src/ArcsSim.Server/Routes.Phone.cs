@@ -27,6 +27,8 @@ public static partial class Routes
             PhonePage(o, Str(b["page"]) ?? "", D(b["prog"]), D(b["log"]));
             return Json(o);
         });
+        app.MapGet("/api/phone/solo", () => Json(SoloInfo()));
+        app.MapGet("/api/phone/solo/path", (HttpRequest r) => Json(SoloPath(r.Query["id"])));
         app.MapGet("/api/phone/blocks", () => Json(PhoneBlocks()));
         app.MapGet("/api/phone/devices", () => Json(new JsonObject { ["ok"] = true, ["devices"] = WebcamHost.ListDevices() }));
     }

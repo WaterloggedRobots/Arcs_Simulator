@@ -1907,7 +1907,20 @@
     "Gyro: hold the lock": "陀螺仪：按住锁键",
     "Levelling": "正在调平",
     "The tool is level": "工具已调平",
-    "Already level": "已经调平"
+    "Already level": "已经调平",
+    "Load a path first": "请先载入路径",
+    "No connection to the arm": "未连接到机械臂",
+    "Levelling would turn the wrist too far": "调平会使手腕转动过大",
+    "The arm did not answer": "机械臂没有回应",
+    "The arm did not let the phone in": "机械臂拒绝了手机的连接",
+    "The arm is moving: something else controls it": "机械臂正在移动：有其他设备在控制它",
+    "The arm is not at the start": "机械臂不在起点",
+    "The arm is out of reach: use the emergency stop": "无法联系机械臂：请使用急停按钮",
+    "The arm was stopped: the connection was lost while it moved": "机械臂已停止：移动时连接曾中断",
+    "This needs the PC": "此功能需要电脑",
+    "This path is not on the phone": "手机上没有此路径",
+    "Paths for use without the PC": "不用电脑时使用的路径",
+    "No paths on this phone: connect it to the PC once to copy them": "此手机上没有路径：连接一次电脑即可复制"
   },
   "skip": []
 }

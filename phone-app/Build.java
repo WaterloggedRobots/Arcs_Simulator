@@ -29,7 +29,9 @@ public class Build {
         if (Files.exists(OUT)) try (Stream<Path> s = Files.walk(OUT)) { for (Path p : s.sorted(Comparator.reverseOrder()).toList()) Files.delete(p); }
         Path classes = Files.createDirectories(OUT.resolve("classes")), gen = Files.createDirectories(OUT.resolve("gen")), dex = Files.createDirectories(OUT.resolve("dex")), raw = OUT.resolve("raw.apk"), even = OUT.resolve("aligned.apk"), apk = OUT.resolve("ArcsPhone.apk");
 
-        run(List.of(tool(bt, "aapt"), "package", "-f", "-M", "AndroidManifest.xml", "-S", "res", "-A", "assets", "-I", jar.toString(), "-J", gen.toString(), "-F", raw.toString(), "--target-sdk-version", "34", "--min-sdk-version", "26", "--version-name", version, "--version-code", code));
+        Path assets = Files.createDirectories(OUT.resolve("assets")); try (Stream<Path> s = Files.list(HERE.resolve("assets"))) { for (Path p : s.toList()) Files.copy(p, assets.resolve(p.getFileName())); }
+        Files.writeString(assets.resolve("solo.html"), solo(version));
+        run(List.of(tool(bt, "aapt"), "package", "-f", "-M", "AndroidManifest.xml", "-S", "res", "-A", assets.toString(), "-I", jar.toString(), "-J", gen.toString(), "-F", raw.toString(), "--target-sdk-version", "34", "--min-sdk-version", "26", "--version-name", version, "--version-code", code));
         List<String> javac = new ArrayList<>(List.of("-encoding", "UTF-8", "-source", "8", "-target", "8", "-Xlint:-options", "-nowarn", "-bootclasspath", jar.toString(), "-cp", zxing.toString(), "-d", classes.toString()));
         for (Path d : List.of(HERE.resolve("src"), gen)) try (Stream<Path> s = Files.walk(d)) { s.filter(p -> p.toString().endsWith(".java")).forEach(p -> javac.add(p.toString())); }
         if (javax.tools.ToolProvider.getSystemJavaCompiler() == null) throw new Stop("this is a Java without a compiler: a JDK is needed");
@@ -44,6 +46,14 @@ public class Build {
         sign.addAll(List.of("sign", "--ks", "arcs-phone.keystore", "--ks-pass", "pass:android", "--ks-key-alias", "arcs", "--key-pass", "pass:android", "--out", apk.toString(), even.toString())); run(sign);
         Files.copy(apk, HERE.resolve("ArcsPhone.apk"), StandardCopyOption.REPLACE_EXISTING);
         System.out.println("\nDone: " + HERE.resolve("ArcsPhone.apk") + " (" + Files.size(apk) / 1024 + " KB)");
+    }
+
+    /** The PC's page for the mode without the PC, put together as PhoneHost.Page does it there. */
+    static String solo(String version) throws IOException {
+        Path w = HERE.resolveSibling("backend").resolve("wwwroot"); String h = Files.readString(w.resolve("app.html"));
+        for (String[] x : new String[][]{{"/*{{gyro}}*/", "gyro.js"}, {"/*{{css}}*/", "app.css"}, {"/*{{blocks}}*/", "app_blocks.js"}}) h = h.replace(x[0], Files.readString(w.resolve(x[1])));
+        h = h.replace("data:font/woff2;base64,{{font}}", "sofia-sans-semi-condensed.woff2").replace("{{lang}}", "en").replace("{{version}}", version);
+        return h.replace("\"{{dicts}}\"", "{\"zh-CN\":(" + Files.readString(w.resolve("i18n").resolve("zh-CN.json")).trim().replace("<", "\\u003C") + ").exact}");
     }
 
     static Path sdk() {
