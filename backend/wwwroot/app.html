@@ -26,7 +26,7 @@ function speak(l) { lang = l === 'en' || dicts[l] ? l : 'en'; dict = dicts[lang]
 speak((l => l === 'en' || dicts[l] ? l : document.documentElement.lang)(store.get('arcs_lang')));
 function T(s, ...a) {
   if (!s) return ''; const num = /\d+(?:\.\d+)?/g; let v = dict[s];
-  if (!v) { v = s; const w = byNum[s.replace(num, '{n}')]; if (w) { const n = s.match(num); let i = 0; v = w.replace(/\{n\}/g, () => n[i++]); } else { const c = /^([^:]{3,40}): (.+)$/.exec(s); if (c && (dict[c[1]] || dict[c[2]])) v = T(c[1]) + ': ' + T(c[2]); } }
+  if (!v) { v = s; const w = byNum[s.replace(num, '{n}')]; if (w) { const n = s.match(num); let i = 0; v = w.replace(/\{n\}/g, () => n[i++]); } else { const c = /^([^:]{3,40}): (.+)$/.exec(s); if (c && (dict[c[1]] || dict[c[2]] || byNum[c[2].replace(num, '{n}')])) v = T(c[1]) + ': ' + T(c[2]); } }
   a.forEach(x => v = v.replace('{}', x)); return v;
 }
 
@@ -46,11 +46,11 @@ async function api(path, body, ms = 6000) {
   finally { clearTimeout(t); }
 }
 const on = () => paired && online, lostWhy = () => !paired ? 'Not paired: scan the code in the app again' : full || 'No connection to the PC';
-let robot = null, cmd = null, cmdAt = 0, lock = null, voice = '', past = [], common = [], pg = {}, baking = null, turnNo = 0, devices = null;
+let filmNo = null, robot = null, cmd = null, cmdAt = 0, lock = null, voice = '', past = [], common = [], pg = {}, baking = null, turnNo = 0, devices = null;
 function take(r) {
   if ('command' in r) { cmd = r.command; cmdAt = performance.now(); } if (r.state) voice = r.state; if ('lock' in r || 'history' in r) lock = r.lock || null; if (r.robot) robot = r.robot; if (r.history) past = r.history;
   if ('baking' in r) baking = r.baking;
-  if (r.page) { if (r.page.prog) progTake(r.page); const was = pg.play; pg = { ...pg, ...r.page }; if (!seeking) head = pg.play.head; headAt = performance.now(); if (was && was.real && !pg.play.real && /fail|stopped|error/i.test(pg.play.phase)) say(T(pg.play.phase)); }
+  if (r.page) { if (r.page.prog) progTake(r.page); const was = pg.play; pg = { ...pg, ...r.page }; if (!seeking) head = pg.play.head; headAt = performance.now(); if (r.page.films) { const f = r.page.films, n = f.length ? f[f.length - 1].no : 0; if (filmNo !== null && n > filmNo) say(f.filter(x => x.no > filmNo).map(x => T(x.text)).join('\n')); filmNo = n; } if (was && was.real && !pg.play.real && /fail|stopped|error/i.test(pg.play.phase)) say(T(pg.play.phase)); }
 }
 /** Something for the PC to do; the newest answer wins over an older status. */
 async function act(name, b = {}, ms) {

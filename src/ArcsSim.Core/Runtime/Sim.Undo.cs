@@ -107,8 +107,10 @@ public sealed partial class Sim
         foreach (var o in (c["objects"] as JsonArray ?? new()).OfType<JsonObject>())
         {
             o.Remove("pos"); o.Remove("wxyz"); o.Remove("mesh_error");
+            if (o["camera"] is JsonObject cam) { cam.Remove("recording"); cam.Remove("rec_on"); }   // recording by hand is no edit
             if (o["anim"] is JsonObject) { o.Remove("local_pos"); o.Remove("local_wxyz"); o.Remove("scale"); }
         }
+        (c["sim_camera"] as JsonObject)?.Remove("recording");
         return c.ToJsonString();
     }
 
@@ -134,13 +136,16 @@ public sealed partial class Sim
     {
         Waypoints = (s["waypoints"] as JsonArray).Select(n => Waypoint.FromJson((JsonObject)n)).ToList();
         if (Num(s["wp_label"]) is double wl) _wpLabel = Math.Max(_wpLabel, (int)wl);
+        var films = Objects.Where(o => ByHand(o["camera"] as JsonObject)).Select(o => o["id"]?.ToString()).ToHashSet();
         Objects = (s["objects"] as JsonArray).Select(n => (JsonObject)n.DeepClone()).ToList();
+        foreach (var o in Objects) KeepRecording(new[] { o["camera"] as JsonObject }, _ => films.Contains(o["id"]?.ToString()));
         Tracks = (JsonArray)s["tracks"].DeepClone();
         var ab = s["arm_base"] as JsonObject;
         ArmBase = new Pose(Vec3.From(Arr(ab?["pos"])), Quat.From(Arr(ab?["wxyz"]))); Kin.Base = ArmBase;
         if (s["sim_track"] is JsonObject st) SimTrack = (JsonObject)st.DeepClone();
         BotCollider = s["bot_collider"]?.DeepClone() as JsonObject;
         if (s.ContainsKey("sim_camera")) SimCamera = s["sim_camera"]?.DeepClone() as JsonObject;
+        KeepRecording(new[] { SimCamera }, _ => false);
         if (s["sim_poses"] is JsonArray sp) SimPoses = sp.Select(n => (JsonObject)n.DeepClone()).ToList();
         if (s["program"] is JsonObject pg && pg.ToJsonString() != ProgSave().ToJsonString()) { ProgHighlight(null); ProgLoad(pg); }
         Gimbals.AfterRestore(this);

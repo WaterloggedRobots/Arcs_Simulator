@@ -171,6 +171,7 @@ public sealed partial class MainWindow
             RenderProps(st["object"] as JsonObject);
             if (!Copy) ShowCamAsk(st["cam_ask"] as JsonObject);
             if (!Copy) TellCamRefused(st["cam_refused"] as JsonObject);
+            if (!Copy) TellFilms(st["films"] as JsonArray);
             SyncCameraPane(st);
             SyncPlayButtons(st);
             UpdateBakeHint(st);

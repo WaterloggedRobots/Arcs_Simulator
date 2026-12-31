@@ -109,6 +109,7 @@ public sealed partial class Sim
         foreach (var aid in ArmIds) using (UsingArm(aid)) ExitSimulation(false);
         RemoveExtraArms();
         Objects = ((doc["objects"] as JsonArray) ?? new JsonArray()).OfType<JsonObject>().Select(o => (JsonObject)o.DeepClone()).ToList();
+        KeepRecording(Objects.Select(o => o["camera"] as JsonObject), _ => false);
         _objSeq = Objects.Select(o => int.TryParse(o["id"]?.ToString()?.TrimStart('o'), out var n) ? n : 0).DefaultIfEmpty(0).Max();
         foreach (var o in Objects.Where(o => o["kind"]?.ToString() == "gimbal")) { o["gimbal"] = Gimbals.CleanGimbal(o["gimbal"]); Gimbals.Ensure(this, o); }
         Tracks = (doc["tracks"] as JsonArray)?.DeepClone() as JsonArray ?? new JsonArray();
@@ -156,7 +157,7 @@ public sealed partial class Sim
             if (fmt is not ("arcspath" or "arcs")) { foreach (var w in Waypoints) w.ForceFk = false; SnapToGrid = false; }   // raw times are off-grid: snap off for this session
         }
         _wpLabel = Waypoints.Count;
-        SimCamera = doc["sim_camera"]?.DeepClone() as JsonObject;
+        SimCamera = doc["sim_camera"]?.DeepClone() as JsonObject; KeepRecording(new[] { SimCamera }, _ => false);
         LookBars = doc["look_bars"]?.DeepClone() as JsonArray ?? new JsonArray();
         SimTrack = doc["sim_track"]?.DeepClone() as JsonObject ?? NewTrack();
         BotCollider = doc["bot_collider"]?.DeepClone() as JsonObject;

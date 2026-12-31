@@ -64,6 +64,7 @@ public sealed class AviWriter : IDisposable
 public sealed class CamRecorder
 {
     const int Fps = 25; const long MaxBytes = 1_900_000_000;   // an .avi holds 2 GB: go on in a new file
+    static readonly object Naming = new();
     readonly Func<byte[]> _frame; readonly string _base; readonly Thread _t; volatile bool _stop;
     public readonly List<string> Files = new();
     public int Frames; public volatile string Error;
@@ -91,8 +92,11 @@ public sealed class CamRecorder
                     if (w == null || w.Bytes > MaxBytes || w.Width != iw || w.Height != ih)
                     {
                         w?.Dispose();
-                        var p = _base + (Files.Count == 0 ? "" : "_" + (Files.Count + 1)) + ".avi";
-                        w = new AviWriter(p, iw, ih, Fps); Files.Add(p);
+                        lock (Naming)   // two cameras of one name can start in the same second
+                        {
+                            string p = _base + ".avi"; for (int n = 2; File.Exists(p); n++) p = $"{_base}_{n}.avi";
+                            w = new AviWriter(p, iw, ih, Fps); Files.Add(p);
+                        }
                     }
                     for (; due <= now; due += 1.0 / Fps) { w.Add(jpg); Frames++; }
                 }

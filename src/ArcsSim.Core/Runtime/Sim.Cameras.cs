@@ -144,6 +144,7 @@ public sealed partial class Sim
         foreach (var idx in _webcams.Keys.Where(k => !wantCams.Contains(k)).ToList()) { _webcams[idx].Dispose(); _webcams.Remove(idx); }
         foreach (var id in CamFrames.Keys.Where(k => !wantScripts.Contains(k) && !Objects.Any(o => o["id"]?.ToString() == k && CamType(EffCam(o)) is "webcam" or "sony")).ToList())
             CamFrames.TryRemove(id, out _);
+        TickFilms();
     }
 
     // ------------------------------------------------------------ what scripts and the app tell each other
@@ -342,6 +343,7 @@ public sealed partial class Sim
 
     public void ShutdownCameras()
     {
+        EndFilms();
         foreach (var h in _camHosts.Values) h.Dispose();
         foreach (var w in _webcams.Values) w.Dispose();
         foreach (var h in _sonys.Values) h.Dispose();

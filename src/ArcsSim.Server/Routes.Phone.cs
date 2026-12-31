@@ -279,6 +279,7 @@ public static partial class Routes
                 ["at_start"] = S.RealAtStart(), ["phase"] = S.Rp.Phase ?? "", ["head"] = S.Playhead,
             };
             if (page is "jog" or "time" or "cam" or "look") p["ask"] = S.CamAskStatus();   // where a camera's picture can be tapped
+            p["films"] = S.FilmNews(true);
             switch (page)
             {
                 case "time":

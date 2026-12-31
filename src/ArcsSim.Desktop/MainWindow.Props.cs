@@ -101,7 +101,7 @@ public sealed partial class MainWindow
         // the name sits in the Name field (or the panel's own heading): only say when nothing is selected
         _propName.Text = "Nothing selected"; _propName.IsVisible = kind == null;
         bool camera = obj?["camera"] is JsonObject;
-        string key = $"{kind}|{Str(obj?["id"])}|{Str(obj?["index"])}|{Str(obj?["seg"])}|{camera}|{Str(obj?["space"])}|{_deg}|{_rotEuler}|{_rotDeg}|{_toolPick != null}|{CompSig(obj)}|{(camera && RecAtPlayhead(Str(obj?["kind"]) == "sim" ? "sim" : Str(obj?["id"]) ?? ""))}";
+        string key = $"{kind}|{Str(obj?["id"])}|{Str(obj?["index"])}|{Str(obj?["seg"])}|{camera}|{Str(obj?["space"])}|{_deg}|{_rotEuler}|{_rotDeg}|{_toolPick != null}|{CompSig(obj)}|{(camera && RecAtPlayhead(Str(obj?["kind"]) == "sim" ? "sim" : Str(obj?["id"]) ?? ""))}|{(obj?["camera"] is JsonObject cs ? $"{B(cs["recording"])}{B(cs["rec_on"])}" : "")}";
         if (key != _propKey)
         {
             _propKey = key;
@@ -218,7 +218,7 @@ public sealed partial class MainWindow
         AddCamMarker(cam, oid);
         AddCamRecord(cam, oid);
         if (B(cam["rec_on"]))
-            _propsBody.Children.Add(new TextBlock { Text = "● Recording in the camera", FontSize = 11, Foreground = Br("#de8078"), Margin = new Thickness(10, 2) });
+            _propsBody.Children.Add(new TextBlock { Text = Str(cam["type"]) == "sony" ? "● Recording in the camera" : "● Recording", FontSize = 11, Foreground = Br("#de8078"), Margin = new Thickness(10, 2) });
     }
 
     /// <summary>Script: the ones in user_files/cam_scripts, or a file; under it the fields the script asks for (its `inputs`).</summary>
@@ -319,7 +319,7 @@ public sealed partial class MainWindow
     }
 
     /// <summary>The camera's record row (index.html .cam-ctrl-row): ▶ / ❚❚ adds a start / stop key on its timeline row at the
-    /// playhead, or with Manual on starts / stops recording by hand (a Sony camera's own movie recording).</summary>
+    /// playhead, or with Manual on starts / stops recording by hand (a Sony camera films on its card, the others to user_files/recordings).</summary>
     void AddCamRecord(JsonObject cam, string oid)
     {
         Task Set(JsonObject c) => oid == "sim"

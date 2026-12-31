@@ -90,6 +90,12 @@ public sealed partial class MainWindow
         int no = r == null ? 0 : (int)D(r["no"]); if (no == _camRefusedNo) return;
         _camRefusedNo = no; if (r != null) CamOffBubble(Str(r["name"]));
     }
+    int _filmNo;
+    /// <summary>Where a recording was saved, or why it wasn't (Sim.TickFilms).</summary>
+    void TellFilms(JsonArray news)
+    {
+        foreach (var f in (news ?? new()).OfType<JsonObject>().Where(f => (int)D(f["no"]) > _filmNo)) { _filmNo = (int)D(f["no"]); Toast(I18n.T(Str(f["text"])), B(f["warn"])); }
+    }
     void CamOffBubble(string name) => Toast(I18n.T("Warning:") + " " + I18n.T($"{name} is switched off in Object Properties: it doesn't run"), true);
 
     /// <summary>The scene's cameras, Sim Arm Cursor first: (id, type, name, record). The type of one that is switched off is "off".</summary>

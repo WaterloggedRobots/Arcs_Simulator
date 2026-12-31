@@ -713,7 +713,7 @@ side turns them off.
 The Offset component (switched off in the
 Python app too, `OFFSETS_ENABLED = False`); the Live stream's separate Python process
 (here the stream gets its own connection inside the app instead); recording
-camera views (sim, webcam, OpenCV) to video files; the Steam Deck edition
+sim camera views to video files; the Steam Deck edition
 (kept on its own branch). The page shows these controls but the server answers "not
 ported".
 
@@ -721,7 +721,7 @@ Camera views: the panel Camera View shows the pictures of the Camera
 components. **Enabled** at the top of an object's Camera section is the camera's master switch: off, nothing runs the camera, and
 Camera View has "Camera is off" and a Turn on button in its place. A block that enables, records or takes a photo with it, a
 record key the timeline plays over (Simulate or the real arm, once per run) and the Manual record button then only show a
-warning bubble; a film that is being recorded ends (`Sim.CamMaster`, `TickCamKeys`). The switch also counts in exported programs. Without a camera the panel is as thin as a drag bar; with one it opens to a third of the
+warning bubble; a film that is being recorded ends (`Sim.CamMaster`, `TickCamKeys`) and doesn't go on when the camera is switched on again. The switch also counts in exported programs. Without a camera the panel is as thin as a drag bar; with one it opens to a third of the
 window's height in a row of its own, or to an equal share of its row beside others. Once a bar beside
 it is dragged it keeps that size. Click the thin bar and tick Expand to open the panel without a camera and
 arrange it beforehand; unticked, it goes thin again and opens in that size later. Tabs pick All (every
@@ -739,6 +739,14 @@ Python app's module, PTP over USB with `pyusb` + libusb, then Sony's
 otherwise the camera's record keys on the timeline do, during a real run (not
 a Preview), each command sent 0.5 s before its key. The camera needs Remote Shooting / PTP mode, not USB Streaming,
 to record on its card.
+
+Videos of the other real cameras (webcams, and script cameras such as Orbbec and RealSense) are saved on the PC, in
+`user_files/recordings`, as `<camera>_<date>_<time>.avi` (motion JPEG, 25 frames a second, no sound; the picture as Camera View
+shows it, a new file every 1.9 GB). As with a Sony camera, *Manual* and the record button record at once, on the PC or the phone;
+otherwise the record keys do while the real arm plays the timeline, right at their times: Simulate and Preview save nothing,
+and Pause ends the file. "● Recording" shows while frames are saved, and a bubble says where the file went, or why there is none. Undo,
+opening a file and restarting the app never start a recording; closing the app finishes the file. A simulated camera
+can't be recorded: its Manual record button only shows a warning (`Sim.Films.cs`; the blocks' recordings are the program's own).
 
 Timeline rows (`Sim.Tracks.cs`): under the Arm row, each Camera component gets
 a record row (`cam_<id>`): green keys start recording, red keys stop it, and

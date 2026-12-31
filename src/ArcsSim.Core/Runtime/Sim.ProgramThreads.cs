@@ -166,7 +166,7 @@ public sealed partial class Sim
             return state switch
             {
                 "sending pictures" => on && !sim && _s.CamFrames.ContainsKey(cam),
-                "recording" => !sim && (_r.Recorders.ContainsKey(cam) || _r.SonyRec.Contains(cam) || on && _s._sonys.TryGetValue(cam, out var h) && h.Recording),
+                "recording" => !sim && (_r.Recorders.ContainsKey(cam) || _r.SonyRec.Contains(cam) || _s._films.ContainsKey(cam) || on && _s._sonys.TryGetValue(cam, out var h) && h.Recording),
                 _ => on,
             };
         }
