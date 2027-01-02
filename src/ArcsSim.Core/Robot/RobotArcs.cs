@@ -19,7 +19,9 @@ public sealed class RobotArcs
 
     public RobotArcs(string ip = "192.168.2.124", int port = 30004) { Ip = ip; Port = port; }
 
-    public bool HasConnected => _c != null && _c.Connected && _name != null;
+    /// <summary>This arm's model is not an AUBO: never talk to a controller with its joints.</summary>
+    public volatile bool SimOnly;
+    public bool HasConnected => !SimOnly && _c != null && _c.Connected && _name != null;
 
     string M(string fn) => _name + ".MotionControl." + fn;
     string S(string fn) => _name + ".RobotState." + fn;
@@ -41,6 +43,7 @@ public sealed class RobotArcs
 
     public bool Connect(int timeoutMs = 3000)
     {
+        if (SimOnly) return false;
         if (HasConnected) return true;
         if (_connecting) return false;
         _connecting = true;

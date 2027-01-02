@@ -33,8 +33,11 @@ public sealed partial class Sim
     public Kinematics Kin;
     public double CursorOffset = 0.05;                   // Sim / Real Arm Cursor sits 5 cm out along the flange z
     public Pose ArmBase = Pose.Identity;
-    public static readonly double[] HomeQDeg = { 0, 0, 90, 0, 90, 0 };
-    public double[] SimQ = HomeQDeg.Select(d => d * MathX.Deg).ToArray();
+    static readonly double[] AuboHomeDeg = { 0, 0, 90, 0, 90, 0 }, RoArmHomeDeg = { 0, 0, 90, 0, 0, 0 };
+    /// <summary>The RoArm-M3 with its gripper motor as joint 6: simulation only, nothing here speaks to the real one.</summary>
+    public const string RoArmId = "roarm_m3_6j";
+    public double[] HomeQDeg => ModelId == RoArmId ? RoArmHomeDeg : AuboHomeDeg;
+    public double[] SimQ = AuboHomeDeg.Select(d => d * MathX.Deg).ToArray();
     public double[] RealQ;                               // null while the real arm is not read
     public Vec3 SimCursorPos; public Quat SimCursorWxyz = Quat.Identity;
     public bool SimGizmo;                                // the Sim Arm Cursor's gizmo is shown
@@ -44,6 +47,7 @@ public sealed partial class Sim
     {
         ["aubo_i5"] = (new double[] { 223, 223, 223, 267, 267, 267 }, new double[] { 496, 496, 496, 594, 594, 594 }),
         ["aubo_iS7"] = (new double[] { 148.8, 148.8, 148.8, 178.2, 178.2, 178.2 }, new double[] { 330.9, 330.9, 330.9, 396.4, 396.4, 396.4 }),
+        [RoArmId] = (new double[] { 180, 180, 180, 180, 180, 180 }, new double[] { 400, 400, 400, 400, 400, 400 }),   // the motors' 40 rpm is without load
     };
     public string GizmoSpace = "local";
     public bool DevMode, SnapToGrid, HideRobot, ShowViewerSamples = true, ShowTlSamples = true, ShowPoseMarkers = true;
@@ -115,9 +119,10 @@ public sealed partial class Sim
     public static IEnumerable<(string id, string path)> ListModels()
     {
         if (!Directory.Exists(AppPaths.UrdfDir)) yield break;
-        foreach (var f in Directory.GetFiles(AppPaths.UrdfDir, "aubo_i*.urdf").OrderBy(x => x))
+        foreach (var f in Directory.GetFiles(AppPaths.UrdfDir, "*.urdf").OrderBy(x => x))
         {
             var id = System.IO.Path.GetFileNameWithoutExtension(f);
+            if (!id.StartsWith("aubo_i") && id != RoArmId) continue;
             if (id.EndsWith("_sim") || id.Contains(' ') || id.Contains("gripper")) continue;
             yield return (id, f);
         }
@@ -145,6 +150,8 @@ public sealed partial class Sim
             var old = ModelId;
             Urdf = u; Kin = k; ModelId = modelId == "aubo_i7" ? "aubo_iS7" : modelId;
             AdoptFactoryLimits(old, ModelId);
+            Robot.SimOnly = ModelId == RoArmId; if (Robot.SimOnly) { Robot.Drop(); RealQ = null; }
+            if (old != ModelId && (old == RoArmId || ModelId == RoArmId)) SimQ = HomeQDeg.Select(d => d * MathX.Deg).ToArray();
             SimQ = Kin.Clamp(SimQ.Take(Kin.Dof).ToArray());
             Version++;
             Log.Info($"robot model {ModelId}: {u.Path} ({Kin.Dof} joints, ee {Kin.EeLink})");

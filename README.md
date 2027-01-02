@@ -942,6 +942,10 @@ Ported with those settings (`Sim.Dense.cs`, `Sim.Pad.cs`, `Sim.Live.cs`,
   Reset Path Curve: the spans either side of the keyframe (or of its pause)
   go straight again, bend handles at thirds of the lines to the keyframes
   before and after, on the points inside a pause (`/api/reset_curve`).
+- **RoArm-M3 with 6 joints** (`roarm_m3_6j`, Preferences' robot type): Waveshare's RoArm-M3 Pro with its gripper motor used as
+  joint 6. Simulation only: with this type the app never connects to a controller (`RobotArcs.SimOnly`). Its IK is exact
+  (`RoArmIk.cs`) and reads the lengths from `roarm_m3_6j.urdf`: put the real bracket's length in `tool_link_to_flange` and
+  the real travel in `link5_to_tool_link` (30 mm and ±90° are placeholders). Auto level is still the AUBO's rule (J4), not right here.
 - **Pauses** (`Sim.Pauses.cs`, `TimelineControl.Pauses.cs`): keyframes in a
   row at one pose. Inside a pause the bend handles sit on the keyframes; the
   first keeps the bend in from the keyframe before, the last the bend out to

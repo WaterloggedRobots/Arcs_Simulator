@@ -1,0 +1,228 @@
+<?xml version="1.0" ?>
+<!-- Waveshare RoArm-M3 Pro with the gripper motor used as a 6th joint. Links, joints and meshes from waveshareteam/roarm_ws (roarm_description, MIT). -->
+<robot name="roarm_m3_6j">
+
+<link name="world"></link>
+
+<link name="base_link">
+  <inertial>
+    <origin xyz="-0.0068 0 -0.03" rpy="0 0 0" />
+    <mass value="0.2562183" />
+    <inertia ixx="0.00029211" ixy="0" ixz="0" iyy="0.00035719" iyz="0" izz="0.000349421" />
+  </inertial>
+  <visual>
+    <origin xyz="0 0 0" rpy="0 0 0"/>
+    <geometry>
+      <mesh filename="package://aubo_description/meshes/roarm_m3/base_link.stl" scale="0.001 0.001 0.001"/>
+    </geometry>
+    <material name="silver"/>
+  </visual>
+  <collision>
+    <origin xyz="0 0 0" rpy="0 0 0"/>
+    <geometry>
+      <mesh filename="package://aubo_description/meshes/roarm_m3/base_link.stl" scale="0.001 0.001 0.001"/>
+    </geometry>
+  </collision>
+</link>
+
+<link name="link1">
+  <inertial>
+    <origin xyz="0 0 0.037" rpy="0 0 0" />
+    <mass value="0.0729177" />
+    <inertia ixx="4.68465E-05" ixy="0" ixz="0" iyy="3.32107E-05" iyz="0" izz="5.01023E-05" />
+  </inertial>
+  <visual>
+    <origin xyz="-0.0 -0.0 -0.0" rpy="0 0 0"/>
+    <geometry>
+      <mesh filename="package://aubo_description/meshes/roarm_m3/link1.stl" scale="0.001 0.001 0.001"/>
+    </geometry>
+    <material name="silver"/>
+  </visual>
+  <collision>
+    <origin xyz="-0.0 -0.0 -0.0" rpy="0 0 0"/>
+    <geometry>
+      <mesh filename="package://aubo_description/meshes/roarm_m3/link1.stl" scale="0.001 0.001 0.001"/>
+    </geometry>
+  </collision>
+</link>
+
+<link name="link2">
+  <inertial>
+    <origin xyz="0.119 0.012247 -0.0001 " rpy="0 0 0"/>
+    <mass value="0.0703216" />
+    <inertia ixx="5.46501E-05" ixy="0" ixz="0" iyy="0.000423091" iyz="0" izz="0.000404557" />
+  </inertial>
+  <visual>
+    <origin xyz="0 0 0" rpy="0 0 0"/>
+    <geometry>
+      <mesh filename="package://aubo_description/meshes/roarm_m3/link2.stl" scale="0.001 0.001 0.001"/>
+    </geometry>
+    <material name="silver"/>
+  </visual>
+  <collision>
+    <origin xyz="0 0 0" rpy="0 0 0"/>
+    <geometry>
+      <mesh filename="package://aubo_description/meshes/roarm_m3/link2.stl" scale="0.001 0.001 0.001"/>
+    </geometry>
+  </collision>
+</link>
+
+<link name="link3">
+  <inertial>
+    <origin xyz="-0.0015 -0.0765 0.00505" rpy="0 0 0"/>
+    <mass value="0.021608"/>
+    <inertia ixx="6.37699E-05" iyy="3.67026E-06" izz="6.28965E-05" ixy="0.0" iyz="0" ixz="0"/>
+  </inertial>
+  <visual>
+    <origin xyz="0 0 0" rpy="0 0 0"/>
+    <geometry>
+      <mesh filename="package://aubo_description/meshes/roarm_m3/link3.stl" scale="0.001 0.001 0.001"/>
+    </geometry>
+    <material name="silver"/>
+  </visual>
+  <collision>
+    <origin xyz="0 0 0" rpy="0 0 0"/>
+    <geometry>
+      <mesh filename="package://aubo_description/meshes/roarm_m3/link3.stl" scale="0.001 0.001 0.001"/>
+    </geometry>
+  </collision>
+</link>
+
+<link name="link4">
+  <inertial>
+    <origin xyz="-0.0015 -0.022 -0.00075" rpy="0 0 0"/>
+    <mass value="0.0099933"/>
+    <inertia ixx="4.53979E-06" iyy="3.78103E-06" izz="5.60238E-06" ixy="-0.0" iyz="-0.0" ixz="0.0"/>
+  </inertial>
+  <visual>
+    <origin xyz="0 0 0" rpy="0 0 0"/>
+    <geometry>
+      <mesh filename="package://aubo_description/meshes/roarm_m3/link4.stl" scale="0.001 0.001 0.001"/>
+    </geometry>
+    <material name="silver"/>
+  </visual>
+  <collision>
+    <origin xyz="0 0 0" rpy="0 0 0"/>
+    <geometry>
+      <mesh filename="package://aubo_description/meshes/roarm_m3/link4.stl" scale="0.001 0.001 0.001"/>
+    </geometry>
+  </collision>
+</link>
+
+<link name="link5">
+  <inertial>
+    <origin xyz="-0.0078 0 0.0595" rpy="0 0 0"/>
+    <mass value="0.0153928"/>
+    <inertia ixx="2.02869E-05" iyy="2.14427E-05" izz="4.39495E-06" ixy="-0.0" iyz="0" ixz="0"/>
+  </inertial>
+  <visual>
+    <origin xyz="0 0 0" rpy="0 0 0"/>
+    <geometry>
+      <mesh filename="package://aubo_description/meshes/roarm_m3/link5_6j.stl" scale="0.001 0.001 0.001"/>
+    </geometry>
+    <material name="silver"/>
+  </visual>
+  <collision>
+    <origin xyz="0 0 0" rpy="0 0 0"/>
+    <geometry>
+      <mesh filename="package://aubo_description/meshes/roarm_m3/link5_6j.stl" scale="0.001 0.001 0.001"/>
+    </geometry>
+  </collision>
+</link>
+
+<link name="tool_link">
+  <visual>
+    <geometry><mesh filename="package://aubo_description/meshes/roarm_m3/bracket.stl" scale="0.001 0.001 0.001"/></geometry>
+    <material name="silver"/>
+  </visual>
+  <collision>
+    <geometry><mesh filename="package://aubo_description/meshes/roarm_m3/bracket.stl" scale="0.001 0.001 0.001"/></geometry>
+  </collision>
+</link>
+
+<link name="flange_link"></link>
+
+<joint name="world_to_base_link" type="fixed">
+  <origin xyz="0.0 0.0 0.0701" rpy="0 0 0"/>
+  <parent link="world"/>
+  <child link="base_link"/>
+  <axis xyz="0.0 0.0 1.0"/>
+</joint>
+  
+<joint name="base_link_to_link1" type="revolute">
+  <origin xyz="0.0 0.0 0.0" rpy="0 0 0"/>
+  <parent link="base_link"/>
+  <child link="link1"/>
+  <axis xyz="0.0 0.0 1.0"/>
+  <limit
+    lower="-3.1415926535898"
+    upper="3.1415926535898"
+    effort="0"
+    velocity="0" />  
+</joint>
+
+<joint name="link1_to_link2" type="revolute">
+  <origin xyz="0.0 0.0 0.051959" rpy="-1.5707963267949 -1.5707963267949 0"/>
+  <parent link="link1"/>
+  <child link="link2"/>
+  <axis xyz="-0.0 0 1.0"/>
+  <limit
+    lower="-1.5707963267949"
+    upper="1.5707963267949"
+    effort="0"
+    velocity="0" />
+</joint>
+
+<joint name="link2_to_link3" type="revolute">
+  <origin xyz="0.236815 0.030002 0" rpy="0 0 1.5707963267949"/>
+  <parent link="link2"/>
+  <child link="link3"/>
+  <axis xyz="0.0 0.0 1.0"/>
+  <limit
+    lower="0"
+    upper="2.95"
+    effort="0"
+    velocity="0" />  
+</joint>
+
+<joint name="link3_to_link4" type="revolute">
+  <origin xyz="0.0 -0.144586 0" rpy="0 0 0"/>
+  <parent link="link3"/>
+  <child link="link4"/>
+  <axis xyz="0.0 0.0 1.0"/>
+  <limit
+    lower="-1.5707963267949"
+    upper="1.5707963267949"
+    effort="0"
+    velocity="0" />
+</joint>
+
+<joint name="link4_to_link5" type="revolute">
+  <origin xyz="0.015147 -0.053653 0" rpy="1.5707963267949 1.5707963267949 0"/>
+  <parent link="link4"/>
+  <child link="link5"/>
+  <axis xyz="0.0 0.0 1.0"/>
+  <limit
+    lower="-3.1415926535898"
+    upper="3.1415926535898"
+    effort="0"
+    velocity="0" />  
+</joint>
+
+<!-- The stock gripper motor as joint 6. Its axis and place are Waveshare's; the travel (+-90 deg) is an assumption to check on the arm. -->
+<joint name="link5_to_tool_link" type="revolute">
+  <origin xyz="0 0 0.052035" rpy="0 0 0"/>
+  <parent link="link5"/>
+  <child link="tool_link"/>
+  <axis xyz="0 1 0"/>
+  <limit lower="-1.5707963267949" upper="1.5707963267949" effort="0" velocity="0" />
+</joint>
+
+<!-- Where the tool bolts on: 30 mm past the joint 6 axis. A placeholder: put the real bracket's length here. -->
+<joint name="tool_link_to_flange" type="fixed">
+  <origin xyz="0 0 0.030" rpy="0 0 0"/>
+  <parent link="tool_link"/>
+  <child link="flange_link"/>
+</joint>
+
+</robot>

@@ -18,16 +18,19 @@ public sealed class Kinematics
     public int Dof => MovingIndex.Length;
     public Pose Base = Pose.Identity;           // arm base in the world (Aubo Arm object pose)
     public double[] Lower, Upper;
+    readonly RoArmIk _exact;                    // an arm with its own exact IK (null: the iterative one below)
 
     public Kinematics(Urdf urdf, string eeLink = null)
     {
         Urdf = urdf;
         EeLink = eeLink ?? (urdf.Links.ContainsKey("wrist3_Link") ? "wrist3_Link"
+            : urdf.Links.ContainsKey("flange_link") ? "flange_link"
             : urdf.Joints.LastOrDefault(j => j.Moving)?.Child ?? urdf.Links.Keys.Last());
         Chain = urdf.ChainTo(EeLink);
         MovingIndex = Enumerable.Range(0, Chain.Count).Where(i => Chain[i].Moving).ToArray();
         Lower = MovingIndex.Select(i => Chain[i].Lower).ToArray();
         Upper = MovingIndex.Select(i => Chain[i].Upper).ToArray();
+        _exact = RoArmIk.For(this);
     }
 
     /// <summary>World pose of every link in the chain (index 0 = root), for drawing.</summary>
@@ -126,6 +129,7 @@ public sealed class Kinematics
     /// </summary>
     public double[] Ik(Pose target, double[] seed, double posTol = 0.002, double angTol = 0.05, int iters = 60, double posWeight = 1.0)
     {
+        if (_exact != null) return _exact.Solve(target, seed);
         var q = (double[])(seed ?? new double[Dof]).Clone();
         double lam = 0.02;
         double prevErr = double.MaxValue;
