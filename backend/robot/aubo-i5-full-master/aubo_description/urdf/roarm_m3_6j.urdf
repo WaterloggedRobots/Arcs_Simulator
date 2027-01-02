@@ -97,14 +97,14 @@
   <visual>
     <origin xyz="0 0 0" rpy="0 0 0"/>
     <geometry>
-      <mesh filename="package://aubo_description/meshes/roarm_m3/link4.stl" scale="0.001 0.001 0.001"/>
+      <mesh filename="package://aubo_description/meshes/roarm_m3/wrist_mount.stl" scale="0.001 0.001 0.001"/>
     </geometry>
     <material name="silver"/>
   </visual>
   <collision>
     <origin xyz="0 0 0" rpy="0 0 0"/>
     <geometry>
-      <mesh filename="package://aubo_description/meshes/roarm_m3/link4.stl" scale="0.001 0.001 0.001"/>
+      <mesh filename="package://aubo_description/meshes/roarm_m3/wrist_mount.stl" scale="0.001 0.001 0.001"/>
     </geometry>
   </collision>
   <visual>
@@ -196,9 +196,9 @@
     velocity="0" />
 </joint>
 
-<!-- Joint 5 swings the tool left / right, joint 6 rolls it. Brackets, motor sizes and both travels are placeholders to check on the arm. -->
+<!-- Joint 5 swings the tool left / right, joint 6 rolls it. The motor bodies are the size of the one in Waveshare's link4; the brackets and both travels are a draft to check on the arm. -->
 <joint name="link4_to_link5" type="revolute">
-  <origin xyz="0.015147 -0.065 0" rpy="3.1415926535898 0 -1.5707963267949"/>
+  <origin xyz="0 -0.0511 0" rpy="3.1415926535898 0 -1.5707963267949"/>
   <parent link="link4"/>
   <child link="link5"/>
   <axis xyz="0 1 0"/>
@@ -206,7 +206,7 @@
 </joint>
 
 <joint name="link5_to_tool_link" type="revolute">
-  <origin xyz="0 0 0.074" rpy="0 0 0"/>
+  <origin xyz="0 0 0.055" rpy="0 0 0"/>
   <parent link="link5"/>
   <child link="tool_link"/>
   <axis xyz="0 0 1"/>

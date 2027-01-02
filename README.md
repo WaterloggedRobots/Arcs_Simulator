@@ -945,8 +945,8 @@ Ported with those settings (`Sim.Dense.cs`, `Sim.Pad.cs`, `Sim.Live.cs`,
 - **RoArm-M3 with 6 joints** (`roarm_m3_6j`, Preferences' robot type), a draft: Waveshare's RoArm-M3 Pro rebuilt in the AUBO's joint
   order, J5 swings the tool left / right and J6 rolls it. Joint angles have the AUBO's zero and direction; Home points the tool
   forwards (J4 90). Simulation only: with this type the app never connects to a controller (`RobotArcs.SimOnly`). Its IK is exact
-  (`RoArmIk.cs`) and reads the lengths from `roarm_m3_6j.urdf`; the brackets (65 mm from J4 to J5, 76 mm from J5 to the flange) and
-  the travel of J5 (0 to 180°) and J6 (±180°) are placeholders until the real parts are known.
+  (`RoArmIk.cs`) and reads the lengths from `roarm_m3_6j.urdf`; the mount that holds the J5 motor on J4 (51.1 mm between the axes), the bracket that carries the J6 motor (57 mm to the flange) and
+  the travel of J5 (0 to 180°) and J6 (±180°) are a draft until the real parts are known.
 - **Pauses** (`Sim.Pauses.cs`, `TimelineControl.Pauses.cs`): keyframes in a
   row at one pose. Inside a pause the bend handles sit on the keyframes; the
   first keeps the bend in from the keyframe before, the last the bend out to
