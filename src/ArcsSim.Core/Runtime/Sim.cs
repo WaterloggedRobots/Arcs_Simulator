@@ -33,8 +33,8 @@ public sealed partial class Sim
     public Kinematics Kin;
     public double CursorOffset = 0.05;                   // Sim / Real Arm Cursor sits 5 cm out along the flange z
     public Pose ArmBase = Pose.Identity;
-    static readonly double[] AuboHomeDeg = { 0, 0, 90, 0, 90, 0 }, RoArmHomeDeg = { 0, 0, 90, 0, 0, 0 };
-    /// <summary>The RoArm-M3 with its gripper motor as joint 6: simulation only, nothing here speaks to the real one.</summary>
+    static readonly double[] AuboHomeDeg = { 0, 0, 90, 0, 90, 0 }, RoArmHomeDeg = { 0, 0, 90, 90, 90, 0 };
+    /// <summary>The RoArm-M3 rebuilt with 6 joints in the AUBO's order. Home points the tool forwards: at the AUBO's, tool down, its J4 is at the end of its travel. Simulation only, nothing here speaks to the real one.</summary>
     public const string RoArmId = "roarm_m3_6j";
     public double[] HomeQDeg => ModelId == RoArmId ? RoArmHomeDeg : AuboHomeDeg;
     public double[] SimQ = AuboHomeDeg.Select(d => d * MathX.Deg).ToArray();

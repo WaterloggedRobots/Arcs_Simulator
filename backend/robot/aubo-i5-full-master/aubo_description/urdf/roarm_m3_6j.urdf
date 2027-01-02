@@ -1,5 +1,5 @@
 <?xml version="1.0" ?>
-<!-- Waveshare RoArm-M3 Pro with the gripper motor used as a 6th joint. Links, joints and meshes from waveshareteam/roarm_ws (roarm_description, MIT). -->
+<!-- Waveshare RoArm-M3 Pro rebuilt with 6 joints in the AUBO's order. Angles count like the AUBO's (same zero, same way round): against Waveshare's own, J2 is reversed and J4 is 90 deg minus theirs. Links, joints and meshes from waveshareteam/roarm_ws (roarm_description, MIT). -->
 <robot name="roarm_m3_6j">
 
 <link name="world"></link>
@@ -107,36 +107,35 @@
       <mesh filename="package://aubo_description/meshes/roarm_m3/link4.stl" scale="0.001 0.001 0.001"/>
     </geometry>
   </collision>
+  <visual>
+    <geometry><mesh filename="package://aubo_description/meshes/roarm_m3/swing_motor.stl" scale="0.001 0.001 0.001"/></geometry><material name="silver"/>
+  </visual>
+  <collision>
+    <geometry><mesh filename="package://aubo_description/meshes/roarm_m3/swing_motor.stl" scale="0.001 0.001 0.001"/></geometry>
+  </collision>
 </link>
 
 <link name="link5">
-  <inertial>
-    <origin xyz="-0.0078 0 0.0595" rpy="0 0 0"/>
-    <mass value="0.0153928"/>
-    <inertia ixx="2.02869E-05" iyy="2.14427E-05" izz="4.39495E-06" ixy="-0.0" iyz="0" ixz="0"/>
-  </inertial>
   <visual>
-    <origin xyz="0 0 0" rpy="0 0 0"/>
-    <geometry>
-      <mesh filename="package://aubo_description/meshes/roarm_m3/link5_6j.stl" scale="0.001 0.001 0.001"/>
-    </geometry>
-    <material name="silver"/>
+    <geometry><mesh filename="package://aubo_description/meshes/roarm_m3/swing_bracket.stl" scale="0.001 0.001 0.001"/></geometry><material name="silver"/>
   </visual>
   <collision>
-    <origin xyz="0 0 0" rpy="0 0 0"/>
-    <geometry>
-      <mesh filename="package://aubo_description/meshes/roarm_m3/link5_6j.stl" scale="0.001 0.001 0.001"/>
-    </geometry>
+    <geometry><mesh filename="package://aubo_description/meshes/roarm_m3/swing_bracket.stl" scale="0.001 0.001 0.001"/></geometry>
+  </collision>
+  <visual>
+    <geometry><mesh filename="package://aubo_description/meshes/roarm_m3/roll_motor.stl" scale="0.001 0.001 0.001"/></geometry><material name="silver"/>
+  </visual>
+  <collision>
+    <geometry><mesh filename="package://aubo_description/meshes/roarm_m3/roll_motor.stl" scale="0.001 0.001 0.001"/></geometry>
   </collision>
 </link>
 
 <link name="tool_link">
   <visual>
-    <geometry><mesh filename="package://aubo_description/meshes/roarm_m3/bracket.stl" scale="0.001 0.001 0.001"/></geometry>
-    <material name="silver"/>
+    <geometry><mesh filename="package://aubo_description/meshes/roarm_m3/tool_plate.stl" scale="0.001 0.001 0.001"/></geometry><material name="silver"/>
   </visual>
   <collision>
-    <geometry><mesh filename="package://aubo_description/meshes/roarm_m3/bracket.stl" scale="0.001 0.001 0.001"/></geometry>
+    <geometry><mesh filename="package://aubo_description/meshes/roarm_m3/tool_plate.stl" scale="0.001 0.001 0.001"/></geometry>
   </collision>
 </link>
 
@@ -165,7 +164,7 @@
   <origin xyz="0.0 0.0 0.051959" rpy="-1.5707963267949 -1.5707963267949 0"/>
   <parent link="link1"/>
   <child link="link2"/>
-  <axis xyz="-0.0 0 1.0"/>
+  <axis xyz="0 0 -1"/>
   <limit
     lower="-1.5707963267949"
     upper="1.5707963267949"
@@ -186,41 +185,37 @@
 </joint>
 
 <joint name="link3_to_link4" type="revolute">
-  <origin xyz="0.0 -0.144586 0" rpy="0 0 0"/>
+  <origin xyz="0.0 -0.144586 0" rpy="0 0 1.5707963267949"/>
   <parent link="link3"/>
   <child link="link4"/>
-  <axis xyz="0.0 0.0 1.0"/>
+  <axis xyz="0 0 -1"/>
   <limit
-    lower="-1.5707963267949"
-    upper="1.5707963267949"
+    lower="0"
+    upper="3.1415926535898"
     effort="0"
     velocity="0" />
 </joint>
 
+<!-- Joint 5 swings the tool left / right, joint 6 rolls it. Brackets, motor sizes and both travels are placeholders to check on the arm. -->
 <joint name="link4_to_link5" type="revolute">
-  <origin xyz="0.015147 -0.053653 0" rpy="1.5707963267949 1.5707963267949 0"/>
+  <origin xyz="0.015147 -0.065 0" rpy="3.1415926535898 0 -1.5707963267949"/>
   <parent link="link4"/>
   <child link="link5"/>
-  <axis xyz="0.0 0.0 1.0"/>
-  <limit
-    lower="-3.1415926535898"
-    upper="3.1415926535898"
-    effort="0"
-    velocity="0" />  
+  <axis xyz="0 1 0"/>
+  <limit lower="0" upper="3.1415926535898" effort="0" velocity="0" />
 </joint>
 
-<!-- The stock gripper motor as joint 6. Its axis and place are Waveshare's; the travel (+-90 deg) is an assumption to check on the arm. -->
 <joint name="link5_to_tool_link" type="revolute">
-  <origin xyz="0 0 0.052035" rpy="0 0 0"/>
+  <origin xyz="0 0 0.074" rpy="0 0 0"/>
   <parent link="link5"/>
   <child link="tool_link"/>
-  <axis xyz="0 1 0"/>
-  <limit lower="-1.5707963267949" upper="1.5707963267949" effort="0" velocity="0" />
+  <axis xyz="0 0 1"/>
+  <limit lower="-3.1415926535898" upper="3.1415926535898" effort="0" velocity="0" />
 </joint>
 
-<!-- Where the tool bolts on: 30 mm past the joint 6 axis. A placeholder: put the real bracket's length here. -->
+<!-- Where the tool bolts on, past the roll motor. Put the real plate's length here. -->
 <joint name="tool_link_to_flange" type="fixed">
-  <origin xyz="0 0 0.030" rpy="0 0 0"/>
+  <origin xyz="0 0 0.002" rpy="0 0 0"/>
   <parent link="tool_link"/>
   <child link="flange_link"/>
 </joint>
